@@ -7,6 +7,29 @@ as the compatibility signal.
 
 ## [Unreleased]
 
+### Added — wave-15 device defense (4 tools, 234 -> 238 tools)
+
+- `tools/blocklist_export.py` — turn any indicator set into hosts,
+  dnsmasq, unbound, RPZ (incl. rpz-ip), Adblock/AdGuard, plain domain/IP
+  lists, STIX 2.1 and MISP. Never blocks `vuln-driver`/`reclaimable`
+  tiers, `historical` only on request, honours `--exclude` (a parent
+  protects its children) and a shared-infrastructure protect list;
+  drops child domains already covered by a blocked parent in
+  wildcard-capable formats.
+- `tools/remote_access_triage.py` — "open doors" from host snapshots:
+  ~30 remote/RMM tools and RAT families running, installed or present as
+  a service, plus RDP/VNC/ARD/WinRM/SSH/SMB/Telnet listening outside
+  loopback (netstat, ss, lsof, Get-NetTCPConnection). `--allow` for
+  sanctioned tools; missing inputs reported as UNKNOWN.
+- `tools/ble_tracker_triage.py` — finds location trackers travelling with
+  you from BLE scan logs (CSV/JSON/JSONL): Apple Find My separated vs
+  nearby, Samsung SmartTag, Tile, Chipolo, Google FMDN; "following" =
+  same tracker over `--min-span` minutes or across locations.
+- `tools/share_safe_report.py` — helpline-safe summary of any secai
+  report: allowlisted counts, verdicts and coverage status only; refuses
+  to write if a path, IP, e-mail, MAC, hash or domain survives.
+- Tests: `tests/test_wave15_device_tools.py`.
+
 ### Added — wave-14 device-compromise triage (3 tools, 231 -> 234 tools)
 
 Answer "does this phone or laptop carry known mercenary-spyware
