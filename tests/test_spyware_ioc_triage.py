@@ -192,7 +192,7 @@ def test_non_ascii_output_survives_legacy_console(tmp_path):
         [sys.executable, str(TOOLS / "spyware_ioc_triage.py"),
          "--no-default-iocs", "--iocs", str(_iocs(tmp_path)),
          "--artifact", str(log), "--json"],
-        capture_output=True, text=True, env=env, timeout=120)
+        capture_output=True, encoding="cp1252", env=env, timeout=120)
     data = json.loads(proc.stdout)
     assert data["findings"][0]["indicator"] == "203.0.113.7"
     assert "лог" in data["findings"][0]["location"]
