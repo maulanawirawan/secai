@@ -19,6 +19,14 @@ Pulled in at sync time, **not** redistributed inside this repo.
 - **MITRE CWE (view 1000)** — from MITRE. CWE is a MITRE trademark, used
   here with attribution.
 
+## Redistributed indicator data
+
+- **Mercenary spyware indicators** (`assets/intel/mercenary-iocs.tsv`) —
+  indicator facts from The Citizen Lab's report *"Exposing AdFection"*
+  (2026-10-15). Public domain (CC0 1.0); redistributed in this repo as
+  the default indicator set for `tools/spyware_ioc_triage.py`,
+  `tools/androidqf_triage.py` and `tools/ios_backup_triage.py`.
+
 ## Scanning corpus
 
 - **nuclei-templates** (projectdiscovery/nuclei-templates) — MIT License.

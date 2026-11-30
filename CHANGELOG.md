@@ -7,6 +7,39 @@ as the compatibility signal.
 
 ## [Unreleased]
 
+### Added — wave-14 device-compromise triage (3 tools, 231 -> 234 tools)
+
+Answer "does this phone or laptop carry known mercenary-spyware
+indicators, and what could not be checked?" fully offline. A clean run
+never claims the device is clean: every unread source is reported as
+UNKNOWN (exit 3), and every hit is a lead with its location and tier.
+
+- `tools/spyware_ioc_triage.py` (read-only) — one matching engine for
+  TSV, STIX 2.x, MISP and plain/defanged indicator files. Scans
+  Chromium/Firefox/Safari history SQLite (via temporary copies, so live
+  locked databases still read), any text/JSON/log export, and file
+  hashes (SHA-256/SHA-1/MD5). Domain matching is label-bounded
+  (`a.evil.tld` matches `evil.tld`, `notevil.tld` does not); IPv4/CIDR,
+  e-mail, package and process names supported. Severity follows the
+  indicator tier.
+- `tools/androidqf_triage.py` (read-only) — AndroidQF acquisition
+  folders: indicator hits on packages, APK hashes, processes and
+  dumpsys/logcat text, plus abuse checks — accessibility service or
+  notification listener held by a sideloaded app, sideloaded device
+  admin, Play Protect/ADB verification off, unknown sources, ADB on,
+  SELinux permissive, root binaries, insecure build, stale security
+  patch.
+- `tools/ios_backup_triage.py` (read-only) — unencrypted iPhone backups
+  mapped through `Manifest.db`: indicator hits in Safari history,
+  message links and DataUsage process names; installed configuration
+  profiles; outdated iOS. Encrypted backups are reported as UNKNOWN,
+  never as clean.
+- `assets/intel/mercenary-iocs.tsv` — default indicator set
+  (public-domain facts from The Citizen Lab's AdFection report), see
+  THIRD-PARTY-NOTICES.md.
+- Tests: `tests/test_spyware_ioc_triage.py`,
+  `tests/test_androidqf_triage.py`, `tests/test_ios_backup_triage.py`.
+
 ### Fixed — owner follow-ups (2026-11-21)
 
 - Release badge in all three READMEs bumped to v0.2.0 (tag was pushed

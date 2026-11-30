@@ -82,7 +82,7 @@ evidence-only skill this way and fails if any of them claims anything.
 
 ## 3. Offline triage — evidence in, verdict out, zero network
 
-Most of secai's 231 tools never touch a network: you hand them an
+Most of secai's 234 tools never touch a network: you hand them an
 artefact, they return deterministic findings. Here: is this container
 one step away from the host?
 
