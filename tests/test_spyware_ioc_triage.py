@@ -180,3 +180,19 @@ def test_errors_exit_2(tmp_path):
     rc, _, err = _run("--no-default-iocs", "--iocs", str(empty),
                       "--artifact", str(empty))
     assert rc == 2 and "nol indikator" in err
+
+
+def test_non_ascii_output_survives_legacy_console(tmp_path):
+    """Path/isi non-ASCII tidak boleh membuat stdout cp1252 crash."""
+    import os
+    log = tmp_path / "лог.log"  # 'лог'
+    log.write_text("conn 203.0.113.7\n", encoding="utf-8")
+    env = dict(os.environ, PYTHONIOENCODING="cp1252")
+    proc = subprocess.run(
+        [sys.executable, str(TOOLS / "spyware_ioc_triage.py"),
+         "--no-default-iocs", "--iocs", str(_iocs(tmp_path)),
+         "--artifact", str(log), "--json"],
+        capture_output=True, text=True, env=env, timeout=120)
+    data = json.loads(proc.stdout)
+    assert data["findings"][0]["indicator"] == "203.0.113.7"
+    assert "лог" in data["findings"][0]["location"]

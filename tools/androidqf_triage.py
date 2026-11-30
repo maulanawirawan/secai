@@ -365,6 +365,11 @@ def analyze(acq: Path, matcher: sit.Matcher, trusted: frozenset[str],
 
 
 def main(argv: "list[str] | None" = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="backslashreplace")
+        except (AttributeError, ValueError):
+            pass
     ap = argparse.ArgumentParser(
         description="Triase OFFLINE folder AndroidQF untuk spyware/"
                     "stalkerware dan postur keamanan — read-only.")

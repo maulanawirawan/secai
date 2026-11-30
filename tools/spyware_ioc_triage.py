@@ -731,6 +731,11 @@ def run(args: argparse.Namespace) -> tuple[int, dict]:
 
 
 def main(argv: "list[str] | None" = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="backslashreplace")
+        except (AttributeError, ValueError):
+            pass
     args = build_parser().parse_args(argv)
     try:
         code, report = run(args)

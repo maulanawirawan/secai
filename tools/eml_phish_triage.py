@@ -393,6 +393,11 @@ def triage_file(path: Path, legit: list[str] | None = None) -> dict:
 
 
 def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="backslashreplace")
+        except (AttributeError, ValueError):
+            pass
     ap = argparse.ArgumentParser(
         description="Triase header email (.eml) utk investigasi "
                     "phishing (read-only, NOL jaringan)")

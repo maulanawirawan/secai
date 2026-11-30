@@ -237,6 +237,11 @@ def analyze(root: Path, matcher: sit.Matcher, min_ios: str | None
 
 
 def main(argv: "list[str] | None" = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="backslashreplace")
+        except (AttributeError, ValueError):
+            pass
     ap = argparse.ArgumentParser(
         description="Triase OFFLINE backup iPhone untuk indikator spyware "
                     "dan konfigurasi berisiko — read-only.")

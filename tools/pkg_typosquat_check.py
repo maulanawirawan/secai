@@ -331,6 +331,11 @@ def parse_manifest(path: Path) -> tuple[list[str], str, list[str]]:
 
 
 def main(argv: "list[str] | None" = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="backslashreplace")
+        except (AttributeError, ValueError):
+            pass
     ap = argparse.ArgumentParser(
         description="Deteksi OFFLINE nama paket typosquat vs korpus "
                     "populer ter-bundle — nol jaringan (T1195.002)")
