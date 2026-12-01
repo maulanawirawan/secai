@@ -7,6 +7,19 @@ as the compatibility signal.
 
 ## [Unreleased]
 
+### Added — wave-16 agent credential guard (1 tool, 238 -> 239 tools) + promo film
+
+- `tools/agent_cred_guard.py` — answers "does this AI coding tool read
+  the logins or session history of my OTHER agents?" for Claude Code,
+  Codex, Gemini CLI, Cursor, Copilot, aider, opencode and gh. `--code`
+  vets a tool's source before install (credential path referenced AND a
+  network send in the same file = high); `--events` checks Procmon CSV,
+  JSON/JSONL or strace/fs_usage/auditd text after install against each
+  location's legitimate owner (`--owner AGENT=PROCESS` to extend).
+- `assets/media/`: 20 s promo film (16:9, 9:16, 1:1) and README GIF,
+  built in code from real secai output; mascot **Probe** model sheet.
+- Tests: `tests/test_agent_cred_guard.py`.
+
 ### Added — wave-15 device defense (4 tools, 234 -> 238 tools)
 
 - `tools/blocklist_export.py` — turn any indicator set into hosts,

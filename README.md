@@ -9,7 +9,7 @@
 [![CI](https://github.com/maulanawirawan/secai/actions/workflows/ci.yml/badge.svg)](https://github.com/maulanawirawan/secai/actions/workflows/ci.yml)
 [![release](https://img.shields.io/badge/release-v0.2.0-blue)](https://github.com/maulanawirawan/secai/releases)
 [![skills](https://img.shields.io/badge/skills-113-8A2BE2)](#whats-inside)
-[![tools](https://img.shields.io/badge/tools-238-brightgreen)](#whats-inside)
+[![tools](https://img.shields.io/badge/tools-239-brightgreen)](#whats-inside)
 [![coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/maulanawirawan/secai/gh-pages/coverage-badge.json)](https://github.com/maulanawirawan/secai/actions/workflows/ci.yml)
 [![python](https://img.shields.io/badge/python-3.10%2B-3776AB)](#quick-start-try-it-in-60-seconds)
 [![rust](https://img.shields.io/badge/rust-stable-orange)](#quick-start-try-it-in-60-seconds)
@@ -19,13 +19,10 @@
 
 </div>
 
-<!--
-  ⭐ Maintainer note: the single biggest thing you can add here is a short
-  demo GIF (10–20s) of `python tools/lab_target.py` + one skill run, placed
-  right below. Record with asciinema + agg, or ScreenToGif, save to
-  assets/demo.gif, then uncomment:
-  ![secai in action](assets/demo.gif)
--->
+<p align="center">
+  <a href="assets/media/secai-promo-16x9.mp4"><img src="assets/media/secai-demo.gif" alt="secai in 20 seconds: a real scan lands a HIGH finding, an AirTag following you, an exposed remote tool, and UNKNOWN never reported as clean" width="860"></a>
+  <br><sub>20 s, built in code from real secai output · full video: <a href="assets/media/secai-promo-16x9.mp4">16:9</a> · <a href="assets/media/secai-promo-9x16.mp4">9:16</a> · <a href="assets/media/secai-promo-1x1.mp4">1:1</a></sub>
+</p>
 
 ---
 
@@ -56,7 +53,7 @@ flowchart LR
 
 > **secai** = **sec**urity + **a**gentic **i**ntelligence. It's an
 > evidence-first cybersecurity engine: **113 detection skills** and
-> **238 offline triage tools** (351 scripts in all), a native Rust core,
+> **239 offline triage tools** (352 scripts in all), a native Rust core,
 > one strict "findings" format, and an MCP server — so Claude Code,
 > Cursor, or any shell-capable AI agent can drive it for you.
 
@@ -66,7 +63,7 @@ flowchart LR
 |---|---|---|
 | Unproven hits | reported as findings | kept as `L1` leads, `reportable: false` |
 | Missing / broken evidence | often reported anyway | **no evidence, no claim** — exit 2 (test-enforced for every evidence-only skill) |
-| Network | needs the target for everything | 238 offline tools: evidence in, verdict out, zero network |
+| Network | needs the target for everything | 239 offline tools: evidence in, verdict out, zero network |
 | Repeatability | varies per run | deterministic output + one strict `findings.json` contract (Python and Rust, cross-tested) |
 | Active / exploit checks | a flag away | lab-gated: tier0 never runs them; exploit-lab needs `LAB=1`, loopback or a written ack |
 | AI agents | bolt-on | built for them: MCP server, `SKILL.md`, `AGENTS.md`, injection guard |
@@ -162,6 +159,15 @@ there's actual proof — ever reach a report.
 Everything below `L3` is bookkeeping: what you checked, and what it
 showed. Nothing gets dressed up as more than it is.
 
+## Meet Probe
+
+<img src="assets/media/probe-model-sheet.png" alt="Probe, secai's mascot: a violet block-cursor with a magnifier antenna, in eight poses" width="720">
+
+Probe is secai's mascot: a squishy violet block cursor (the CLI's own
+`▌`) with a magnifier for an antenna. It inspects, it stamps proof, it
+shrugs at `UNKNOWN`, and it covers its ears when a scanner starts
+shouting. It is drawn entirely in code (`assets/media/probe.js`).
+
 ## Why this exists
 
 Most scanners hand you a few hundred "possible" findings and leave the
@@ -192,7 +198,7 @@ people learning it. Typical uses:
   [`docs/AWARENESS-PATTERNS.md`](docs/AWARENESS-PATTERNS.md) (nine
   real-world vulnerability patterns traced end-to-end from official code
   fixes) make it a hands-on classroom.
-- **Blue teams & DFIR** — 238 offline tools turn the artefacts you
+- **Blue teams & DFIR** — 239 offline tools turn the artefacts you
   already have (event logs, Sysmon, CloudTrail, IAM exports, k8s
   manifests, `/proc` snapshots, mail, binaries) into deterministic
   findings without sending a packet.
@@ -244,7 +250,7 @@ manual that teaches an agent to drive secai safely) and [AGENTS.md](AGENTS.md)
   declared safety class (from `read-only` up to `state-changing`) and a
   hard request budget. The registry is an *allowlist*: if a skill isn't
   listed, it doesn't run.
-- **238 offline triage tools** in `tools/` — evidence in (logs, exports,
+- **239 offline triage tools** in `tools/` — evidence in (logs, exports,
   manifests, binaries), deterministic `findings.json` out, zero network.
   121 of them were ported from 995 public skill concepts, each rebuilt
   from scratch.
@@ -268,7 +274,7 @@ manual that teaches an agent to drive secai safely) and [AGENTS.md](AGENTS.md)
   mass exfiltration) are refused no matter what flags you pass. Details in
   [docs/EXPLOIT-TIER.md](docs/EXPLOIT-TIER.md).
 
-*(351 scripts in total: 113 registered skills in `skills/` + 238 tools in
+*(352 scripts in total: 113 registered skills in `skills/` + 239 tools in
 `tools/`. A few extra `.py` files are shared helper modules, not entry
 points; a skill that runs in two modes has two registry entries.)*
 
@@ -281,7 +287,7 @@ by domain:
 (every implementation here is written from scratch, stdlib-only).
 
 <details>
-<summary><b>Highlights from the 238 tools in <code>tools/</code> — click to expand</b></summary>
+<summary><b>Highlights from the 239 tools in <code>tools/</code> — click to expand</b></summary>
 <br>
 
 | Domain | Answers the question… | Examples |
