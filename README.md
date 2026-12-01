@@ -7,7 +7,7 @@
 *A security scanner that refuses to report anything it can't prove.*
 
 [![CI](https://github.com/maulanawirawan/secai/actions/workflows/ci.yml/badge.svg)](https://github.com/maulanawirawan/secai/actions/workflows/ci.yml)
-[![release](https://img.shields.io/badge/release-v0.2.0-blue)](https://github.com/maulanawirawan/secai/releases)
+[![release](https://img.shields.io/badge/release-v0.3.0-blue)](https://github.com/maulanawirawan/secai/releases)
 [![skills](https://img.shields.io/badge/skills-113-8A2BE2)](#whats-inside)
 [![tools](https://img.shields.io/badge/tools-239-brightgreen)](#whats-inside)
 [![coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/maulanawirawan/secai/gh-pages/coverage-badge.json)](https://github.com/maulanawirawan/secai/actions/workflows/ci.yml)
@@ -20,9 +20,27 @@
 </div>
 
 <p align="center">
-  <a href="assets/media/secai-promo-16x9.mp4"><img src="assets/media/secai-demo.gif" alt="secai in 20 seconds: a real scan lands a HIGH finding, an AirTag following you, an exposed remote tool, and UNKNOWN never reported as clean" width="860"></a>
-  <br><sub>20 s, built in code from real secai output · full video: <a href="assets/media/secai-promo-16x9.mp4">16:9</a> · <a href="assets/media/secai-promo-9x16.mp4">9:16</a> · <a href="assets/media/secai-promo-1x1.mp4">1:1</a></sub>
+  <a href="assets/media/secai-promo-16x9.mp4"><img src="assets/media/secai-demo.gif" alt="secai in 36 seconds: a real scan lands a HIGH finding, an AirTag following you, an exposed remote tool, and UNKNOWN never reported as clean" width="860"></a>
+  <br><sub>36 s, made in code from real secai output, nothing staged on screen · full video: <a href="assets/media/secai-promo-16x9.mp4">16:9</a> · <a href="assets/media/secai-promo-9x16.mp4">9:16</a> · <a href="assets/media/secai-promo-1x1.mp4">1:1</a></sub>
 </p>
+
+---
+
+## Worried about your own phone or laptop? Start here
+
+Three things people ask us most, and the one command that answers each.
+Everything runs on your machine, nothing is uploaded, and if a check
+can't read something it says so instead of pretending you're fine.
+
+| You're wondering… | Run this | What you get back |
+|---|---|---|
+| "Is spyware talking to my laptop?" | `python tools/spyware_ioc_triage.py --artifact <copy of your browser History file>` | every hit on known mercenary-spyware infrastructure, with where it was found |
+| "Is an AirTag following me?" | `python tools/ble_tracker_triage.py --scan home.csv --scan office.csv` | trackers seen with you for 30+ minutes or in more than one place |
+| "Who else can get into this PC?" | `python tools/remote_access_triage.py --listening netstat.txt --processes tasklist.txt` | remote-control apps (AnyDesk, TeamViewer, …) and doors left open (RDP, VNC, SSH, Telnet) |
+| "Is this AI tool reading my other agents' logins?" | `python tools/agent_cred_guard.py --code <the tool's folder>` | any file that touches Claude Code / Codex / Gemini / Cursor credentials and also sends data out |
+
+Need to show someone without exposing your data? `python tools/share_safe_report.py --report result.json`
+writes a summary with counts only: no paths, no domains, no addresses.
 
 ---
 
