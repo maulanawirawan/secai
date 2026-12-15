@@ -299,6 +299,8 @@ def dispatch(argv: list[str], runner=None) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="backslashreplace")
     return dispatch(list(sys.argv[1:] if argv is None else argv))
 
 

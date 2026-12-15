@@ -232,6 +232,11 @@ class MalformedInputTest(unittest.TestCase):
 
 
 class NarrowConsoleTest(unittest.TestCase):
+    def test_secai_mode_board_on_cp1252_console(self):
+        code, text = _run(["secai.py"], ROOT, timeout=20)
+        self.assertEqual(code, 0, text[-300:])
+        self.assertNotIn(TRACEBACK, text)
+
     def test_help_on_cp1252_console(self):
         for script in ("tools/chain_planner.py", "tools/lab_target.py"):
             code, text = _run([script, "--help"], ROOT, timeout=20)
