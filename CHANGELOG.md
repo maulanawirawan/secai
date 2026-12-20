@@ -7,6 +7,14 @@ as the compatibility signal.
 
 ## [Unreleased]
 
+### Added — YesWeHack draft format for submission_report
+
+- `tools/submission_report.py --platform yeswehack` drafts a report with
+  YesWeHack's usual sections (title, Description, Steps to Reproduce,
+  Impact, Remediation), keeping the same safety banner and L1/L2 level
+  logic as the other platforms. Tests mirror the per-platform tests in
+  `tests/test_submission_report.py`.
+
 ## [v0.4.0] — 2026-12-15
 
 ### Added — GitHub Action for the workflow audit (no count change)

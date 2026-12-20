@@ -1,6 +1,6 @@
 """[ABH-W3: report platform] submission_report — draf laporan submission
-per-platform (HackerOne / Bugcrowd / Intigriti) dari findings.json +
-satu temuan terpilih. MAKSIMAL DRAF L1/L2 — keluaran teks yang direview
+per-platform (HackerOne / Bugcrowd / Intigriti / YesWeHack) dari
+findings.json + satu temuan terpilih. MAKSIMAL DRAF L1/L2 — keluaran teks yang direview
 manusia, BUKAN submission-ready, dan TIDAK ada pengiriman apa pun (nol
 jaringan).
 
@@ -24,7 +24,7 @@ Fail-closed jujur (inti port ini):
     di luar ranah draf; keputusan submit selalu manusia.
 
 Input -> output: --findings FILE (array / {findings:[...]} / satu objek;
-temuan dipilih --index) + --platform {hackerone,bugcrowd,intigriti}.
+temuan dipilih --index) + --platform {hackerone,bugcrowd,intigriti,yeswehack}.
 Output: markdown (stdout atau --out). Exit 0 draf L2; 1 draf L1/NEEDS;
 2 input rusak (file tak ada, JSON tak terurai, --index di luar
 jangkauan, --platform tidak dikenal).
@@ -45,7 +45,7 @@ from pathlib import Path
 
 SCHEMA = "submission_report/v1"
 
-PLATFORMS = ("hackerone", "bugcrowd", "intigriti")
+PLATFORMS = ("hackerone", "bugcrowd", "intigriti", "yeswehack")
 EVIDENCE_FIELDS = ("request", "response", "poc")
 IMPACT_KEYS = ("impact", "impact_statement")
 FIX_KEYS = ("recommended_fix", "fix", "remediation")
@@ -247,14 +247,21 @@ def build_draft(f: dict, platform: str, src_name: str, index: int) -> "tuple[str
         body.append(f"**VRT:** [ISI MANUAL: kategori VRT] | "
                     f"**Severity:** {severity}")
         body.append("")
-    else:  # intigriti — judul gaya "[Kelas]: dampak"
+    elif platform == "intigriti":  # judul gaya "[Kelas]: dampak"
         body.append("# " + title.replace("] ", "]: ", 1))
         body.append("")
         body.append(f"**CVSS 3.1:** [ISI MANUAL: vektor] | "
                     f"**Severity:** {severity}")
         body.append("")
+    else:  # yeswehack — seksi lazimnya: Description/Remediation
+        body.append("# " + title)
+        body.append("")
+        body.append(f"**CVSS:** [ISI MANUAL: vektor CVSS] | "
+                    f"**Severity:** {severity}")
+        body.append("")
 
-    body.append("## Summary")
+    body.append("## Description" if platform == "yeswehack"
+                else "## Summary")
     body.append("")
     kelas_txt = _first(f, ("check", "vuln_class")) or "?"
     target_txt = _first(f, ("target_url", "endpoint", "file_path")) or "?"
@@ -275,7 +282,8 @@ def build_draft(f: dict, platform: str, src_name: str, index: int) -> "tuple[str
     body.append(impact_section(f, refs, level == "L1").rstrip())
     body.append("")
 
-    body.append("## Recommended Fix")
+    body.append("## Remediation" if platform == "yeswehack"
+                else "## Recommended Fix")
     body.append("")
     body.append(_first(f, FIX_KEYS) or PLACEHOLDER_FIX)
     body.append("")

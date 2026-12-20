@@ -170,7 +170,8 @@ class TestFailClosed(Base):
         self._write({"findings": [_confirmed()]})
         with self.assertRaises(SystemExit):
             sr.main(["--findings", str(self.src), "--platform",
-                     "yeswehack", "--out", str(self._out_file("x.md"))])
+                     "platform-tidak-dikenal", "--out",
+                     str(self._out_file("x.md"))])
 
 
 class TestPlatforms(Base):
@@ -190,12 +191,36 @@ class TestPlatforms(Base):
         _, text = self._run(platform="intigriti")
         self.assertIn("CVSS 3.1:", text.split("\n")[4] + text)
 
+    def test_yeswehack_sections(self):
+        self._write({"findings": [_confirmed()]})
+        rc, text = self._run(platform="yeswehack")
+        self.assertEqual(rc, 0)
+        self.assertIn("DRAF L2", text)
+        self.assertIn("platform: yeswehack", text)
+        for sec in ("## Description", "## Steps to Reproduce",
+                    "## Impact", "## Remediation"):
+            self.assertIn(sec, text)
+
+    def test_yeswehack_keeps_safety_banner_and_l1_logic(self):
+        f = _confirmed()
+        f["status"] = "unconfirmed"
+        self._write({"findings": [f]})
+        rc, text = self._run(platform="yeswehack")
+        self.assertEqual(rc, 1)
+        self.assertIn("DRAF L1", text)
+        self.assertIn("PERINGATAN L1", text)
+        self.assertIn("nol jaringan", text)
+
     def test_all_platforms_have_four_sections(self):
         self._write({"findings": [_confirmed()]})
         for p in sr.PLATFORMS:
             _, text = self._run(platform=p)
-            for sec in ("## Summary", "## Steps to Reproduce",
-                        "## Impact", "## Recommended Fix"):
+            summary = "## Description" if p == "yeswehack" \
+                else "## Summary"
+            fix = "## Remediation" if p == "yeswehack" \
+                else "## Recommended Fix"
+            for sec in (summary, "## Steps to Reproduce",
+                        "## Impact", fix):
                 self.assertIn(sec, text, p)
 
 

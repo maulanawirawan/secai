@@ -247,8 +247,8 @@ Security issues in secai itself: see [SECURITY.md](.github/SECURITY.md)
       partly Indonesian; a `--lang en` option is planned.
 - [ ] **Packaged install**: no `pyproject.toml` yet, so `pipx install` is
       not possible; today it is `git clone`, `install.sh`, or `docker build`.
-- [ ] **More report formats**: `tools/submission_report.py` drafts
-      HackerOne, Bugcrowd and Intigriti reports; YesWeHack is not supported.
+- [x] **More report formats**: `tools/submission_report.py` drafts
+      HackerOne, Bugcrowd, Intigriti and YesWeHack reports.
 - [ ] **Deeper Web3 audits**: AST-level Solidity analysis beyond the
       current static-lead layer (`solidity_static_audit`).
 - [ ] **Remediation hints** attached to each finding class.
