@@ -33,21 +33,21 @@ Data: [`taxonomy.json`](taxonomy.json) (same IDs). Build order:
 
 | Area | Skills | Covered | Partial | Missing |
 |---|---:|---:|---:|---:|
-| [Web](#web) | 33 | 265 | 93 | 254 |
+| [Web](#web) | 33 | 285 | 93 | 234 |
 | [API](#api) | 5 | 35 | 8 | 30 |
-| [Recon](#recon) | 8 | 25 | 12 | 58 |
+| [Recon](#recon) | 8 | 31 | 16 | 48 |
 | [Code](#code) | 5 | 18 | 9 | 26 |
 | [Supply chain](#supply-chain) | 4 | 31 | 13 | 10 |
-| [Cloud](#cloud) | 5 | 48 | 48 | 106 |
-| [Containers](#containers) | 3 | 36 | 9 | 14 |
+| [Cloud](#cloud) | 5 | 52 | 49 | 101 |
+| [Containers](#containers) | 3 | 39 | 8 | 12 |
 | [AI](#ai) | 3 | 18 | 4 | 13 |
 | [Mobile](#mobile) | 2 | 2 | 13 | 21 |
 | [Active Directory](#active-directory) | 3 | 36 | 33 | 40 |
 | [Windows](#windows) | 5 | 40 | 15 | 15 |
 | [Linux](#linux) | 2 | 19 | 11 | 15 |
-| [macOS](#macos) | 1 | 0 | 2 | 15 |
-| [Network](#network) | 7 | 23 | 18 | 62 |
-| [Detection](#detection) | 9 | 53 | 30 | 23 |
+| [macOS](#macos) | 1 | 1 | 3 | 13 |
+| [Network](#network) | 7 | 25 | 19 | 59 |
+| [Detection](#detection) | 9 | 56 | 27 | 23 |
 | [Threat intelligence](#threat-intelligence) | 2 | 13 | 1 | 4 |
 | [Forensics](#forensics) | 6 | 31 | 14 | 46 |
 | [Malware](#malware) | 5 | 34 | 10 | 32 |
@@ -60,10 +60,10 @@ Data: [`taxonomy.json`](taxonomy.json) (same IDs). Build order:
 | [Automotive](#automotive) | 1 | 0 | 0 | 6 |
 | [Healthcare](#healthcare) | 1 | 0 | 0 | 3 |
 | [Data](#data) | 1 | 1 | 0 | 0 |
-| [Governance](#governance) | 4 | 5 | 2 | 21 |
+| [Governance](#governance) | 4 | 9 | 4 | 15 |
 | [Vulnerability management](#vulnerability-management) | 1 | 33 | 2 | 3 |
 | [Workflow](#workflow) | 1 | 20 | 0 | 2 |
-| **Total** | **129** | **796** | **359** | **903** |
+| **Total** | **129** | **839** | **364** | **855** |
 
 A missing entry is often one test case of a skill, not a skill of
 its own. Count skills, not entries, when you plan work.
@@ -625,24 +625,24 @@ Modules: `dom_sink_scan`, `exploit_playbooks`, `payload_lab`, `proto_pollution_s
 
 ### CORS policy checks
 
-5 covered, 1 partial, 10 missing. Input: authorised endpoint.
-Modules: `cors_checker`, `cors_poc_gen`, `exploit_playbooks`.
+12 covered, 1 partial, 3 missing. Input: authorised endpoint.
+Modules: `cors_checker`, `cors_origin_matrix`, `cors_poc_gen`, `exploit_playbooks`.
 
 - [x] `TX-0479` CORS policy review
 - [x] `TX-1301` CORS misconfiguration testing
 - [x] `TX-2583` CORS misconfig (wildcard)
 - [x] `TX-2584` CORS misconfig (origin reflection) **(U)**
-- [ ] `TX-2585` CORS misconfig (null origin) **(U)**
+- [x] `TX-2585` CORS misconfig (null origin) **(U)**
 - [x] `TX-2586` CORS misconfig (subdomain trust) **(U)**
-- [ ] `TX-2587` CORS misconfig (regex bypass) **(U)**
-- [ ] `TX-2588` CORS misconfig (prefix/suffix match) *(partial)* **(U)**
-- [ ] `TX-2589` CORS misconfig (protocol downgrade) **(U)**
-- [ ] `TX-2590` CORS misconfig (port bypass) **(U)**
-- [ ] `TX-2591` CORS misconfig (unicode bypass) **(U)**
+- [x] `TX-2587` CORS misconfig (regex bypass) **(U)**
+- [x] `TX-2588` CORS misconfig (prefix/suffix match) **(U)**
+- [x] `TX-2589` CORS misconfig (protocol downgrade) **(U)**
+- [x] `TX-2590` CORS misconfig (port bypass) **(U)**
+- [ ] `TX-2591` CORS misconfig (unicode bypass) *(partial)* **(U)**
 - [ ] `TX-2592` CORS misconfig (backslash bypass) **(U)**
-- [ ] `TX-2593` CORS misconfig (trailing dot) **(U)**
+- [x] `TX-2593` CORS misconfig (trailing dot) **(U)**
 - [ ] `TX-2594` CORS misconfig (trailing slash) **(U)**
-- [ ] `TX-2595` CORS misconfig (case sensitivity) **(U)**
+- [x] `TX-2595` CORS misconfig (case sensitivity) **(U)**
 - [ ] `TX-2596` CORS misconfig (null byte) **(U)**
 
 ### CSP bypass analysis
@@ -755,29 +755,29 @@ Modules: `exploit_playbooks`, `lfi_rce_playbook`, `payload_lab`.
 
 ### Rate limit bypass matrix
 
-4 covered, 1 partial, 18 missing. Input: authorised endpoint.
-Modules: `exploit_playbooks`, `rate_limit_validator`.
+14 covered, 0 partial, 9 missing. Input: authorised endpoint.
+Modules: `exploit_playbooks`, `rate_limit_matrix`, `rate_limit_validator`.
 
 - [x] `TX-0230` Rate limiting
 - [x] `TX-0455` Rate limit testing
 - [x] `TX-1282` Brute-force testing
 - [x] `TX-1284` Account lockout testing
-- [ ] `TX-2439` Rate limit bypass (IP rotation, X-Forwarded-For, header injection) *(partial)*
-- [ ] `TX-2440` Rate limit bypass via case sensitivity **(U)**
-- [ ] `TX-2441` Rate limit bypass via path normalization
+- [x] `TX-2439` Rate limit bypass (IP rotation, X-Forwarded-For, header injection)
+- [x] `TX-2440` Rate limit bypass via case sensitivity **(U)**
+- [x] `TX-2441` Rate limit bypass via path normalization
 - [ ] `TX-2442` Rate limit bypass via parameter pollution **(U)**
 - [ ] `TX-2443` Rate limit bypass via method override
 - [ ] `TX-2444` Rate limit bypass via HTTP/2 **(U)**
 - [ ] `TX-2445` Rate limit bypass via IPv6 rotation **(U)**
-- [ ] `TX-2451` Rate limit bypass via X-Forwarded-For spoofing **(U)**
-- [ ] `TX-2452` Rate limit bypass via X-Real-IP **(U)**
-- [ ] `TX-2453` Rate limit bypass via X-Originating-IP **(U)**
-- [ ] `TX-2454` Rate limit bypass via X-Remote-IP **(U)**
-- [ ] `TX-2455` Rate limit bypass via X-Client-IP **(U)**
+- [x] `TX-2451` Rate limit bypass via X-Forwarded-For spoofing **(U)**
+- [x] `TX-2452` Rate limit bypass via X-Real-IP **(U)**
+- [x] `TX-2453` Rate limit bypass via X-Originating-IP **(U)**
+- [x] `TX-2454` Rate limit bypass via X-Remote-IP **(U)**
+- [x] `TX-2455` Rate limit bypass via X-Client-IP **(U)**
 - [ ] `TX-2456` Rate limit bypass via X-Host **(U)**
 - [ ] `TX-2457` Rate limit bypass via X-Forwarded-Host **(U)**
-- [ ] `TX-2459` Rate limit bypass via trailing slash **(U)**
-- [ ] `TX-2460` Rate limit bypass via URL encoding **(U)**
+- [x] `TX-2459` Rate limit bypass via trailing slash **(U)**
+- [x] `TX-2460` Rate limit bypass via URL encoding **(U)**
 - [ ] `TX-2461` Rate limit bypass via double encoding **(U)**
 - [ ] `TX-2462` Rate limit bypass via unicode normalization **(U)**
 - [ ] `TX-2756` API key brute
@@ -801,8 +801,8 @@ Modules: `benchmark_target`, `deep_decode`, `lab_target`, `payload_lab`, `target
 
 ### Session and cookie security
 
-5 covered, 2 partial, 8 missing. Input: headers, own test account.
-Modules: `cookie_flags_aggregate`, `cookie_scope`, `exploit_playbooks`.
+8 covered, 3 partial, 4 missing. Input: headers, own test account.
+Modules: `cookie_flags_aggregate`, `cookie_scope`, `exploit_playbooks`, `session_token_audit`.
 
 - [x] `TX-0155` Session revocation
 - [x] `TX-0476` Session management testing
@@ -811,10 +811,10 @@ Modules: `cookie_flags_aggregate`, `cookie_scope`, `exploit_playbooks`.
 - [x] `TX-0869` Session hijacking
 - [ ] `TX-0870` Token replay *(partial)*
 - [ ] `TX-0871` Credential replay *(partial)*
-- [ ] `TX-1285` Session token testing
-- [ ] `TX-2339` Session prediction **(U)**
-- [ ] `TX-2340` Session cookie tampering
-- [ ] `TX-2364` Remember-me token forgery
+- [x] `TX-1285` Session token testing
+- [x] `TX-2339` Session prediction **(U)**
+- [ ] `TX-2340` Session cookie tampering *(partial)*
+- [x] `TX-2364` Remember-me token forgery
 - [ ] `TX-2366` Cookie jar overflow **(U)**
 - [ ] `TX-2367` Cookie parsing quirks
 - [ ] `TX-3305` Pass-the-Cookie
@@ -1086,13 +1086,13 @@ Modules: `broken_link_scan`, `ct_inventory`, `dep_confusion_check`, `pkg_typosqu
 
 ### VPN and remote access appliance posture
 
-0 covered, 1 partial, 7 missing. Input: authorised host, config export.
-Modules: `beyondtrust_posture`.
+3 covered, 2 partial, 3 missing. Input: authorised host, config export.
+Modules: `beyondtrust_posture`, `vpn_config_audit`.
 
-- [ ] `TX-0257` VPN hardening
-- [ ] `TX-0258` IPsec policy review
-- [ ] `TX-0259` WireGuard key management
-- [ ] `TX-0260` SSL VPN posture check
+- [x] `TX-0257` VPN hardening
+- [x] `TX-0258` IPsec policy review
+- [x] `TX-0259` WireGuard key management
+- [ ] `TX-0260` SSL VPN posture check *(partial)*
 - [ ] `TX-0760` VPN portal discovery
 - [ ] `TX-0762` Citrix discovery
 - [ ] `TX-1267` VPN scanning
@@ -1100,17 +1100,18 @@ Modules: `beyondtrust_posture`.
 
 ### ASN, IP range and route origin checks
 
-0 covered, 0 partial, 9 missing. Input: public registry data.
+3 covered, 3 partial, 3 missing. Input: public registry data.
+Modules: `bgp_route_audit`.
 
-- [ ] `TX-0222` BGP route monitoring
-- [ ] `TX-0223` BGP hijack detection
-- [ ] `TX-0224` RPKI validation
+- [ ] `TX-0222` BGP route monitoring *(partial)*
+- [x] `TX-0223` BGP hijack detection
+- [x] `TX-0224` RPKI validation
 - [ ] `TX-0225` Route leak detection
 - [ ] `TX-0709` ASN mapping
 - [ ] `TX-0710` IP range discovery
-- [ ] `TX-0997` BGP hijacking
-- [ ] `TX-1824` BGP infrastructure assessment
-- [ ] `TX-1827` RPKI infrastructure assessment
+- [ ] `TX-0997` BGP hijacking *(partial)*
+- [ ] `TX-1824` BGP infrastructure assessment *(partial)*
+- [x] `TX-1827` RPKI infrastructure assessment
 
 ### Brand impersonation and lookalike domains
 
@@ -1448,13 +1449,13 @@ Modules: `aws_config_audit`, `cloud_bucket_exposure`, `gcp_fw_audit`, `gcp_orgpo
 
 ### Entra and SaaS identity policy audit
 
-4 covered, 6 partial, 23 missing. Input: tenant export (conditional access, consent, federation).
-Modules: `entra_posture`, `oauth_grant_audit`, `okta_posture`.
+8 covered, 7 partial, 18 missing. Input: tenant export (conditional access, consent, federation).
+Modules: `conditional_access_audit`, `entra_posture`, `oauth_grant_audit`, `okta_posture`.
 
-- [ ] `TX-0106` Conditional access policy design
+- [x] `TX-0106` Conditional access policy design
 - [x] `TX-0157` OAuth consent governance
-- [ ] `TX-0163` Federation trust review
-- [ ] `TX-0164` Cross-tenant access review
+- [x] `TX-0163` Federation trust review
+- [x] `TX-0164` Cross-tenant access review
 - [x] `TX-0172` Token scope minimization
 - [ ] `TX-0535` SaaS security posture management *(partial)*
 - [x] `TX-0538` OAuth app governance
@@ -1474,7 +1475,7 @@ Modules: `entra_posture`, `oauth_grant_audit`, `okta_posture`.
 - [ ] `TX-3103` Entra ID PRT abuse
 - [ ] `TX-3105` Entra ID OAuth abuse
 - [ ] `TX-3106` Entra ID SAML abuse
-- [ ] `TX-3108` Entra ID B2B collaboration abuse
+- [ ] `TX-3108` Entra ID B2B collaboration abuse *(partial)*
 - [ ] `TX-3109` Entra Connect abuse
 - [ ] `TX-3116` Entra Connect misconfiguration
 - [ ] `TX-3117` Entra Connect sync rule abuse
@@ -1482,7 +1483,7 @@ Modules: `entra_posture`, `oauth_grant_audit`, `okta_posture`.
 - [ ] `TX-5260` Okta-as-IdP attack chain *(partial)*
 - [ ] `TX-5557` nOAuth mutable claim account takeover **(U)**
 - [ ] `TX-5558` Family of client IDs refresh token abuse **(U)**
-- [ ] `TX-5559` Cross-tenant synchronization abuse **(U)**
+- [x] `TX-5559` Cross-tenant synchronization abuse **(U)**
 - [ ] `TX-5560` Entra External ID abuse
 
 ### IAM privilege path and policy simulation
@@ -1542,15 +1543,15 @@ Modules: `github_leak_check`, `js_secret_scanner_v2`, `repo_secret_scan`.
 
 ### Container image scanning and SBOM
 
-0 covered, 1 partial, 5 missing. Input: image archive.
-Modules: `dependency_cve`, `docker_audit`.
+3 covered, 0 partial, 3 missing. Input: image archive.
+Modules: `container_image_scan`, `dependency_cve`, `docker_audit`.
 
-- [ ] `TX-0439` Container image scanning
-- [ ] `TX-0567` Container SBOM
+- [x] `TX-0439` Container image scanning
+- [x] `TX-0567` Container SBOM
 - [ ] `TX-0568` Container vulnerability prioritization
 - [ ] `TX-0569` Container drift detection
 - [ ] `TX-1028` Container vulnerability triage
-- [ ] `TX-1260` Container scanning *(partial)*
+- [x] `TX-1260` Container scanning
 
 ### Container runtime and escape posture
 
@@ -2016,19 +2017,19 @@ Modules: `linux_persist_scan`, `linux_privesc_audit`, `unquoted_service_path_tri
 
 ### macOS triage and persistence audit
 
-0 covered, 2 partial, 15 missing. Input: host snapshot, unified log.
-Modules: `remote_access_triage`.
+1 covered, 3 partial, 13 missing. Input: host snapshot, unified log.
+Modules: `macos_persist_triage`, `remote_access_triage`.
 
 - [ ] `TX-1048` Mach-O header analysis
 - [ ] `TX-1211` macOS unified log analysis
 - [ ] `TX-3519` macOS enumeration *(partial)*
 - [ ] `TX-3520` macOS privilege escalation
-- [ ] `TX-3521` macOS TCC bypass
+- [ ] `TX-3521` macOS TCC bypass *(partial)*
 - [ ] `TX-3523` macOS Gatekeeper bypass
 - [ ] `TX-3524` macOS notarization bypass
 - [ ] `TX-3525` macOS sandbox escape
 - [ ] `TX-4418` macOS logs (/var/log/system.log, /var/log/install.log, /var/log/unified, /Library/Logs/, ~/Library/Logs/, Unified Log)
-- [ ] `TX-5498` macOS persistence enumerator
+- [x] `TX-5498` macOS persistence enumerator
 - [ ] `TX-5499` macOS persistence change monitor
 - [ ] `TX-5500` macOS outbound connection monitor
 - [ ] `TX-5501` macOS keyboard event tap detector
@@ -2089,21 +2090,21 @@ Modules: `dns_log_triage`, `insider_baseline_scan`, `netflow_parse`, `pcap_triag
 
 ### Router, switch and firewall configuration audit
 
-0 covered, 4 partial, 12 missing. Input: device configuration.
-Modules: `gcp_fw_audit`, `netpol_audit`, `terraform_audit`.
+2 covered, 5 partial, 9 missing. Input: device configuration.
+Modules: `gcp_fw_audit`, `netdev_config_audit`, `netpol_audit`, `terraform_audit`.
 
 - [ ] `TX-0206` Microsegmentation enforcement *(partial)*
 - [ ] `TX-0207` VLAN segmentation
-- [ ] `TX-0209` Network ACL hardening
-- [ ] `TX-0210` Firewall rule review *(partial)*
-- [ ] `TX-0211` Firewall rule optimization
+- [ ] `TX-0209` Network ACL hardening *(partial)*
+- [x] `TX-0210` Firewall rule review
+- [ ] `TX-0211` Firewall rule optimization *(partial)*
 - [ ] `TX-0212` Deny-by-default egress *(partial)*
 - [ ] `TX-0213` Egress filtering *(partial)*
 - [ ] `TX-0243` Port security
 - [ ] `TX-0244` DHCP snooping
 - [ ] `TX-0245` Dynamic ARP inspection
 - [ ] `TX-0246` IP source guard
-- [ ] `TX-1239` Network device hardening
+- [x] `TX-1239` Network device hardening
 - [ ] `TX-2012` VLAN hopping (double tagging, switch spoofing) **(U)**
 - [ ] `TX-2072` BPDU guard
 - [ ] `TX-2073` Root guard
@@ -2251,13 +2252,14 @@ Modules: `evtx_hunt`, `exploit_behavior_hunt`, `hunt_pattern_db`, `insider_basel
 
 ### Canary token kit
 
-0 covered, 3 partial, 2 missing. Input: own infrastructure.
+3 covered, 0 partial, 2 missing. Input: own infrastructure.
+Modules: `canary_kit`.
 
-- [ ] `TX-0198` Identity honeytoken deployment *(partial: depends on an external tool)*
-- [ ] `TX-0199` Credential canary deployment *(partial: depends on an external tool)*
+- [x] `TX-0198` Identity honeytoken deployment
+- [x] `TX-0199` Credential canary deployment
 - [ ] `TX-0280` Network honeypot deployment
 - [ ] `TX-0282` Tarpit deployment
-- [ ] `TX-0283` Canary token deployment *(partial: depends on an external tool)*
+- [x] `TX-0283` Canary token deployment
 
 ### Linux and service log triage
 
@@ -2832,17 +2834,18 @@ Modules: `data_class_scan`.
 
 ### Access entitlement analysis
 
-0 covered, 0 partial, 9 missing. Input: access export.
+4 covered, 2 partial, 3 missing. Input: access export.
+Modules: `entitlement_review`.
 
 - [ ] `TX-0044` Role mining and role engineering
 - [ ] `TX-0045` Entitlement normalization
-- [ ] `TX-0046` Toxic combination analysis
-- [ ] `TX-0047` SoD conflict detection
-- [ ] `TX-0124` Service account inventory
+- [x] `TX-0046` Toxic combination analysis
+- [x] `TX-0047` SoD conflict detection
+- [ ] `TX-0124` Service account inventory *(partial)*
 - [ ] `TX-0143` Entitlement drift detection
-- [ ] `TX-0144` Orphaned account detection
-- [ ] `TX-0145` Dormant account detection
-- [ ] `TX-0194` Entitlement graph analysis
+- [x] `TX-0144` Orphaned account detection
+- [x] `TX-0145` Dormant account detection
+- [ ] `TX-0194` Entitlement graph analysis *(partial)*
 
 ### Finding to control mapping
 

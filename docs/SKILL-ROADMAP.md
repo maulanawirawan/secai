@@ -21,30 +21,30 @@ and tested on one laptop.
 
 | # | Build | What it does | Must stay silent on | Gap | Effort |
 |---:|---|---|---|---:|---|
-| 1 | `cors_origin_matrix`<br>[CORS policy checks](TAXONOMY.md#cors-policy-checks) | Origin variants (prefix, suffix, null, scheme, port, dots, special characters) against one endpoint, with and without credentials. | An endpoint with an exact allowlist. | 11 | small |
-| 2 | `rate_limit_matrix`<br>[Rate limit bypass matrix](TAXONOMY.md#rate-limit-bypass-matrix) | Client address headers, case, encoding and endpoint variants after a limit was reached, with a canary account. | A limit bound to the account. | 19 | small |
-| 3 | `conditional_access_audit`<br>[Entra and SaaS identity policy audit](TAXONOMY.md#entra-and-saas-identity-policy-audit) | Exported conditional access, federation and cross-tenant settings: gaps, exclusions, report-only policies. | A complete baseline policy set. | 29 | large |
-| 4 | `netdev_config_audit`<br>[Router, switch and firewall configuration audit](TAXONOMY.md#router-switch-and-firewall-configuration-audit) | Router, switch and firewall configuration: management access, weak secrets, any-any rules, missing logging. | A hardened configuration. | 16 | large |
-| 5 | `macos_persist_triage`<br>[macOS triage and persistence audit](TAXONOMY.md#macos-triage-and-persistence-audit) | Launch agents and daemons, login items, profiles and privacy grants from a host snapshot. | A clean default snapshot. | 17 | large |
-| 6 | `entitlement_review`<br>[Access entitlement analysis](TAXONOMY.md#access-entitlement-analysis) | Access exports: dormant and orphaned privileged accounts, conflicting rights, never-expiring grants. | A reviewed export. | 9 | medium |
-| 7 | `vpn_config_audit`<br>[VPN and remote access appliance posture](TAXONOMY.md#vpn-and-remote-access-appliance-posture) | WireGuard, OpenVPN and IPsec configuration: weak algorithms, missing certificate checks, open routes. | A hardened configuration of each kind. | 8 | medium |
-| 8 | `bgp_route_audit`<br>[ASN, IP range and route origin checks](TAXONOMY.md#asn-ip-range-and-route-origin-checks) | Announced prefixes compared with route origin authorisations and an own baseline. | Announcements that all validate. | 9 | small |
-| 9 | `container_image_scan`<br>[Container image scanning and SBOM](TAXONOMY.md#container-image-scanning-and-sbom) | Saved image archives: users, secrets in layers, setuid files, installed packages and an SBOM. | A minimal image with a plain user. | 6 | large |
-| 10 | `canary_kit`<br>[Canary token kit](TAXONOMY.md#canary-token-kit) | Creates own canary links, host names and credentials, and finds them again in own logs. | Logs without any canary. | 5 | small |
+| 1 | `deser_blob_triage`<br>[Serialized object parser and gadget surface](TAXONOMY.md#serialized-object-parser-and-gadget-surface) | Recognises serialized PHP, Java, .NET, Python and Ruby objects in captures and lists the classes inside. | Random and compressed values. | 31 | medium |
+| 2 | `xsleak_header_audit`<br>[Cross-site leak and frame isolation checks](TAXONOMY.md#cross-site-leak-and-frame-isolation-checks) | Cross-site leak and frame isolation headers of stored answers. | A page with a complete set of isolation headers. | 1 | small |
+| 3 | `wsdl_surface_audit`<br>[SOAP and WSDL surface](TAXONOMY.md#soap-and-wsdl-surface) | Operations, types and unprotected actions from a WSDL or WADL document. | A document whose operations all require a policy. | 3 | small |
+| 4 | `grpc_reflection_check`<br>[gRPC reflection client and auth check](TAXONOMY.md#grpc-reflection-client-and-auth-check) | Asks one authorised endpoint for its service list and tests one call without a login. | A server with reflection turned off. | 4 | large |
+| 5 | `shadow_saas_scan`<br>[Shadow SaaS and AI discovery](TAXONOMY.md#shadow-saas-and-ai-discovery) | Unapproved cloud and AI services in proxy and DNS logs, against an own list of approved ones. | A log with approved services only. | 2 | small |
+| 6 | `asset_inventory_diff`<br>[Asset inventory reconciliation](TAXONOMY.md#asset-inventory-reconciliation) | Differences between two inventories: unknown, missing and changed hosts. | Two equal inventories in different order. | 1 | small |
+| 7 | `tls_fingerprint`<br>[Bounded port, service and TLS fingerprinting](TAXONOMY.md#bounded-port-service-and-tls-fingerprinting) | Client and server TLS fingerprints from a capture or one bounded handshake. | Not a detector. Unknown handshakes stay unknown. | 15 | medium |
+| 8 | `password_hash_audit`<br>[Password hash and policy audit](TAXONOMY.md#password-hash-and-policy-audit) | Hash lists of own systems: outdated algorithms, low cost factors and reused hashes. | A list of unique modern hashes. | 2 | medium |
+| 9 | `sip_pcap_audit`<br>[VoIP signalling audit](TAXONOMY.md#voip-signalling-audit) | Scans, brute force and clear text calls in a SIP capture. | Normal registrations. | 1 | small |
+| 10 | `can_log_triage`<br>[Vehicle network log triage](TAXONOMY.md#vehicle-network-log-triage) | Unknown identifiers, changed timing and diagnostic requests in a vehicle network log, against an own baseline. | The baseline itself. | 6 | medium |
 
 ## Wave 2: larger engines
 
 | # | Build | What it does | Must stay silent on | Gap | Effort |
 |---:|---|---|---|---:|---|
 | 11 | `desync_prober`<br>[HTTP desync prober](TAXONOMY.md#http-desync-prober) | Timing and differential checks for request smuggling on one authorised host, over raw sockets. | A front end that rejects ambiguous requests. | 22 | large |
-| 12 | `session_token_audit`<br>[Session and cookie security](TAXONOMY.md#session-and-cookie-security) | Randomness and structure of session identifiers and remember-me tokens from own samples. | Random 128-bit identifiers. | 10 | medium |
-| 13 | `journal_triage`<br>[Linux and service log triage](TAXONOMY.md#linux-and-service-log-triage) | Journal, mail and firewall logs with the same frame as the other log tools. | A normal day of logs. | 13 | large |
-| 14 | `mem_image_triage`<br>[Memory image analysis](TAXONOMY.md#memory-image-analysis) | Processes, injected code and connections from a memory image. | A clean image. | 29 | large |
-| 15 | `pcap_protocol_audit`<br>[Packet capture protocol analysis](TAXONOMY.md#packet-capture-protocol-analysis) | TLS, SMB, LDAP and Kerberos facts from a capture. | An encrypted, signed capture. | 29 | large |
-| 16 | `apk_static_audit`<br>[Mobile app static analysis](TAXONOMY.md#mobile-app-static-analysis) | Own parser for the binary manifest, certificates and code strings of an app package. | A hardened app. | 30 | large |
-| 17 | `jvm_class_audit`<br>[Bytecode parsers (.NET, JVM, Python, Go)](TAXONOMY.md#bytecode-parsers-net-jvm-python-go) | Class file parser with dangerous calls and obfuscation signs. | A plain library. | 10 | large |
-| 18 | `secure_boot_audit`<br>[Secure Boot and UEFI checks](TAXONOMY.md#secure-boot-and-uefi-checks) | Boot files and revocation lists from an EFI partition copy. | A current, signed boot chain. | 11 | large |
-| 19 | `ics_pcap_audit`<br>[Industrial protocol capture audit](TAXONOMY.md#industrial-protocol-capture-audit) | Industrial protocol commands in a capture, compared with an own baseline. | Read-only polling. | 12 | large |
+| 12 | `journal_triage`<br>[Linux and service log triage](TAXONOMY.md#linux-and-service-log-triage) | Journal, mail and firewall logs with the same frame as the other log tools. | A normal day of logs. | 13 | large |
+| 13 | `mem_image_triage`<br>[Memory image analysis](TAXONOMY.md#memory-image-analysis) | Processes, injected code and connections from a memory image. | A clean image. | 29 | large |
+| 14 | `pcap_protocol_audit`<br>[Packet capture protocol analysis](TAXONOMY.md#packet-capture-protocol-analysis) | TLS, SMB, LDAP and Kerberos facts from a capture. | An encrypted, signed capture. | 29 | large |
+| 15 | `apk_static_audit`<br>[Mobile app static analysis](TAXONOMY.md#mobile-app-static-analysis) | Own parser for the binary manifest, certificates and code strings of an app package. | A hardened app. | 30 | large |
+| 16 | `jvm_class_audit`<br>[Bytecode parsers (.NET, JVM, Python, Go)](TAXONOMY.md#bytecode-parsers-net-jvm-python-go) | Class file parser with dangerous calls and obfuscation signs. | A plain library. | 10 | large |
+| 17 | `secure_boot_audit`<br>[Secure Boot and UEFI checks](TAXONOMY.md#secure-boot-and-uefi-checks) | Boot files and revocation lists from an EFI partition copy. | A current, signed boot chain. | 11 | large |
+| 18 | `ics_pcap_audit`<br>[Industrial protocol capture audit](TAXONOMY.md#industrial-protocol-capture-audit) | Industrial protocol commands in a capture, compared with an own baseline. | Read-only polling. | 12 | large |
+| 19 | `health_data_audit`<br>[Health data protocol audit](TAXONOMY.md#health-data-protocol-audit) | Personal data and missing protection in DICOM, HL7 and FHIR files. | An anonymised file. | 3 | medium |
 | 20 | `taint_rules_pack`<br>[Source code taint analysis](TAXONOMY.md#source-code-taint-analysis) | More languages and sinks for the taint engine, each with a clean twin. | The clean twin of every sample. | 19 | large |
 
 *Gap* counts the missing and partial entries of the skill.
@@ -120,29 +120,29 @@ count as coverage on their own.
 | [Cloud configuration audit (AWS, Azure, GCP)](TAXONOMY.md#cloud-configuration-audit-aws-azure-gcp) | Cloud | 5 | large | 17 | 12 | 32 |
 | [Active Directory posture audit](TAXONOMY.md#active-directory-posture-audit) | Active Directory | 5 | large | 3 | 21 | 22 |
 | [Mobile app static analysis](TAXONOMY.md#mobile-app-static-analysis) | Mobile | 5 | large | 0 | 12 | 18 |
-| [Entra and SaaS identity policy audit](TAXONOMY.md#entra-and-saas-identity-policy-audit) | Cloud | 5 | large | 4 | 6 | 23 |
 | [Packet capture protocol analysis](TAXONOMY.md#packet-capture-protocol-analysis) | Network | 5 | large | 13 | 8 | 21 |
 | [IAM privilege path and policy simulation](TAXONOMY.md#iam-privilege-path-and-policy-simulation) | Cloud | 5 | large | 12 | 11 | 15 |
+| [Entra and SaaS identity policy audit](TAXONOMY.md#entra-and-saas-identity-policy-audit) | Cloud | 5 | large | 8 | 7 | 18 |
 | [HTTP desync prober](TAXONOMY.md#http-desync-prober) | Web | 5 | large | 9 | 3 | 19 |
 | [Source code taint analysis](TAXONOMY.md#source-code-taint-analysis) | Code | 5 | large | 4 | 3 | 16 |
 | [Business logic test planner](TAXONOMY.md#business-logic-test-planner) | Web | 5 | large | 0 | 3 | 13 |
-| [Router, switch and firewall configuration audit](TAXONOMY.md#router-switch-and-firewall-configuration-audit) | Network | 5 | large | 0 | 4 | 12 |
-| [Container image scanning and SBOM](TAXONOMY.md#container-image-scanning-and-sbom) | Containers | 5 | large | 0 | 1 | 5 |
+| [Router, switch and firewall configuration audit](TAXONOMY.md#router-switch-and-firewall-configuration-audit) | Network | 5 | large | 2 | 5 | 9 |
+| [Container image scanning and SBOM](TAXONOMY.md#container-image-scanning-and-sbom) | Containers | 5 | large | 3 | 0 | 3 |
 | [Windows execution and activity artifacts](TAXONOMY.md#windows-execution-and-activity-artifacts) | Forensics | 5 | large | 12 | 0 | 2 |
 | [Declarative check engine with our own template format](TAXONOMY.md#declarative-check-engine-with-our-own-template-format) | Web | 5 | large | 1 | 0 | 0 |
 | [Path traversal and file inclusion](TAXONOMY.md#path-traversal-and-file-inclusion) | Web | 4 | small | 10 | 8 | 13 |
-| [Rate limit bypass matrix](TAXONOMY.md#rate-limit-bypass-matrix) | Web | 4 | small | 4 | 1 | 18 |
 | [TLS and certificate audit](TAXONOMY.md#tls-and-certificate-audit) | Crypto | 4 | small | 2 | 1 | 16 |
 | [API key placement audit](TAXONOMY.md#api-key-placement-audit) | API | 4 | small | 5 | 3 | 13 |
-| [CORS policy checks](TAXONOMY.md#cors-policy-checks) | Web | 4 | small | 5 | 1 | 10 |
 | [Finding to control mapping](TAXONOMY.md#finding-to-control-mapping) | Governance | 4 | small | 0 | 2 | 9 |
+| [Rate limit bypass matrix](TAXONOMY.md#rate-limit-bypass-matrix) | Web | 4 | small | 14 | 0 | 9 |
 | [DNS abuse detection](TAXONOMY.md#dns-abuse-detection) | Network | 4 | small | 0 | 2 | 6 |
 | [JWT and JOSE checks](TAXONOMY.md#jwt-and-jose-checks) | Web | 4 | small | 5 | 6 | 0 |
-| [Canary token kit](TAXONOMY.md#canary-token-kit) | Detection | 4 | small | 0 | 3 | 2 |
+| [CORS policy checks](TAXONOMY.md#cors-policy-checks) | Web | 4 | small | 12 | 1 | 3 |
 | [CSP bypass analysis](TAXONOMY.md#csp-bypass-analysis) | Web | 4 | small | 1 | 2 | 2 |
 | [Indicator handling](TAXONOMY.md#indicator-handling) | Threat intelligence | 4 | small | 9 | 1 | 3 |
 | [Template and expression language injection](TAXONOMY.md#template-and-expression-language-injection) | Web | 4 | small | 5 | 1 | 3 |
 | [API inventory, versions and specification audit](TAXONOMY.md#api-inventory-versions-and-specification-audit) | API | 4 | small | 18 | 1 | 2 |
+| [Canary token kit](TAXONOMY.md#canary-token-kit) | Detection | 4 | small | 3 | 0 | 2 |
 | [Shadow SaaS and AI discovery](TAXONOMY.md#shadow-saas-and-ai-discovery) | Detection | 4 | small | 0 | 0 | 2 |
 | [Leak and exposure triage](TAXONOMY.md#leak-and-exposure-triage) | Threat intelligence | 4 | small | 4 | 0 | 1 |
 | [Phishing lure and mail analysis](TAXONOMY.md#phishing-lure-and-mail-analysis) | Detection | 4 | small | 8 | 0 | 1 |
@@ -154,15 +154,15 @@ count as coverage on their own.
 | [Bounded port, service and TLS fingerprinting](TAXONOMY.md#bounded-port-service-and-tls-fingerprinting) | Recon | 4 | medium | 5 | 3 | 12 |
 | [Kubernetes configuration and audit log checks](TAXONOMY.md#kubernetes-configuration-and-audit-log-checks) | Containers | 4 | medium | 16 | 6 | 6 |
 | [Wi-Fi capture audit](TAXONOMY.md#wi-fi-capture-audit) | Wireless | 4 | medium | 0 | 2 | 10 |
-| [Session and cookie security](TAXONOMY.md#session-and-cookie-security) | Web | 4 | medium | 5 | 2 | 8 |
-| [Access entitlement analysis](TAXONOMY.md#access-entitlement-analysis) | Governance | 4 | medium | 0 | 0 | 9 |
 | [Linux hardening and kernel audit](TAXONOMY.md#linux-hardening-and-kernel-audit) | Linux | 4 | medium | 1 | 6 | 3 |
 | [Process, script and exploit behaviour detection](TAXONOMY.md#process-script-and-exploit-behaviour-detection) | Detection | 4 | medium | 16 | 4 | 4 |
-| [VPN and remote access appliance posture](TAXONOMY.md#vpn-and-remote-access-appliance-posture) | Recon | 4 | medium | 0 | 1 | 7 |
 | [Covert channel and tunnel detection](TAXONOMY.md#covert-channel-and-tunnel-detection) | Network | 4 | medium | 1 | 3 | 4 |
+| [Session and cookie security](TAXONOMY.md#session-and-cookie-security) | Web | 4 | medium | 8 | 3 | 4 |
 | [Framework, CMS and console posture](TAXONOMY.md#framework-cms-and-console-posture) | Web | 4 | medium | 31 | 6 | 0 |
+| [Access entitlement analysis](TAXONOMY.md#access-entitlement-analysis) | Governance | 4 | medium | 4 | 2 | 3 |
 | [Container runtime and escape posture](TAXONOMY.md#container-runtime-and-escape-posture) | Containers | 4 | medium | 20 | 2 | 3 |
 | [Similarity hashing and clustering](TAXONOMY.md#similarity-hashing-and-clustering) | Malware | 4 | medium | 1 | 0 | 5 |
+| [VPN and remote access appliance posture](TAXONOMY.md#vpn-and-remote-access-appliance-posture) | Recon | 4 | medium | 3 | 2 | 3 |
 | [DLL hijack and side-loading checks](TAXONOMY.md#dll-hijack-and-side-loading-checks) | Windows | 4 | medium | 0 | 3 | 1 |
 | [Mobile device triage](TAXONOMY.md#mobile-device-triage) | Mobile | 4 | medium | 2 | 1 | 3 |
 | [WebSocket live message tests](TAXONOMY.md#websocket-live-message-tests) | Web | 4 | medium | 6 | 2 | 2 |
@@ -172,7 +172,7 @@ count as coverage on their own.
 | [Code signature and certificate checks](TAXONOMY.md#code-signature-and-certificate-checks) | Malware | 4 | medium | 1 | 0 | 1 |
 | [Memory image analysis](TAXONOMY.md#memory-image-analysis) | Forensics | 4 | large | 5 | 3 | 26 |
 | [Service exposure audit (SMB, LDAP, SNMP, SSH, database, mail)](TAXONOMY.md#service-exposure-audit-smb-ldap-snmp-ssh-database-mail) | Recon | 4 | large | 0 | 0 | 21 |
-| [macOS triage and persistence audit](TAXONOMY.md#macos-triage-and-persistence-audit) | macOS | 4 | large | 0 | 2 | 15 |
+| [macOS triage and persistence audit](TAXONOMY.md#macos-triage-and-persistence-audit) | macOS | 4 | large | 1 | 3 | 13 |
 | [Firmware image audit](TAXONOMY.md#firmware-image-audit) | Firmware | 4 | large | 1 | 3 | 11 |
 | [Linux and service log triage](TAXONOMY.md#linux-and-service-log-triage) | Detection | 4 | large | 4 | 6 | 7 |
 | [Disk, partition and file recovery](TAXONOMY.md#disk-partition-and-file-recovery) | Forensics | 4 | large | 6 | 4 | 8 |
@@ -181,7 +181,7 @@ count as coverage on their own.
 | [NTFS metadata parsers](TAXONOMY.md#ntfs-metadata-parsers) | Forensics | 4 | large | 3 | 0 | 6 |
 | [Signature, provenance and rebuild verification](TAXONOMY.md#signature-provenance-and-rebuild-verification) | Supply chain | 4 | large | 4 | 3 | 3 |
 | [Pattern rule engine](TAXONOMY.md#pattern-rule-engine) | Detection | 4 | large | 1 | 0 | 2 |
-| [ASN, IP range and route origin checks](TAXONOMY.md#asn-ip-range-and-route-origin-checks) | Recon | 3 | small | 0 | 0 | 9 |
+| [ASN, IP range and route origin checks](TAXONOMY.md#asn-ip-range-and-route-origin-checks) | Recon | 3 | small | 3 | 3 | 3 |
 | [Brand impersonation and lookalike domains](TAXONOMY.md#brand-impersonation-and-lookalike-domains) | Recon | 3 | small | 11 | 1 | 1 |
 | [Asset inventory reconciliation](TAXONOMY.md#asset-inventory-reconciliation) | Governance | 3 | small | 0 | 0 | 1 |
 | [Cross-site leak and frame isolation checks](TAXONOMY.md#cross-site-leak-and-frame-isolation-checks) | Web | 3 | small | 0 | 0 | 1 |

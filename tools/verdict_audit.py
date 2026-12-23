@@ -53,6 +53,8 @@ MAX_ROWS = 200_000
 # ---------------------------------------------------------------------------
 STRATEGY = {
     # --- A: differential -----------------------------------------------
+    "rate-limit-matrix": ("A", "already differential: variant accepted twice while the unchanged request stays refused"),
+    "cors-origin-matrix": ("A", "already compared origin by origin and repeated; proof of impact needs an own account and a browser"),
     "check-engine": ("D", "strict signature, repeated GET and random-path control: already L3"),
     "graphql-active-check": ("A", "already compared with a plain query; a cost limit needs an authorised load test to go higher"),
     "upload-validation-matrix": ("A", "already differential: baseline upload, computed canary result proves execution"),

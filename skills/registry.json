@@ -1915,6 +1915,40 @@
    "desc": "check-engine — runs secai's own declarative checks (assets/checks); every check ships matching samples and lookalikes and is refused when a sample fails; a live match must repeat and must not match a random sibling path",
    "requires_evidence": false,
    "est_requests": 120
+  },
+  {
+   "name": "cors-origin-matrix",
+   "cmd": [
+    "python",
+    "skills/cors_origin_matrix.py",
+    "--url",
+    "@TARGET@",
+    "--out",
+    "@OUT@"
+   ],
+   "safety_class": "bounded-requests",
+   "needs": "target",
+   "desc": "cors-origin-matrix — look-alike origins (prefix, suffix, null, unescaped dot, http, port, special characters) against one endpoint, at most 18 GET requests; accepted twice with credentials = L2; the wildcard is not reported (CWE-942)",
+   "requires_evidence": false,
+   "est_requests": 18
+  },
+  {
+   "name": "rate-limit-matrix",
+   "cmd": [
+    "python",
+    "skills/rate_limit_matrix.py",
+    "--request",
+    "limit-request.txt",
+    "--out",
+    "@OUT@"
+   ],
+   "safety_class": "active-probe",
+   "needs": "none",
+   "desc": "rate-limit-matrix — EXPLOIT-LAB: once an endpoint refuses, tests whether client address headers, path or account spellings get the normal answer again, while the unchanged request is still refused; canary account only; env LAB=1 required (non-loopback also LAB_REMOTE_ACK)",
+   "requires_evidence": false,
+   "lab_only": true,
+   "tier": "exploit-lab",
+   "est_requests": 90
   }
  ]
 }

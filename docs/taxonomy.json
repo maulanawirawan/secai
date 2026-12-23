@@ -4,9 +4,9 @@
  "description": "What secai can check and what it still has to build. Every entry belongs to one skill and has a coverage status. Capabilities only, built from scratch; no procedures and no third-party tools.",
  "counts": {
   "total": 2058,
-  "covered": 796,
-  "partial": 359,
-  "missing": 903,
+  "covered": 839,
+  "partial": 364,
+  "missing": 855,
   "skills": 129,
   "underrated": 378,
   "retired": 3673
@@ -341,11 +341,12 @@
    "value": 4,
    "effort": "small",
    "coverage": "partial",
-   "covered": 5,
+   "covered": 12,
    "partial": 1,
-   "missing": 10,
+   "missing": 3,
    "modules": [
     "cors_checker",
+    "cors_origin_matrix",
     "cors_poc_gen",
     "exploit_playbooks"
    ]
@@ -458,11 +459,12 @@
    "value": 4,
    "effort": "small",
    "coverage": "partial",
-   "covered": 4,
-   "partial": 1,
-   "missing": 18,
+   "covered": 14,
+   "partial": 0,
+   "missing": 9,
    "modules": [
     "exploit_playbooks",
+    "rate_limit_matrix",
     "rate_limit_validator"
    ]
   },
@@ -494,13 +496,14 @@
    "value": 4,
    "effort": "medium",
    "coverage": "partial",
-   "covered": 5,
-   "partial": 2,
-   "missing": 8,
+   "covered": 8,
+   "partial": 3,
+   "missing": 4,
    "modules": [
     "cookie_flags_aggregate",
     "cookie_scope",
-    "exploit_playbooks"
+    "exploit_playbooks",
+    "session_token_audit"
    ]
   },
   {
@@ -793,11 +796,12 @@
    "value": 4,
    "effort": "medium",
    "coverage": "partial",
-   "covered": 0,
-   "partial": 1,
-   "missing": 7,
+   "covered": 3,
+   "partial": 2,
+   "missing": 3,
    "modules": [
-    "beyondtrust_posture"
+    "beyondtrust_posture",
+    "vpn_config_audit"
    ]
   },
   {
@@ -807,11 +811,13 @@
    "input": "public registry data",
    "value": 3,
    "effort": "small",
-   "coverage": "missing",
-   "covered": 0,
-   "partial": 0,
-   "missing": 9,
-   "modules": []
+   "coverage": "partial",
+   "covered": 3,
+   "partial": 3,
+   "missing": 3,
+   "modules": [
+    "bgp_route_audit"
+   ]
   },
   {
    "key": "brand",
@@ -1056,10 +1062,11 @@
    "value": 5,
    "effort": "large",
    "coverage": "partial",
-   "covered": 4,
-   "partial": 6,
-   "missing": 23,
+   "covered": 8,
+   "partial": 7,
+   "missing": 18,
    "modules": [
+    "conditional_access_audit",
     "entra_posture",
     "oauth_grant_audit",
     "okta_posture"
@@ -1106,10 +1113,11 @@
    "value": 5,
    "effort": "large",
    "coverage": "partial",
-   "covered": 0,
-   "partial": 1,
-   "missing": 5,
+   "covered": 3,
+   "partial": 0,
+   "missing": 3,
    "modules": [
+    "container_image_scan",
     "dependency_cve",
     "docker_audit"
    ]
@@ -1430,10 +1438,11 @@
    "value": 4,
    "effort": "large",
    "coverage": "partial",
-   "covered": 0,
-   "partial": 2,
-   "missing": 15,
+   "covered": 1,
+   "partial": 3,
+   "missing": 13,
    "modules": [
+    "macos_persist_triage",
     "remote_access_triage"
    ]
   },
@@ -1463,11 +1472,12 @@
    "value": 5,
    "effort": "large",
    "coverage": "partial",
-   "covered": 0,
-   "partial": 4,
-   "missing": 12,
+   "covered": 2,
+   "partial": 5,
+   "missing": 9,
    "modules": [
     "gcp_fw_audit",
+    "netdev_config_audit",
     "netpol_audit",
     "terraform_audit"
    ]
@@ -1615,10 +1625,12 @@
    "value": 4,
    "effort": "small",
    "coverage": "partial",
-   "covered": 0,
-   "partial": 3,
+   "covered": 3,
+   "partial": 0,
    "missing": 2,
-   "modules": []
+   "modules": [
+    "canary_kit"
+   ]
   },
   {
    "key": "linux-logs",
@@ -2165,11 +2177,13 @@
    "input": "access export",
    "value": 4,
    "effort": "medium",
-   "coverage": "missing",
-   "covered": 0,
-   "partial": 0,
-   "missing": 9,
-   "modules": []
+   "coverage": "partial",
+   "covered": 4,
+   "partial": 2,
+   "missing": 3,
+   "modules": [
+    "entitlement_review"
+   ]
   },
   {
    "key": "compliance-map",
@@ -2278,82 +2292,82 @@
   {
    "order": 1,
    "wave": 1,
-   "skill": "web-cors",
-   "build": "cors_origin_matrix",
-   "does": "Origin variants (prefix, suffix, null, scheme, port, dots, special characters) against one endpoint, with and without credentials.",
-   "control": "An endpoint with an exact allowlist."
+   "skill": "web-deser",
+   "build": "deser_blob_triage",
+   "does": "Recognises serialized PHP, Java, .NET, Python and Ruby objects in captures and lists the classes inside.",
+   "control": "Random and compressed values."
   },
   {
    "order": 2,
    "wave": 1,
-   "skill": "web-ratelimit",
-   "build": "rate_limit_matrix",
-   "does": "Client address headers, case, encoding and endpoint variants after a limit was reached, with a canary account.",
-   "control": "A limit bound to the account."
+   "skill": "web-xsleak",
+   "build": "xsleak_header_audit",
+   "does": "Cross-site leak and frame isolation headers of stored answers.",
+   "control": "A page with a complete set of isolation headers."
   },
   {
    "order": 3,
    "wave": 1,
-   "skill": "identity-policy",
-   "build": "conditional_access_audit",
-   "does": "Exported conditional access, federation and cross-tenant settings: gaps, exclusions, report-only policies.",
-   "control": "A complete baseline policy set."
+   "skill": "web-soap",
+   "build": "wsdl_surface_audit",
+   "does": "Operations, types and unprotected actions from a WSDL or WADL document.",
+   "control": "A document whose operations all require a policy."
   },
   {
    "order": 4,
    "wave": 1,
-   "skill": "netdev",
-   "build": "netdev_config_audit",
-   "does": "Router, switch and firewall configuration: management access, weak secrets, any-any rules, missing logging.",
-   "control": "A hardened configuration."
+   "skill": "web-grpc",
+   "build": "grpc_reflection_check",
+   "does": "Asks one authorised endpoint for its service list and tests one call without a login.",
+   "control": "A server with reflection turned off."
   },
   {
    "order": 5,
    "wave": 1,
-   "skill": "macos",
-   "build": "macos_persist_triage",
-   "does": "Launch agents and daemons, login items, profiles and privacy grants from a host snapshot.",
-   "control": "A clean default snapshot."
+   "skill": "shadow-saas",
+   "build": "shadow_saas_scan",
+   "does": "Unapproved cloud and AI services in proxy and DNS logs, against an own list of approved ones.",
+   "control": "A log with approved services only."
   },
   {
    "order": 6,
    "wave": 1,
-   "skill": "entitlement",
-   "build": "entitlement_review",
-   "does": "Access exports: dormant and orphaned privileged accounts, conflicting rights, never-expiring grants.",
-   "control": "A reviewed export."
+   "skill": "asset-diff",
+   "build": "asset_inventory_diff",
+   "does": "Differences between two inventories: unknown, missing and changed hosts.",
+   "control": "Two equal inventories in different order."
   },
   {
    "order": 7,
    "wave": 1,
-   "skill": "vpn-posture",
-   "build": "vpn_config_audit",
-   "does": "WireGuard, OpenVPN and IPsec configuration: weak algorithms, missing certificate checks, open routes.",
-   "control": "A hardened configuration of each kind."
+   "skill": "recon-net",
+   "build": "tls_fingerprint",
+   "does": "Client and server TLS fingerprints from a capture or one bounded handshake.",
+   "control": "Not a detector. Unknown handshakes stay unknown."
   },
   {
    "order": 8,
    "wave": 1,
-   "skill": "recon-asn",
-   "build": "bgp_route_audit",
-   "does": "Announced prefixes compared with route origin authorisations and an own baseline.",
-   "control": "Announcements that all validate."
+   "skill": "password-audit",
+   "build": "password_hash_audit",
+   "does": "Hash lists of own systems: outdated algorithms, low cost factors and reused hashes.",
+   "control": "A list of unique modern hashes."
   },
   {
    "order": 9,
    "wave": 1,
-   "skill": "container-image",
-   "build": "container_image_scan",
-   "does": "Saved image archives: users, secrets in layers, setuid files, installed packages and an SBOM.",
-   "control": "A minimal image with a plain user."
+   "skill": "voip",
+   "build": "sip_pcap_audit",
+   "does": "Scans, brute force and clear text calls in a SIP capture.",
+   "control": "Normal registrations."
   },
   {
    "order": 10,
    "wave": 1,
-   "skill": "canary",
-   "build": "canary_kit",
-   "does": "Creates own canary links, host names and credentials, and finds them again in own logs.",
-   "control": "Logs without any canary."
+   "skill": "can",
+   "build": "can_log_triage",
+   "does": "Unknown identifiers, changed timing and diagnostic requests in a vehicle network log, against an own baseline.",
+   "control": "The baseline itself."
   },
   {
    "order": 11,
@@ -2366,21 +2380,13 @@
   {
    "order": 12,
    "wave": 2,
-   "skill": "web-session",
-   "build": "session_token_audit",
-   "does": "Randomness and structure of session identifiers and remember-me tokens from own samples.",
-   "control": "Random 128-bit identifiers."
-  },
-  {
-   "order": 13,
-   "wave": 2,
    "skill": "linux-logs",
    "build": "journal_triage",
    "does": "Journal, mail and firewall logs with the same frame as the other log tools.",
    "control": "A normal day of logs."
   },
   {
-   "order": 14,
+   "order": 13,
    "wave": 2,
    "skill": "mem-forensics",
    "build": "mem_image_triage",
@@ -2388,7 +2394,7 @@
    "control": "A clean image."
   },
   {
-   "order": 15,
+   "order": 14,
    "wave": 2,
    "skill": "pcap",
    "build": "pcap_protocol_audit",
@@ -2396,7 +2402,7 @@
    "control": "An encrypted, signed capture."
   },
   {
-   "order": 16,
+   "order": 15,
    "wave": 2,
    "skill": "mobile-app",
    "build": "apk_static_audit",
@@ -2404,7 +2410,7 @@
    "control": "A hardened app."
   },
   {
-   "order": 17,
+   "order": 16,
    "wave": 2,
    "skill": "bytecode",
    "build": "jvm_class_audit",
@@ -2412,7 +2418,7 @@
    "control": "A plain library."
   },
   {
-   "order": 18,
+   "order": 17,
    "wave": 2,
    "skill": "boot-audit",
    "build": "secure_boot_audit",
@@ -2420,12 +2426,20 @@
    "control": "A current, signed boot chain."
   },
   {
-   "order": 19,
+   "order": 18,
    "wave": 2,
    "skill": "ics",
    "build": "ics_pcap_audit",
    "does": "Industrial protocol commands in a capture, compared with an own baseline.",
    "control": "Read-only polling."
+  },
+  {
+   "order": 19,
+   "wave": 2,
+   "skill": "health",
+   "build": "health_data_audit",
+   "does": "Personal data and missing protection in DICOM, HL7 and FHIR files.",
+   "control": "An anonymised file."
   },
   {
    "order": 20,
@@ -6513,8 +6527,11 @@
    "id": "TX-2585",
    "name": "CORS misconfig (null origin)",
    "skill": "web-cors",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "cors_origin_matrix"
+   ]
   },
   {
    "id": "TX-2586",
@@ -6532,15 +6549,19 @@
    "id": "TX-2587",
    "name": "CORS misconfig (regex bypass)",
    "skill": "web-cors",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "cors_origin_matrix"
+   ]
   },
   {
    "id": "TX-2588",
    "name": "CORS misconfig (prefix/suffix match)",
    "skill": "web-cors",
-   "coverage": "partial",
+   "coverage": "covered",
    "modules": [
+    "cors_origin_matrix",
     "exploit_playbooks"
    ],
    "underrated": true
@@ -6549,22 +6570,31 @@
    "id": "TX-2589",
    "name": "CORS misconfig (protocol downgrade)",
    "skill": "web-cors",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "cors_origin_matrix"
+   ]
   },
   {
    "id": "TX-2590",
    "name": "CORS misconfig (port bypass)",
    "skill": "web-cors",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "cors_origin_matrix"
+   ]
   },
   {
    "id": "TX-2591",
    "name": "CORS misconfig (unicode bypass)",
    "skill": "web-cors",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "partial",
+   "underrated": true,
+   "modules": [
+    "cors_origin_matrix"
+   ]
   },
   {
    "id": "TX-2592",
@@ -6577,8 +6607,11 @@
    "id": "TX-2593",
    "name": "CORS misconfig (trailing dot)",
    "skill": "web-cors",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "cors_origin_matrix"
+   ]
   },
   {
    "id": "TX-2594",
@@ -6591,8 +6624,11 @@
    "id": "TX-2595",
    "name": "CORS misconfig (case sensitivity)",
    "skill": "web-cors",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "cors_origin_matrix"
+   ]
   },
   {
    "id": "TX-2596",
@@ -7511,8 +7547,9 @@
    "id": "TX-2439",
    "name": "Rate limit bypass (IP rotation, X-Forwarded-For, header injection)",
    "skill": "web-ratelimit",
-   "coverage": "partial",
+   "coverage": "covered",
    "modules": [
+    "rate_limit_matrix",
     "rate_limit_validator"
    ],
    "underrated": false
@@ -7521,15 +7558,21 @@
    "id": "TX-2440",
    "name": "Rate limit bypass via case sensitivity",
    "skill": "web-ratelimit",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "rate_limit_matrix"
+   ]
   },
   {
    "id": "TX-2441",
    "name": "Rate limit bypass via path normalization",
    "skill": "web-ratelimit",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "rate_limit_matrix"
+   ]
   },
   {
    "id": "TX-2442",
@@ -7563,36 +7606,51 @@
    "id": "TX-2451",
    "name": "Rate limit bypass via X-Forwarded-For spoofing",
    "skill": "web-ratelimit",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "rate_limit_matrix"
+   ]
   },
   {
    "id": "TX-2452",
    "name": "Rate limit bypass via X-Real-IP",
    "skill": "web-ratelimit",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "rate_limit_matrix"
+   ]
   },
   {
    "id": "TX-2453",
    "name": "Rate limit bypass via X-Originating-IP",
    "skill": "web-ratelimit",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "rate_limit_matrix"
+   ]
   },
   {
    "id": "TX-2454",
    "name": "Rate limit bypass via X-Remote-IP",
    "skill": "web-ratelimit",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "rate_limit_matrix"
+   ]
   },
   {
    "id": "TX-2455",
    "name": "Rate limit bypass via X-Client-IP",
    "skill": "web-ratelimit",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "rate_limit_matrix"
+   ]
   },
   {
    "id": "TX-2456",
@@ -7612,15 +7670,21 @@
    "id": "TX-2459",
    "name": "Rate limit bypass via trailing slash",
    "skill": "web-ratelimit",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "rate_limit_matrix"
+   ]
   },
   {
    "id": "TX-2460",
    "name": "Rate limit bypass via URL encoding",
    "skill": "web-ratelimit",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "rate_limit_matrix"
+   ]
   },
   {
    "id": "TX-2461",
@@ -7827,29 +7891,41 @@
    "id": "TX-1285",
    "name": "Session token testing",
    "skill": "web-session",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "session_token_audit"
+   ]
   },
   {
    "id": "TX-2339",
    "name": "Session prediction",
    "skill": "web-session",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "session_token_audit"
+   ]
   },
   {
    "id": "TX-2340",
    "name": "Session cookie tampering",
    "skill": "web-session",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "session_token_audit"
+   ]
   },
   {
    "id": "TX-2364",
    "name": "Remember-me token forgery",
    "skill": "web-session",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "session_token_audit"
+   ]
   },
   {
    "id": "TX-2366",
@@ -9463,29 +9539,41 @@
    "id": "TX-0257",
    "name": "VPN hardening",
    "skill": "vpn-posture",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "vpn_config_audit"
+   ]
   },
   {
    "id": "TX-0258",
    "name": "IPsec policy review",
    "skill": "vpn-posture",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "vpn_config_audit"
+   ]
   },
   {
    "id": "TX-0259",
    "name": "WireGuard key management",
    "skill": "vpn-posture",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "vpn_config_audit"
+   ]
   },
   {
    "id": "TX-0260",
    "name": "SSL VPN posture check",
    "skill": "vpn-posture",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "vpn_config_audit"
+   ]
   },
   {
    "id": "TX-0760",
@@ -9522,22 +9610,31 @@
    "id": "TX-0222",
    "name": "BGP route monitoring",
    "skill": "recon-asn",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "bgp_route_audit"
+   ]
   },
   {
    "id": "TX-0223",
    "name": "BGP hijack detection",
    "skill": "recon-asn",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "bgp_route_audit"
+   ]
   },
   {
    "id": "TX-0224",
    "name": "RPKI validation",
    "skill": "recon-asn",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "bgp_route_audit"
+   ]
   },
   {
    "id": "TX-0225",
@@ -9564,22 +9661,31 @@
    "id": "TX-0997",
    "name": "BGP hijacking",
    "skill": "recon-asn",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "bgp_route_audit"
+   ]
   },
   {
    "id": "TX-1824",
    "name": "BGP infrastructure assessment",
    "skill": "recon-asn",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "bgp_route_audit"
+   ]
   },
   {
    "id": "TX-1827",
    "name": "RPKI infrastructure assessment",
    "skill": "recon-asn",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "bgp_route_audit"
+   ]
   },
   {
    "id": "TX-0237",
@@ -11875,8 +11981,11 @@
    "id": "TX-0106",
    "name": "Conditional access policy design",
    "skill": "identity-policy",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "conditional_access_audit"
+   ]
   },
   {
    "id": "TX-0157",
@@ -11892,15 +12001,21 @@
    "id": "TX-0163",
    "name": "Federation trust review",
    "skill": "identity-policy",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "conditional_access_audit"
+   ]
   },
   {
    "id": "TX-0164",
    "name": "Cross-tenant access review",
    "skill": "identity-policy",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "conditional_access_audit"
+   ]
   },
   {
    "id": "TX-0172",
@@ -11918,6 +12033,7 @@
    "skill": "identity-policy",
    "coverage": "partial",
    "modules": [
+    "conditional_access_audit",
     "oauth_grant_audit"
    ],
    "underrated": false
@@ -12061,8 +12177,11 @@
    "id": "TX-3108",
    "name": "Entra ID B2B collaboration abuse",
    "skill": "identity-policy",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "conditional_access_audit"
+   ]
   },
   {
    "id": "TX-3109",
@@ -12124,8 +12243,11 @@
    "id": "TX-5559",
    "name": "Cross-tenant synchronization abuse",
    "skill": "identity-policy",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "conditional_access_audit"
+   ]
   },
   {
    "id": "TX-5560",
@@ -12532,15 +12654,21 @@
    "id": "TX-0439",
    "name": "Container image scanning",
    "skill": "container-image",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "container_image_scan"
+   ]
   },
   {
    "id": "TX-0567",
    "name": "Container SBOM",
    "skill": "container-image",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "container_image_scan"
+   ]
   },
   {
    "id": "TX-0568",
@@ -12567,10 +12695,11 @@
    "id": "TX-1260",
    "name": "Container scanning",
    "skill": "container-image",
-   "coverage": "partial",
+   "coverage": "covered",
    "modules": [
-    "docker_audit",
-    "dependency_cve"
+    "container_image_scan",
+    "dependency_cve",
+    "docker_audit"
    ],
    "underrated": false
   },
@@ -15850,6 +15979,7 @@
    "skill": "macos",
    "coverage": "partial",
    "modules": [
+    "macos_persist_triage",
     "remote_access_triage"
    ],
    "underrated": false
@@ -15865,8 +15995,11 @@
    "id": "TX-3521",
    "name": "macOS TCC bypass",
    "skill": "macos",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "macos_persist_triage"
+   ]
   },
   {
    "id": "TX-3523",
@@ -15900,8 +16033,11 @@
    "id": "TX-5498",
    "name": "macOS persistence enumerator",
    "skill": "macos",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "macos_persist_triage"
+   ]
   },
   {
    "id": "TX-5499",
@@ -16358,17 +16494,21 @@
    "id": "TX-0209",
    "name": "Network ACL hardening",
    "skill": "netdev",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "netdev_config_audit"
+   ]
   },
   {
    "id": "TX-0210",
    "name": "Firewall rule review",
    "skill": "netdev",
-   "coverage": "partial",
+   "coverage": "covered",
    "modules": [
-    "netpol_audit",
     "gcp_fw_audit",
+    "netdev_config_audit",
+    "netpol_audit",
     "terraform_audit"
    ],
    "underrated": false
@@ -16377,8 +16517,11 @@
    "id": "TX-0211",
    "name": "Firewall rule optimization",
    "skill": "netdev",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "netdev_config_audit"
+   ]
   },
   {
    "id": "TX-0212",
@@ -16386,8 +16529,9 @@
    "skill": "netdev",
    "coverage": "partial",
    "modules": [
-    "netpol_audit",
     "gcp_fw_audit",
+    "netdev_config_audit",
+    "netpol_audit",
     "terraform_audit"
    ],
    "underrated": false
@@ -16436,8 +16580,11 @@
    "id": "TX-1239",
    "name": "Network device hardening",
    "skill": "netdev",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "netdev_config_audit"
+   ]
   },
   {
    "id": "TX-2012",
@@ -17318,17 +17465,21 @@
    "id": "TX-0198",
    "name": "Identity honeytoken deployment",
    "skill": "canary",
-   "coverage": "partial",
-   "needs_external": true,
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "canary_kit"
+   ]
   },
   {
    "id": "TX-0199",
    "name": "Credential canary deployment",
    "skill": "canary",
-   "coverage": "partial",
-   "needs_external": true,
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "canary_kit"
+   ]
   },
   {
    "id": "TX-0280",
@@ -17348,9 +17499,11 @@
    "id": "TX-0283",
    "name": "Canary token deployment",
    "skill": "canary",
-   "coverage": "partial",
-   "needs_external": true,
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "canary_kit"
+   ]
   },
   {
    "id": "TX-0288",
@@ -20678,22 +20831,31 @@
    "id": "TX-0046",
    "name": "Toxic combination analysis",
    "skill": "entitlement",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "entitlement_review"
+   ]
   },
   {
    "id": "TX-0047",
    "name": "SoD conflict detection",
    "skill": "entitlement",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "entitlement_review"
+   ]
   },
   {
    "id": "TX-0124",
    "name": "Service account inventory",
    "skill": "entitlement",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "entitlement_review"
+   ]
   },
   {
    "id": "TX-0143",
@@ -20706,22 +20868,31 @@
    "id": "TX-0144",
    "name": "Orphaned account detection",
    "skill": "entitlement",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "entitlement_review"
+   ]
   },
   {
    "id": "TX-0145",
    "name": "Dormant account detection",
    "skill": "entitlement",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "entitlement_review"
+   ]
   },
   {
    "id": "TX-0194",
    "name": "Entitlement graph analysis",
    "skill": "entitlement",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "entitlement_review"
+   ]
   },
   {
    "id": "TX-0005",

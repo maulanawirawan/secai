@@ -53,6 +53,17 @@ as the compatibility signal.
 - `tests/test_real_windows_export_format.py` runs ten tools against all three
   export shapes.
 
+### Added — wave-18: configuration and access reviews (2 skills, 9 tools)
+
+- `container_image_scan` opens a saved image: secrets in every layer, deleted
+  ones included, values in the build history, setuid programs, and an SBOM.
+- `conditional_access_audit`, `entitlement_review`, `netdev_config_audit`,
+  `vpn_config_audit`, `bgp_route_audit`: the gap in sign-in policies, access
+  lists, network devices, VPN configurations and route announcements.
+- `macos_persist_triage`, `session_token_audit`, and `canary_kit`, which makes
+  own canaries and finds them again in own logs without an outside service.
+- `cors_origin_matrix` (bounded) and `rate_limit_matrix` (exploit-lab tier).
+
 ### Added — one-line install, a demo, and a new front page
 
 - `pyproject.toml`: `uvx --from git+https://github.com/maulanawirawan/secai

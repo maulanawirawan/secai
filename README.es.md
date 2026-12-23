@@ -11,9 +11,9 @@ salida estricto que ambos respetan.
 *Sin prueba, no hay informe.*
 
 [![CI](https://github.com/maulanawirawan/secai/actions/workflows/ci.yml/badge.svg)](https://github.com/maulanawirawan/secai/actions/workflows/ci.yml)
-[![tests](https://img.shields.io/badge/tools-254-brightgreen)](#qué-incluye)
+[![tests](https://img.shields.io/badge/tools-263-brightgreen)](#qué-incluye)
 [![release](https://img.shields.io/badge/release-v0.3.0-blue)](https://github.com/maulanawirawan/secai/releases)
-[![skills](https://img.shields.io/badge/capabilities-374-8A2BE2)](#qué-incluye)
+[![skills](https://img.shields.io/badge/capabilities-385-8A2BE2)](#qué-incluye)
 [![coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/maulanawirawan/secai/gh-pages/coverage-badge.json)](https://github.com/maulanawirawan/secai/actions/workflows/ci.yml)
 [![python](https://img.shields.io/badge/python-3.10%2B-3776AB)](#inicio-rápido)
 [![rust](https://img.shields.io/badge/rust-stable-orange)](#inicio-rápido)
@@ -31,7 +31,7 @@ salida estricto que ambos respetan.
 |---|---|---|
 | Hallazgos sin probar | se reportan | quedan como pistas `L1`, `reportable: false` |
 | Evidencia ausente o rota | a menudo se reporta igual | **sin evidencia, no hay afirmación** — exit 2 (verificado por tests en cada skill de evidencia) |
-| Red | necesita el objetivo para todo | 254 herramientas offline: evidencia entra, veredicto sale, cero red |
+| Red | necesita el objetivo para todo | 263 herramientas offline: evidencia entra, veredicto sale, cero red |
 | Repetibilidad | varía entre ejecuciones | salida determinista + un contrato `findings.json` estricto (Python y Rust, probados entre sí) |
 | Pruebas activas / exploit | a un flag de distancia | con compuertas: tier0 nunca las ejecuta; exploit-lab exige `LAB=1`, loopback o un acuse escrito |
 | Agentes de IA | añadido | pensado para ellos: servidor MCP, `SKILL.md`, `AGENTS.md`, guardia anti-inyección |
@@ -178,12 +178,12 @@ flowchart LR
 
 ## Qué incluye
 
-- **374 scripts de capacidades** en dos familias: **120 skills de
+- **385 scripts de capacidades** en dos familias: **122 skills de
   detección registradas** en `skills/` (recon, postura y exposición —
   cada una es una CLI independiente con clase de seguridad declarada,
   de `read-only` a `state-changing`, y un límite estricto de
   peticiones derivado de ella; el registro es una lista blanca: lo que
-  no está listado no se ejecuta) y **254 herramientas offline** en
+  no está listado no se ejecuta) y **263 herramientas offline** en
   `tools/` (triage de evidencia — 121 portadas de 995 conceptos).
 - **Un núcleo nativo en Rust** en `core-rs/`: `secai validate` revisa
   el contrato, `secai scan` ejecuta escaneos por niveles y genera el
@@ -308,7 +308,7 @@ La parte aburrida, que también es la importante.
 ```
 core/findings.py   el contrato, lado Python
 core-rs/           núcleo nativo: contrato, orquestador, FAO, serve
-skills/            120 skills de detección + registry.json (lista blanca)
+skills/            122 skills de detección + registry.json (lista blanca)
 tools/             planificador, mapa de código, ejecuciones nocturnas,
                    sync de intel, informe PDF, servidor MCP,
                    nivel de prueba bloqueado, objetivo de laboratorio

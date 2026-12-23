@@ -45,10 +45,10 @@ python secai.py list saml   # expect: saml_response_audit
 | **Find account takeover.** Impossible travel, MFA fatigue, device codes, password spray in Entra or Okta sign-ins | `secai run idp_signin_triage --log signins.json` |
 | **Rebuild what ran.** Prefetch, UserAssist, Run dialog, ShimCache, AmCache, then one timeline | `secai run win_exec_artifacts --hive NTUSER.DAT` |
 | **Audit your pipeline.** Shared caches, foreign artifacts, OIDC trust; SBOM from nine lockfile formats | `secai run ci_trust_audit --dir .github/workflows` |
-| **Look into a model file** before you load it | `secai run model_file_scan --path model.pt` |
+| **Look before you load.** Code in AI model files; secrets and old layers in container images | `secai run container_image_scan --image app.tar` |
 | **Turn a lead into proof**, in a lab or with written permission: SSRF filters, CSRF, uploads, cache keys, JWT | `LAB=1 secai run ssrf_filter_matrix --url ...` |
 
-`secai list WORD` finds the rest: 120 detection skills in `skills/` and 254
+`secai list WORD` finds the rest: 122 detection skills in `skills/` and 254
 offline tools in `tools/`, most of which never touch the network. Each has its
 own `--help` that says what it checks, what it does not, and which exit code
 means what.
