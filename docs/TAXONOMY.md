@@ -1,44 +1,67 @@
 # secai taxonomy
 
-A single, de-duplicated catalogue of security technique, tool and capability
-names. It is a coverage map for learning, research, authorised labs and
-building capabilities from scratch: **names only, no procedures or payloads**.
+A single, de-duplicated catalogue of security techniques and capabilities. It is a
+coverage map for learning, research, authorised labs and building from scratch:
+**names only, no procedures or payloads**. Last reviewed: December 2026.
 
 Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 
+## Built from scratch
+
+- No third-party tool, framework or vendor product is listed as something to use.
+  Each entry names the capability itself, so secai can build it with its own code.
+- A product or platform is named only when it is the thing being examined: a target
+  (AWS, Kubernetes, SharePoint), a log source or a file format. Standards, laws,
+  certifications and communities keep their names.
+- Rule and query formats that secai reads or writes itself (Sigma, YARA, KQL, SPL,
+  EQL) are formats, not tools, and stay.
+- Part F lists the engines to build where a capability had no entry of its own.
+
 ## How to read it
 
-- Every entry has a stable ID (`TX-0001` ...). Use the ID when you map an
-  entry to a secai skill or tool later.
-- Each name appears **once**. When the same name also appears in another
-  part, `taxonomy.json` lists those places under `also_in`.
+- Every entry has a stable ID (`TX-0001` ...). IDs are never reused. Use the ID when
+  you map an entry to a secai skill later.
+- Each name appears **once**. When the same name also belongs in another part,
+  `taxonomy.json` lists those places under `also_in`.
 - **(U)** marks an *underrated* entry: rarely discussed, often decisive in real
   engagements.
-- Mapping to existing secai skills, coverage status and gaps are **not done yet**;
-  this file is the list that later work builds on.
+- *Legacy* means replaced or closed to new users but still found in the field.
+  *Discontinued* means shut down or retired. Other notes record a recent change.
+- Mapping to secai skills, coverage status and gaps are **not done yet**; this file is
+  the list that later work builds on.
 
 ## Contents
 
 | Part | Entries |
 |---|---:|
-| [A. Domain taxonomy](#a-domain-taxonomy) | 1000 |
-| [B. Access tiers](#b-access-tiers) | 872 |
-| [C. Extended catalogue](#c-extended-catalogue) | 3328 |
-| [D. Claude-BugHunter capability inventory](#d-claude-bughunter-capability-inventory) | 101 |
-| [E. Certifications and communities](#e-certifications-and-communities) | 128 |
-| **Total** | **5429** |
+| [A. Domain taxonomy](#a-domain-taxonomy) | 990 |
+| [B. Access tiers](#b-access-tiers) | 793 |
+| [C. Extended catalogue](#c-extended-catalogue) | 1,691 |
+| [D. Bug hunting capability inventory](#d-bug-hunting-capability-inventory) | 66 |
+| [E. Certifications and communities](#e-certifications-and-communities) | 116 |
+| [F. Engines to build from scratch](#f-engines-to-build-from-scratch) | 120 |
+| **Total** | **3,776** |
 
 ## Curation notes
 
-- 1662 duplicate sightings were merged into a single entry.
-- 742 generated filler entries were dropped from the extended
-  list: runaway templated series (e.g. one service name appended to dozens of
-  unrelated products), a run of sequential CVE IDs that were not verified, and
-  list markers. The real techniques at the start of each series were kept.
-- 17 managed cloud/SaaS products were left out (they
-  cannot be rebuilt from scratch). Cloud *techniques* are kept.
-- Part D describes the capability areas of the public Claude-BugHunter project
-  in our own words; no text was copied.
+The December 2026 review read all 5,429 earlier entries, retired 1,919 and added
+266. Where a new name, edition or shutdown was looked up, the source is linked next
+to the entry. An entry without a note was judged still valid by reading, not looked up.
+`taxonomy.json` lists every retired ID under `retired`, with the reason and the entries
+that cover it now.
+
+| Reason for retiring | Entries |
+|---|---:|
+| Named a third-party tool, product or library | 1,029 |
+| Same meaning as another entry | 602 |
+| Generated filler (templated series without a real technique behind them) | 226 |
+| No evidence that it exists | 38 |
+| Wrong label | 24 |
+
+- Testing, exploiting and detecting the same weakness are separate entries, because
+  they need different skills.
+- Part D describes capability areas of the public Claude-BugHunter project in our own
+  words; no text was copied. Areas already covered by Parts A to C are not repeated.
 
 ## A. Domain taxonomy
 
@@ -49,7 +72,7 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-0003` Configuration baseline enforcement
 - `TX-0004` CIS benchmark hardening
 - `TX-0005` STIG compliance mapping
-- `TX-0006` NIST CSF profile mapping
+- `TX-0006` NIST CSF 2.0 profile mapping
 - `TX-0007` ISO 27001 control mapping
 - `TX-0008` SOC 2 control mapping
 - `TX-0009` PCI DSS scope reduction
@@ -194,7 +217,7 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-0145` Dormant account detection
 - `TX-0146` Shared account elimination
 - `TX-0147` Local admin password management
-- `TX-0148` LAPS deployment
+- `TX-0148` Windows LAPS deployment
 - `TX-0149` Credential hygiene monitoring
 - `TX-0150` Password spraying detection
 - `TX-0151` Credential stuffing detection
@@ -265,7 +288,7 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-0213` Egress filtering
 - `TX-0214` DNS filtering
 - `TX-0215` DNS sinkholing
-- `TX-0216` DNS over HTTPS monitoring
+- `TX-0216` DNS over HTTPS monitoring **(U)**
 - `TX-0217` DNS over TLS monitoring
 - `TX-0218` DNS tunneling detection
 - `TX-0219` DGA detection
@@ -285,7 +308,7 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-0233` Deep packet inspection
 - `TX-0234` TLS inspection
 - `TX-0235` TLS fingerprinting
-- `TX-0236` JA3/JA4 fingerprinting
+- `TX-0236` JA3/JA4 fingerprinting **(U)**
 - `TX-0237` Certificate transparency monitoring
 - `TX-0238` Certificate pinning
 - `TX-0239` mTLS enforcement
@@ -340,7 +363,7 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-0288` SSH traffic monitoring
 - `TX-0289` WinRM traffic monitoring
 - `TX-0290` WMI traffic monitoring
-- `TX-0291` PsExec traffic detection
+- `TX-0291` Remote service execution traffic detection
 - `TX-0292` SMB relay detection
 - `TX-0293` LLMNR/NBT-NS poisoning detection
 - `TX-0294` mDNS poisoning detection
@@ -368,7 +391,7 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-0313` AMSI integration
 - `TX-0314` AMSI bypass detection
 - `TX-0315` LOLBin monitoring
-- `TX-0316` LOLBAS detection
+- `TX-0316` Living-off-the-land script detection
 - `TX-0317` Living-off-the-land behavior analytics
 - `TX-0318` Process lineage analysis
 - `TX-0319` Parent-child process anomaly detection
@@ -396,7 +419,7 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-0341` Authenticated vulnerability scanning
 - `TX-0342` Agentless vulnerability scanning
 - `TX-0343` Exposure prioritization
-- `TX-0344` CVSS contextual scoring
+- `TX-0344` CVSS v4.0 contextual scoring
 - `TX-0345` EPSS prioritization
 - `TX-0346` KEV catalog tracking
 - `TX-0347` Patch verification
@@ -417,16 +440,15 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-0362` MFT analysis
 - `TX-0363` USN journal analysis
 - `TX-0364` Event log analysis
-- `TX-0365` Sysmon deployment
-- `TX-0366` Sysmon rule tuning
+- `TX-0365` Endpoint system activity event collection
+- `TX-0366` System activity event filter tuning
 - `TX-0367` Windows event forwarding
 - `TX-0368` Audit policy hardening
 - `TX-0369` Advanced audit policy
-- `TX-0370` Linux auditd tuning
-- `TX-0371` eBPF telemetry
+- `TX-0370` Linux auditd tuning **(U)**
+- `TX-0371` eBPF telemetry **(U)**
 - `TX-0372` eBPF security monitoring
-- `TX-0373` Falco rule tuning
-- `TX-0374` OSSEC/Wazuh tuning
+- `TX-0373` Container runtime rule tuning
 - `TX-0375` Host IDS tuning
 - `TX-0376` Fileless malware detection
 - `TX-0377` In-memory execution detection
@@ -451,7 +473,7 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-0396` Credential dumping detection
 - `TX-0397` LSASS protection
 - `TX-0398` Credential Guard enforcement
-- `TX-0399` Device Guard enforcement
+- `TX-0399` Hypervisor-protected code integrity enforcement (HVCI)
 - `TX-0400` Endpoint incident playbook
 
 ### Application & Supply Chain Defense
@@ -471,7 +493,7 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-0413` Typosquatting dependency detection
 - `TX-0414` Malicious package detection
 - `TX-0415` Package provenance verification
-- `TX-0416` Sigstore verification
+- `TX-0416` Keyless artifact signature verification
 - `TX-0417` SLSA level assessment
 - `TX-0418` Reproducible build verification
 - `TX-0419` Build pipeline hardening
@@ -588,8 +610,8 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-0527` SSRF-to-metadata detection
 - `TX-0528` Cloud audit log monitoring
 - `TX-0529` CloudTrail anomaly detection
-- `TX-0530` GuardDuty tuning
-- `TX-0531` Security Hub aggregation
+- `TX-0530` Cloud threat detection tuning
+- `TX-0531` Cloud security finding aggregation
 - `TX-0532` Cloud SIEM ingestion
 - `TX-0533` Cloud DLP
 - `TX-0534` Cloud CASB
@@ -620,10 +642,9 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-0559` Kubernetes secrets management
 - `TX-0560` Kubernetes audit policy
 - `TX-0561` Kubernetes runtime detection
-- `TX-0562` Kubernetes network policy
 - `TX-0563` Kubernetes egress policy
 - `TX-0564` Service mesh authorization
-- `TX-0565` Istio policy review
+- `TX-0565` Service mesh policy review
 - `TX-0566` Container image provenance
 - `TX-0567` Container SBOM
 - `TX-0568` Container vulnerability prioritization
@@ -670,18 +691,13 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-0606` Detection rule lifecycle
 - `TX-0607` Sigma rule conversion
 - `TX-0608` YARA rule deployment
-- `TX-0609` YARA-L detection
-- `TX-0610` KQL detection engineering
-- `TX-0611` Splunk SPL detection
-- `TX-0612` Elastic EQL detection
-- `TX-0613` Sentinel analytics rule tuning
 - `TX-0614` Detection coverage mapping
-- `TX-0615` MITRE ATT&CK mapping
-- `TX-0616` ATT&CK Navigator coverage
+- `TX-0615` MITRE ATT&CK mapping **(U)**
+- `TX-0616` ATT&CK coverage layer generation
 - `TX-0617` Detection gap analysis
 - `TX-0618` Purple team validation
-- `TX-0619` Atomic Red Team validation
-- `TX-0620` Caldera adversary emulation
+- `TX-0619` Atomic technique test validation
+- `TX-0620` Automated adversary emulation
 - `TX-0621` Threat hunting hypothesis design
 - `TX-0622` Hypothesis-driven hunting
 - `TX-0623` Hunt maturity assessment
@@ -732,7 +748,7 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-0668` Kill chain analysis
 - `TX-0669` MITRE ATT&CK group tracking
 - `TX-0670` Threat intel platform tuning
-- `TX-0671` MISP deployment
+- `TX-0671` Threat intelligence sharing platform design
 - `TX-0672` STIX/TAXII integration
 - `TX-0673` Indicator confidence scoring
 - `TX-0674` Indicator sharing governance
@@ -770,7 +786,7 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-0703` OSINT asset discovery
 - `TX-0704` Subdomain enumeration
 - `TX-0705` Certificate transparency enumeration
-- `TX-0706` DNS enumeration
+- `TX-0706` DNS enumeration (A, AAAA, MX, TXT, NS, SOA, CNAME, SRV, CAA, PTR)
 - `TX-0707` Zone transfer testing
 - `TX-0708` Reverse DNS mapping
 - `TX-0709` ASN mapping
@@ -781,9 +797,9 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-0714` CMS fingerprinting
 - `TX-0715` Web server fingerprinting
 - `TX-0716` WAF fingerprinting
-- `TX-0717` CDN origin discovery
+- `TX-0717` CDN origin discovery (DNS history, email headers, certificates, subdomains)
 - `TX-0718` Cloud bucket enumeration
-- `TX-0719` GitHub secret hunting
+- `TX-0719` Public repository secret hunting
 - `TX-0720` Code repository reconnaissance
 - `TX-0721` Paste site reconnaissance
 - `TX-0722` Social media reconnaissance
@@ -794,7 +810,7 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-0727` Credential leak reconnaissance
 - `TX-0728` Dark web reconnaissance
 - `TX-0729` Domain squatting reconnaissance
-- `TX-0730` Typosquatting reconnaissance
+- `TX-0730` Typosquatting reconnaissance **(U)**
 - `TX-0731` Brand impersonation reconnaissance
 - `TX-0732` Supply chain reconnaissance
 - `TX-0733` Vendor reconnaissance
@@ -805,11 +821,11 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-0738` Parameter discovery
 - `TX-0739` Hidden directory discovery
 - `TX-0740` Content discovery
-- `TX-0741` Virtual host discovery
+- `TX-0741` Virtual host discovery **(U)**
 - `TX-0742` DNS history analysis
 - `TX-0743` Passive DNS pivoting
 - `TX-0744` WHOIS pivoting
-- `TX-0745` Favicon hash pivoting
+- `TX-0745` Favicon hash pivoting **(U)**
 - `TX-0746` TLS certificate pivoting
 - `TX-0747` JARM fingerprinting
 - `TX-0748` HTTP fingerprinting
@@ -856,7 +872,7 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-0789` MFA phishing simulation
 - `TX-0790` Device code phishing simulation
 - `TX-0791` Consent phishing simulation
-- `TX-0792` QR code phishing simulation
+- `TX-0792` QR code phishing simulation **(U)**
 - `TX-0793` Calendar invite phishing simulation
 - `TX-0794` File sharing phishing simulation
 - `TX-0795` Cloud notification phishing simulation
@@ -930,19 +946,17 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-0860` Template injection exploitation
 - `TX-0861` LDAP injection exploitation
 - `TX-0862` NoSQL injection exploitation
-- `TX-0863` Object injection exploitation
 - `TX-0864` Business logic exploitation
-- `TX-0865` Race window exploitation
 - `TX-0866` Authentication bypass
 - `TX-0867` Authorization bypass
-- `TX-0868` Session fixation
+- `TX-0868` Session fixation **(U)**
 - `TX-0869` Session hijacking
 - `TX-0870` Token replay
 - `TX-0871` Credential replay
 - `TX-0872` Pass-the-hash
 - `TX-0873` Pass-the-ticket
-- `TX-0874` Kerberoasting
-- `TX-0875` AS-REP roasting
+- `TX-0874` Kerberoasting **(U)**
+- `TX-0875` AS-REP roasting **(U)**
 - `TX-0876` DCSync
 - `TX-0877` DCShadow
 - `TX-0878` Golden ticket
@@ -964,9 +978,8 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-0894` SSH lateral movement
 - `TX-0895` WinRM lateral movement
 - `TX-0896` WMI lateral movement
-- `TX-0897` PsExec lateral movement
 - `TX-0898` Scheduled task lateral movement
-- `TX-0899` Service lateral movement
+- `TX-0899` Remote service execution lateral movement
 - `TX-0900` Post-exploitation playbook
 
 ### Specialized, Weaponized Access & Advanced Tradecraft
@@ -1046,7 +1059,7 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-0973` POS malware
 - `TX-0974` Carding infrastructure
 - `TX-0975` Botnet command and control
-- `TX-0976` Domain fronting
+- `TX-0976` Domain fronting<br>*Legacy.* Most large CDNs now reject a mismatched SNI and Host header, so it only works on providers that do not check.
 - `TX-0977` Fast flux
 - `TX-0978` DGA C2
 - `TX-0979` DNS tunneling C2
@@ -1084,7 +1097,6 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-1004` Scan policy optimization
 - `TX-1005` Vulnerability deduplication
 - `TX-1006` Vulnerability normalization
-- `TX-1007` EPSS-based prioritization
 - `TX-1008` Exploit maturity scoring
 - `TX-1009` Reachability analysis
 - `TX-1010` Attack path-based prioritization
@@ -1094,7 +1106,6 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-1014` Vulnerability verification workflow
 - `TX-1015` Manual vulnerability reproduction
 - `TX-1016` Proof-of-concept validation
-- `TX-1017` Patch verification testing
 - `TX-1018` Mitigation verification
 - `TX-1019` Compensating control validation
 - `TX-1020` Vulnerability exception review
@@ -1104,7 +1115,6 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-1024` Regression vulnerability detection
 - `TX-1025` Dependency vulnerability correlation
 - `TX-1026` SBOM vulnerability mapping
-- `TX-1027` VEX document authoring
 - `TX-1028` Container vulnerability triage
 - `TX-1029` Cloud vulnerability triage
 - `TX-1030` Firmware vulnerability triage
@@ -1132,7 +1142,7 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-1049` Section entropy analysis
 - `TX-1050` Resource section analysis
 - `TX-1051` Digital signature verification
-- `TX-1052` YARA rule authoring
+- `TX-1052` YARA rule authoring **(U)**
 - `TX-1053` YARA rule testing
 - `TX-1054` IOC extraction
 - `TX-1055` Network IOC extraction
@@ -1202,7 +1212,6 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-1116` RTTI analysis
 - `TX-1117` Exception handler analysis
 - `TX-1118` Anti-disassembly technique identification
-- `TX-1119` Anti-debug technique identification
 - `TX-1120` Control flow obfuscation analysis
 - `TX-1121` Data flow obfuscation analysis
 - `TX-1122` VM-based obfuscation analysis
@@ -1214,9 +1223,7 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-1128` Kernel module reverse engineering
 - `TX-1129` UEFI module reverse engineering
 - `TX-1130` BIOS reverse engineering
-- `TX-1131` Embedded firmware extraction
 - `TX-1132` JTAG-based firmware extraction
-- `TX-1133` SPI flash extraction
 - `TX-1134` Bootloader analysis
 - `TX-1135` Crypto routine reverse engineering
 - `TX-1136` Licensing routine analysis
@@ -1229,8 +1236,8 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-1143` Concolic execution analysis
 - `TX-1144` Taint analysis
 - `TX-1145` Emulation-based analysis
-- `TX-1146` Unicorn-based emulation
-- `TX-1147` Qiling-based emulation
+- `TX-1146` CPU-level code emulation
+- `TX-1147` OS-level binary emulation
 - `TX-1148` Firmware emulation
 - `TX-1149` Hardware-in-the-loop RE
 - `TX-1150` Protocol fuzzing from RE
@@ -1244,7 +1251,6 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-1158` Go binary RE
 - `TX-1159` Rust binary RE
 - `TX-1160` C++ vtable RE
-- `TX-1161` C++ RTTI RE
 - `TX-1162` Malware unpacking via debugger
 - `TX-1163` Manual unpacking
 - `TX-1164` Dump-and-rebuild
@@ -1255,38 +1261,25 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 
 #### Detection Engineering
 
-- `TX-1169` Detection-as-code workflow
-- `TX-1170` Sigma rule authoring
-- `TX-1171` YARA-L rule authoring
-- `TX-1172` KQL detection authoring
-- `TX-1173` SPL detection authoring
-- `TX-1174` EQL detection authoring
-- `TX-1175` Elastic detection rule tuning
-- `TX-1176` Splunk correlation search tuning
-- `TX-1177` ATT&CK coverage assessment
-- `TX-1178` ATT&CK Navigator mapping
+- `TX-1170` Sigma rule authoring **(U)**
+- `TX-1171` YARA-L rule authoring **(U)**
+- `TX-1172` KQL detection authoring **(U)**
+- `TX-1173` SPL detection authoring **(U)**
+- `TX-1174` EQL detection authoring **(U)**
+- `TX-1176` Correlation rule tuning
 - `TX-1179` Detection validation testing
-- `TX-1180` Purple team detection validation
 - `TX-1181` Detection rule regression testing
 - `TX-1182` Detection rule performance tuning
-- `TX-1183` Detection false positive tuning
 - `TX-1184` Detection false negative hunting
 - `TX-1185` Alert enrichment
-- `TX-1186` Alert fatigue analysis
 - `TX-1187` Behavioral detection authoring
-- `TX-1188` Anomaly detection baseline
-- `TX-1189` UEBA rule tuning
-- `TX-1190` Hunt query library authoring
-- `TX-1191` Hunt playbook authoring
 - `TX-1192` IOC-based hunting
 - `TX-1193` TTP-based hunting
 - `TX-1194` Behavioral hunting
 - `TX-1195` Anomaly hunting
 - `TX-1196` Baseline deviation hunting
 - `TX-1197` Log source onboarding
-- `TX-1198` Log enrichment pipeline
 - `TX-1199` Log parsing rule authoring
-- `TX-1200` Log retention design
 
 #### Forensics & Incident Response
 
@@ -1295,11 +1288,8 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-1203` Jump list analysis
 - `TX-1204` LNK file analysis
 - `TX-1205` Registry hive analysis
-- `TX-1206` Sysmon log analysis
-- `TX-1207` Windows event forwarding analysis
-- `TX-1208` Linux auditd analysis
+- `TX-1206` System activity event log analysis
 - `TX-1209` Journald analysis
-- `TX-1210` eBPF telemetry analysis
 - `TX-1211` macOS unified log analysis
 - `TX-1212` Browser artifact analysis
 - `TX-1213` Email artifact analysis
@@ -1312,50 +1302,16 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-1220` Anti-forensic detection
 - `TX-1221` Timestomping detection
 - `TX-1222` Log tampering detection
-- `TX-1223` Incident severity classification
-- `TX-1224` Incident commander workflow
 - `TX-1225` IR playbook authoring
-- `TX-1226` IR tabletop exercise
 - `TX-1227` Containment playbook authoring
 - `TX-1228` Eradication playbook authoring
 - `TX-1229` Recovery playbook authoring
 - `TX-1230` Post-incident review
 - `TX-1231` Evidence preservation workflow
 
-#### Threat Intelligence
-
-- `TX-1232` IOC confidence scoring
-- `TX-1233` TTP intelligence authoring
-- `TX-1234` ATT&CK group tracking
-- `TX-1235` MISP deployment & tuning
-- `TX-1236` Vulnerability intelligence tracking
-- `TX-1237` Exploit intelligence tracking
-
 #### Hardening & Configuration
 
-- `TX-1238` STIG compliance hardening
 - `TX-1239` Network device hardening
-- `TX-1240` ACL hardening
-
-#### Application & Supply Chain Defense
-
-- `TX-1241` Threat modeling (STRIDE)
-- `TX-1242` Threat modeling (PASTA)
-- `TX-1243` Threat modeling (LINDDUN)
-- `TX-1244` Secure coding standard authoring
-- `TX-1245` IAST integration
-- `TX-1246` RASP tuning
-- `TX-1247` Session management review
-
-#### Governance & Compliance
-
-- `TX-1248` GDPR DPIA
-- `TX-1249` DR plan validation
-- `TX-1250` BCP tabletop exercise
-- `TX-1251` SBOM governance
-- `TX-1252` HBOM governance
-- `TX-1253` KRI/KPI design
-- `TX-1254` DLP policy design
 
 ### Red team access
 
@@ -1400,7 +1356,6 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-1291` Captcha bypass testing
 - `TX-1292` Input validation testing
 - `TX-1293` Output encoding testing
-- `TX-1294` Business logic testing
 - `TX-1295` BOLA testing
 - `TX-1296` BFLA testing
 - `TX-1297` Mass assignment testing
@@ -1410,7 +1365,6 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-1301` CORS misconfiguration testing
 - `TX-1302` CSP bypass testing
 - `TX-1303` HTTP request smuggling testing
-- `TX-1304` HTTP desync testing
 - `TX-1305` Cache poisoning testing
 - `TX-1306` Host header injection testing
 - `TX-1307` WebSocket testing
@@ -1436,13 +1390,12 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-1321` Unconstrained delegation abuse
 - `TX-1322` Constrained delegation abuse
 - `TX-1323` Resource-based constrained delegation abuse
-- `TX-1324` PrinterBug abuse
-- `TX-1325` PetitPotam abuse
+- `TX-1324` PrinterBug abuse (MS-RPRN coercion) **(U)**
+- `TX-1325` PetitPotam abuse (MS-EFSRPC coercion) **(U)**
 - `TX-1326` Zerologon exploitation
 - `TX-1327` NoPac exploitation
 - `TX-1328` PrintNightmare exploitation
-- `TX-1329` ADCS abuse
-- `TX-1330` ESC1–ESC8 template abuse
+- `TX-1329` AD CS abuse (ESC1-ESC17)
 - `TX-1331` Shadow credentials
 - `TX-1332` DPAPI abuse
 - `TX-1333` LAPS abuse
@@ -1451,7 +1404,7 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-1336` Forest enumeration
 - `TX-1337` Trust enumeration
 - `TX-1338` Session enumeration
-- `TX-1339` BloodHound path analysis
+- `TX-1339` Active Directory attack path graph analysis
 - `TX-1340` Attack path mapping
 - `TX-1341` UAC bypass
 - `TX-1342` Token impersonation
@@ -1460,7 +1413,7 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-1345` Scheduled task abuse
 - `TX-1346` WMI abuse
 - `TX-1347` WinRM abuse
-- `TX-1348` PsExec abuse
+- `TX-1348` Remote service execution abuse
 - `TX-1349` Remote registry abuse
 
 #### Cloud & Container Pentesting
@@ -1563,7 +1516,7 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-1439` DLL search order hijacking
 - `TX-1440` COM hijacking
 - `TX-1441` LOLBin abuse
-- `TX-1442` LOLBAS abuse
+- `TX-1442` Living-off-the-land script abuse
 - `TX-1443` Living-off-the-land behavior
 - `TX-1444` Fileless execution
 - `TX-1445` In-memory execution
@@ -1579,20 +1532,16 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 #### Adversary Emulation
 
 - `TX-1454` Threat actor emulation
-- `TX-1455` APT emulation
 - `TX-1456` Ransomware emulation
 - `TX-1457` Insider threat emulation
 - `TX-1458` Supply chain attack emulation
-- `TX-1459` Atomic Red Team execution
 - `TX-1460` MITRE ATT&CK technique emulation
 - `TX-1461` Purple team exercise design
-- `TX-1462` Red-blue-purple exercise design
 - `TX-1463` Detection validation via emulation
 - `TX-1464` Control validation via emulation
 - `TX-1465` Assumed breach exercise
 - `TX-1466` Full-scope red team engagement
 - `TX-1467` Objective-based red team
-- `TX-1468` Goal-oriented red team
 - `TX-1469` Continuous red team
 - `TX-1470` Automated red team
 - `TX-1471` Attack simulation
@@ -1670,7 +1619,6 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-1535` UEFI analysis
 - `TX-1536` UEFI module analysis
 - `TX-1537` UEFI DXE driver analysis
-- `TX-1538` UEFI variable abuse analysis
 - `TX-1539` BIOS analysis
 - `TX-1540` SMM analysis
 - `TX-1541` ACPI table analysis
@@ -1679,27 +1627,9 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-1544` BMC analysis
 - `TX-1545` IPMI analysis
 - `TX-1546` Redfish analysis
-- `TX-1547` JTAG access
-- `TX-1548` SWD access
 - `TX-1549` Chip-off extraction
-- `TX-1550` Fault injection
 - `TX-1551` EMFI
 - `TX-1552` Rogue hardware implant detection
-- `TX-1553` USB implant analysis
-- `TX-1554` BadUSB analysis
-- `TX-1555` Cable implant analysis
-- `TX-1556` Keyboard implant analysis
-- `TX-1557` Mouse implant analysis
-- `TX-1558` Monitor implant analysis
-- `TX-1559` Printer implant analysis
-- `TX-1560` Network tap implant analysis
-- `TX-1561` Optical tap analysis
-- `TX-1562` Covert listening device analysis
-- `TX-1563` RF implant analysis
-- `TX-1564` Cellular implant analysis
-- `TX-1565` Secure Boot bypass analysis
-- `TX-1566` Measured Boot bypass analysis
-- `TX-1567` TPM attestation bypass analysis
 - `TX-1568` TPM firmware analysis
 - `TX-1569` Microcode analysis
 - `TX-1570` Silicon errata analysis
@@ -1722,7 +1652,6 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 #### RF / Wireless / GNSS Specialized
 
 - `TX-1583` RF signal analysis
-- `TX-1584` POS malware analysis
 - `TX-1585` Satellite uplink analysis
 - `TX-1586` Satellite downlink analysis
 - `TX-1587` VSAT security assessment
@@ -1751,7 +1680,7 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-1610` Wi-Fi 6/7 security assessment
 - `TX-1611` Evil twin detection
 - `TX-1612` Karma attack analysis
-- `TX-1613` Wi-Fi Pineapple analysis
+- `TX-1613` Rogue wireless audit device analysis
 
 #### Advanced Persistence & Implant
 
@@ -1772,7 +1701,6 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-1628` Container host implant persistence
 - `TX-1629` Cloud hypervisor persistence
 - `TX-1630` Cloud control plane persistence
-- `TX-1631` Supply chain implant
 - `TX-1632` Build system implant
 - `TX-1633` CI/CD implant
 - `TX-1634` Package repository implant
@@ -1803,7 +1731,7 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-1656` VEX forgery simulation
 - `TX-1657` Provenance forgery simulation
 - `TX-1658` SLSA bypass simulation
-- `TX-1659` Sigstore bypass simulation
+- `TX-1659` Keyless signing bypass simulation
 - `TX-1660` Container image tampering simulation
 - `TX-1661` Registry poisoning simulation
 - `TX-1662` Admission controller bypass simulation
@@ -1819,7 +1747,6 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 #### Zero-Day & Advanced Vulnerability Research
 
 - `TX-1671` Zero-day vulnerability research
-- `TX-1672` Patch diffing for 0-day
 - `TX-1673` N-day exploit development
 - `TX-1674` Fuzzing campaign design
 - `TX-1675` Hypervisor fuzzing
@@ -1844,8 +1771,6 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-1694` Persistent fuzzing
 - `TX-1695` Distributed fuzzing
 - `TX-1696` Continuous fuzzing
-- `TX-1697` OSS-Fuzz integration
-- `TX-1698` ClusterFuzz integration
 - `TX-1699` Bug bounty triage
 - `TX-1700` CVE assignment workflow
 - `TX-1701` Coordinated disclosure workflow
@@ -2002,7 +1927,7 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-1837` Market data infrastructure assessment
 - `TX-1838` Crypto exchange infrastructure assessment
 - `TX-1839` Blockchain node assessment
-- `TX-1840` Smart contract audit (advanced)
+- `TX-1840` Smart contract audit
 - `TX-1841` Cross-chain bridge assessment
 - `TX-1842` Wallet infrastructure assessment
 - `TX-1843` Custody infrastructure assessment
@@ -2045,50 +1970,29 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 
 #### Passive Recon
 
-- `TX-1873` DNS enumeration (A, AAAA, MX, TXT, NS, SOA, CNAME, SRV, CAA, PTR)
-- `TX-1874` Subdomain enumeration: passive (crt.sh, SecurityTrails, VirusTotal, Shodan, Censys, FOFA, Netlas, ZoomEye, BinaryEdge, FullHunt, Chaos)
-- `TX-1875` Certificate Transparency log mining
-- `TX-1876` Wayback Machine / archive.today / Common Crawl
-- `TX-1877` GitHub dorking (org:*, filename:*, extension:*, secret scanning)
-- `TX-1878` GitLab / Bitbucket / Gitea public repo mining
-- `TX-1879` Google dorking (inurl, intitle, filetype, site, cache, related)
-- `TX-1880` Bing / Yandex / DuckDuckGo dorking
-- `TX-1881` Shodan dorks (http.title, http.favicon.hash, ssl.cert.subject, product, port, vuln)
-- `TX-1882` Censys queries (services.http.response.html_title, services.tls.certificates)
-- `TX-1883` FOFA syntax (app=, body=, header=, cert=, protocol=)
-- `TX-1884` Favicon hash fingerprinting (mmh3)
-- `TX-1885` TLS certificate fingerprinting (JA3/JA3S/JA4/JA4S)
-- `TX-1886` ASN enumeration (bgp.he.net, bgpview.io, Hurricane Electric)
-- `TX-1887` IP range discovery via ASN
-- `TX-1888` Reverse WHOIS (whoisxmlapi, viewdns, domainbigdata)
-- `TX-1889` Reverse IP lookup (yougetsignal, viewdns, hackertarget)
-- `TX-1890` Email harvesting (hunter.io, phonebook.cz, skrapp, voilanorbert)
-- `TX-1891` Breach data lookup (HIBP, DeHashed, LeakCheck, Snusbase, IntelX)
-- `TX-1892` Paste site monitoring (Pastebin, Ghostbin, Rentry, dpaste)
-- `TX-1893` Social media OSINT (Sherlock, Maigret, WhatsMyName, Blackbird)
+- `TX-1874` Passive subdomain enumeration
+- `TX-1876` Web archive mining
+- `TX-1877` Public code search dorking
+- `TX-1879` Search engine dorking<br>Google removed the cache: operator in 2024; use a web archive for old copies. ([source](https://searchengineland.com/google-search-completely-kills-the-cache-feature-446904))
+- `TX-1881` Internet-wide scan data querying
+- `TX-1884` Favicon hash fingerprinting (MurmurHash3)
+- `TX-1888` Reverse WHOIS lookup
+- `TX-1889` Reverse IP lookup
+- `TX-1890` Email address harvesting
 - `TX-1894` Username enumeration across platforms
-- `TX-1895` Face recognition OSINT (PimEyes, Yandex Images, FaceCheck.ID)
-- `TX-1896` Geolocation from image (SunCalc, GeoSpy, Bellingcat toolkit)
-- `TX-1897` EXIF metadata extraction (exiftool, metagoofil)
-- `TX-1898` Document metadata mining (FOCA, metagoofil, pdfinfo)
-- `TX-1899` Job posting mining (LinkedIn, Indeed, Glassdoor — tech stack leak)
-- `TX-1900` Tech stack leak from job ads
-- `TX-1901` Employee enumeration (LinkedIn, RocketReach, Apollo, Lusha)
+- `TX-1895` Face recognition OSINT
+- `TX-1896` Image geolocation
+- `TX-1897` EXIF metadata extraction
+- `TX-1898` Document metadata mining
+- `TX-1899` Job posting mining for tech stack and internal tool names **(U)**
 - `TX-1902` Organizational chart reconstruction
-- `TX-1903` Code leak from public repos (TruffleHog, gitleaks, GitLeaks, ggshield)
 - `TX-1904` Secret scanning in CI logs
-- `TX-1905` S3 bucket enumeration (S3Scanner, bucket-stream, GrayhatWarfare)
 - `TX-1906` Azure blob enumeration
-- `TX-1907` GCS bucket enumeration
 - `TX-1908` Firebase database enumeration
 - `TX-1909` Cloud storage misconfig discovery
-- `TX-1910` Mobile app store recon (apkpure, apkmirror, iTunes lookup API)
-- `TX-1911` Package registry recon (npm, PyPI, Maven, NuGet, RubyGems)
-- `TX-1912` Typosquatting discovery (dnstwist, urlcrazy)
-- `TX-1913` Domain similarity (dnstwist, URLCrazy, Catphish)
+- `TX-1911` Package registry reconnaissance
+- `TX-1913` Domain similarity scoring
 - `TX-1914` Homoglyph / IDN homograph detection
-- `TX-1915` Brand monitoring (mention.com, Brand24)
-- `TX-1916` Dark web monitoring (Have I Been Pwned, Intelligence X, DarkOwl, Recorded Future)
 - `TX-1917` Telegram channel OSINT
 - `TX-1918` Discord server OSINT
 - `TX-1919` Mastodon / Fediverse OSINT
@@ -2096,184 +2000,98 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-1921` Sitemap.xml / robots.txt analysis
 - `TX-1922` Security.txt / humans.txt analysis
 - `TX-1923` Well-known URI enumeration (/.well-known/*)
-- `TX-1924` Cloudflare bypass via origin discovery
-- `TX-1925` Origin IP discovery (DNS history, email headers, SSL cert, subdomain)
-- `TX-1926` Favicon hash pivot across Shodan/Censys/FOFA **(U)**
 - `TX-1927` JARM hash clustering to find shared infrastructure **(U)**
 - `TX-1928` Certificate transparency + SAN extraction to find non-proxied subdomains **(U)**
-- `TX-1929` DNS history via SecurityTrails to find the origin IP **(U)**
-- `TX-1930` Wayback Machine to find removed endpoints that still respond **(U)**
-- `TX-1931` GitHub commit history for reverted secrets **(U)**
-- `TX-1932` npm/PyPI typosquat monitoring **(U)**
-- `TX-1933` Reverse image search via Yandex (better than Google for faces) **(U)**
-- `TX-1934` Job posting mining for tech stack and internal tool names **(U)**
-- `TX-1935` RSS feeds to monitor changes on target pages **(U)**
+- `TX-1929` Origin IP discovery through DNS history **(U)**
+- `TX-1930` Web archive replay to find removed endpoints that still respond **(U)**
+- `TX-1931` Commit history mining for reverted secrets **(U)**
+- `TX-1932` Package registry typosquat monitoring **(U)**
+- `TX-1933` Reverse image search **(U)**
+- `TX-1935` Target page change monitoring through feeds **(U)**
 
 #### Active Recon
 
-- `TX-1936` Port scanning (nmap, masscan, rustscan, naabu, zmap)
-- `TX-1937` Service version detection (nmap -sV)
-- `TX-1938` OS fingerprinting (nmap -O)
-- `TX-1939` Banner grabbing (netcat, curl, nc)
+- `TX-1936` Port scanning
+- `TX-1937` Service version detection
+- `TX-1938` OS fingerprinting
 - `TX-1940` TCP SYN scan, ACK scan, FIN scan, NULL scan, XMAS scan
 - `TX-1941` UDP scanning
-- `TX-1942` Idle scan (zombie host)
+- `TX-1942` Idle scan (zombie host) **(U)**
 - `TX-1943` Decoy scan
 - `TX-1944` Fragment scan
-- `TX-1945` Firewall rule inference (nmap --reason)
-- `TX-1946` Traceroute (tcp, udp, icmp, paris-traceroute)
-- `TX-1947` MTR
+- `TX-1945` Firewall rule inference
+- `TX-1946` Traceroute (TCP, UDP, ICMP, Paris)
+- `TX-1947` Path latency and loss tracing
 - `TX-1948` Path MTU discovery
 - `TX-1949` ICMP type enumeration
-- `TX-1950` SNMP enumeration (snmpwalk, onesixtyone, snmp-check)
-- `TX-1951` LDAP enumeration (ldapsearch, ldapdomaindump)
-- `TX-1952` SMB enumeration (enum4linux, smbclient, smbmap, CrackMapExec)
-- `TX-1953` NFS enumeration (showmount, rpcinfo)
-- `TX-1954` RPC enumeration (rpcclient, rpcinfo)
-- `TX-1955` NetBIOS enumeration (nbtscan, nmblookup)
-- `TX-1956` mDNS enumeration (avahi-browse, dns-sd)
+- `TX-1955` NetBIOS enumeration
+- `TX-1956` mDNS enumeration
 - `TX-1957` SSDP enumeration
 - `TX-1958` UPnP enumeration
 - `TX-1959` WSD enumeration
 - `TX-1960` SMB share enumeration
-- `TX-1961` FTP enumeration (anonymous login, banner)
-- `TX-1962` SSH enumeration (banner, key exchange algorithms)
 - `TX-1963` Telnet enumeration
-- `TX-1964` SMTP enumeration (VRFY, EXPN, RCPT)
 - `TX-1965` IMAP/POP3 enumeration
-- `TX-1966` DNS zone transfer (AXFR, IXFR)
-- `TX-1967` DNS brute force (dnsrecon, dnsenum, fierce, amass, subfinder, assetfinder, findomain)
-- `TX-1968` DNS permutation (altdns, dnsgen, gotator)
-- `TX-1969` Virtual host discovery (ffuf, gobuster vhost, wfuzz)
-- `TX-1970` Web content discovery (ffuf, gobuster, feroxbuster, dirsearch, dirb, wfuzz, katana)
-- `TX-1971` Recursive content discovery
-- `TX-1972` Parameter discovery (arjun, paramspider, x8)
-- `TX-1973` API endpoint discovery (kiterunner, ffuf, postman)
+- `TX-1967` DNS brute force
+- `TX-1968` DNS permutation **(U)**
+- `TX-1971` Recursive content discovery **(U)**
 - `TX-1974` GraphQL introspection
-- `TX-1975` Swagger/OpenAPI discovery
 - `TX-1976` WADL discovery
-- `TX-1977` WSDL discovery
-- `TX-1978` JavaScript file enumeration (LinkFinder, JSFinder, subjs, xnLinkFinder)
-- `TX-1979` Source map discovery (.map files)
-- `TX-1980` Idle scan to find hosts usable as zombies **(U)**
-- `TX-1981` DNS permutation to find staging/dev subdomains **(U)**
-- `TX-1982` Virtual host brute-forcing via the Host header (not just subdomains) **(U)**
+- `TX-1978` JavaScript file enumeration
+- `TX-1979` Source map discovery (.map files) **(U)**
 - `TX-1983` Parameter mining from JavaScript bundles **(U)**
-- `TX-1984` Source map discovery (often leaks the original source code) **(U)**
-- `TX-1985` Recursive directory brute-forcing with a depth limit **(U)**
 - `TX-1986` HTTP/2 rapid reset fingerprinting **(U)**
 - `TX-1987` TLS ALPN negotiation fingerprinting **(U)**
 - `TX-1988` Favicon hash brute-forcing to find hidden admin panels **(U)**
-
-#### Tools (Recon)
-
-- `TX-1989` amass, subfinder, assetfinder, findomain, dnsx, shuffledns, puredns, massdns
-- `TX-1990` httpx, httprobe, aquatone, gowitness, eyewitness
-- `TX-1991` nuclei, naabu, katana, gau, waybackurls, hakrawler, gospider
-- `TX-1992` ffuf, gobuster, feroxbuster, dirsearch, wfuzz, dirb
-- `TX-1993` arjun, paramspider, x8, kiterunner
-- `TX-1994` nmap, masscan, rustscan, zmap, naabu
-- `TX-1995` theHarvester, recon-ng, spiderfoot, maltego, osintframework
-- `TX-1996` Shodan CLI, Censys CLI, FOFA CLI
-- `TX-1997` TruffleHog, gitleaks, ggshield, detect-secrets
-- `TX-1998` dnstwist, URLCrazy, Catphish
-- `TX-1999` Sherlock, Maigret, WhatsMyName
-- `TX-2000` exiftool, metagoofil, FOCA
-- `TX-2001` LinkFinder, JSFinder, subjs, xnLinkFinder
-- `TX-2002` gau (GetAllUrls) — kombinasi wayback + otx + commoncrawl **(U)**
-- `TX-2003` waymore — more complete than waybackurls **(U)**
-- `TX-2004` unfurl — parsing URL query **(U)**
-- `TX-2005` qsreplace — replace query values for fuzzing **(U)**
-- `TX-2006` interactsh — OOB interaction detection **(U)**
-- `TX-2007` dnsx — DNS toolkit cepat **(U)**
-- `TX-2008` notify — Slack/Discord notifications for new findings **(U)**
 
 ### Network & Infrastructure
 
 #### Network Attack Techniques
 
-- `TX-2009` ARP spoofing (bettercap, arpspoof, ettercap)
-- `TX-2010` ARP poisoning
+- `TX-2009` ARP spoofing
 - `TX-2011` MAC flooding
-- `TX-2012` VLAN hopping (double tagging, switch spoofing)
+- `TX-2012` VLAN hopping (double tagging, switch spoofing) **(U)**
 - `TX-2013` STP manipulation
 - `TX-2014` DHCP starvation
 - `TX-2015` DHCP spoofing / rogue DHCP
 - `TX-2016` DNS spoofing / cache poisoning
 - `TX-2017` DNS rebinding
-- `TX-2018` LLMNR poisoning (Responder)
-- `TX-2019` NBT-NS poisoning (Responder)
+- `TX-2018` LLMNR poisoning
+- `TX-2019` NBT-NS poisoning
 - `TX-2020` mDNS poisoning
-- `TX-2021` WPAD hijacking
-- `TX-2022` SMB relay (Responder + ntlmrelayx)
+- `TX-2021` WPAD hijacking **(U)**
+- `TX-2022` SMB relay
 - `TX-2023` NTLM relay
 - `TX-2024` Kerberos relay
 - `TX-2025` LDAP relay
-- `TX-2026` IPv6 router advertisement spoofing (mitm6)
+- `TX-2026` IPv6 router advertisement spoofing **(U)**
 - `TX-2027` IPv6 neighbor discovery spoofing
 - `TX-2028` SLAAC attack
 - `TX-2029` ICMP redirect
 - `TX-2030` TCP hijacking
 - `TX-2031` MITM via ARP
 - `TX-2032` MITM via rogue AP
-- `TX-2033` MITM via proxy (Burp, mitmproxy, Charles)
-- `TX-2034` SSL stripping (sslstrip, bettercap)
+- `TX-2033` MITM via proxy
+- `TX-2034` SSL stripping
 - `TX-2035` HSTS bypass
 - `TX-2036` Downgrade attack
-- `TX-2037` BGP hijacking (theoretical)
 - `TX-2038` Route injection
-- `TX-2039` mitm6 + ntlmrelayx combo against Active Directory **(U)**
-- `TX-2040` Responder + ntlmrelayx for SMB relay to LDAP **(U)**
-- `TX-2041` WPAD hijack for proxy config poisoning **(U)**
-- `TX-2042` DNS rebinding to bypass SSRF filters **(U)**
-- `TX-2043` IPv6 RA spoofing to become the default gateway **(U)**
-- `TX-2044` VLAN double tagging to bypass segmentation **(U)**
+- `TX-2039` DHCPv6 spoofing with NTLM relay against Active Directory **(U)**
+- `TX-2040` LLMNR poisoning with SMB-to-LDAP relay **(U)**
 - `TX-2045` STP root bridge takeover **(U)**
 - `TX-2046` DHCP option 121 injection (classless static route) **(U)**
-- `TX-2047` NTLM relay to AD CS (ESC8) **(U)**
 - `TX-2048` NTLM relay to LDAP to create a machine account **(U)**
-
-#### Network Tools
-
-- `TX-2049` Wireshark, tshark, tcpdump, dumpcap
-- `TX-2050` Scapy, hping3, nping
-- `TX-2051` Bettercap, ettercap, arpspoof, mitmproxy
-- `TX-2052` Responder, ntlmrelayx, mitm6
-- `TX-2053` Burp Suite, ZAP, Charles, Fiddler
-- `TX-2054` netcat, socat, ncat, cryptcat
-- `TX-2055` proxychains, proxychains-ng
-- `TX-2056` chisel, ligolo-ng, gost, socat
-- `TX-2057` sshuttle, ssh -D, ssh -L, ssh -R
-- `TX-2058` iodine, dnscat2, dns2tcp
-- `TX-2059` ligolo-ng — modern tunneling, more stable than chisel **(U)**
-- `TX-2060` gost — multi-protocol proxy **(U)**
-- `TX-2061` socat — swiss army knife networking **(U)**
-- `TX-2062` sshuttle — VPN over SSH without root **(U)**
-- `TX-2063` dnscat2 — C2 via DNS **(U)**
-- `TX-2064` iodine — IP over DNS **(U)**
-- `TX-2065` nping — packet crafting **(U)**
-- `TX-2066` hping3 — TCP/IP packet crafting **(U)**
 
 #### Network Defense
 
 - `TX-2067` Network segmentation
-- `TX-2068` Micro-segmentation
-- `TX-2069` Zero trust network
-- `TX-2070` NAC (Network Access Control)
-- `TX-2071` 802.1X
 - `TX-2072` BPDU guard
 - `TX-2073` Root guard
 - `TX-2074` Private VLAN
-- `TX-2075` VPN (IPsec, WireGuard, OpenVPN)
-- `TX-2076` NGFW, WAF, IPS, IDS
-- `TX-2077` Zeek, Suricata, Snort
-- `TX-2078` NetFlow / IPFIX analysis
-- `TX-2079` sFlow
-- `TX-2080` Zeek scripting for custom detection **(U)**
-- `TX-2081` Suricata rule tuning for false positive reduction **(U)**
-- `TX-2082` JA3/JA4 fingerprinting for TLS client detection **(U)**
-- `TX-2083` DNS over HTTPS detection **(U)**
-- `TX-2084` Encrypted SNI (ECH) implications **(U)**
+- `TX-2075` VPN protocol design (IPsec, WireGuard)
+- `TX-2076` Inline traffic inspection design (firewall, WAF, IDS/IPS)
+- `TX-2081` Network IDS rule tuning for false positive reduction **(U)**
+- `TX-2084` Encrypted Client Hello (ECH) visibility impact **(U)**
 - `TX-2085` BGP FlowSpec for DDoS mitigation **(U)**
 
 ### Web Application
@@ -2282,8 +2100,6 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 
 - `TX-2086` SQL injection (union, blind boolean, blind time, error-based, stacked, out-of-band)
 - `TX-2087` NoSQL injection (MongoDB, CouchDB, Redis)
-- `TX-2088` LDAP injection
-- `TX-2089` XPath injection
 - `TX-2090` Command injection (OS command)
 - `TX-2091` Argument injection
 - `TX-2092` Code injection
@@ -2302,7 +2118,7 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-2105` JPQL injection
 - `TX-2106` GraphQL injection
 - `TX-2107` Second-order SQLi (payload stored, triggered elsewhere) **(U)**
-- `TX-2108` SQLi via ORDER BY column name (bukan value) **(U)**
+- `TX-2108` SQLi via ORDER BY column name **(U)**
 - `TX-2109` SQLi via LIMIT/OFFSET **(U)**
 - `TX-2110` SQLi via JSON path **(U)**
 - `TX-2111` SQLi via XML **(U)**
@@ -2326,7 +2142,7 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-2126` Reflected XSS
 - `TX-2127` Stored XSS
 - `TX-2128` DOM-based XSS
-- `TX-2129` Blind XSS (XSS Hunter, ezXSS, BlueLotus)
+- `TX-2129` Blind XSS
 - `TX-2130` Mutation XSS (mXSS)
 - `TX-2131` Self-XSS
 - `TX-2132` Universal XSS (UXSS)
@@ -2337,27 +2153,24 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-2137` XSS via JSONP
 - `TX-2138` XSS via CORS misconfig
 - `TX-2139` XSS via postMessage
-- `TX-2140` XSS via WebSocket
-- `TX-2141` XSS via Flash (legacy)
+- `TX-2140` XSS via WebSocket **(U)**
+- `TX-2141` XSS via Flash<br>*Legacy.* Flash reached end of life on 2020-12-31; only relevant to archived content.
 - `TX-2142` XSS via CSS injection
 - `TX-2143` XSS via iframe srcdoc
 - `TX-2144` XSS via data URI
 - `TX-2145` XSS via javascript URI
-- `TX-2146` XSS via base tag injection
-- `TX-2147` XSS via meta refresh
+- `TX-2146` XSS via base tag injection **(U)**
+- `TX-2147` XSS via meta refresh **(U)**
 - `TX-2148` XSS via form action hijack
-- `TX-2149` XSS via DOM clobbering
-- `TX-2150` XSS via prototype pollution
+- `TX-2150` XSS via prototype pollution **(U)**
 - `TX-2151` XSS via AngularJS sandbox escape
 - `TX-2152` XSS via React dangerouslySetInnerHTML
 - `TX-2153` XSS via Vue v-html
 - `TX-2154` XSS filter bypass (encoding, case, tag variation, event handler)
 - `TX-2155` CSP bypass (JSONP, Angular, base-uri, unsafe-eval)
 - `TX-2156` DOM clobbering **(U)**
-- `TX-2157` Prototype pollution → XSS chain **(U)**
-- `TX-2158` Mutation XSS via DOMPurify bypass **(U)**
+- `TX-2158` Mutation XSS via HTML sanitizer bypass **(U)**
 - `TX-2159` XSS via postMessage origin check bypass **(U)**
-- `TX-2160` XSS via WebSocket message **(U)**
 - `TX-2161` XSS via CSS exfiltration (keylogger via CSS) **(U)**
 - `TX-2162` XSS via SVG use element **(U)**
 - `TX-2163` XSS via MathML **(U)**
@@ -2370,8 +2183,6 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-2170` XSS via object data **(U)**
 - `TX-2171` XSS via embed src **(U)**
 - `TX-2172` XSS via link rel=stylesheet **(U)**
-- `TX-2173` XSS via meta http-equiv refresh **(U)**
-- `TX-2174` XSS via base href **(U)**
 - `TX-2175` XSS via script src with data URI **(U)**
 - `TX-2176` XSS via import() in module **(U)**
 - `TX-2177` XSS via WebAssembly **(U)**
@@ -2397,7 +2208,7 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-2194` SameSite=Lax bypass via top-level GET **(U)**
 - `TX-2195` Cookie tossing via subdomain **(U)**
 - `TX-2196` CSRF via JSONP endpoint **(U)**
-- `TX-2197` CSRF via Flash (legacy) **(U)**
+- `TX-2197` CSRF via Flash **(U)**<br>*Legacy.* Flash reached end of life on 2020-12-31; only relevant to archived content.
 - `TX-2198` CSRF via 307 redirect preserving POST **(U)**
 - `TX-2199` CSRF via form action override **(U)**
 - `TX-2200` CSRF via method override (_method=POST) **(U)**
@@ -2405,13 +2216,13 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 #### SSRF
 
 - `TX-2201` Basic SSRF
-- `TX-2202` Blind SSRF (OOB via interactsh, Burp Collaborator)
+- `TX-2202` Blind SSRF (out-of-band)
 - `TX-2203` SSRF via URL parser confusion
-- `TX-2204` SSRF via DNS rebinding
+- `TX-2204` SSRF via DNS rebinding **(U)**
 - `TX-2205` SSRF via redirect
 - `TX-2206` SSRF via gopher
 - `TX-2207` SSRF via dict
-- `TX-2208` SSRF via file
+- `TX-2208` SSRF via file **(U)**
 - `TX-2209` SSRF via ftp
 - `TX-2210` SSRF via LDAP
 - `TX-2211` SSRF via SMTP
@@ -2428,11 +2239,11 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-2222` SSRF to Alibaba metadata
 - `TX-2223` SSRF to DigitalOcean metadata
 - `TX-2224` SSRF via IPv6 (::1, ::ffff:127.0.0.1)
-- `TX-2225` SSRF via decimal IP (2130706433)
-- `TX-2226` SSRF via octal IP (0177.0.0.1)
-- `TX-2227` SSRF via hex IP (0x7f.0.0.1)
+- `TX-2225` SSRF via decimal IP (2130706433) **(U)**
+- `TX-2226` SSRF via octal IP (0177.0.0.1) **(U)**
+- `TX-2227` SSRF via hex IP (0x7f.0.0.1) **(U)**
 - `TX-2228` SSRF via IPv4-mapped IPv6
-- `TX-2229` SSRF via DNS (localtest.me, 127.0.0.1.nip.io)
+- `TX-2229` SSRF via wildcard DNS names that resolve to loopback **(U)**
 - `TX-2230` SSRF via @ in URL
 - `TX-2231` SSRF via fragment
 - `TX-2232` SSRF via semicolon
@@ -2449,53 +2260,35 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-2243` SSRF via image fetcher
 - `TX-2244` SSRF via XML parser
 - `TX-2245` SSRF via SVG
-- `TX-2246` DNS rebinding via rbndr.us **(U)**
 - `TX-2247` SSRF via gopher + Redis → RCE **(U)**
 - `TX-2248` SSRF via gopher + FastCGI → RCE **(U)**
 - `TX-2249` SSRF via dict + Memcached **(U)**
-- `TX-2250` SSRF via file + local file read **(U)**
 - `TX-2251` SSRF via redirect chain to bypass an allowlist **(U)**
 - `TX-2252` SSRF via IPv6 zone ID **(U)**
 - `TX-2253` SSRF via 0.0.0.0 **(U)**
 - `TX-2254` SSRF via [::] **(U)**
-- `TX-2255` SSRF via 127.1 **(U)**
-- `TX-2256` SSRF via 127.0.1 **(U)**
-- `TX-2257` SSRF via 2130706433 **(U)**
-- `TX-2258` SSRF via 0x7f000001 **(U)**
-- `TX-2259` SSRF via 017700000001 **(U)**
-- `TX-2260` SSRF via 127.0.0.1.nip.io **(U)**
-- `TX-2261` SSRF via localtest.me **(U)**
-- `TX-2262` SSRF via spoofed DNS via rebinding **(U)**
+- `TX-2255` SSRF via shortened loopback address (127.1, 127.0.1) **(U)**
 
 #### File Upload
 
 - `TX-2263` Unrestricted file upload
 - `TX-2264` Extension bypass (.php, .phtml, .php3, .php4, .php5, .php7, .phar, .pht, .phps)
 - `TX-2265` Double extension (.jpg.php, .php.jpg)
-- `TX-2266` Null byte injection (.php%00.jpg)
+- `TX-2266` Null byte injection (.php%00.jpg) **(U)**
 - `TX-2267` Content-type bypass
 - `TX-2268` Magic bytes bypass (GIF89a, JPEG header)
-- `TX-2269` Polyglot file (image + PHP)
-- `TX-2270` .htaccess upload
-- `TX-2271` .user.ini upload
+- `TX-2269` Polyglot file (image + PHP) **(U)**
+- `TX-2270` .htaccess upload **(U)**
+- `TX-2271` .user.ini upload **(U)**
 - `TX-2272` web.config upload
 - `TX-2273` Filename injection
 - `TX-2274` Path traversal via filename
-- `TX-2275` Race condition upload
-- `TX-2276` Zip slip via upload
-- `TX-2277` SVG upload → XSS
-- `TX-2278` PDF upload → XSS
-- `TX-2279` ImageTragick (ImageMagick CVE)
+- `TX-2275` Race condition upload **(U)**
+- `TX-2276` Zip slip via upload **(U)**
+- `TX-2277` SVG upload → XSS **(U)**
+- `TX-2278` PDF upload → XSS **(U)**
 - `TX-2280` Exif injection
-- `TX-2281` Polyglot JPEG+PHP **(U)**
 - `TX-2282` Polyglot GIF+JS **(U)**
-- `TX-2283` .htaccess upload to enable PHP in the upload folder **(U)**
-- `TX-2284` .user.ini upload for auto_prepend_file **(U)**
-- `TX-2285` Filename with null byte (legacy PHP) **(U)**
-- `TX-2286` Race condition to access a file before it is deleted **(U)**
-- `TX-2287` Zip slip to write arbitrary files **(U)**
-- `TX-2288` SVG with embedded script **(U)**
-- `TX-2289` PDF with embedded JS **(U)**
 - `TX-2290` ImageTragick (CVE-2016-3714) **(U)**
 - `TX-2291` Ghostscript RCE via upload **(U)**
 
@@ -2504,119 +2297,86 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-2292` LFI
 - `TX-2293` RFI
 - `TX-2294` LFI via path traversal
-- `TX-2295` LFI via PHP wrappers (php://filter, php://input, php://data, expect://)
-- `TX-2296` LFI via /proc/self/environ
+- `TX-2295` LFI via PHP wrappers (php://filter, php://input, data://, expect://) **(U)**
+- `TX-2296` LFI via /proc/self/environ **(U)**
 - `TX-2297` LFI via /proc/self/fd **(U)**
 - `TX-2298` LFI via log poisoning
-- `TX-2299` LFI via session file
-- `TX-2300` LFI via SSH auth log
-- `TX-2301` LFI via Apache access log
-- `TX-2302` LFI via mail log
+- `TX-2299` LFI via session file **(U)**
+- `TX-2300` LFI via SSH auth log **(U)**
+- `TX-2301` LFI via Apache access log **(U)**
+- `TX-2302` LFI via mail log **(U)**
 - `TX-2303` LFI via FTP log
 - `TX-2304` LFI via /etc/passwd
 - `TX-2305` LFI via /etc/shadow (needs root)
 - `TX-2306` LFI via /proc/self/cmdline
 - `TX-2307` LFI via /proc/self/maps
 - `TX-2308` LFI via /proc/self/cwd
-- `TX-2309` LFI via PHP session
 - `TX-2310` LFI via upload + include
-- `TX-2311` LFI via phpinfo
-- `TX-2312` LFI via pearcmd
+- `TX-2311` LFI via phpinfo **(U)**
+- `TX-2312` LFI via pearcmd **(U)**
 - `TX-2313` LFI via /proc/sys/kernel/core_pattern **(U)**
-- `TX-2314` LFI via /var/log/auth.log
-- `TX-2315` LFI via /var/log/apache2/access.log
 - `TX-2316` LFI via /var/log/nginx/access.log
-- `TX-2317` LFI via /var/log/mail.log
 - `TX-2318` LFI via /var/log/mysql/error.log
 - `TX-2319` LFI via Windows event log
-- `TX-2320` LFI via php://filter chain (RCE via base64)
-- `TX-2321` LFI via php://filter + iconv
+- `TX-2320` LFI to RCE via php://filter conversion chain **(U)**
 - `TX-2322` LFI via php://filter + dechunk
-- `TX-2323` php://filter chain → RCE (Synacktiv technique) **(U)**
-- `TX-2324` LFI via /proc/self/environ + User-Agent injection **(U)**
-- `TX-2325` LFI via session file + session poisoning **(U)**
-- `TX-2326` LFI via pearcmd.php **(U)**
-- `TX-2327` LFI via phpinfo + temporary file race **(U)**
-- `TX-2328` LFI via Apache log poisoning **(U)**
-- `TX-2329` LFI via SSH auth log poisoning **(U)**
-- `TX-2330` LFI via mail log poisoning **(U)**
-- `TX-2331` LFI via php://temp **(U)**
-- `TX-2332` LFI via php://memory **(U)**
-- `TX-2333` LFI via data:// wrapper **(U)**
-- `TX-2334` LFI via expect:// wrapper **(U)**
 - `TX-2335` LFI via zip:// wrapper **(U)**
 - `TX-2336` LFI via phar:// wrapper **(U)**
 
 #### Authentication & Session
 
-- `TX-2337` Brute force
-- `TX-2338` Username enumeration (timing, response, error message)
-- `TX-2339` Session prediction
+- `TX-2339` Session prediction **(U)**
 - `TX-2340` Session cookie tampering
 - `TX-2341` JWT attacks (alg none, weak secret, key confusion, kid injection, jku, jwk, x5u, x5c)
 - `TX-2342` JWT replay
-- `TX-2343` JWT confusion (RS256 → HS256)
+- `TX-2343` JWT confusion (RS256 → HS256) **(U)**
 - `TX-2344` OAuth misconfig (redirect_uri, state, scope, PKCE)
 - `TX-2345` OAuth token leakage
-- `TX-2346` OAuth implicit flow issues
-- `TX-2347` SAML attacks (XSW, XXE, signature wrapping)
+- `TX-2346` OAuth implicit flow issues<br>*Legacy.* RFC 9700 (January 2025) advises clients against the implicit grant; authorization code with PKCE replaces it. ([source](https://www.rfc-editor.org/rfc/rfc9700.html))
 - `TX-2348` SAML signature bypass
 - `TX-2349` SAML replay
-- `TX-2350` SAML XML signature wrapping
+- `TX-2350` SAML XML signature wrapping **(U)**
 - `TX-2351` SAML comment injection **(U)**
 - `TX-2352` SAML XXE **(U)**
 - `TX-2353` SAML relay
 - `TX-2354` SAML to XSS
 - `TX-2355` SSO bypass
-- `TX-2356` MFA bypass
 - `TX-2357` MFA fatigue
-- `TX-2358` MFA push bombing
 - `TX-2359` MFA rate limit bypass
-- `TX-2360` Password reset poisoning (Host header)
+- `TX-2360` Password reset poisoning (Host header) **(U)**
 - `TX-2361` Password reset token prediction
-- `TX-2362` Password reset token leakage (Referer)
+- `TX-2362` Password reset token leakage (Referer) **(U)**
 - `TX-2363` Password reset race condition **(U)**
 - `TX-2364` Remember-me token forgery
-- `TX-2365` Cookie tossing
-- `TX-2366` Cookie jar overflow
+- `TX-2366` Cookie jar overflow **(U)**
 - `TX-2367` Cookie parsing quirks
 - `TX-2368` JWT kid injection (path traversal, SQLi) **(U)**
 - `TX-2369` JWT jku injection **(U)**
 - `TX-2370` JWT jwk injection **(U)**
 - `TX-2371` JWT x5u injection **(U)**
-- `TX-2372` JWT alg confusion (RS256 → HS256) **(U)**
-- `TX-2373` JWT secret brute via hashcat **(U)**
-- `TX-2374` SAML XSW (XML Signature Wrapping) attack **(U)**
+- `TX-2373` JWT secret brute force **(U)**
 - `TX-2375` OAuth redirect_uri bypass via open redirect **(U)**
 - `TX-2376` OAuth state parameter bypass **(U)**
 - `TX-2377` OAuth PKCE downgrade **(U)**
 - `TX-2378` OAuth token leakage via Referer **(U)**
-- `TX-2379` Password reset poisoning via Host header **(U)**
-- `TX-2380` Password reset token via Referer leakage **(U)**
-- `TX-2381` Cookie jar overflow for DoS **(U)**
-- `TX-2382` Session fixation via URL parameter **(U)**
-- `TX-2383` Session prediction via timestamp **(U)**
 - `TX-2384` MFA bypass via response manipulation **(U)**
 - `TX-2385` MFA bypass via race condition **(U)**
 - `TX-2386` MFA bypass via backup code brute **(U)**
+- `TX-5587` SAML parser differential **(U)**
 
 #### Access Control
 
 - `TX-2387` IDOR (Insecure Direct Object Reference)
-- `TX-2388` BOLA (Broken Object Level Authorization)
-- `TX-2389` BFLA (Broken Function Level Authorization)
-- `TX-2390` Mass assignment
 - `TX-2391` Privilege escalation (horizontal, vertical)
 - `TX-2392` Forced browsing
-- `TX-2393` Missing function level access control
-- `TX-2394` Insecure direct object reference via UUID
-- `TX-2395` Insecure direct object reference via sequential ID
-- `TX-2396` Insecure direct object reference via hash
-- `TX-2397` Insecure direct object reference via filename
-- `TX-2398` Insecure direct object reference via email
-- `TX-2399` Insecure direct object reference via username
-- `TX-2400` Insecure direct object reference via phone
-- `TX-2401` Insecure direct object reference via token
+- `TX-2394` IDOR via UUID
+- `TX-2395` IDOR via sequential ID
+- `TX-2396` IDOR via hash
+- `TX-2397` IDOR via filename
+- `TX-2398` IDOR via email
+- `TX-2399` IDOR via username
+- `TX-2400` IDOR via phone number
+- `TX-2401` IDOR via token
 - `TX-2402` IDOR via UUID v1 (timestamp-based) **(U)**
 - `TX-2403` IDOR via base64-encoded ID **(U)**
 - `TX-2404` IDOR via hash length extension **(U)**
@@ -2639,10 +2399,10 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 #### Business Logic
 
 - `TX-2420` Race condition (TOCTOU)
-- `TX-2421` Race condition via parallel requests (Burp Turbo Intruder, race-the-web)
-- `TX-2422` Race condition via HTTP/2 single-packet attack
-- `TX-2423` Race condition via last-byte sync
-- `TX-2424` Race condition via connection warming
+- `TX-2421` Race condition via parallel requests
+- `TX-2422` Race condition via HTTP/2 single-packet attack **(U)**
+- `TX-2423` Race condition via last-byte sync **(U)**
+- `TX-2424` Race condition via connection warming **(U)**
 - `TX-2425` Payment logic bypass
 - `TX-2426` Price manipulation
 - `TX-2427` Quantity manipulation
@@ -2658,15 +2418,12 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-2437` Trial abuse
 - `TX-2438` Feature flag bypass
 - `TX-2439` Rate limit bypass (IP rotation, X-Forwarded-For, header injection)
-- `TX-2440` Rate limit bypass via case sensitivity
+- `TX-2440` Rate limit bypass via case sensitivity **(U)**
 - `TX-2441` Rate limit bypass via path normalization
 - `TX-2442` Rate limit bypass via parameter pollution **(U)**
 - `TX-2443` Rate limit bypass via method override
-- `TX-2444` Rate limit bypass via HTTP/2
+- `TX-2444` Rate limit bypass via HTTP/2 **(U)**
 - `TX-2445` Rate limit bypass via IPv6 rotation **(U)**
-- `TX-2446` HTTP/2 single-packet attack (James Kettle) **(U)**
-- `TX-2447` Last-byte sync race condition **(U)**
-- `TX-2448` Connection warming race condition **(U)**
 - `TX-2449` Race condition via HTTP/3 **(U)**
 - `TX-2450` Race condition via WebSocket **(U)**
 - `TX-2451` Rate limit bypass via X-Forwarded-For spoofing **(U)**
@@ -2676,23 +2433,21 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-2455` Rate limit bypass via X-Client-IP **(U)**
 - `TX-2456` Rate limit bypass via X-Host **(U)**
 - `TX-2457` Rate limit bypass via X-Forwarded-Host **(U)**
-- `TX-2458` Rate limit bypass via path case **(U)**
 - `TX-2459` Rate limit bypass via trailing slash **(U)**
 - `TX-2460` Rate limit bypass via URL encoding **(U)**
 - `TX-2461` Rate limit bypass via double encoding **(U)**
 - `TX-2462` Rate limit bypass via unicode normalization **(U)**
-- `TX-2463` Rate limit bypass via HTTP/2 multiplexing **(U)**
 - `TX-2464` Rate limit bypass via proxy rotation **(U)**
 
 #### Deserialization
 
-- `TX-2465` Java deserialization (ysoserial, ysoserial.net, marshalsec)
-- `TX-2466` PHP deserialization (phpggc, PHPGGC)
+- `TX-2465` Java deserialization gadget chains
+- `TX-2466` PHP deserialization gadget chains
 - `TX-2467` Python pickle deserialization **(U)**
-- `TX-2468` Python yaml deserialization
-- `TX-2469` Ruby Marshal deserialization
-- `TX-2470` .NET deserialization (ysoserial.net)
-- `TX-2471` Node.js deserialization (node-serialize)
+- `TX-2468` Python yaml deserialization **(U)**
+- `TX-2469` Ruby Marshal deserialization **(U)**
+- `TX-2470` .NET deserialization
+- `TX-2471` Node.js deserialization **(U)**
 - `TX-2472` JSON deserialization
 - `TX-2473` XML deserialization
 - `TX-2474` Hessian deserialization
@@ -2701,34 +2456,25 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-2477` Java deserialization via JRMP **(U)**
 - `TX-2478` Java deserialization via RMI **(U)**
 - `TX-2479` Java deserialization via JNDI **(U)**
-- `TX-2480` Java deserialization via LDAP **(U)**
-- `TX-2481` Java deserialization via RMI registry **(U)**
 - `TX-2482` Java deserialization via JNDI + LDAP **(U)**
 - `TX-2483` Java deserialization via JNDI + RMI **(U)**
 - `TX-2484` Java deserialization via JNDI + CORBA **(U)**
 - `TX-2485` Java deserialization via JNDI + DNS **(U)**
 - `TX-2486` Java deserialization via JNDI + IIOP **(U)**
 - `TX-2487` Java deserialization via JNDI + LDAPS **(U)**
-- `TX-2488` Java deserialization via JNDI + RMI + LDAP **(U)**
-- `TX-2489` Java deserialization via JNDI + LDAP + RMI **(U)**
 - `TX-2490` PHP deserialization via phar **(U)**
 - `TX-2491` PHP deserialization via session **(U)**
 - `TX-2492` PHP deserialization via cookie **(U)**
 - `TX-2493` PHP deserialization via __wakeup **(U)**
 - `TX-2494` PHP deserialization via __destruct **(U)**
 - `TX-2495` PHP deserialization via __toString **(U)**
-- `TX-2496` Python yaml.load (unsafe) **(U)**
-- `TX-2497` Python yaml.load with !!python/object **(U)**
-- `TX-2498` Ruby Marshal.load **(U)**
 - `TX-2499` Ruby YAML.load **(U)**
-- `TX-2500` .NET BinaryFormatter **(U)**
+- `TX-2500` .NET BinaryFormatter **(U)**<br>*Legacy.* Removed from the runtime in .NET 9, where it always throws; .NET Framework still includes it. ([source](https://learn.microsoft.com/en-us/dotnet/standard/serialization/binaryformatter-migration-guide/))
 - `TX-2501` .NET LosFormatter **(U)**
 - `TX-2502` .NET ObjectStateFormatter **(U)**
 - `TX-2503` .NET NetDataContractSerializer **(U)**
 - `TX-2504` .NET SoapFormatter **(U)**
-- `TX-2505` Node.js node-serialize **(U)**
-- `TX-2506` Node.js funcster **(U)**
-- `TX-2507` Node.js serialize-to-js **(U)**
+- `TX-5581` React Server Components deserialization (CVE-2025-55182)
 
 #### HTTP Request Smuggling
 
@@ -2736,10 +2482,8 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-2509` TE.CL
 - `TX-2510` TE.TE
 - `TX-2511` CL.CL
-- `TX-2512` H2.CL
-- `TX-2513` H2.TE
-- `TX-2514` H2.CL desync **(U)**
-- `TX-2515` H2.TE desync **(U)**
+- `TX-2512` H2.CL **(U)**
+- `TX-2513` H2.TE **(U)**
 - `TX-2516` HTTP/2 downgrade smuggling **(U)**
 - `TX-2517` Request smuggling via chunked encoding
 - `TX-2518` Request smuggling via content-length
@@ -2747,7 +2491,7 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-2520` Request smuggling via obfuscation
 - `TX-2521` Request smuggling via whitespace
 - `TX-2522` Request smuggling via header injection
-- `TX-2523` Request smuggling via CRLF
+- `TX-2523` Request smuggling via CRLF **(U)**
 - `TX-2524` Client-side desync (CSD) **(U)**
 - `TX-2525` Pause-based desync **(U)**
 - `TX-2526` HTTP/2 header injection **(U)**
@@ -2755,13 +2499,15 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-2528` Request smuggling via chunk extension **(U)**
 - `TX-2529` Request smuggling via trailer **(U)**
 - `TX-2530` Request smuggling via obs-fold **(U)**
-- `TX-2531` Request smuggling via line folding **(U)**
 - `TX-2532` Request smuggling via space before colon **(U)**
 - `TX-2533` Request smuggling via tab before colon **(U)**
 - `TX-2534` Request smuggling via double colon **(U)**
 - `TX-2535` Request smuggling via unicode **(U)**
 - `TX-2536` Request smuggling via null byte **(U)**
-- `TX-2537` Request smuggling via CRLF injection **(U)**
+- `TX-5577` 0.CL desync **(U)**
+- `TX-5578` CL.0 desync **(U)**
+- `TX-5579` TE.0 desync **(U)**
+- `TX-5580` Expect header desync **(U)**
 
 #### Cache Poisoning
 
@@ -2784,26 +2530,14 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-2554` Cache poisoning via User-Agent
 - `TX-2555` Cache poisoning via Accept-Encoding
 - `TX-2556` Cache poisoning via Accept-Language
-- `TX-2557` Cache poisoning via Cookie
-- `TX-2558` Cache poisoning via fat GET
-- `TX-2559` Cache poisoning via parameter cloaking
+- `TX-2558` Cache poisoning via fat GET **(U)**
+- `TX-2559` Cache poisoning via parameter cloaking **(U)**
 - `TX-2560` Cache poisoning via HTTP/2
 - `TX-2561` Cache poisoning via CDN-specific headers **(U)**
-- `TX-2562` Cache poisoning via Cloudflare
-- `TX-2563` Cache poisoning via Akamai
-- `TX-2564` Cache poisoning via Fastly
-- `TX-2565` Cache poisoning via Varnish
-- `TX-2566` Cache poisoning via Nginx
-- `TX-2567` Cache poisoning via Apache
-- `TX-2568` Cache poisoning via LiteSpeed
+- `TX-2565` Cache poisoning via reverse-proxy cache quirks
 - `TX-2569` Web cache deception via path confusion **(U)**
 - `TX-2570` Web cache deception via extension **(U)**
 - `TX-2571` Web cache deception via delimiter **(U)**
-- `TX-2572` Fat GET cache poisoning **(U)**
-- `TX-2573` Parameter cloaking cache poisoning **(U)**
-- `TX-2574` Cache poisoning via Cloudflare-specific headers **(U)**
-- `TX-2575` Cache poisoning via Akamai-specific headers **(U)**
-- `TX-2576` Cache poisoning via Fastly-specific headers **(U)**
 - `TX-2577` Web cache deception via semicolon **(U)**
 - `TX-2578` Web cache deception via dot **(U)**
 - `TX-2579` Web cache deception via slash **(U)**
@@ -2814,42 +2548,25 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 #### CORS
 
 - `TX-2583` CORS misconfig (wildcard)
-- `TX-2584` CORS misconfig (origin reflection)
-- `TX-2585` CORS misconfig (null origin)
-- `TX-2586` CORS misconfig (subdomain trust)
-- `TX-2587` CORS misconfig (regex bypass)
-- `TX-2588` CORS misconfig (prefix/suffix match)
-- `TX-2589` CORS misconfig (protocol downgrade)
-- `TX-2590` CORS misconfig (port bypass)
-- `TX-2591` CORS misconfig (unicode bypass)
-- `TX-2592` CORS misconfig (backslash bypass)
-- `TX-2593` CORS misconfig (trailing dot)
-- `TX-2594` CORS misconfig (trailing slash)
-- `TX-2595` CORS misconfig (case sensitivity)
-- `TX-2596` CORS misconfig (null byte)
-- `TX-2597` CORS origin reflection with credentials **(U)**
-- `TX-2598` CORS null origin **(U)**
-- `TX-2599` CORS subdomain trust **(U)**
-- `TX-2600` CORS regex bypass **(U)**
-- `TX-2601` CORS prefix/suffix match bypass **(U)**
-- `TX-2602` CORS protocol downgrade **(U)**
-- `TX-2603` CORS port bypass **(U)**
-- `TX-2604` CORS unicode bypass **(U)**
-- `TX-2605` CORS backslash bypass **(U)**
-- `TX-2606` CORS trailing dot bypass **(U)**
-- `TX-2607` CORS trailing slash bypass **(U)**
-- `TX-2608` CORS case sensitivity bypass **(U)**
-- `TX-2609` CORS null byte bypass **(U)**
+- `TX-2584` CORS misconfig (origin reflection) **(U)**
+- `TX-2585` CORS misconfig (null origin) **(U)**
+- `TX-2586` CORS misconfig (subdomain trust) **(U)**
+- `TX-2587` CORS misconfig (regex bypass) **(U)**
+- `TX-2588` CORS misconfig (prefix/suffix match) **(U)**
+- `TX-2589` CORS misconfig (protocol downgrade) **(U)**
+- `TX-2590` CORS misconfig (port bypass) **(U)**
+- `TX-2591` CORS misconfig (unicode bypass) **(U)**
+- `TX-2592` CORS misconfig (backslash bypass) **(U)**
+- `TX-2593` CORS misconfig (trailing dot) **(U)**
+- `TX-2594` CORS misconfig (trailing slash) **(U)**
+- `TX-2595` CORS misconfig (case sensitivity) **(U)**
+- `TX-2596` CORS misconfig (null byte) **(U)**
 
 #### WebSocket
 
-- `TX-2610` WebSocket hijacking
-- `TX-2611` WebSocket CSRF
-- `TX-2612` WebSocket XSS
-- `TX-2613` WebSocket injection
+- `TX-2613` WebSocket injection **(U)**
 - `TX-2614` WebSocket authentication bypass
 - `TX-2615` WebSocket origin check bypass **(U)**
-- `TX-2616` WebSocket message injection **(U)**
 - `TX-2617` WebSocket DoS
 - `TX-2618` WebSocket CSRF (cross-site WebSocket hijacking) **(U)**
 - `TX-2619` WebSocket authentication bypass via subprotocol **(U)**
@@ -2862,129 +2579,26 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-2623` GraphQL aliasing
 - `TX-2624` GraphQL depth limit bypass **(U)**
 - `TX-2625` GraphQL rate limit bypass
-- `TX-2626` GraphQL field suggestion
+- `TX-2626` GraphQL field suggestion **(U)**
 - `TX-2627` GraphQL IDOR
-- `TX-2628` GraphQL mass assignment
-- `TX-2629` GraphQL DoS (deep query, alias bomb, circular query)
+- `TX-2629` GraphQL DoS (deep query, alias bomb, circular query) **(U)**
 - `TX-2630` GraphQL CSRF
 - `TX-2631` GraphQL XSS
 - `TX-2632` GraphQL introspection via GET **(U)**
 - `TX-2633` GraphQL introspection via POST **(U)**
 - `TX-2634` GraphQL introspection via WebSocket **(U)**
-- `TX-2635` GraphQL field suggestion abuse **(U)**
-- `TX-2636` GraphQL alias bomb **(U)**
-- `TX-2637` GraphQL circular query **(U)**
 - `TX-2638` GraphQL rate limit bypass via batching **(U)**
 - `TX-2639` GraphQL rate limit bypass via aliasing **(U)**
 - `TX-2640` GraphQL rate limit bypass via fragment **(U)**
 - `TX-2641` GraphQL rate limit bypass via directive **(U)**
 
-#### Web Tools
+#### Client-Side & Prototype Attacks
 
-- `TX-2642` Burp Suite (Community, Pro, Enterprise)
-- `TX-2643` Burp extensions: Autorize, Authz, Active Scan++, Backslash Powered Scanner, Collaborator Everywhere, DOM Invader, Hackvertor, HTTP Request Smuggler, InQL, JWT Editor, Param Miner, Turbo Intruder, Retire.js, Logger++, Pentest Assistant, Reflected XSS, Stored XSS
-- `TX-2644` ZAP (OWASP)
-- `TX-2645` mitmproxy
-- `TX-2646` Charles
-- `TX-2647` Fiddler
-- `TX-2648` Postman, Insomnia, Bruno
-- `TX-2649` HTTPie
-- `TX-2650` curl, wget
-- `TX-2651` arjun, paramspider, x8
-- `TX-2652` kiterunner
-- `TX-2653` nuclei
-- `TX-2654` nikto
-- `TX-2655` whatweb
-- `TX-2656` wpscan, joomscan, droopescan
-- `TX-2657` sqlmap, sqlmap tamper scripts
-- `TX-2658` NoSQLMap
-- `TX-2659` XSStrike, Dalfox, XSSer
-- `TX-2660` commix
-- `TX-2661` tplmap
-- `TX-2662` ysoserial, ysoserial.net, phpggc, marshalsec
-- `TX-2663` jdeserialize
-- `TX-2664` Burp DOM Invader **(U)**
-- `TX-2665` Burp HTTP Request Smuggler **(U)**
-- `TX-2666` Burp Turbo Intruder **(U)**
-- `TX-2667` Burp Param Miner **(U)**
-- `TX-2668` Burp Hackvertor **(U)**
-- `TX-2669` Burp Collaborator Everywhere **(U)**
-- `TX-2670` Burp Backslash Powered Scanner **(U)**
-- `TX-2671` Burp JWT Editor **(U)**
-- `TX-2672` Burp InQL **(U)**
-- `TX-2673` Burp Autorize **(U)**
-- `TX-2674` Burp Authz **(U)**
-- `TX-2675` Burp Retire.js **(U)**
-- `TX-2676` Burp Logger++ **(U)**
-- `TX-2677` Burp Pentest Assistant **(U)**
-- `TX-2678` Burp Reflected XSS **(U)**
-- `TX-2679` Burp Stored XSS **(U)**
-- `TX-2680` Burp Active Scan++ **(U)**
-- `TX-2681` Burp WebSocket Turbo Intruder **(U)**
-- `TX-2682` Burp Repeater **(U)**
-- `TX-2683` Burp Intruder **(U)**
-- `TX-2684` Burp Scanner **(U)**
-- `TX-2685` Burp Crawler **(U)**
-- `TX-2686` Burp Proxy **(U)**
-- `TX-2687` Burp Intercept **(U)**
-- `TX-2688` Burp Match and Replace **(U)**
-- `TX-2689` Burp Session Handling Rules **(U)**
-- `TX-2690` Burp Macros **(U)**
-- `TX-2691` Burp Bambda **(U)**
-- `TX-2692` Burp Montoya API **(U)**
-- `TX-2693` Burp Bambdas **(U)**
-- `TX-2694` Burp Site Map **(U)**
-- `TX-2695` Burp Target Scope **(U)**
-- `TX-2696` Burp Issue Definitions **(U)**
-- `TX-2697` Burp Custom Scan Checks **(U)**
-- `TX-2698` Burp Custom Payloads **(U)**
-- `TX-2699` Burp Custom Intruder Payloads **(U)**
-- `TX-2700` Burp Custom Grep **(U)**
-- `TX-2701` Burp Custom Match **(U)**
-- `TX-2702` Burp Custom Replace **(U)**
-- `TX-2703` Burp Custom Headers **(U)**
-- `TX-2704` Burp Custom Cookies **(U)**
-- `TX-2705` Burp Custom User-Agent **(U)**
-- `TX-2706` Burp Custom Referer **(U)**
-- `TX-2707` Burp Custom Origin **(U)**
-- `TX-2708` Burp Custom Host **(U)**
-- `TX-2709` Burp Custom X-Forwarded-For **(U)**
-- `TX-2710` Burp Custom X-Forwarded-Host **(U)**
-- `TX-2711` Burp Custom X-Original-URL **(U)**
-- `TX-2712` Burp Custom X-Rewrite-URL **(U)**
-- `TX-2713` Burp Custom X-HTTP-Method-Override **(U)**
-- `TX-2714` Burp Custom X-Method-Override **(U)**
-- `TX-2715` Burp Custom X-Requested-With **(U)**
-- `TX-2716` Burp Custom X-CSRF-Token **(U)**
-- `TX-2717` Burp Custom X-API-Key **(U)**
-- `TX-2718` Burp Custom Authorization **(U)**
-- `TX-2719` Burp Custom Cookie **(U)**
-- `TX-2720` Burp Custom Set-Cookie **(U)**
-- `TX-2721` Burp Custom Location **(U)**
-- `TX-2722` Burp Custom Refresh **(U)**
-- `TX-2723` Burp Custom Content-Type **(U)**
-- `TX-2724` Burp Custom Accept **(U)**
-- `TX-2725` Burp Custom Accept-Encoding **(U)**
-- `TX-2726` Burp Custom Accept-Language **(U)**
-- `TX-2727` Burp Custom Accept-Charset **(U)**
-- `TX-2728` Burp Custom Connection **(U)**
-- `TX-2729` Burp Custom Transfer-Encoding **(U)**
-- `TX-2730` Burp Custom Content-Length **(U)**
-- `TX-2731` Burp Custom TE **(U)**
-- `TX-2732` Burp Custom CL **(U)**
-- `TX-2733` Burp Custom X-Forwarded-Scheme **(U)**
-- `TX-2734` Burp Custom X-Forwarded-Port **(U)**
-- `TX-2735` Burp Custom X-Forwarded-Proto **(U)**
-- `TX-2736` Burp Custom X-Forwarded-Server **(U)**
-- `TX-2737` Burp Custom X-Forwarded-Prefix **(U)**
-- `TX-2738` Burp Custom X-Forwarded-Path **(U)**
-- `TX-2739` Burp Custom X-Forwarded-URI **(U)**
-- `TX-2740` Burp Custom X-Forwarded-Url **(U)**
-- `TX-2741` Burp Custom X-Real-IP **(U)**
-- `TX-2742` Burp Custom X-Originating-IP **(U)**
-- `TX-2743` Burp Custom X-Remote-IP **(U)**
-- `TX-2744` Burp Custom X-Client-IP **(U)**
-- `TX-2745` Burp Custom X-Host **(U)**
+- `TX-5582` Client-side path traversal **(U)**
+- `TX-5583` Server-side prototype pollution
+- `TX-5584` Cross-site leaks (XS-Leaks) **(U)**
+- `TX-5585` Cookie sandwich attack **(U)**
+- `TX-5586` DoubleClickjacking **(U)**
 
 ### API Security
 
@@ -2996,7 +2610,7 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-2749` SOAP enumeration
 - `TX-2750` WSDL enumeration
 - `TX-2751` Swagger/OpenAPI enumeration
-- `TX-2752` Postman collection discovery
+- `TX-2752` Public API collection discovery
 - `TX-2753` API versioning bypass
 - `TX-2754` API version downgrade
 - `TX-2755` API key leakage
@@ -3005,16 +2619,15 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-2758` API key in header
 - `TX-2759` API key in cookie
 - `TX-2760` API key in body
-- `TX-2761` API key in query
 - `TX-2762` API key in path
 - `TX-2763` API key in Referer
 - `TX-2764` API key in User-Agent
 - `TX-2765` API key in error message
 - `TX-2766` API key in JavaScript
 - `TX-2767` API key in mobile app
-- `TX-2768` API key in GitHub
-- `TX-2769` API key in Postman
-- `TX-2770` API key in Swagger
+- `TX-2768` API key in public repository
+- `TX-2769` API key in shared API collection
+- `TX-2770` API key in API specification
 - `TX-2771` API key in documentation
 - `TX-2772` API key in log
 - `TX-2773` API key in cache
@@ -3023,258 +2636,66 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-2776` API key in third-party
 - `TX-2777` API key in webhook
 
-#### API Tools
-
-- `TX-2778` Postman, Insomnia, Bruno, Hoppscotch
-- `TX-2779` Swagger UI, Redoc, ReDoc
-- `TX-2780` GraphQL Playground, GraphiQL, Altair
-- `TX-2781` ffuf
-- `TX-2782` wfuzz
-- `TX-2783` Burp
-- `TX-2784` ZAP
-- `TX-2785` kiterunner — API endpoint brute-forcing with dedicated wordlists **(U)**
-- `TX-2786` graphql-cop — GraphQL security scanner **(U)**
-- `TX-2787` clairvoyance — GraphQL schema recovery without introspection **(U)**
-- `TX-2788` InQL — Burp extension for GraphQL **(U)**
-- `TX-2789` grpcurl — gRPC client **(U)**
-- `TX-2790` grpcui — gRPC UI **(U)**
-- `TX-2791` evans — gRPC client **(U)**
-- `TX-2792` Postman collection runner **(U)**
-- `TX-2793` Newman — Postman CLI **(U)**
-- `TX-2794` Schemathesis — API fuzzing **(U)**
-- `TX-2795` Dredd — API testing **(U)**
-- `TX-2796` RESTler — API fuzzing **(U)**
-- `TX-2797` APIsec — API security scanner **(U)**
-- `TX-2798` 42Crunch — API security platform **(U)**
-- `TX-2799` Salt Security — API security platform **(U)**
-- `TX-2800` Traceable — API security platform **(U)**
-- `TX-2801` Noname — API security platform **(U)**
-- `TX-2802` Wallarm — API security platform **(U)**
-- `TX-2803` Neosec — API security platform **(U)**
-- `TX-2804` Firetail — API security platform **(U)**
-- `TX-2805` Escape — API security platform **(U)**
-- `TX-2806` Akto — API security platform **(U)**
-
 ### Mobile
 
 #### Android
 
-- `TX-2807` APK decompilation (apktool, jadx, jadx-gui, dex2jar, JD-GUI, Ghidra)
+- `TX-2807` APK decompilation
 - `TX-2808` APK repackaging
 - `TX-2809` APK signing
 - `TX-2810` APK signature bypass
 - `TX-2811` APK tampering
-- `TX-2812` Frida instrumentation
-- `TX-2813` Frida hooking
-- `TX-2814` Frida script injection
-- `TX-2815` Frida gadget injection
-- `TX-2816` Xposed framework
-- `TX-2817` LSPosed
-- `TX-2818` Magisk
-- `TX-2819` Magisk modules
+- `TX-2812` Dynamic instrumentation of mobile apps
+- `TX-2813` Runtime method hooking
+- `TX-2814` Instrumentation script injection
+- `TX-2815` Instrumentation library injection for apps on non-rooted devices **(U)**
+- `TX-2816` ART method hooking framework
+- `TX-2818` Systemless root management
+- `TX-2819` Systemless root modules
 - `TX-2820` Root detection bypass
-- `TX-2821` SSL pinning bypass
-- `TX-2822` SSL pinning bypass via Frida
-- `TX-2823` SSL pinning bypass via Xposed
-- `TX-2824` SSL pinning bypass via Magisk
-- `TX-2825` SSL pinning bypass via Objection
-- `TX-2826` SSL pinning bypass via apktool
-- `TX-2827` SSL pinning bypass via smali patch
-- `TX-2828` Certificate pinning bypass
-- `TX-2829` Certificate pinning bypass via Frida
-- `TX-2830` Certificate pinning bypass via Xposed
-- `TX-2831` Certificate pinning bypass via Magisk
-- `TX-2832` Certificate pinning bypass via Objection
-- `TX-2833` Certificate pinning bypass via apktool
-- `TX-2834` Certificate pinning bypass via smali patch
-- `TX-2835` Root detection bypass via Frida
-- `TX-2836` Root detection bypass via Xposed
-- `TX-2837` Root detection bypass via Magisk
-- `TX-2838` Root detection bypass via Objection
-- `TX-2839` Root detection bypass via apktool
+- `TX-2821` SSL/TLS certificate pinning bypass
+- `TX-2822` Pinning bypass via runtime hooking
+- `TX-2823` Pinning bypass via ART method hooking
+- `TX-2824` Pinning bypass via systemless module
+- `TX-2826` Pinning bypass via APK repackaging
+- `TX-2827` Pinning bypass via smali patch
+- `TX-2835` Root detection bypass via runtime hooking
+- `TX-2836` Root detection bypass via ART method hooking
+- `TX-2837` Root detection bypass via systemless module
+- `TX-2839` Root detection bypass via APK repackaging
 - `TX-2840` Root detection bypass via smali patch
 - `TX-2841` Emulator detection bypass
-- `TX-2842` Emulator detection bypass via Frida
-- `TX-2843` Emulator detection bypass via Xposed
-- `TX-2844` Emulator detection bypass via Magisk
-- `TX-2845` Emulator detection bypass via Objection
-- `TX-2846` Emulator detection bypass via apktool
+- `TX-2842` Emulator detection bypass via runtime hooking
+- `TX-2843` Emulator detection bypass via ART method hooking
+- `TX-2844` Emulator detection bypass via systemless module
+- `TX-2846` Emulator detection bypass via APK repackaging
 - `TX-2847` Emulator detection bypass via smali patch
 - `TX-2848` Debug detection bypass
-- `TX-2849` Debug detection bypass via Frida
-- `TX-2850` Debug detection bypass via Xposed
-- `TX-2851` Debug detection bypass via Magisk
-- `TX-2852` Debug detection bypass via Objection
-- `TX-2853` Debug detection bypass via apktool
+- `TX-2849` Debug detection bypass via runtime hooking
+- `TX-2850` Debug detection bypass via ART method hooking
+- `TX-2851` Debug detection bypass via systemless module
+- `TX-2853` Debug detection bypass via APK repackaging
 - `TX-2854` Debug detection bypass via smali patch
-- `TX-2855` Frida gadget injection for apps on non-rooted devices **(U)**
-- `TX-2856` Objection — Frida-based mobile toolkit **(U)**
-- `TX-2857` Medusa — Frida-based mobile toolkit **(U)**
-- `TX-2858` r2frida — Radare2 + Frida **(U)**
-- `TX-2859` House — Frida-based runtime mobile toolkit **(U)**
-- `TX-2860` MobSF — Mobile Security Framework **(U)**
-- `TX-2861` APKiD — APK fingerprinting **(U)**
-- `TX-2862` APKLeaks — APK secret scanner **(U)**
-- `TX-2863` jadx — decompiler **(U)**
-- `TX-2864` apktool — APK reverse engineering **(U)**
-- `TX-2865` dex2jar — DEX to JAR **(U)**
-- `TX-2866` Ghidra — reverse engineering **(U)**
-- `TX-2867` Radare2 — reverse engineering **(U)**
-- `TX-2868` Cutter — Radare2 GUI **(U)**
-- `TX-2869` IDA Free — reverse engineering **(U)**
-- `TX-2870` Binary Ninja — reverse engineering **(U)**
-- `TX-2871` Hopper — reverse engineering **(U)**
-- `TX-2872` JEB — Android decompiler **(U)**
-- `TX-2873` GDA — Android decompiler **(U)**
-- `TX-2874` Androguard — Android analysis **(U)**
-- `TX-2875` Drozer — Android attack surface **(U)**
-- `TX-2876` QARK — Android security scanner **(U)**
-- `TX-2877` MARA — Mobile Application Reverse Engineering **(U)**
+- `TX-5594` Kernel-based Android root detection
+- `TX-5596` NFC relay malware analysis **(U)**
 
 #### iOS
 
-- `TX-2878` IPA decryption (frida-ios-dump, Clutch, bfdecrypt)
+- `TX-2878` IPA decryption
 - `TX-2879` IPA repackaging
 - `TX-2880` IPA signing
 - `TX-2881` IPA signature bypass
-- `TX-2882` Cydia Substrate
-- `TX-2883` Substitute
-- `TX-2884` ElleKit
+- `TX-2882` iOS method swizzling and hooking framework
 - `TX-2885` Jailbreak detection bypass
-- `TX-2886` SSL pinning bypass via Cydia Substrate
-- `TX-2887` SSL pinning bypass via Substitute
-- `TX-2888` SSL pinning bypass via smali patch (Android)
-- `TX-2889` Certificate pinning bypass via Cydia Substrate
-- `TX-2890` Certificate pinning bypass via Substitute
-- `TX-2891` Jailbreak detection bypass via Frida
-- `TX-2892` Jailbreak detection bypass via Cydia Substrate
-- `TX-2893` Jailbreak detection bypass via Substitute
-- `TX-2894` Jailbreak detection bypass via Objection
-- `TX-2895` frida-ios-dump — decrypt IPA **(U)**
-- `TX-2896` Clutch — decrypt IPA **(U)**
-- `TX-2897` bfdecrypt — decrypt IPA **(U)**
-- `TX-2898` Objection — Frida-based iOS toolkit **(U)**
-- `TX-2899` Passionfruit — iOS security toolkit **(U)**
-- `TX-2900` class-dump — dump Objective-C classes **(U)**
-- `TX-2901` class-dump-z — dump Objective-C classes **(U)**
-- `TX-2902` IDA — reverse engineering **(U)**
-- `TX-2903` Frida — dynamic instrumentation **(U)**
-- `TX-2904` Cycript — dynamic instrumentation **(U)**
-- `TX-2905` LLDB — debugger **(U)**
-- `TX-2906` Xcode — IDE **(U)**
-- `TX-2907` Instruments — profiling **(U)**
-- `TX-2908` Accessibility Inspector — UI inspection **(U)**
-- `TX-2909` Reveal — UI inspection **(U)**
-- `TX-2910` Charles — proxy **(U)**
-- `TX-2911` mitmproxy — proxy **(U)**
-- `TX-2912` Proxyman — proxy **(U)**
-- `TX-2913` Thor — HTTP interception **(U)**
-- `TX-2914` Wireshark — packet capture **(U)**
-- `TX-2915` tcpdump — packet capture **(U)**
-- `TX-2916` rvictl — remote virtual interface **(U)**
-- `TX-2917` libimobiledevice — iOS device communication **(U)**
-- `TX-2918` ideviceinstaller — iOS device communication **(U)**
-- `TX-2919` ifuse — iOS device communication **(U)**
-- `TX-2920` pymobiledevice3 — iOS device communication **(U)**
-- `TX-2921` iOS Forensic Toolkit — forensics **(U)**
-- `TX-2922` Cellebrite — forensics **(U)**
-- `TX-2923` Graykey — forensics **(U)**
-- `TX-2924` Magnet AXIOM — forensics **(U)**
-- `TX-2925` Oxygen Forensic — forensics **(U)**
-- `TX-2926` Belkasoft — forensics **(U)**
-- `TX-2927` Elcomsoft — forensics **(U)**
-- `TX-2928` MSAB XRY — forensics **(U)**
-- `TX-2929` Paraben — forensics **(U)**
-- `TX-2930` Cellebrite UFED — forensics **(U)**
-- `TX-2931` Checkm8 — bootrom exploit **(U)**
-- `TX-2932` checkra1n — jailbreak **(U)**
-- `TX-2933` palera1n — jailbreak **(U)**
-- `TX-2934` unc0ver — jailbreak **(U)**
-- `TX-2935` Taurine — jailbreak **(U)**
-- `TX-2936` Dopamine — jailbreak **(U)**
-- `TX-2937` XinaA15 — jailbreak **(U)**
-- `TX-2938` Fugu15 — jailbreak **(U)**
-- `TX-2939` Fugu15 Max — jailbreak **(U)**
-- `TX-2940` Bootstrap — jailbreak **(U)**
-- `TX-2941` TrollStore — sideloading **(U)**
-- `TX-2942` TrollFools — sideloading **(U)**
-- `TX-2943` Sileo — package manager **(U)**
-- `TX-2944` Zebra — package manager **(U)**
-- `TX-2945` Installer 5 — package manager **(U)**
-- `TX-2946` Cydia — package manager **(U)**
+- `TX-2886` iOS certificate pinning bypass via runtime hooking
+- `TX-2891` Jailbreak detection bypass via runtime hooking
+- `TX-2931` Checkm8 bootrom vulnerability **(U)**
 
-#### Mobile Tools
+#### Cross-Platform Mobile
 
-- `TX-2947` MobSF
-- `TX-2948` Frida
-- `TX-2949` Objection
-- `TX-2950` Medusa
-- `TX-2951` r2frida
-- `TX-2952` House
-- `TX-2953` APKiD
-- `TX-2954` APKLeaks
-- `TX-2955` jadx
-- `TX-2956` apktool
-- `TX-2957` dex2jar
-- `TX-2958` Ghidra
-- `TX-2959` Radare2
-- `TX-2960` Cutter
-- `TX-2961` IDA
-- `TX-2962` Binary Ninja
-- `TX-2963` Hopper
-- `TX-2964` JEB
-- `TX-2965` GDA
-- `TX-2966` Androguard
-- `TX-2967` Drozer
-- `TX-2968` QARK
-- `TX-2969` MARA
-- `TX-2970` frida-ios-dump
-- `TX-2971` Clutch
-- `TX-2972` bfdecrypt
-- `TX-2973` Passionfruit
-- `TX-2974` class-dump
-- `TX-2975` class-dump-z
-- `TX-2976` Cycript
-- `TX-2977` LLDB
-- `TX-2978` Xcode
-- `TX-2979` Instruments
-- `TX-2980` Accessibility Inspector
-- `TX-2981` Reveal
-- `TX-2982` Proxyman
-- `TX-2983` Thor
-- `TX-2984` Wireshark
-- `TX-2985` tcpdump
-- `TX-2986` rvictl
-- `TX-2987` libimobiledevice
-- `TX-2988` ideviceinstaller
-- `TX-2989` ifuse
-- `TX-2990` pymobiledevice3
-- `TX-2991` iOS Forensic Toolkit
-- `TX-2992` Cellebrite
-- `TX-2993` Graykey
-- `TX-2994` Magnet AXIOM
-- `TX-2995` Oxygen Forensic
-- `TX-2996` Belkasoft
-- `TX-2997` Elcomsoft
-- `TX-2998` MSAB XRY
-- `TX-2999` Paraben
-- `TX-3000` Cellebrite UFED
-- `TX-3001` Checkm8
-- `TX-3002` checkra1n
-- `TX-3003` palera1n
-- `TX-3004` unc0ver
-- `TX-3005` Taurine
-- `TX-3006` Dopamine
-- `TX-3007` XinaA15
-- `TX-3008` Fugu15
-- `TX-3009` Fugu15 Max
-- `TX-3010` Bootstrap
-- `TX-3011` TrollStore
-- `TX-3012` TrollFools
-- `TX-3013` Sileo
-- `TX-3014` Zebra
-- `TX-3015` Installer 5
-- `TX-3016` Cydia
+- `TX-5592` Flutter app reverse engineering
+- `TX-5593` React Native Hermes bytecode analysis
+- `TX-5595` App and device attestation verification
 
 ### Cloud
 
@@ -3282,7 +2703,7 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 
 - `TX-3017` AWS credential discovery
 - `TX-3018` AWS credential exfiltration
-- `TX-3019` AWS IAM enumeration (enumerate-iam, Pacu, ScoutSuite, Prowler)
+- `TX-3019` AWS IAM enumeration
 - `TX-3020` AWS IAM privilege escalation
 - `TX-3021` AWS IAM role chaining
 - `TX-3022` AWS IAM role assumption
@@ -3318,135 +2739,63 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-3052` AWS S3 bucket event abuse
 - `TX-3053` AWS S3 bucket access point abuse
 - `TX-3054` AWS S3 bucket multi-region access point abuse
-- `TX-3055` AWS S3 bucket object lambda abuse
-
-#### AWS Tools
-
-- `TX-3056` Pacu — AWS exploitation framework
-- `TX-3057` enumerate-iam
-- `TX-3058` ScoutSuite
-- `TX-3059` Prowler
-- `TX-3060` CloudSploit
-- `TX-3061` CloudMapper
-- `TX-3062` Cloudsplaining
-- `TX-3063` PMapper
-- `TX-3064` WeirdAAL
-- `TX-3065` SkyArk
-- `TX-3066` Cartography
-- `TX-3067` Steampipe
-- `TX-3068` CloudQuery
-- `TX-3069` aws-vault
-- `TX-3070` aws-consoler
-- `TX-3071` aws-nuke
-- `TX-3072` aws-inventory
-- `TX-3073` aws-recon
-- `TX-3074` aws-enumerator
-- `TX-3075` aws-keyhacks
-- `TX-3076` aws-allowlister
-- `TX-3077` aws-exports
-- `TX-3078` aws-account-controller
-- `TX-3079` aws-iam-trust-analyzer
-- `TX-3080` aws-iam-policy-analyzer
-- `TX-3081` aws-iam-simulator
-- `TX-3082` aws-iam-policy-simulator
-- `TX-3083` aws-iam-policy-generator
-- `TX-3084` aws-iam-policy-validator
-- `TX-3085` aws-iam-policy-linter
-- `TX-3086` aws-iam-policy-diff
-- `TX-3087` aws-iam-policy-audit
-- `TX-3088` aws-iam-policy-review
-- `TX-3089` aws-iam-policy-check
-- `TX-3090` aws-iam-policy-scan
+- `TX-3055` AWS S3 bucket object lambda abuse<br>*Legacy.* S3 Object Lambda has been closed to new customers since 2025-11-07; existing customers keep it. ([source](https://aws.amazon.com/about-aws/whats-new/2025/10/aws-service-availability))
 
 #### Azure
 
-- `TX-3091` Azure AD enumeration (ROADtools, AADInternals, AzureHound)
-- `TX-3092` Azure AD privilege escalation
-- `TX-3093` Azure AD role abuse
-- `TX-3094` Azure AD application abuse
-- `TX-3095` Azure AD service principal abuse
-- `TX-3096` Azure AD managed identity abuse
-- `TX-3097` Azure AD consent grant abuse
-- `TX-3098` Azure AD device join abuse
-- `TX-3099` Azure AD hybrid identity abuse
-- `TX-3100` Azure AD password spray
-- `TX-3101` Azure AD token theft
-- `TX-3102` Azure AD token abuse
-- `TX-3103` Azure AD PRT abuse
-- `TX-3104` Azure AD device code phishing
-- `TX-3105` Azure AD OAuth abuse
-- `TX-3106` Azure AD SAML abuse
-- `TX-3107` Azure AD B2C abuse
-- `TX-3108` Azure AD B2B abuse
-- `TX-3109` Azure AD Connect abuse
-- `TX-3110` Azure AD Connect MSOL account abuse
-- `TX-3111` Azure AD Connect ADSync account abuse
-- `TX-3112` Azure AD Connect SQL account abuse
-- `TX-3113` Azure AD Connect DCSync abuse
-- `TX-3114` Azure AD Connect password hash extraction
-- `TX-3115` Azure AD Connect credential extraction
-- `TX-3116` Azure AD Connect misconfig
-- `TX-3117` Azure AD Connect sync rule abuse
-- `TX-3118` Azure AD Connect staging mode abuse
-- `TX-3119` Azure AD Connect hybrid writeback abuse
-- `TX-3120` Azure AD Connect password writeback abuse
-- `TX-3121` Azure AD Connect group writeback abuse
-- `TX-3122` Azure AD Connect device writeback abuse
-- `TX-3123` Azure AD Connect directory extension abuse
-- `TX-3124` Azure AD Connect custom rule abuse
-- `TX-3125` Azure AD Connect transformation abuse
-- `TX-3126` Azure AD Connect provisioning abuse
-- `TX-3127` Azure AD Connect deprovisioning abuse
-- `TX-3128` Azure AD Connect export abuse
-- `TX-3129` Azure AD Connect import abuse
-- `TX-3130` Azure AD Connect sync cycle abuse
-
-#### Azure Tools
-
-- `TX-3131` ROADtools
-- `TX-3132` AADInternals
-- `TX-3133` AzureHound
-- `TX-3134` BloodHound
-- `TX-3135` Stormspotter
-- `TX-3136` MicroBurst
-- `TX-3137` AzureADToolkit
-- `TX-3138` AzureADRecon
-- `TX-3139` AzureADConnectDump
-- `TX-3140` AzureADConnectExtract
-- `TX-3141` AzureADConnectPasswordExtract
-- `TX-3142` AzureADConnectCredentialExtract
-- `TX-3143` AzureADConnectHashExtract
-- `TX-3144` AzureADConnectDCSync
-- `TX-3145` AzureADConnectMSOL
-- `TX-3146` AzureADConnectADSync
-- `TX-3147` AzureADConnectSQL
-- `TX-3148` AzureADConnectStaging
-- `TX-3149` AzureADConnectHybrid
-- `TX-3150` AzureADConnectWriteback
-- `TX-3151` AzureADConnectSync
-- `TX-3152` AzureADConnectRule
-- `TX-3153` AzureADConnectTransform
-- `TX-3154` AzureADConnectProvision
-- `TX-3155` AzureADConnectDeprovision
-- `TX-3156` AzureADConnectExport
-- `TX-3157` AzureADConnectImport
-- `TX-3158` AzureADConnectCycle
+- `TX-3091` Entra ID enumeration
+- `TX-3092` Entra ID privilege escalation
+- `TX-3093` Entra ID role abuse
+- `TX-3094` Entra ID application abuse
+- `TX-3095` Entra ID service principal abuse
+- `TX-3096` Entra ID managed identity abuse
+- `TX-3097` Entra ID consent grant abuse
+- `TX-3098` Entra ID device join abuse
+- `TX-3099` Entra ID hybrid identity abuse
+- `TX-3100` Entra ID password spray
+- `TX-3101` Entra ID token theft
+- `TX-3102` Entra ID token abuse
+- `TX-3103` Entra ID PRT abuse
+- `TX-3104` Entra ID device code phishing
+- `TX-3105` Entra ID OAuth abuse
+- `TX-3106` Entra ID SAML abuse
+- `TX-3107` Azure AD B2C abuse<br>*Legacy.* No longer sold to new customers since 2025-05-01; Microsoft Entra External ID replaces it. Existing tenants keep running. ([source](https://learn.microsoft.com/en-us/entra/fundamentals/whats-new-archive))
+- `TX-3108` Entra ID B2B collaboration abuse
+- `TX-3109` Entra Connect abuse
+- `TX-3110` Entra Connect MSOL account abuse
+- `TX-3111` Entra Connect ADSync account abuse
+- `TX-3112` Entra Connect SQL account abuse
+- `TX-3113` Entra Connect DCSync abuse
+- `TX-3114` Entra Connect password hash extraction
+- `TX-3115` Entra Connect credential extraction
+- `TX-3116` Entra Connect misconfiguration
+- `TX-3117` Entra Connect sync rule abuse
+- `TX-3118` Entra Connect staging mode abuse
+- `TX-3119` Entra Connect hybrid writeback abuse
+- `TX-3120` Entra Connect password writeback abuse
+- `TX-3121` Entra Connect group writeback abuse
+- `TX-3122` Entra Connect device writeback abuse
+- `TX-3123` Entra Connect directory extension abuse
+- `TX-3126` Entra Connect provisioning abuse
+- `TX-5557` nOAuth mutable claim account takeover **(U)**
+- `TX-5558` Family of client IDs refresh token abuse **(U)**
+- `TX-5559` Cross-tenant synchronization abuse **(U)**
+- `TX-5560` Entra External ID abuse
 
 #### GCP
 
-- `TX-3159` GCP IAM enumeration (gcloud, GCPBucketBrute, gcp_enum, GCP-IAM-Privilege-Escalation)
+- `TX-3159` GCP IAM enumeration
 - `TX-3160` GCP IAM privilege escalation
 - `TX-3161` GCP service account abuse
 - `TX-3162` GCP service account key abuse
 - `TX-3163` GCP service account impersonation
 - `TX-3164` GCP metadata abuse
-- `TX-3165` GCP metadata SSRF
 - `TX-3166` GCP bucket enumeration
 - `TX-3167` GCP bucket misconfig
 - `TX-3168` GCP bucket takeover
 - `TX-3169` GCP bucket data exfiltration
 - `TX-3170` GCP compute abuse
-- `TX-3171` GCP Cloud Functions abuse
+- `TX-3171` GCP Cloud Run functions abuse<br>Cloud Functions was renamed Cloud Run functions in August 2024. ([source](https://cloud.google.com/blog/products/serverless/google-cloud-functions-is-now-cloud-run-functions))
 - `TX-3172` GCP Cloud Run abuse
 - `TX-3173` GCP App Engine abuse
 - `TX-3174` GCP GKE abuse
@@ -3462,8 +2811,8 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-3184` GCP Cloud Pub/Sub abuse
 - `TX-3185` GCP Cloud Spanner abuse
 - `TX-3186` GCP Cloud Bigtable abuse
-- `TX-3187` GCP Cloud Datastore abuse
-- `TX-3188` GCP Cloud Firestore abuse
+- `TX-3187` GCP Firestore in Datastore mode abuse
+- `TX-3188` GCP Firestore abuse
 - `TX-3189` GCP Cloud Memorystore abuse
 - `TX-3190` GCP Cloud Filestore abuse
 - `TX-3191` GCP Cloud DNS abuse
@@ -3479,35 +2828,14 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-3201` GCP Cloud Trace abuse
 - `TX-3202` GCP Cloud Profiler abuse
 - `TX-3203` GCP Cloud Error Reporting abuse
-- `TX-3204` GCP Cloud Debugger abuse
-- `TX-3205` GCP Cloud Source Repositories abuse
-- `TX-3206` GCP Cloud Artifact Registry abuse
-- `TX-3207` GCP Cloud Container Registry abuse
-- `TX-3208` GCP Cloud Container Analysis abuse
-
-#### GCP Tools
-
-- `TX-3209` gcloud
-- `TX-3210` GCPBucketBrute
-- `TX-3211` gcp_enum
-- `TX-3212` gcp-scanner
-- `TX-3213` gcp-iam-collector
-- `TX-3214` gcp-iam-analyzer
-- `TX-3215` gcp-iam-simulator
-- `TX-3216` gcp-iam-policy-analyzer
-- `TX-3217` gcp-iam-policy-simulator
-- `TX-3218` gcp-iam-policy-generator
-- `TX-3219` gcp-iam-policy-validator
-- `TX-3220` gcp-iam-policy-linter
-- `TX-3221` gcp-iam-policy-diff
-- `TX-3222` gcp-iam-policy-audit
-- `TX-3223` gcp-iam-policy-review
-- `TX-3224` gcp-iam-policy-check
-- `TX-3225` gcp-iam-policy-scan
+- `TX-3204` GCP Cloud Debugger abuse<br>*Discontinued.* Google shut Cloud Debugger down on 2023-05-31. ([source](https://docs.cloud.google.com/stackdriver/docs/deprecations/debugger-deprecation))
+- `TX-3205` GCP Cloud Source Repositories abuse<br>*Legacy.* Closed to organisations that had not used it before 2024-06-17; existing users keep it. ([source](https://docs.cloud.google.com/source-repositories/docs/release-notes))
+- `TX-3206` GCP Artifact Registry abuse
+- `TX-3207` GCP Container Registry abuse<br>*Discontinued.* Shut down on 2025-03-18; gcr.io names are now served by Artifact Registry. ([source](https://docs.cloud.google.com/container-registry/docs/deprecations/container-registry-deprecation))
+- `TX-3208` GCP Artifact Analysis abuse
 
 #### Cloud General
 
-- `TX-3226` Cloud metadata SSRF
 - `TX-3227` Cloud metadata exfiltration
 - `TX-3228` Cloud credential exfiltration
 - `TX-3229` Cloud credential discovery
@@ -3515,13 +2843,10 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-3231` Cloud credential persistence
 - `TX-3232` Cloud credential backdoor
 - `TX-3233` Cloud credential theft
-- `TX-3234` Cloud credential harvesting
 - `TX-3235` Cloud credential stuffing
 - `TX-3236` Cloud credential spraying
 - `TX-3237` Cloud credential brute
-- `TX-3238` Cloud credential guessing
 - `TX-3239` Cloud credential leakage
-- `TX-3240` Cloud credential exposure
 - `TX-3241` Cloud credential misconfig
 - `TX-3242` Cloud credential hardcoding
 
@@ -3529,25 +2854,7 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 
 #### AD Enumeration
 
-- `TX-3243` BloodHound (SharpHound, AzureHound)
-- `TX-3244` PowerView
-- `TX-3245` ADRecon
-- `TX-3246` ADSearch
-- `TX-3247` AdFind
-- `TX-3248` ldapsearch
-- `TX-3249` ldapdomaindump
-- `TX-3250` CrackMapExec
-- `TX-3251` NetExec
-- `TX-3252` Impacket
-- `TX-3253` PingCastle
-- `TX-3254` Purple Knight
-- `TX-3255` Forest Druid
-- `TX-3256` Group3r
-- `TX-3257` ADACLScanner
 - `TX-3258` AD ACL analysis
-- `TX-3259` AD trust enumeration
-- `TX-3260` AD forest enumeration
-- `TX-3261` AD domain enumeration
 - `TX-3262` AD user enumeration
 - `TX-3263` AD group enumeration
 - `TX-3264` AD computer enumeration
@@ -3571,8 +2878,6 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-3282` AD unconstrained delegation enumeration
 - `TX-3283` AD constrained delegation enumeration
 - `TX-3284` AD resource-based constrained delegation enumeration
-- `TX-3285` AD RBCD enumeration
-- `TX-3286` AD Kerberos enumeration
 - `TX-3287` AD Kerberoastable user enumeration
 - `TX-3288` AD ASREPRoastable user enumeration
 - `TX-3289` AD password policy enumeration
@@ -3580,159 +2885,72 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-3291` AD password never expire enumeration
 - `TX-3292` AD password not required enumeration
 - `TX-3293` AD password reversible encryption enumeration
-- `TX-3294` AD password weak enumeration
-- `TX-3295` AD password spray enumeration
-- `TX-3296` AD password brute enumeration
-- `TX-3297` AD password guessing enumeration
-- `TX-3298` AD password stuffing enumeration
-- `TX-3299` AD password reuse enumeration
-- `TX-3300` AD password cracking enumeration
 
 #### AD Attack Techniques
 
-- `TX-3301` ASREPRoasting
 - `TX-3302` Diamond Ticket
 - `TX-3303` Sapphire Ticket
 - `TX-3304` Pass-the-Key
 - `TX-3305` Pass-the-Cookie
 - `TX-3306` Pass-the-Cert
 - `TX-3307` Pass-the-PRT
-- `TX-3308` Pass-the-PRT (Azure AD)
-- `TX-3309` Zerologon (CVE-2020-1472)
-- `TX-3310` PetitPotam
-- `TX-3311` PrinterBug
-- `TX-3312` ShadowCoerce
-- `TX-3313` DFSCoerce
-- `TX-3314` MS-EFSRPC abuse
-- `TX-3315` MS-RPRN abuse
-- `TX-3316` MS-DFSNM abuse
-- `TX-3317` MS-FSRVP abuse
-- `TX-3318` MS-PAR abuse
-- `TX-3319` MS-EVEN6 abuse
-- `TX-3320` MS-ICPR abuse
+- `TX-3312` ShadowCoerce (MS-FSRVP coercion) **(U)**
+- `TX-3313` DFSCoerce (MS-DFSNM coercion) **(U)**
+- `TX-3318` MS-PAR coercion **(U)**
+- `TX-3319` MS-EVEN coercion **(U)**
 - `TX-3321` NTLM relay to LDAP
 - `TX-3322` NTLM relay to LDAPS
-- `TX-3323` NTLM relay to SMB
 - `TX-3324` NTLM relay to HTTP
 - `TX-3325` NTLM relay to MSSQL
 - `TX-3326` NTLM relay to Exchange
 - `TX-3327` NTLM relay to WSUS
 - `TX-3328` NTLM relay to SCCM
-- `TX-3329` NTLM relay to MDT
+- `TX-3329` NTLM relay to MDT<br>*Discontinued.* Microsoft retired the Microsoft Deployment Toolkit in January 2026; old deployment shares remain a target. ([source](https://learn.microsoft.com/en-us/troubleshoot/mem/configmgr/mdt/mdt-retirement))
 - `TX-3330` NTLM relay to RDP
 - `TX-3331` NTLM relay to WinRM
 - `TX-3332` NTLM relay to WMI
 - `TX-3333` NTLM relay to DCOM
-- `TX-3334` NTLM relay to LDAP signing bypass
-- `TX-3335` NTLM relay to LDAP channel binding bypass
-- `TX-3336` NTLM relay to SMB signing bypass
-- `TX-3337` NTLM relay to EPA bypass
-- `TX-3338` NTLM relay to Extended Protection bypass
-- `TX-3339` NTLM relay to CEPA bypass
-- `TX-3340` AD CS abuse (ESC1-ESC15)
+- `TX-3334` LDAP signing bypass in NTLM relay
+- `TX-3335` LDAP channel binding bypass in NTLM relay
+- `TX-3336` SMB signing bypass in NTLM relay
+- `TX-3337` Extended Protection for Authentication (EPA) bypass in NTLM relay
 - `TX-3341` AD CS ESC1 (template misconfig)
 - `TX-3342` AD CS ESC2 (any purpose)
 - `TX-3343` AD CS ESC3 (enrollment agent)
 - `TX-3344` AD CS ESC4 (template ACL)
-- `TX-3345` AD CS ESC5 (CA ACL)
+- `TX-3345` AD CS ESC5 (PKI object ACL)
 - `TX-3346` AD CS ESC6 (EDITF_ATTRIBUTESUBJECTALTNAME2)
-- `TX-3347` AD CS ESC7 (CA officer)
-- `TX-3348` AD CS ESC8 (NTLM relay to HTTP enrollment)
+- `TX-3347` AD CS ESC7 (CA access control)
+- `TX-3348` AD CS ESC8 (NTLM relay to HTTP enrollment) **(U)**
 - `TX-3349` AD CS ESC9 (no security extension)
 - `TX-3350` AD CS ESC10 (weak certificate mapping)
-- `TX-3351` AD CS ESC11 (NTLM relay to ICPR)
+- `TX-3351` AD CS ESC11 (NTLM relay to ICPR) **(U)**
 - `TX-3352` AD CS ESC12 (shell access to CA)
 - `TX-3353` AD CS ESC13 (issuance policy)
 - `TX-3354` AD CS ESC14 (explicit mapping)
 - `TX-3355` AD CS ESC15 (v1 template)
 - `TX-3356` AD CS ESC16 (security extension disabled)
-- `TX-3357` AD CS ESC17 (CA officer)
-- `TX-3358` AD CS ESC18 (CA officer)
-- `TX-3359` AD CS ESC19 (CA officer)
-- `TX-3360` AD CS ESC20 (CA officer)
-- `TX-3361` AD CS ESC21 (CA officer)
-- `TX-3362` AD CS ESC22 (CA officer)
-- `TX-3363` AD CS ESC23 (CA officer)
-- `TX-3364` AD CS ESC24 (CA officer)
-- `TX-3365` AD CS ESC25 (CA officer)
-- `TX-3366` AD CS ESC26 (CA officer)
-- `TX-3367` AD CS ESC27 (CA officer)
-- `TX-3368` AD CS ESC28 (CA officer)
-- `TX-3369` AD CS ESC29 (CA officer)
-- `TX-3370` AD CS ESC30 (CA officer)
-- `TX-3371` AD CS ESC31 (CA officer)
-- `TX-3372` AD CS ESC32 (CA officer)
-- `TX-3373` AD CS ESC33 (CA officer)
-- `TX-3374` AD CS ESC34 (CA officer)
-- `TX-3375` AD CS ESC35 (CA officer)
-- `TX-3376` AD CS ESC36 (CA officer)
-- `TX-3377` AD CS ESC37 (CA officer)
-- `TX-3378` AD CS ESC38 (CA officer)
-- `TX-3379` AD CS ESC39 (CA officer)
-- `TX-3380` AD CS ESC40 (CA officer)
-- `TX-3381` AD CS ESC41 (CA officer)
-- `TX-3382` AD CS ESC42 (CA officer)
-- `TX-3383` AD CS ESC43 (CA officer)
-- `TX-3384` AD CS ESC44 (CA officer)
-- `TX-3385` AD CS ESC45 (CA officer)
-- `TX-3386` AD CS ESC46 (CA officer)
-- `TX-3387` AD CS ESC47 (CA officer)
-- `TX-3388` AD CS ESC48 (CA officer)
-- `TX-3389` AD CS ESC49 (CA officer)
-- `TX-3390` AD CS ESC50 (CA officer)
-
-#### Windows Techniques
-
-- `TX-3391` Mimikatz
-- `TX-3392` Rubeus
-- `TX-3393` SharpKatz
-- `TX-3394` SafetyKatz
-- `TX-3395` BetterSafetyKatz
-- `TX-3396` SharpDPAPI
-- `TX-3397` SharpChrome
-- `TX-3398` SharpSCCM
-- `TX-3399` SharpWSUS
-- `TX-3400` SharpUp
-- `TX-3401` Seatbelt
-- `TX-3402` Watson
-- `TX-3403` GhostPack
-- `TX-3404` Certipy
-- `TX-3405` Certify
-- `TX-3406` ForgeCert
-- `TX-3407` Whisker
-- `TX-3408` KrbRelayUp
-- `TX-3409` KrbRelay
-- `TX-3410` KrbRelayX
-
-#### Windows Tools
-
-- `TX-3411` PowerSploit
-- `TX-3412` Empire
-- `TX-3413` Starkiller
-- `TX-3414` Covenant
-- `TX-3415` Cobalt Strike
-- `TX-3416` Sliver
-- `TX-3417` Brute Ratel
-- `TX-3418` Havoc
-- `TX-3419` Mythic
-- `TX-3420` Nighthawk
-- `TX-3421` PoshC2
-- `TX-3422` Merlin
-- `TX-3423` Metasploit
-- `TX-3424` SharpHound
+- `TX-3357` AD CS ESC17 (server authentication template, WSUS spoofing)<br>Published in 2026; the earlier label "CA officer" was wrong. ([source](https://troopers.de/troopers26/talks/wdatrc))
+- `TX-5550` Configuration Manager (SCCM) abuse
+- `TX-5551` WSUS abuse
+- `TX-5552` BadSuccessor dMSA abuse (CVE-2025-53779) **(U)**
+- `TX-5553` Golden dMSA attack **(U)**
+- `TX-5554` Timeroasting **(U)**
+- `TX-5555` Kerberos authentication reflection (CVE-2025-33073) **(U)**
+- `TX-5556` Golden certificate forgery **(U)**
 
 ### Linux / UNIX
 
 #### Linux Techniques
 
-- `TX-3425` Privilege escalation enumeration (LinPEAS, LinEnum, linuxprivchecker, LES, GTFOBins, LOLBAS, LOLDrivers)
+- `TX-3425` Linux privilege escalation enumeration
 - `TX-3426` SUID abuse
 - `TX-3427` SGID abuse
 - `TX-3428` Capabilities abuse
 - `TX-3429` Sudo abuse
 - `TX-3430` Sudo misconfig
-- `TX-3431` Sudo CVE
-- `TX-3432` Sudo Baron Samedit (CVE-2021-3156)
+- `TX-3431` Sudo CVE **(U)**
+- `TX-3432` Sudo Baron Samedit (CVE-2021-3156) **(U)**
 - `TX-3433` Cron abuse
 - `TX-3434` Cron hijack
 - `TX-3435` Cron PATH abuse
@@ -3749,85 +2967,27 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-3446` Systemd socket abuse
 - `TX-3447` Systemd mount abuse
 - `TX-3448` Systemd automount abuse
-- `TX-3449` Systemd swap abuse
-- `TX-3450` Systemd slice abuse
-- `TX-3451` Systemd scope abuse
-- `TX-3452` Systemd target abuse
 - `TX-3453` Systemd generator abuse
 - `TX-3454` Systemd tmpfiles abuse
-- `TX-3455` Systemd sysusers abuse
-- `TX-3456` Systemd journald abuse
-- `TX-3457` Systemd resolved abuse
-- `TX-3458` Systemd networkd abuse
-- `TX-3459` Systemd logind abuse
-- `TX-3460` Systemd timedated abuse
-- `TX-3461` Systemd hostnamed abuse
-- `TX-3462` Systemd localed abuse
-- `TX-3463` Systemd machined abuse
-- `TX-3464` Systemd portabled abuse
-- `TX-3465` Systemd oomd abuse
-- `TX-3466` Systemd homed abuse
-- `TX-3467` Systemd userdb abuse
-- `TX-3468` Systemd repart abuse
-- `TX-3469` Systemd cryptenroll abuse
-- `TX-3470` Systemd cryptsetup abuse
-- `TX-3471` Systemd integritysetup abuse
-- `TX-3472` Systemd veritysetup abuse
-- `TX-3473` Systemd bootctl abuse
-- `TX-3474` Systemd kernel-install abuse
-- `TX-3475` Systemd systemd-analyze abuse
-- `TX-3476` Systemd systemd-cat abuse
-- `TX-3477` Systemd systemd-cgls abuse
-- `TX-3478` Systemd systemd-cgtop abuse
-- `TX-3479` Systemd systemd-delta abuse
-- `TX-3480` Systemd systemd-detect-virt abuse
-- `TX-3481` Systemd systemd-escape abuse
-- `TX-3482` Systemd systemd-firstboot abuse
-- `TX-3483` Systemd systemd-id128 abuse
-- `TX-3484` Systemd systemd-inhibit abuse
-- `TX-3485` Systemd systemd-machine-id-setup abuse
-- `TX-3486` Systemd systemd-mount abuse
-- `TX-3487` Systemd systemd-notify abuse
-- `TX-3488` Systemd systemd-path abuse
-- `TX-3489` Systemd systemd-run abuse
-- `TX-3490` Systemd systemd-socket-activate abuse
-- `TX-3491` Systemd systemd-stdio-bridge abuse
-- `TX-3492` Systemd systemd-sysusers abuse
-- `TX-3493` Systemd systemd-tmpfiles abuse
-- `TX-3494` Systemd systemd-tty-ask-password-agent abuse
-- `TX-3495` Systemd systemd-umount abuse
+- `TX-3489` systemd-run abuse
+- `TX-5588` Sudo --chroot escalation (CVE-2025-32463)
+- `TX-5589` io_uring system call monitoring blind spot **(U)**
+- `TX-5590` eBPF rootkit **(U)**
 
 #### Linux Tools
 
-- `TX-3496` LinPEAS
-- `TX-3497` LinEnum
-- `TX-3498` linuxprivchecker
-- `TX-3499` LES
-- `TX-3500` GTFOBins
-- `TX-3501` LOLBAS
-- `TX-3502` LOLDrivers
-- `TX-3503` PEASS-ng
-- `TX-3504` pspy
-- `TX-3505` unix-privesc-check
-- `TX-3506` linux-exploit-suggester
-- `TX-3507` linux-exploit-suggester-2
-- `TX-3508` linux-smart-enumeration
-- `TX-3509` traitor
-- `TX-3510` DirtyPipe (CVE-2022-0847)
-- `TX-3511` PwnKit (CVE-2021-4034)
-- `TX-3512` Baron Samedit (CVE-2021-3156)
-- `TX-3513` OverlayFS (CVE-2021-3493)
-- `TX-3514` DirtyCow (CVE-2016-5195)
-- `TX-3515` Polkit (CVE-2021-4034)
-- `TX-3516` Snap (CVE-2019-7304)
-- `TX-3517` sudo (CVE-2019-14287)
-- `TX-3518` sudo (CVE-2021-3156)
+- `TX-3510` DirtyPipe (CVE-2022-0847) **(U)**
+- `TX-3511` PwnKit (CVE-2021-4034) **(U)**
+- `TX-3513` OverlayFS (CVE-2021-3493) **(U)**
+- `TX-3514` DirtyCow (CVE-2016-5195) **(U)**
+- `TX-3516` snapd dirty_sock (CVE-2019-7304) **(U)**
+- `TX-3517` Sudo user ID -1 bypass (CVE-2019-14287)
 
 ### macOS
 
 #### macOS Techniques
 
-- `TX-3519` macOS enumeration (LinPEAS, PEASS, macPEAS)
+- `TX-3519` macOS enumeration
 - `TX-3520` macOS privilege escalation
 - `TX-3521` macOS TCC bypass
 - `TX-3522` macOS SIP bypass
@@ -3835,47 +2995,13 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-3524` macOS notarization bypass
 - `TX-3525` macOS sandbox escape
 - `TX-3526` macOS keychain extraction
-- `TX-3527` macOS keychain dump
 - `TX-3528` macOS keychain cracking
 - `TX-3529` macOS FileVault bypass
 - `TX-3530` macOS FileVault cracking
 - `TX-3531` macOS Secure Enclave abuse
-- `TX-3532` macOS Touch ID abuse
-- `TX-3533` macOS Face ID abuse
-- `TX-3534` macOS Apple Silicon exploit
-- `TX-3535` macOS M1 exploit
-- `TX-3536` macOS M2 exploit
-- `TX-3537` macOS M3 exploit
-- `TX-3538` macOS M4 exploit
-- `TX-3539` macOS M5 exploit
-- `TX-3540` macOS M6 exploit
-- `TX-3541` macOS M7 exploit
-- `TX-3542` macOS M8 exploit
-- `TX-3543` macOS M9 exploit
-- `TX-3544` macOS M10 exploit
-- `TX-3545` macOS M11 exploit
-- `TX-3546` macOS M12 exploit
-- `TX-3547` macOS M13 exploit
-- `TX-3548` macOS M14 exploit
-- `TX-3549` macOS M15 exploit
-
-#### macOS Tools
-
-- `TX-3550` macPEAS
-- `TX-3551` KnockKnock
-- `TX-3552` BlockBlock
-- `TX-3553` LuLu
-- `TX-3554` ReiKey
-- `TX-3555` TaskExplorer
-- `TX-3556` OverSight
-- `TX-3557` DoNotDisturb
-- `TX-3558` RansomWhere?
-- `TX-3559` Netiquette
-- `TX-3560` Suspicious Package
-- `TX-3561` What's Your Sign?
-- `TX-3562` TrueTree
-- `TX-3563` Pacifist
-- `TX-3564` DTrace
+- `TX-3532` macOS biometric authentication abuse
+- `TX-3534` macOS Apple Silicon exploit (M-series)
+- `TX-5591` Apple Silicon data memory-dependent prefetcher side channel **(U)**
 
 ### Containers & Kubernetes
 
@@ -3883,9 +3009,7 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 
 - `TX-3565` Docker API abuse
 - `TX-3566` Docker socket abuse
-- `TX-3567` Docker socket escape
 - `TX-3568` Docker privileged container escape
-- `TX-3569` Docker container escape
 - `TX-3570` Docker image escape
 - `TX-3571` Docker layer escape
 - `TX-3572` Docker volume escape
@@ -3906,25 +3030,13 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 
 #### IoT
 
-- `TX-3585` IoT firmware extraction
-- `TX-3586` IoT firmware analysis (binwalk, firmware-mod-kit, firmadyne, FACT, EMBA)
-- `TX-3587` IoT firmware emulation (Firmadyne, FirmAE, QEMU)
+- `TX-3586` IoT firmware analysis
 - `TX-3588` IoT firmware rehosting
-- `TX-3589` IoT firmware reverse engineering (Ghidra, IDA, Radare2)
 - `TX-3590` IoT hardware analysis (JTAG, SPI, I2C, UART, SWD)
 - `TX-3591` IoT hardware interface discovery
 - `TX-3592` IoT hardware debug port
 - `TX-3593` IoT hardware flash dump
 - `TX-3594` IoT hardware flash write
-- `TX-3595` IoT hardware chip-off
-- `TX-3596` IoT hardware in-circuit
-- `TX-3597` IoT hardware logic analyzer
-- `TX-3598` IoT hardware oscilloscope
-- `TX-3599` IoT hardware spectrum analyzer
-- `TX-3600` IoT hardware protocol analyzer
-- `TX-3601` IoT hardware bus pirate
-- `TX-3602` IoT hardware shikra
-- `TX-3603` IoT hardware jtagulator
 
 ### Hardware / Physical
 
@@ -3941,16 +3053,12 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-3612` TPI
 - `TX-3613` ISP
 - `TX-3614` ICSP
-- `TX-3615` Chip-off
-- `TX-3616` In-circuit
-- `TX-3617` Logic analyzer
-- `TX-3618` Oscilloscope
-- `TX-3619` Spectrum analyzer
-- `TX-3620` Protocol analyzer
-- `TX-3621` Bus Pirate
-- `TX-3622` Shikra
-- `TX-3623` JTAGulator
-- `TX-3624` Attiny
+- `TX-3616` In-circuit flash reading
+- `TX-3617` Logic analyzer capture analysis
+- `TX-3618` Oscilloscope trace analysis
+- `TX-3619` Spectrum analyzer trace analysis
+- `TX-3620` Bus protocol capture analysis
+- `TX-3624` ATtiny
 - `TX-3625` AVR
 - `TX-3626` Arduino
 - `TX-3627` Raspberry Pi
@@ -3966,53 +3074,35 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-3637` x86
 - `TX-3638` x64
 - `TX-3639` ARM64
-- `TX-3640` AArch64
 - `TX-3641` Thumb
-- `TX-3642` Cortex
+- `TX-3642` ARM Cortex
 - `TX-3643` NEON
 - `TX-3644` SVE
 - `TX-3645` SME
-- `TX-3646` PAC
-- `TX-3647` BTI
-- `TX-3648` MTE
-- `TX-3649` Pointer Auth
-- `TX-3650` Branch Target
 - `TX-3651` Shadow Stack
 - `TX-3652` CFI
-- `TX-3653` CET
-- `TX-3654` Intel CET
-- `TX-3655` AMD CET
-- `TX-3656` ARM PAC
-- `TX-3657` ARM BTI
-- `TX-3658` ARM MTE
-- `TX-3659` RISC-V CFI
-- `TX-3660` RISC-V Zicfiss
-- `TX-3661` RISC-V Zicfilp
+- `TX-3654` Intel CET (shadow stack and indirect branch tracking)
+- `TX-3655` AMD shadow stack
+- `TX-3656` ARM pointer authentication (PAC)
+- `TX-3657` ARM branch target identification (BTI)
+- `TX-3658` ARM memory tagging (MTE)
+- `TX-3660` RISC-V shadow stack (Zicfiss)
+- `TX-3661` RISC-V landing pads (Zicfilp)
+- `TX-5609` Transient execution attacks of 2022-2025 (Retbleed, Downfall, Inception, ITS, TSA, VMScape)
+- `TX-5610` Memory bus interposition against confidential computing (TEE.fail, WireTap, Battering RAM) **(U)**
+- `TX-5611` Rowhammer on DDR5 and GPU memory (Phoenix, GPUHammer) **(U)**
 
 #### Physical
 
 - `TX-3662` Lock picking
-- `TX-3663` Lock bypass
 - `TX-3664` Lock impressioning
 - `TX-3665` Lock bumping
 - `TX-3666` Lock raking
 - `TX-3667` Lock shimming
 - `TX-3668` Lock decoding
-- `TX-3669` Lock tension
-- `TX-3670` Lock picking tools
-- `TX-3671` Lock picking sets
-- `TX-3672` Lock picking practice
-- `TX-3673` Lock picking competition
-- `TX-3674` Lock picking sport
-- `TX-3675` Lock picking locksport
-- `TX-3676` Lock picking TOOOL
-- `TX-3677` Lock picking Locksport International
-- `TX-3678` Lock picking Open Organization Of Lockpickers
-- `TX-3679` Badge cloning (Proxmark3, ChameleonMini, Flipper Zero)
 - `TX-3680` NFC cloning
 - `TX-3681` MIFARE classic attack
 - `TX-3682` MIFARE DESFire attack
-- `TX-3683` HID Proxmark
 - `TX-3684` EM4100
 - `TX-3685` EM4102
 - `TX-3686` HID Prox
@@ -4021,143 +3111,33 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-3689` HID Corporate 1000
 - `TX-3690` HID Indala
 - `TX-3691` HID Casi Rusco
-- `TX-3692` HID Fargo
-- `TX-3693` HID Identiv
-- `TX-3694` HID Global
-- `TX-3695` HID
 
 ### Cryptography
 
 #### Crypto Techniques
 
-- `TX-3696` Hash cracking (hashcat, john, hashid, hash-identifier)
+- `TX-3696` Hash cracking
 - `TX-3697` Hash identification
-- `TX-3698` Hash length extension
-- `TX-3699` Hash collision
-- `TX-3700` Hash birthday attack
-- `TX-3701` Hash rainbow table
-- `TX-3702` Hash lookup
-- `TX-3703` Hash cracking GPU
-- `TX-3704` Hash cracking CPU
-- `TX-3705` Hash cracking FPGA
-- `TX-3706` Hash cracking ASIC
-- `TX-3707` Hash cracking cloud
-- `TX-3708` Hash cracking distributed
-- `TX-3709` Hash cracking cluster
-- `TX-3710` Hash cracking rig
-- `TX-3711` Hash cracking wordlist
-- `TX-3712` Hash cracking rule
-- `TX-3713` Hash cracking mask
-- `TX-3714` Hash cracking hybrid
-- `TX-3715` Hash cracking combinator
-- `TX-3716` Hash cracking prince
-- `TX-3717` Hash cracking brain
-- `TX-3718` Hash cracking toggle
-- `TX-3719` Hash cracking table
-- `TX-3720` Hash cracking permutation
-- `TX-3721` Hash cracking Markov
-
-#### Crypto Tools
-
-- `TX-3722` hashcat
-- `TX-3723` john the ripper
-- `TX-3724` hashid
-- `TX-3725` hash-identifier
-- `TX-3726` hcxtools
-- `TX-3727` hcxdumptool
-- `TX-3728` cowpatty
-- `TX-3729` aircrack-ng
-- `TX-3730` pyrit
-- `TX-3731` oclHashcat
-- `TX-3732` cudaHashcat
-- `TX-3733` JtR Jumbo
-- `TX-3734` JtR Bleeding
-- `TX-3735` JtR Community
-- `TX-3736` JtR Pro
-- `TX-3737` JtR Enterprise
-- `TX-3738` JtR Distributed
-- `TX-3739` JtR Cloud
-- `TX-3740` JtR Cluster
-- `TX-3741` JtR Rig
-- `TX-4957` OpenSSL — crypto library **(U)**
-- `TX-4958` LibreSSL — crypto library **(U)**
-- `TX-4959` BoringSSL — crypto library **(U)**
-- `TX-4960` wolfSSL — crypto library **(U)**
-- `TX-4961` mbedTLS — crypto library **(U)**
-- `TX-4962` GnuTLS — crypto library **(U)**
-- `TX-4963` NSS — crypto library **(U)**
-- `TX-4964` Botan — crypto library **(U)**
-- `TX-4965` Crypto++ — crypto library **(U)**
-- `TX-4966` libsodium — crypto library **(U)**
-- `TX-4967` NaCl — crypto library **(U)**
-- `TX-4968` TweetNaCl — crypto library **(U)**
-- `TX-4969` Monocypher — crypto library **(U)**
-- `TX-4970` libgcrypt — crypto library **(U)**
-- `TX-4971` libtomcrypt — crypto library **(U)**
-- `TX-4972` Bouncy Castle — crypto library **(U)**
-- `TX-4973` PyCryptodome — Python crypto **(U)**
-- `TX-4974` cryptography — Python crypto **(U)**
-- `TX-4975` PyNaCl — Python crypto **(U)**
-- `TX-4976` pycrypto — Python crypto **(U)**
-- `TX-4977` hashlib — Python hashing **(U)**
-- `TX-4978` hmac — Python HMAC **(U)**
-- `TX-4979` secrets — Python secrets **(U)**
-- `TX-4980` ssl — Python SSL **(U)**
-- `TX-4981` pyOpenSSL — Python OpenSSL **(U)**
-- `TX-4982` M2Crypto — Python OpenSSL **(U)**
-- `TX-4983` pycryptodomex — Python crypto **(U)**
-- `TX-4984` PyJWT — Python JWT **(U)**
-- `TX-4985` python-jose — Python JOSE **(U)**
-- `TX-4986` authlib — Python OAuth **(U)**
-- `TX-4987` oauthlib — Python OAuth **(U)**
-- `TX-4988` requests-oauthlib — Python OAuth **(U)**
-- `TX-4989` pyotp — Python OTP **(U)**
-- `TX-4990` oath — Python OTP **(U)**
-- `TX-4991` onetimepass — Python OTP **(U)**
 
 #### Crypto Attacks
 
 - `TX-3742` Padding oracle
-- `TX-3743` Padding oracle (CBC)
-- `TX-3744` Padding oracle (RSA)
-- `TX-3745` Padding oracle (PKCS#1 v1.5)
-- `TX-3746` Padding oracle (PKCS#1 v2.0)
-- `TX-3747` Padding oracle (PKCS#1 v2.1)
-- `TX-3748` Padding oracle (PKCS#1 v2.2)
-- `TX-3749` Padding oracle (OAEP)
-- `TX-3750` Padding oracle (Bleichenbacher) **(U)**
-- `TX-3751` Padding oracle (Vaudenay) **(U)**
-- `TX-3752` Padding oracle (Lucky13) **(U)**
-- `TX-3753` Padding oracle (POODLE) **(U)**
-- `TX-3754` Padding oracle (BEAST) **(U)**
-- `TX-3755` Padding oracle (CRIME) **(U)**
-- `TX-3756` Padding oracle (BREACH) **(U)**
-- `TX-3757` Padding oracle (TIME) **(U)**
-- `TX-3758` Padding oracle (HEIST) **(U)**
-- `TX-3759` Padding oracle (RC4 NOMORE) **(U)**
-- `TX-3760` Padding oracle (Sweet32) **(U)**
-- `TX-3761` Padding oracle (SLOTH) **(U)**
-- `TX-3762` Padding oracle (Logjam) **(U)**
-- `TX-3763` Padding oracle (FREAK) **(U)**
-- `TX-3764` Padding oracle (DROWN) **(U)**
-- `TX-3765` Padding oracle (NOMORE) **(U)**
-- `TX-3766` Padding oracle (RC4) **(U)**
-- `TX-3767` Padding oracle (3DES) **(U)**
-- `TX-3768` Padding oracle (DES) **(U)**
-- `TX-3769` Padding oracle (MD5) **(U)**
-- `TX-3770` Padding oracle (SHA1) **(U)**
-- `TX-3771` Padding oracle (SHA2) **(U)**
-- `TX-3772` Padding oracle (SHA3) **(U)**
-- `TX-3773` Padding oracle (BLAKE2) **(U)**
-- `TX-3774` Padding oracle (BLAKE3) **(U)**
-- `TX-3775` Padding oracle (Whirlpool) **(U)**
-- `TX-3776` Padding oracle (RIPEMD) **(U)**
-- `TX-3777` Padding oracle (Tiger) **(U)**
-- `TX-3778` Padding oracle (Skein) **(U)**
-- `TX-3779` Padding oracle (Keccak) **(U)**
-- `TX-3780` Padding oracle (Sponge) **(U)**
-- `TX-3781` Padding oracle (Merkle) **(U)**
-- `TX-3782` Padding oracle (Damgård) **(U)**
+- `TX-3749` Padding oracle on RSA-OAEP (Manger)
+- `TX-3750` Padding oracle on RSA PKCS#1 v1.5 (Bleichenbacher) **(U)**
+- `TX-3751` Padding oracle on CBC (Vaudenay) **(U)**
+- `TX-3752` Lucky Thirteen attack (CBC MAC timing) **(U)**
+- `TX-3753` POODLE attack (SSL 3.0 CBC padding) **(U)**
+- `TX-3754` BEAST attack (TLS 1.0 CBC IV chaining) **(U)**
+- `TX-3755` CRIME attack (TLS compression) **(U)**
+- `TX-3756` BREACH attack (HTTP compression) **(U)**
+- `TX-3757` TIME attack (compression with timing) **(U)**
+- `TX-3758` HEIST attack (TCP window timing) **(U)**
+- `TX-3759` RC4 NOMORE attack **(U)**
+- `TX-3760` Sweet32 attack (64-bit block ciphers) **(U)**
+- `TX-3761` SLOTH attack (transcript collision) **(U)**
+- `TX-3762` Logjam attack (export-grade DH) **(U)**
+- `TX-3763` FREAK attack (export-grade RSA) **(U)**
+- `TX-3764` DROWN attack (SSLv2 cross-protocol) **(U)**
 - `TX-4934` Length extension attack
 - `TX-4935` Collision attack
 - `TX-4936` Birthday attack
@@ -4169,18 +3149,12 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-4942` Adaptive chosen ciphertext
 - `TX-4943` Adaptive chosen plaintext
 - `TX-4944` Timing attack
-- `TX-4945` Power analysis
-- `TX-4946` Electromagnetic analysis
-- `TX-4947` Acoustic analysis
-- `TX-4948` Spectre
-- `TX-4949` Meltdown
-- `TX-4950` Rowhammer
 - `TX-4951` Differential fault analysis
-- `TX-4952` Glitch attack
-- `TX-4953` Voltage glitch
-- `TX-4954` Clock glitch
-- `TX-4955` EM fault injection
 - `TX-4956` Body bias injection
+- `TX-5667` Marvin attack (RSA decryption timing) **(U)**
+- `TX-5668` Terrapin attack (SSH prefix truncation) **(U)**
+- `TX-5669` Raccoon attack (TLS-DH timing) **(U)**
+- `TX-5670` ECDSA nonce leakage and lattice key recovery **(U)**
 
 ### Wireless / RF
 
@@ -4202,7 +3176,6 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-3796` WPA2 PEAP
 - `TX-3797` WPA2 EAP-TLS
 - `TX-3798` WPA2 EAP-TTLS
-- `TX-3799` WPA2 EAP-PEAP
 - `TX-3800` WPA2 EAP-MSCHAPv2
 - `TX-3801` WPA2 EAP-FAST
 - `TX-3802` WPA2 EAP-SIM
@@ -4210,29 +3183,9 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-3804` WPA2 EAP-PWD
 - `TX-3805` WPA2 EAP-EKE
 - `TX-3806` WPA2 EAP-TEAP
-
-#### WiFi Tools
-
-- `TX-3807` airmon-ng
-- `TX-3808` airodump-ng
-- `TX-3809` aireplay-ng
-- `TX-3810` airbase-ng
-- `TX-3811` airdecap-ng
-- `TX-3812` wifite
-- `TX-3813` wifite2
-- `TX-3814` reaver
-- `TX-3815` bully
-- `TX-3816` pixiewps
-- `TX-3817` mdk3
-- `TX-3818` mdk4
-- `TX-3819` bettercap
-- `TX-3820` wifiphisher
-- `TX-3821` fluxion
-- `TX-3822` eaphammer
-- `TX-3823` hostapd
-- `TX-3824` wpa_supplicant
-- `TX-3825` kismet
-- `TX-3826` scapy
+- `TX-5561` WPS PIN brute force
+- `TX-5562` WPS Pixie Dust attack
+- `TX-5564` WPA3 transition mode downgrade **(U)**
 
 #### Bluetooth
 
@@ -4248,13 +3201,11 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-3836` Bluetooth classic spoofing
 - `TX-3837` Bluetooth classic jamming
 - `TX-3838` Bluetooth classic fuzzing
-- `TX-3839` Bluetooth tools (bettercap, ubertooth, btlejack, crackle, bluez, bluetoothctl, gatttool, hcitool, btvuln)
+- `TX-5563` BLE legacy pairing key recovery
 
 #### RF
 
 - `TX-3840` SDR (Software Defined Radio)
-- `TX-3841` SDR tools (GNU Radio, SDR#, GQRX, CubicSDR, SDRangel, Universal Radio Hacker, Inspectrum, rtl_433, urh)
-- `TX-3842` RF replay
 - `TX-3843` RF jamming
 - `TX-3844` RF spoofing
 - `TX-3845` RF fuzzing
@@ -4263,49 +3214,24 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-3848` RF signal encode
 - `TX-3849` RF signal modulation
 - `TX-3850` RF signal demodulation
-- `TX-3851` RF signal protocol
 - `TX-3852` RF signal protocol analysis
-- `TX-3853` RF signal protocol reverse
-- `TX-3854` RF signal protocol fuzz
-- `TX-3855` RF signal protocol replay
-- `TX-3856` RF signal protocol spoof
-- `TX-3857` RF signal protocol jam
+- `TX-3853` RF signal protocol reverse engineering
 - `TX-3858` RF signal protocol MITM
-- `TX-3859` RF signal protocol sniff
-- `TX-3860` RF signal protocol capture
-- `TX-3861` RF signal protocol decode
-- `TX-3862` RF signal protocol encode
-- `TX-3863` RF signal protocol modulate
-- `TX-3864` RF signal protocol demodulate
 
 ### Social Engineering
 
 #### Social Engineering Techniques
 
-- `TX-3865` Phishing
-- `TX-3866` Spear phishing
-- `TX-3867` Whaling
-- `TX-3868` Vishing
-- `TX-3869` Smishing
-- `TX-3870` Quishing (QR code phishing)
 - `TX-3871` Angler phishing **(U)**
 - `TX-3872` Clone phishing **(U)**
 - `TX-3873` Domain spoofing
 - `TX-3874` Email spoofing
 - `TX-3875` Display name spoofing **(U)**
-- `TX-3876` Homoglyph attack **(U)**
-- `TX-3877` IDN homograph **(U)**
-- `TX-3878` Typosquatting **(U)**
+- `TX-3876` Homoglyph / IDN homograph attack **(U)**
 - `TX-3879` Combosquatting **(U)**
 - `TX-3880` Bitsquatting **(U)**
 - `TX-3881` Homophone attack **(U)**
-- `TX-3882` Pretexting
 - `TX-3883` Baiting
-- `TX-3884` Tailgating
-- `TX-3885` Piggybacking
-- `TX-3886` Shoulder surfing
-- `TX-3887` Dumpster diving
-- `TX-3888` Eavesdropping
 - `TX-3889` Impersonation
 - `TX-3890` Authority
 - `TX-3891` Urgency
@@ -4320,211 +3246,43 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-3900` Trust
 - `TX-3901` Reverse social engineering
 - `TX-3902` Watering hole
-- `TX-3903` Phishing kit
-- `TX-3904` Evilginx
-- `TX-3905` Modlishka
-- `TX-3906` Muraena
-- `TX-3907` Cuttlefish
-- `TX-3908` Gophish
-- `TX-3909` King Phisher
-- `TX-3910` Social-Engineer Toolkit (SET) **(U)**
-- `TX-3911` CredSniper
-- `TX-3912` Phishing Frenzy **(U)**
-- `TX-3913` HiddenEye **(U)**
-- `TX-3914` Zphisher **(U)**
-- `TX-3915` ShellPhish **(U)**
-- `TX-3916` BlackEye **(U)**
-- `TX-3917` AdvPhishing **(U)**
-- `TX-3918` SocialFish **(U)**
-- `TX-3919` NexPhisher **(U)**
-- `TX-3920` Storm-Breaker **(U)**
-- `TX-3921` CamPhish **(U)**
-- `TX-3922` Evilginx2 — reverse proxy phishing (bypass MFA) **(U)**
-- `TX-3923` Modlishka — reverse proxy phishing **(U)**
-- `TX-3924` Muraena — reverse proxy phishing **(U)**
-- `TX-3925` Cuttlefish — reverse proxy phishing **(U)**
-- `TX-3926` CredSniper — phishing framework **(U)**
-- `TX-3927` Gophish — phishing campaign management **(U)**
-- `TX-3928` King Phisher — phishing framework **(U)**
-- `TX-3929` QR code phishing **(U)**
-
-### Red Team Operations
-
-#### C2 Frameworks
-
-- `TX-3930` Armitage
-- `TX-3931` Viper
-- `TX-3932` Deimos
-- `TX-3933` Shad0w
-- `TX-3934` Manjusaka
-- `TX-3935` FudgeC2
-- `TX-3936` SILENTTRINITY
-- `TX-3937` SharpC2
-- `TX-3938` Sliver — open source C2, murah, powerful **(U)**
-- `TX-3939` Havoc — modern C2, open source **(U)**
-- `TX-3940` Mythic — modular C2 **(U)**
-- `TX-3941` Nighthawk — commercial C2 **(U)**
-- `TX-3942` Brute Ratel — commercial C2 **(U)**
-- `TX-3943` Merlin — C2 via HTTP/2, gRPC **(U)**
-- `TX-3944` PoshC2 — PowerShell C2 **(U)**
-- `TX-3945` SILENTTRINITY — Python-based C2 **(U)**
-- `TX-3946` SharpC2 — .NET C2 **(U)**
-- `TX-3947` Manjusaka — C2 framework **(U)**
-- `TX-3948` Shad0w — C2 framework **(U)**
-- `TX-3949` Deimos — C2 framework **(U)**
-- `TX-3950` Viper — C2 framework **(U)**
-- `TX-3951` FudgeC2 — C2 framework **(U)**
-- `TX-3952` Covenant — .NET C2 **(U)**
-
-#### C2 Techniques
-
-- `TX-3953` Domain fronting via CDN
-- `TX-3954` Domain fronting via Cloudflare
-- `TX-3955` Domain fronting via Fastly
-- `TX-3956` Domain fronting via Akamai
-- `TX-3957` Domain fronting via Azure
-- `TX-3958` Domain fronting via AWS
-- `TX-3959` Domain fronting via GCP
+- `TX-5565` Adversary-in-the-middle phishing proxy
+- `TX-5566` ClickFix lure (paste-and-run)
+- `TX-5567` FileFix lure (file dialog address bar) **(U)**
+- `TX-5568` ConsentFix lure (pasted OAuth authorization code) **(U)**
+- `TX-5569` Fake CAPTCHA lure
+- `TX-5570` Browser-in-the-browser window **(U)**
+- `TX-5571` Callback phishing
+- `TX-5572` Help desk impersonation for account recovery
+- `TX-5573` AI voice cloning impersonation
+- `TX-5574` Deepfake video meeting impersonation
+- `TX-5575` Passkey and phishing-resistant MFA downgrade **(U)**
+- `TX-5576` Fraudulent remote worker infiltration **(U)**
 
 ### Malware Analysis & Reverse Engineering
 
 #### Static Analysis
 
-- `TX-3960` PE analysis (PEStudio, PE-bear, CFF Explorer, Detect It Easy, Exeinfo PE)
-- `TX-3961` ELF analysis (readelf, objdump, nm, strings, file, binwalk)
-- `TX-3962` Mach-O analysis (otool, nm, strings, file)
-- `TX-3963` .NET analysis (dnSpy, ILSpy, dotPeek, de4dot)
-- `TX-3964` Java analysis (jd-gui, jadx, cfr, procyon)
-- `TX-3965` Python analysis (pyinstxtractor, uncompyle6, decompyle3, pycdc)
-- `TX-3966` Go analysis (GoReSym, Redress)
-- `TX-3967` Rust analysis (Rust demangler)
-- `TX-3968` C++ analysis (Ghidra, IDA, Binary Ninja)
-- `TX-3969` Assembly analysis (Ghidra, IDA, Binary Ninja, Radare2)
 - `TX-3970` Bytecode analysis
-- `TX-3971` Disassembly
-- `TX-3972` Decompilation
-- `TX-3973` Control flow graph
-- `TX-3974` Call graph
-- `TX-3975` String analysis
-- `TX-3976` Import analysis
-- `TX-3977` Export analysis
-- `TX-3978` Section analysis
-- `TX-3979` Resource analysis
 - `TX-3980` Manifest analysis
-- `TX-3981` Signature analysis
 - `TX-3982` Certificate analysis
 - `TX-3983` Version analysis
 - `TX-3984` Timestamp analysis
 - `TX-3985` Compiler analysis
-- `TX-3986` Packer analysis
-- `TX-3987` Obfuscator analysis
-- `TX-3988` Anti-analysis detection
-- `TX-3989` Anti-debug detection
-- `TX-3990` Anti-VM detection
-- `TX-3991` Anti-sandbox detection
 - `TX-3992` Anti-emulator detection
 - `TX-3993` Anti-dump detection
 - `TX-3994` Anti-hook detection
 - `TX-3995` Anti-instrumentation detection
-- `TX-3996` Anti-disassembly detection
 - `TX-3997` Anti-decompilation detection
 - `TX-3998` Anti-reversing detection
 - `TX-3999` Anti-tampering detection
 - `TX-4000` Anti-patching detection
-- `TX-4001` Anti-hooking detection
-- `TX-4002` Anti-debugging detection
 
 #### Dynamic Analysis
 
-- `TX-4003` Sandbox (Cuckoo, CAPE, Joe Sandbox, Any.Run, Hybrid Analysis, VirusTotal, Triage, Recorded Future Triage, Intezer, VMRay, FireEye, CrowdStrike Falcon Sandbox, Trend Micro Deep Discovery, McAfee Advanced Threat Defense, Symantec Sandbox, Fortinet FortiSandbox, Palo Alto WildFire, Check Point SandBlast, Cisco Threat Grid, Sophos Sandstorm, Kaspersky Sandbox, Bitdefender Sandbox, Avira Sandbox, ESET Sandbox, F-Secure Sandbox, G Data Sandbox, Ikarus Sandbox, K7 Sandbox, MicroWorld Sandbox, Quick Heal Sandbox, Trend Micro Sandbox, Trustwave Sandbox, Webroot Sandbox, Zemana Sandbox)
-- `TX-4004` Debugger (x64dbg, x32dbg, OllyDbg, WinDbg, IDA, Ghidra, Radare2, LLDB, GDB, Frida, WinDbg Preview, WinDbg Classic, WinDbg Next, WinDbg Preview, WinDbg Classic, WinDbg Next)
-- `TX-4005` API monitor (API Monitor, API Monitor, Process Monitor, Process Hacker, Process Explorer, System Informer, System Explorer, System Internals, Sysinternals, Process Monitor, Process Explorer, Process Hacker, System Informer)
-- `TX-4006` Network monitor (Wireshark, tcpdump, Fiddler, mitmproxy, Burp, Charles, Proxyman, NetworkMiner, CapLoader, Arkime, Zeek, Suricata, Snort)
-- `TX-4007` File monitor (Process Monitor, FileMon, RegMon, Regshot, FileActivityWatch, Sysinternals)
-- `TX-4008` Registry monitor (Regshot, RegMon, Process Monitor)
-- `TX-4009` Memory analysis (Volatility, Rekall, Volatility3, MemProcFS, WinPmem, DumpIt, Magnet RAM Capture, FTK Imager, Belkasoft Live RAM Capturer, Redline, Mandiant Memoryze)
-- `TX-4010` Behavior analysis (Cuckoo, CAPE, Joe Sandbox, Any.Run, Hybrid Analysis, VirusTotal, Triage, Recorded Future Triage, Intezer, VMRay, FireEye, CrowdStrike Falcon Sandbox, Trend Micro Deep Discovery, McAfee Advanced Threat Defense, Symantec Sandbox, Fortinet FortiSandbox, Palo Alto WildFire, Check Point SandBlast, Cisco Threat Grid, Sophos Sandstorm, Kaspersky Sandbox, Bitdefender Sandbox, Avira Sandbox, ESET Sandbox, F-Secure Sandbox, G Data Sandbox, Ikarus Sandbox, K7 Sandbox, MicroWorld Sandbox, Quick Heal Sandbox, Trend Micro Sandbox, Trustwave Sandbox, Webroot Sandbox, Zemana Sandbox)
-
-#### Malware Tools
-
-- `TX-4011` IDA Pro
-- `TX-4012` IDA Free
-- `TX-4013` x64dbg
-- `TX-4014` x32dbg
-- `TX-4015` OllyDbg
-- `TX-4016` WinDbg
-- `TX-4017` GDB
-- `TX-4018` PEStudio
-- `TX-4019` PE-bear
-- `TX-4020` CFF Explorer
-- `TX-4021` Detect It Easy
-- `TX-4022` Exeinfo PE
-- `TX-4023` dnSpy
-- `TX-4024` ILSpy
-- `TX-4025` dotPeek
-- `TX-4026` de4dot
-- `TX-4027` jd-gui
-- `TX-4028` cfr
-- `TX-4029` procyon
-- `TX-4030` pyinstxtractor
-- `TX-4031` uncompyle6
-- `TX-4032` decompyle3
-- `TX-4033` pycdc
-- `TX-4034` GoReSym
-- `TX-4035` Redress
-- `TX-4036` readelf
-- `TX-4037` objdump
-- `TX-4038` nm
-- `TX-4039` strings
-- `TX-4040` file
-- `TX-4041` binwalk
-- `TX-4042` otool
-- `TX-4043` Cuckoo
-- `TX-4044` CAPE
-- `TX-4045` Joe Sandbox
-- `TX-4046` Any.Run
-- `TX-4047` Hybrid Analysis
-- `TX-4048` VirusTotal
-- `TX-4049` Triage
-- `TX-4050` Recorded Future Triage
-- `TX-4051` Intezer
-- `TX-4052` VMRay
-- `TX-4053` FireEye
-- `TX-4054` Trend Micro Deep Discovery
-- `TX-4055` Symantec Sandbox
-- `TX-4056` Kaspersky Sandbox
-- `TX-4057` Bitdefender Sandbox
-- `TX-4058` Avira Sandbox
-- `TX-4059` ESET Sandbox
-- `TX-4060` F-Secure Sandbox
-- `TX-4061` G Data Sandbox
-- `TX-4062` Ikarus Sandbox
-- `TX-4063` K7 Sandbox
-- `TX-4064` MicroWorld Sandbox
-- `TX-4065` Quick Heal Sandbox
-- `TX-4066` Trend Micro Sandbox
-- `TX-4067` Trustwave Sandbox
-- `TX-4068` Webroot Sandbox
-- `TX-4069` Zemana Sandbox
-- `TX-4070` API Monitor
-- `TX-4071` Process Monitor
-- `TX-4072` Process Hacker
-- `TX-4073` Process Explorer
-- `TX-4074` System Informer
-- `TX-4075` Sysinternals
-- `TX-4076` Regshot
-- `TX-4077` FileActivityWatch
-- `TX-4078` Volatility
-- `TX-4079` Rekall
-- `TX-4080` Volatility3
-- `TX-4081` MemProcFS
-- `TX-4082` WinPmem
-- `TX-4083` DumpIt
-- `TX-4084` Magnet RAM Capture
-- `TX-4085` FTK Imager
-- `TX-4086` Belkasoft Live RAM Capturer **(U)**
-- `TX-4087` Redline
-- `TX-4088` Mandiant Memoryze
+- `TX-4006` Malware network traffic monitoring
+- `TX-4007` File system activity monitoring
+- `TX-4008` Registry activity monitoring
 
 ### Exploit Development
 
@@ -4533,12 +3291,8 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-4089` Buffer overflow
 - `TX-4090` Stack buffer overflow
 - `TX-4091` Heap buffer overflow
-- `TX-4092` Integer overflow
 - `TX-4093` Format string
-- `TX-4094` Use-after-free
 - `TX-4095` Double free
-- `TX-4096` Type confusion
-- `TX-4097` Race condition
 - `TX-4098` Null pointer dereference
 - `TX-4099` Out-of-bounds read
 - `TX-4100` Out-of-bounds write
@@ -4548,17 +3302,13 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-4104` Uninitialized memory
 - `TX-4105` Dangling pointer
 - `TX-4106` Wild pointer
-- `TX-4107` Memory corruption
 - `TX-4108` Memory leak
 - `TX-4109` Memory disclosure
 - `TX-4110` Memory spraying
 - `TX-4111` Heap spraying
 - `TX-4112` Stack spraying
 - `TX-4113` JIT spraying
-- `TX-4114` ROP (Return Oriented Programming)
-- `TX-4115` JOP (Jump Oriented Programming)
 - `TX-4116` COP (Call Oriented Programming)
-- `TX-4117` SROP (Sigreturn Oriented Programming)
 - `TX-4118` BROP (Blind ROP)
 - `TX-4119` Ret2libc
 - `TX-4120` Ret2plt
@@ -4573,55 +3323,6 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-4129` Ret2stack
 - `TX-4130` Ret2reg
 - `TX-4131` Ret2esp
-- `TX-4132` Ret2ebp
-- `TX-4133` Ret2eax
-- `TX-4134` Ret2ebx
-- `TX-4135` Ret2ecx
-- `TX-4136` Ret2edx
-- `TX-4137` Ret2esi
-- `TX-4138` Ret2edi
-- `TX-4139` Ret2eip
-
-#### Exploit Dev Tools
-
-- `TX-4140` pwntools
-- `TX-4141` ROPgadget
-- `TX-4142` ropper
-- `TX-4143` rp++
-- `TX-4144` one_gadget
-- `TX-4145` libc-database
-- `TX-4146` libc.rip
-- `TX-4147` checksec
-- `TX-4148` pwndbg
-- `TX-4149` peda
-- `TX-4150` gef
-- `TX-4151` AFL
-- `TX-4152` libFuzzer
-- `TX-4153` honggfuzz
-- `TX-4154` boofuzz
-- `TX-4155` radamsa
-- `TX-4156` zzuf
-- `TX-4157` peach
-- `TX-4158` spike
-- `TX-4159` sulley
-- `TX-4160` pwntools — exploit development framework **(U)**
-- `TX-4161` ROPgadget — ROP gadget finder **(U)**
-- `TX-4162` ropper — ROP gadget finder **(U)**
-- `TX-4163` one_gadget — one-shot ROP **(U)**
-- `TX-4164` libc-database — libc offset lookup **(U)**
-- `TX-4165` libc.rip — libc offset lookup **(U)**
-- `TX-4166` checksec — binary security check **(U)**
-- `TX-4167` pwndbg — GDB plugin **(U)**
-- `TX-4168` peda — GDB plugin **(U)**
-- `TX-4169` gef — GDB plugin **(U)**
-- `TX-4170` AFL++ — fuzzer **(U)**
-- `TX-4171` honggfuzz — fuzzer **(U)**
-- `TX-4172` boofuzz — fuzzer **(U)**
-- `TX-4173` radamsa — fuzzer **(U)**
-- `TX-4174` zzuf — fuzzer **(U)**
-- `TX-4175` peach — fuzzer **(U)**
-- `TX-4176` spike — fuzzer **(U)**
-- `TX-4177` sulley — fuzzer **(U)**
 
 ### Blue Team / Defense
 
@@ -4635,10 +3336,9 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-4183` Assume breach
 - `TX-4184` Attack surface reduction
 - `TX-4185` Attack surface analysis
-- `TX-4186` Threat modeling (STRIDE, PASTA, LINDDUN, VAST, OCTAVE, TRIKE, DREAD)
+- `TX-4186` Threat modeling with VAST, OCTAVE, Trike and DREAD
 - `TX-4187` Risk assessment
 - `TX-4188` Risk management
-- `TX-4189` Risk register
 - `TX-4190` Risk appetite
 - `TX-4191` Risk tolerance
 - `TX-4192` Risk treatment
@@ -4652,304 +3352,81 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-4200` Risk governance
 - `TX-4201` Risk culture
 - `TX-4202` Risk awareness
-- `TX-4203` Risk training
-- `TX-4204` Risk education
-- `TX-4205` Risk certification
 - `TX-4206` Risk audit
-- `TX-4207` Risk review
-- `TX-4208` Risk analysis
 - `TX-4209` Risk evaluation
 - `TX-4210` Risk identification
 - `TX-4211` Risk prioritization
-- `TX-4212` Risk quantification
 - `TX-4213` Risk modeling
 - `TX-4214` Risk simulation
 - `TX-4215` Risk scenario
 - `TX-4216` Risk matrix
-- `TX-4217` Risk heatmap
 - `TX-4218` Risk dashboard
 - `TX-4219` Risk scorecard
-- `TX-4220` Risk KPI
-- `TX-4221` Risk KRI
-- `TX-4222` Risk SLA
-- `TX-4223` Risk SLO
-- `TX-4224` Risk SLI
-- `TX-4225` Risk error budget
-- `TX-4226` Risk burn rate
 
 #### Defense Tools
 
-- `TX-4227` SIEM (Splunk, ELK, Elastic Security, IBM QRadar, Microsoft Sentinel, Sumo Logic, LogRhythm, Exabeam, Securonix, Rapid7 InsightIDR, AlienVault USM, ArcSight, McAfee ESM, RSA NetWitness, SolarWinds SEM, Graylog, Wazuh, OSSIM, SIEMonster, Matomo, Logz.io, Humio, Panther, Hunters, Anvilogic, Pantom, Dropzone AI, Radiant Security, Intezer, Torq, Tines, Swimlane, Cortex XSOAR, Palo Alto XSOAR, Splunk SOAR, IBM Resilient, ServiceNow SecOps, Microsoft Sentinel SOAR, Google Chronicle SOAR, Rapid7 InsightConnect, Demisto, Siemplify, D3 Security, LogicHub, Cyware, Siemplify, Demisto, D3, LogicHub, Cyware)
-- `TX-4228` EDR (CrowdStrike Falcon, SentinelOne, Microsoft Defender for Endpoint, Carbon Black, Cylance, Cybereason, FireEye HX, VMware Carbon Black, Palo Alto Cortex XDR, Trend Micro Apex One, Sophos Intercept X, Bitdefender GravityZone, ESET Endpoint, Kaspersky EDR, McAfee MVISION, Symantec EDR, Cisco Secure Endpoint, Trellix EDR, Elastic Endpoint, LimaCharlie, Red Canary, Huntress, Arctic Wolf, Blackpoint, ConnectWise, SentinelOne, CrowdStrike, Microsoft Defender, VMware Carbon Black, Cybereason, FireEye HX, Palo Alto Cortex XDR, Trend Micro Apex One, Sophos Intercept X, Bitdefender GravityZone, ESET Endpoint, Kaspersky EDR, McAfee MVISION, Symantec EDR, Cisco Secure Endpoint, Trellix EDR, Elastic Endpoint, LimaCharlie, Red Canary, Huntress, Arctic Wolf, Blackpoint, ConnectWise)
-- `TX-4229` XDR (Palo Alto Cortex XDR, Microsoft Defender XDR, CrowdStrike Falcon XDR, SentinelOne Singularity, Trend Micro Vision One, Sophos XDR, Bitdefender XDR, ESET PROTECT, Kaspersky XDR, McAfee MVISION XDR, Symantec XDR, Cisco XDR, Trellix XDR, Elastic Security, LimaCharlie, Red Canary, Huntress, Arctic Wolf, Blackpoint, ConnectWise, SentinelOne Singularity, CrowdStrike Falcon XDR, Microsoft Defender XDR, Palo Alto Cortex XDR, Trend Micro Vision One, Sophos XDR, Bitdefender XDR, ESET PROTECT, Kaspersky XDR, McAfee MVISION XDR, Symantec XDR, Cisco XDR, Trellix XDR, Elastic Security, LimaCharlie, Red Canary, Huntress, Arctic Wolf, Blackpoint, ConnectWise)
-- `TX-4230` NDR (Darktrace, Vectra AI, ExtraHop, Corelight, Zeek, Suricata, Snort, Cisco Stealthwatch, Cisco Secure Network Analytics, Arista NDR, Fidelis, IronNet, Lastline, Vectra, Darktrace, ExtraHop, Corelight, Arista NDR, Fidelis, IronNet, Lastline, Vectra, Darktrace, ExtraHop, Corelight)
-- `TX-4231` SOAR (Cortex XSOAR, Splunk SOAR, IBM Resilient, ServiceNow SecOps, Microsoft Sentinel SOAR, Google Chronicle SOAR, Rapid7 InsightConnect, Demisto, Siemplify, D3 Security, LogicHub, Cyware, Swimlane, Tines, Torq, Pantom, Dropzone AI, Radiant Security, Intezer, Swimlane, Tines, Torq, Pantom, Dropzone AI, Radiant Security, Intezer)
-- `TX-4232` LimaCharlie — EDR open source **(U)**
-- `TX-4233` Wazuh — SIEM open source **(U)**
-- `TX-4234` Elastic Security — SIEM open source **(U)**
-- `TX-4235` Zeek — network analysis **(U)**
-- `TX-4236` Suricata — IDS/IPS **(U)**
-- `TX-4237` Snort — IDS/IPS **(U)**
-- `TX-4238` Velociraptor — DFIR **(U)**
-- `TX-4239` Osquery — endpoint visibility **(U)**
-- `TX-4240` Sysmon — Windows telemetry **(U)**
-- `TX-4241` Auditd — Linux telemetry **(U)**
-- `TX-4242` ETW — Windows telemetry **(U)**
-- `TX-4243` eBPF — Linux telemetry **(U)**
-- `TX-4244` Falco — container runtime security **(U)**
-- `TX-4245` Tetragon — eBPF security **(U)**
-- `TX-4246` Tracee — eBPF security **(U)**
-- `TX-4247` Cilium — eBPF networking **(U)**
-- `TX-4248` KubeArmor — K8s security **(U)**
-- `TX-4249` Kube-bench — K8s CIS benchmark **(U)**
-- `TX-4250` Kube-hunter — K8s pentest **(U)**
-- `TX-4251` Kubescape — K8s security **(U)**
-- `TX-4252` Trivy — container scanner **(U)**
-- `TX-4253` Grype — container scanner **(U)**
-- `TX-4254` Syft — SBOM **(U)**
-- `TX-4255` Clair — container scanner **(U)**
-- `TX-4256` Anchore — container scanner **(U)**
-- `TX-4257` Snyk — container scanner **(U)**
-- `TX-4258` Aqua — container security **(U)**
-- `TX-4259` Twistlock — container security **(U)**
-- `TX-4260` Prisma Cloud — cloud security **(U)**
-- `TX-4261` Sysdig — container security **(U)**
+- `TX-4227` Security information and event management (SIEM)
+- `TX-4228` Endpoint detection and response (EDR)
+- `TX-4229` Extended detection and response (XDR)
+- `TX-4230` Network detection and response (NDR)
+- `TX-4231` Security orchestration, automation and response (SOAR)
+- `TX-4242` ETW telemetry collection **(U)**
 
 ### Detection Engineering
 
 #### Detection Techniques
 
-- `TX-4262` Sigma rules
-- `TX-4263` YARA rules
-- `TX-4264` YARA-L rules
-- `TX-4265` Suricata rules
-- `TX-4266` Snort rules
-- `TX-4267` Zeek scripts
-- `TX-4268` KQL queries
-- `TX-4269` SPL queries
-- `TX-4270` Lucene queries
-- `TX-4271` EQL queries
-- `TX-4272` SQL queries
-- `TX-4273` Python detection
-- `TX-4274` PowerShell detection
-- `TX-4275` Bash detection
-- `TX-4276` Go detection
-- `TX-4277` Rust detection
-- `TX-4278` C detection
-- `TX-4279` Assembly detection
-- `TX-4280` Sigma — generic detection rules **(U)**
-- `TX-4281` YARA — pattern matching **(U)**
-- `TX-4282` YARA-L — Google Chronicle detection **(U)**
-- `TX-4283` Suricata — network IDS/IPS **(U)**
-- `TX-4284` Snort — network IDS/IPS **(U)**
-- `TX-4285` KQL — Kusto Query Language **(U)**
-- `TX-4286` SPL — Splunk Search Processing Language **(U)**
-- `TX-4287` Lucene — Elasticsearch query **(U)**
-- `TX-4288` EQL — Event Query Language **(U)**
-- `TX-4289` KQL — Kibana Query Language **(U)**
-- `TX-4290` SQL — Structured Query Language **(U)**
-- `TX-4291` Python — detection scripting **(U)**
-- `TX-4292` PowerShell — detection scripting **(U)**
-- `TX-4293` Bash — detection scripting **(U)**
-- `TX-4294` Go — detection scripting **(U)**
-- `TX-4295` Rust — detection scripting **(U)**
-- `TX-4296` C — detection scripting **(U)**
-- `TX-4297` Assembly — detection scripting **(U)**
-
-#### Detection Tools
-
-- `TX-4298` Sigma
-- `TX-4299` YARA
-- `TX-4300` YARA-L
-- `TX-4301` Suricata
-- `TX-4302` Snort
-- `TX-4303` Zeek
-- `TX-4304` KQL
-- `TX-4305` SPL
-- `TX-4306` Lucene
-- `TX-4307` EQL
-- `TX-4308` SQL
-- `TX-4309` Python
-- `TX-4310` PowerShell
-- `TX-4311` Bash
-- `TX-4312` Go
-- `TX-4313` Rust
-- `TX-4314` C
-- `TX-4315` Assembly
+- `TX-4265` Network IDS rule authoring **(U)**
+- `TX-4267` Protocol-aware network detection scripting **(U)**
+- `TX-4270` Lucene detection query authoring **(U)**
+- `TX-4272` SQL detection query authoring **(U)**
+- `TX-4273` Script-based detection logic **(U)**
 
 ### Incident Response & DFIR
 
 #### IR Techniques
 
-- `TX-4316` Incident response lifecycle (NIST SP 800-61)
+- `TX-4316` Incident response lifecycle (NIST SP 800-61r3) **(U)**<br>Revision 3 (April 2025) replaced the 2012 handling guide and is written as a CSF 2.0 profile. ([source](https://csrc.nist.gov/pubs/sp/800/61/r3/final))
 - `TX-4317` Preparation
 - `TX-4318` Detection
 - `TX-4319` Analysis
 - `TX-4320` Containment
 - `TX-4321` Eradication
 - `TX-4322` Recovery
-- `TX-4323` Post-incident
-- `TX-4324` Lessons learned
 - `TX-4325` Playbook
 - `TX-4326` Runbook
 - `TX-4327` Red team exercise
-- `TX-4328` Purple team exercise
 - `TX-4329` Blue team exercise
 - `TX-4330` War game
 - `TX-4331` Simulation
-- `TX-4332` NIST SP 800-61 — IR lifecycle **(U)**
-- `TX-4333` SANS IR — IR framework **(U)**
-- `TX-4334` MITRE ATT&CK — adversary tactics **(U)**
-- `TX-4335` MITRE D3FEND — defensive techniques **(U)**
-- `TX-4336` MITRE Engage — engagement framework **(U)**
-- `TX-4337` MITRE CALDERA — automated adversary emulation **(U)**
-- `TX-4338` Atomic Red Team — atomic tests **(U)**
-- `TX-4339` Purple Team Exercise Framework **(U)**
-- `TX-4340` VECTR — purple team tracking **(U)**
-- `TX-4341` DeTT&CT — detection coverage **(U)**
-- `TX-4342` Attack Navigator — ATT&CK visualization **(U)**
-- `TX-4343` Sigma — detection rules **(U)**
-
-#### DFIR Tools
-
-- `TX-4344` Velociraptor
-- `TX-4345` KAPE
-- `TX-4346` Eric Zimmerman tools (KAPE, Timeline Explorer, PECmd, AmcacheParser, AppCompatCacheParser, MFTECmd, RECmd, SBECmd, WxTCmd, JLECmd, LECmd, JumpList Explorer, ShellBags Explorer, Registry Explorer, Timeline Explorer, PECmd, AmcacheParser, AppCompatCacheParser, MFTECmd, RECmd, SBECmd, WxTCmd, JLECmd, LECmd, JumpList Explorer, ShellBags Explorer, Registry Explorer)
-- `TX-4347` FTK
-- `TX-4348` EnCase
-- `TX-4349` X-Ways
-- `TX-4350` Autopsy
-- `TX-4351` The Sleuth Kit
-- `TX-4352` Velociraptor — DFIR platform **(U)**
-- `TX-4353` KAPE — forensic artifact parser **(U)**
-- `TX-4354` Eric Zimmerman tools — forensic artifact parser **(U)**
-- `TX-4355` Magnet AXIOM — forensic platform **(U)**
-- `TX-4356` Cellebrite — forensic platform **(U)**
-- `TX-4357` Oxygen Forensic — forensic platform **(U)**
-- `TX-4358` Belkasoft — forensic platform **(U)**
-- `TX-4359` El **(U)**
-- `TX-4360` Elcomsoft — forensic platform
-- `TX-4361` MSAB XRY — mobile forensics **(U)**
-- `TX-4362` Paraben — forensic platform **(U)**
-- `TX-4363` FTK — forensic toolkit **(U)**
-- `TX-4364` EnCase — forensic platform **(U)**
-- `TX-4365` X-Ways — forensic platform **(U)**
-- `TX-4366` Autopsy — open source forensic platform **(U)**
-- `TX-4367` The Sleuth Kit — forensic library **(U)**
-- `TX-4368` Volatility — memory forensics **(U)**
-- `TX-4369` Rekall — memory forensics **(U)**
-- `TX-4370` Volatility3 — memory forensics (modern)
-- `TX-4371` MemProcFS — memory forensics via filesystem
-- `TX-4372` WinPmem — memory acquisition **(U)**
-- `TX-4373` DumpIt — memory acquisition **(U)**
-- `TX-4374` Magnet RAM Capture — memory acquisition **(U)**
-- `TX-4375` FTK Imager — imaging + memory **(U)**
-- `TX-4376` Redline — memory + endpoint **(U)**
-- `TX-4377` Mandiant Memoryze — memory forensics **(U)**
-- `TX-4378` Velociraptor — DFIR platform, scalable **(U)**
-- `TX-4379` Eric Zimmerman tools — Windows artifact parsers **(U)**
-- `TX-4380` Cellebrite — mobile forensics **(U)**
-- `TX-4381` Oxygen Forensic — mobile forensics **(U)**
-- `TX-4382` Elcomsoft — password + mobile forensics **(U)**
-- `TX-4383` Volatility3 — memory forensics **(U)**
-- `TX-4384` MemProcFS — memory as filesystem **(U)**
-- `TX-4385` CyLR — live response collection **(U)**
-- `TX-4386` UAC — Unix-like Artifacts Collector **(U)**
-- `TX-4387` LiME — Linux memory acquisition **(U)**
-- `TX-4388` AVML — Azure VM memory acquisition **(U)**
-- `TX-4389` WinPMEM — Windows memory acquisition **(U)**
-- `TX-4390` Magnet Process Capture **(U)**
-- `TX-4391` Magnet Acquire **(U)**
-- `TX-4392` Arsenal Image Mounter **(U)**
-- `TX-4393` OSFClone **(U)**
-- `TX-4394` Guymager **(U)**
-- `TX-4395` dc3dd **(U)**
-- `TX-4396` ddrescue **(U)**
-- `TX-4397` dcfldd **(U)**
-- `TX-4398` ewfacquire **(U)**
-- `TX-4399` libewf **(U)**
-- `TX-4400` aff4 **(U)**
-- `TX-4401` afflib **(U)**
-- `TX-4402` pytsk3 **(U)**
-- `TX-4403` plaso — timeline **(U)**
-- `TX-4404` log2timeline — timeline **(U)**
-- `TX-4405` Timesketch — timeline **(U)**
-- `TX-4406` Hayabusa — Windows event log timeline **(U)**
-- `TX-4407` EvtxECmd — Windows event log parser **(U)**
-- `TX-4408` Chainsaw — Windows event log analysis **(U)**
-- `TX-4409` Zircolite — Sigma-based log scanner **(U)**
-- `TX-4410` DeepBlueCLI — PowerShell log analysis **(U)**
-- `TX-4411` APTSimulator — adversary simulation **(U)**
-- `TX-4412` SysmonCommunity — Sysmon configs **(U)**
-- `TX-4413` SwiftOnSecurity Sysmon config **(U)**
-- `TX-4414` Olaf Hartong Sysmon config **(U)**
-- `TX-4415` Florian Roth Sysmon config **(U)**
+- `TX-4333` SANS PICERL incident response process **(U)**
+- `TX-4335` MITRE D3FEND defensive technique mapping **(U)**
+- `TX-4336` MITRE Engage adversary engagement planning **(U)**
+- `TX-5599` Infostealer log and exposure triage
+- `TX-5600` Session and token revocation after identity compromise
 
 #### Log Analysis
 
-- `TX-4416` Windows Event Log (Security, System, Application, Sysmon, PowerShell, WMI, Task Scheduler, Terminal Services, DNS Server, DHCP Server, File Replication, Directory Service, DFS Replication)
+- `TX-4416` Windows Event Log (Security, System, Application, PowerShell, WMI, Task Scheduler, Terminal Services, DNS Server, DHCP Server, File Replication, Directory Service, DFS Replication)
 - `TX-4417` Linux logs (/var/log/syslog, /var/log/auth.log, /var/log/secure, /var/log/messages, /var/log/kern.log, /var/log/dmesg, /var/log/cron, /var/log/audit/audit.log, /var/log/nginx/, /var/log/apache2/, /var/log/mysql/)
 - `TX-4418` macOS logs (/var/log/system.log, /var/log/install.log, /var/log/unified, /Library/Logs/, ~/Library/Logs/, Unified Log)
 - `TX-4419` Application logs
-- `TX-4420` Web server logs (Apache, Nginx, IIS, LiteSpeed, Caddy)
-- `TX-4421` Database logs (MySQL, PostgreSQL, MSSQL, MongoDB, Redis)
-- `TX-4422` Firewall logs (iptables, nftables, pfSense, Cisco ASA, Palo Alto, Fortinet)
-- `TX-4423` IDS/IPS logs (Snort, Suricata, Zeek)
-- `TX-4424` Proxy logs (Squid, Blue Coat, Zscaler, Forcepoint)
-- `TX-4425` VPN logs (OpenVPN, WireGuard, IPsec, AnyConnect)
-- `TX-4426` Email logs (Postfix, Sendmail, Exchange, O365)
-- `TX-4427` DNS logs (BIND, Unbound, Windows DNS, Cloudflare, Route53)
+- `TX-4420` Web server access and error logs
+- `TX-4421` Database logs
+- `TX-4422` Firewall logs
+- `TX-4423` IDS/IPS logs
+- `TX-4424` Proxy logs
+- `TX-4425` VPN logs
+- `TX-4426` Mail server logs
+- `TX-4427` DNS server logs
 - `TX-4428` DHCP logs
 - `TX-4429` Authentication logs (SSO, LDAP, Kerberos, RADIUS, TACACS+)
-- `TX-4430` Cloud logs (CloudTrail, CloudWatch, VPC Flow, GuardDuty, Security Hub, Azure Activity, Azure AD Sign-in, GCP Audit, GCP Cloud Logging)
-- `TX-4431` Container logs (Docker, Kubernetes, containerd, CRI-O)
-- `TX-4432` EvtxECmd — EVTX parser **(U)**
-- `TX-4433` Log2timeline — timeline generation **(U)**
-- `TX-4434` Timesketch — collaborative timeline **(U)**
-- `TX-4435` Arkime — network analysis **(U)**
-- `TX-4436` RITA — network analysis **(U)**
-- `TX-4437` AC-Hunter — network analysis **(U)**
-- `TX-4438` Malcolm — network analysis **(U)**
-- `TX-4439` Security Onion — network security platform **(U)**
-- `TX-4440` SELKS — Suricata + Elastic **(U)**
-- `TX-4441` SOF-ELK — forensic ELK **(U)**
-- `TX-4442` Logstash — log pipeline **(U)**
-- `TX-4443` Fluentd — log pipeline **(U)**
-- `TX-4444` Fluent Bit — log pipeline **(U)**
-- `TX-4445` Vector — log pipeline **(U)**
-- `TX-4446` Filebeat — log shipper **(U)**
-- `TX-4447` Winlogbeat — log shipper **(U)**
-- `TX-4448` Auditbeat — log shipper **(U)**
-- `TX-4449` Packetbeat — log shipper **(U)**
-- `TX-4450` Metricbeat — log shipper **(U)**
-- `TX-4451` Heartbeat — log shipper **(U)**
-- `TX-4452` Functionbeat — log shipper **(U)**
-- `TX-4453` Journalbeat — log shipper **(U)**
-- `TX-4454` NXLog — log shipper **(U)**
-- `TX-4455` Syslog-ng — log shipper **(U)**
-- `TX-4456` Rsyslog — log shipper **(U)**
-- `TX-4457` Graylog — log management **(U)**
-- `TX-4458` Loki — log aggregation **(U)**
-- `TX-4459` OpenSearch — log search **(U)**
-- `TX-4460` Elasticsearch — log search **(U)**
-- `TX-4461` Splunk — log search **(U)**
-- `TX-4462` Sumo Logic — log search **(U)**
-- `TX-4463` Datadog — log search **(U)**
-- `TX-4464` New Relic — log search **(U)**
-- `TX-4465` Dynatrace — log search **(U)**
-- `TX-4466` Honeycomb — log search **(U)**
-- `TX-4467` Lightstep — log search **(U)**
-- `TX-4468` Grafana — log visualization **(U)**
-- `TX-4469` Kibana — log visualization **(U)**
-- `TX-4470` OpenSearch Dashboards — log visualization **(U)**
 
 #### Timeline Analysis
 
 - `TX-4471` Super timeline
 - `TX-4472` Bodyfile
 - `TX-4473` MACB (Modified, Accessed, Changed, Birth)
-- `TX-4474` MFT (Master File Table)
-- `TX-4475` USN Journal
 - `TX-4476` $LogFile
 - `TX-4477` $Bitmap
 - `TX-4478` $Extend
@@ -4963,31 +3440,10 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-4486` $ObjId
 - `TX-4487` $Quota
 - `TX-4488` $Reparse
-- `TX-4489` Plaso — super timeline **(U)**
-- `TX-4490` log2timeline — super timeline **(U)**
-- `TX-4491` MFTECmd — MFT parser **(U)**
-- `TX-4492` MFT2CSV — MFT parser **(U)**
-- `TX-4493` analyzeMFT — MFT parser **(U)**
-- `TX-4494` mftrcrd — MFT parser **(U)**
-- `TX-4495` MFTDump — MFT parser **(U)**
-- `TX-4496` USN-Journal-Parser — USN parser **(U)**
-- `TX-4497` UsnJrnl2Csv — USN parser **(U)**
-- `TX-4498` NTFS Log Tracker — NTFS log parser **(U)**
-- `TX-4499` NTFS Journal Viewer — NTFS log parser **(U)**
-- `TX-4500` Timeline Explorer — timeline viewer **(U)**
-- `TX-4501` Timesketch — timeline viewer **(U)**
-- `TX-4502` KAPE — timeline collector **(U)**
-- `TX-4503` Velociraptor — timeline collector **(U)**
-- `TX-4504` Hayabusa — timeline generator **(U)**
-- `TX-4505` Chainsaw — timeline generator **(U)**
-- `TX-4506` EvtxECmd — EVTX timeline **(U)**
-- `TX-4507` Zircolite — Sigma timeline **(U)**
-- `TX-4508` DeepBlueCLI — PowerShell timeline **(U)**
 
 #### Memory Forensics
 
 - `TX-4509` Memory acquisition
-- `TX-4510` Memory analysis
 - `TX-4511` Process enumeration
 - `TX-4512` Process injection detection
 - `TX-4513` Process ghosting detection
@@ -5003,41 +3459,23 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-4523` IRP hooking detection
 - `TX-4524` Kernel callback detection
 - `TX-4525` DKOM (Direct Kernel Object Manipulation) detection
-- `TX-4526` SSDT hook detection
-- `TX-4527` IDT hook detection
-- `TX-4528` IRP hook detection
 - `TX-4529` GDT hook detection
 - `TX-4530` LDT hook detection
 - `TX-4531` MSR hook detection
-- `TX-4532` FTK Imager — memory acquisition **(U)**
-- `TX-4533` Volatility Workbench **(U)**
-- `TX-4534` VolatilityBot **(U)**
-- `TX-4535` MemProcFS-Analyzer **(U)**
-- `TX-4536` CAPA — capability detection **(U)**
-- `TX-4537` FLOSS — string extraction **(U)**
-- `TX-4538` PE-sieve — process memory scanner **(U)**
-- `TX-4539` Moneta — memory scanner **(U)**
-- `TX-4540` HollowsHunter — process memory scanner **(U)**
-- `TX-4541` MalwareBazaar — malware samples **(U)**
-- `TX-4542` VirusTotal — malware samples **(U)**
 
 #### Disk Forensics
 
 - `TX-4543` Disk imaging
-- `TX-4544` Disk acquisition
-- `TX-4545` Disk analysis
 - `TX-4546` File system analysis (NTFS, FAT, exFAT, ext2/3/4, XFS, Btrfs, ZFS, APFS, HFS+, ReFS)
 - `TX-4547` Partition analysis (MBR, GPT, APM)
 - `TX-4548` Boot sector analysis
 - `TX-4549` MBR analysis
 - `TX-4550` GPT analysis
 - `TX-4551` Volume shadow copy analysis
-- `TX-4552` VSS analysis
 - `TX-4553` VSSAdmin abuse detection
 - `TX-4554` Volume shadow copy deletion detection
 - `TX-4555` File carving
 - `TX-4556` File recovery
-- `TX-4557` Deleted file recovery
 - `TX-4558` Slack space analysis
 - `TX-4559` Unallocated space analysis
 - `TX-4560` Metadata analysis
@@ -5053,37 +3491,10 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-4570` BitLocker analysis
 - `TX-4571` VeraCrypt analysis
 - `TX-4572` LUKS analysis
-- `TX-4573` TrueCrypt analysis
-- `TX-4574` Autopsy — forensic platform **(U)**
-- `TX-4575` bulk_extractor — file carving **(U)**
-- `TX-4576` foremost — file carving **(U)**
-- `TX-4577` scalpel — file carving **(U)**
-- `TX-4578` photorec — file carving **(U)**
-- `TX-4579` testdisk — partition recovery **(U)**
-- `TX-4580` extundelete — ext recovery **(U)**
-- `TX-4581` ext4magic — ext recovery **(U)**
-- `TX-4582` ext3grep — ext recovery **(U)**
-- `TX-4583` ntfsundelete — NTFS recovery **(U)**
-- `TX-4584` ntfs-3g — NTFS driver **(U)**
-- `TX-4585` sleuthkit — forensic toolkit **(U)**
-- `TX-4586` fls — file listing **(U)**
-- `TX-4587` icat — inode cat **(U)**
-- `TX-4588` mmls — partition listing **(U)**
-- `TX-4589` fsstat — filesystem stat **(U)**
-- `TX-4590` blkcat — block cat **(U)**
-- `TX-4591` blkls — block listing **(U)**
-- `TX-4592` blkcalc — block calc **(U)**
-- `TX-4593` jls — journal listing **(U)**
-- `TX-4594` jcat — journal cat **(U)**
-- `TX-4595` ils — inode listing **(U)**
-- `TX-4596` ifind — inode find **(U)**
-- `TX-4597` ffind — file find **(U)**
-- `TX-4598` hfind — hash find **(U)**
-- `TX-4599` sorter — file sorter **(U)**
-- `TX-4600` tsk_recover — file recovery **(U)**
-- `TX-4601` tsk_loaddb — database load **(U)**
-- `TX-4602` tsk_comparedir — directory compare **(U)**
-- `TX-4603` tsk_gettimes — timestamp extraction **(U)**
+- `TX-4573` TrueCrypt analysis<br>*Legacy.* TrueCrypt was abandoned in 2014; old containers still turn up in cases.
+- `TX-5597` Run dialog history (RunMRU) analysis **(U)**
+- `TX-5598` System Resource Usage Monitor (SRUM) analysis **(U)**
+- `TX-5601` Apple Biome and knowledgeC activity analysis **(U)**
 
 #### Network Forensics
 
@@ -5094,10 +3505,8 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-4608` TCP stream reconstruction
 - `TX-4609` UDP stream reconstruction
 - `TX-4610` HTTP stream reconstruction
-- `TX-4611` HTTPS decryption (with key)
 - `TX-4612` TLS decryption (with key)
 - `TX-4613` SSL keylog
-- `TX-4614` SSLKEYLOGFILE
 - `TX-4615` NetFlow analysis
 - `TX-4616` IPFIX analysis
 - `TX-4617` sFlow analysis
@@ -5121,43 +3530,15 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-4635` HTTPS tunneling detection
 - `TX-4636` Beacon detection
 - `TX-4637` C2 detection
-- `TX-4638` Wireshark — PCAP analysis **(U)**
-- `TX-4639` tshark — PCAP analysis **(U)**
-- `TX-4640` tcpdump — PCAP capture **(U)**
-- `TX-4641` dumpcap — PCAP capture **(U)**
-- `TX-4642` NetworkMiner — network forensics **(U)**
-- `TX-4643` CapLoader — network forensics **(U)**
-- `TX-4644` Xplico — network forensics **(U)**
-- `TX-4645` NetWitness — network forensics **(U)**
-- `TX-4646` Moloch — network analysis **(U)**
-- `TX-4647` Stenographer — packet capture **(U)**
-- `TX-4648` tcpflow — TCP stream **(U)**
-- `TX-4649` tcpreplay — packet replay **(U)**
-- `TX-4650` tcpprep — packet prep **(U)**
-- `TX-4651` tcprewrite — packet rewrite **(U)**
-- `TX-4652` tcpliveplay — packet replay **(U)**
-- `TX-4653` Scapy — packet crafting **(U)**
-- `TX-4654` dpkt — packet parsing **(U)**
-- `TX-4655` pyshark — Wireshark Python **(U)**
-- `TX-4656` pcapkit — PCAP parsing **(U)**
-- `TX-4657` pcap-ct — PCAP parsing **(U)**
-- `TX-4658` pypcap — PCAP parsing **(U)**
-- `TX-4659` pcapy — PCAP parsing **(U)**
-- `TX-4660` hping3 — packet crafting **(U)**
-- `TX-4661` masscan — port scanning **(U)**
-- `TX-4662` nmap — port scanning **(U)**
-- `TX-4663` zmap — port scanning **(U)**
-- `TX-4664` rustscan — port scanning **(U)**
-- `TX-4665` naabu — port scanning **(U)**
 
 #### Cloud Forensics
 
-- `TX-4666` AWS CloudTrail analysis
+- `TX-4666` AWS CloudTrail analysis **(U)**
 - `TX-4667` AWS CloudWatch Logs analysis
 - `TX-4668` AWS VPC Flow Logs analysis
-- `TX-4669` AWS GuardDuty findings
-- `TX-4670` AWS Security Hub findings
-- `TX-4671` AWS Config analysis
+- `TX-4669` AWS GuardDuty findings **(U)**
+- `TX-4670` AWS Security Hub findings **(U)**<br>AWS now names the posture part Security Hub CSPM and uses Security Hub for the newer unified service. ([source](https://docs.aws.amazon.com/securityhub/latest/userguide/doc-history.html))
+- `TX-4671` AWS Config analysis **(U)**
 - `TX-4672` AWS S3 access logs
 - `TX-4673` AWS CloudFront logs
 - `TX-4674` AWS Route53 logs
@@ -5188,19 +3569,16 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-4699` AWS Inspector findings
 - `TX-4700` AWS Macie findings
 - `TX-4701` AWS Detective findings
-- `TX-4702` AWS Audit Manager
+- `TX-4702` AWS Audit Manager evidence<br>*Legacy.* Closed to new customers; existing customers keep it. ([source](https://docs.aws.amazon.com/audit-manager/latest/userguide/control-data-sources-ash.html))
 - `TX-4703` Azure Activity Log
-- `TX-4704` Azure AD Sign-in Log
-- `TX-4705` Azure AD Audit Log
-- `TX-4706` Azure AD Provisioning Log
-- `TX-4707` Azure AD Risk Detection
-- `TX-4708` Azure AD Identity Protection
-- `TX-4709` Azure Sentinel
-- `TX-4710` Azure Defender
-- `TX-4711` Azure Security Center
-- `TX-4712` Azure Log Analytics
-- `TX-4713` Azure Monitor
-- `TX-4714` Azure Application Insights
+- `TX-4704` Entra ID sign-in logs
+- `TX-4705` Entra ID audit logs
+- `TX-4706` Entra ID provisioning logs
+- `TX-4707` Entra ID risk detections
+- `TX-4710` Microsoft Defender for Cloud alerts **(U)**<br>Merges the former Azure Security Center and Azure Defender.
+- `TX-4712` Azure Log Analytics workspace data
+- `TX-4713` Azure Monitor logs
+- `TX-4714` Azure Application Insights telemetry
 - `TX-4715` Azure Key Vault logs
 - `TX-4716` Azure Storage logs
 - `TX-4717` Azure SQL logs
@@ -5216,31 +3594,31 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-4727` Azure DDoS logs
 - `TX-4728` Azure VPN logs
 - `TX-4729` Azure ExpressRoute logs
-- `TX-4730` Azure Network Watcher
-- `TX-4731` Azure Flow Logs
+- `TX-4730` Azure Network Watcher data
+- `TX-4731` Azure virtual network flow logs<br>NSG flow logs retire on 2027-09-30 and cannot be created since 2025-06-30; virtual network flow logs replace them. ([source](https://learn.microsoft.com/en-us/azure/network-watcher/nsg-flow-logs-migrate))
 - `TX-4732` GCP Cloud Audit Logs **(U)**
-- `TX-4733` GCP Admin Activity
-- `TX-4734` GCP Data Access
-- `TX-4735` GCP System Event
-- `TX-4736` GCP Policy Denied
-- `TX-4737` GCP Access Transparency
-- `TX-4738` GCP Cloud Logging
-- `TX-4739` GCP Cloud Monitoring
-- `TX-4740` GCP Cloud Trace
-- `TX-4741` GCP Cloud Profiler
-- `TX-4742` GCP Cloud Error Reporting
-- `TX-4743` GCP Security Command Center **(U)**
-- `TX-4744` GCP Cloud Armor
-- `TX-4745` GCP Cloud Identity
-- `TX-4746` GCP Cloud IAM
-- `TX-4747` GCP Cloud KMS
+- `TX-4733` GCP Admin Activity audit logs
+- `TX-4734` GCP Data Access audit logs
+- `TX-4735` GCP System Event audit logs
+- `TX-4736` GCP Policy Denied audit logs
+- `TX-4737` GCP Access Transparency logs
+- `TX-4738` GCP Cloud Logging data
+- `TX-4739` GCP Cloud Monitoring data
+- `TX-4740` GCP Cloud Trace data
+- `TX-4741` GCP Cloud Profiler data
+- `TX-4742` GCP Error Reporting data
+- `TX-4743` GCP Security Command Center findings **(U)**
+- `TX-4744` GCP Cloud Armor logs
+- `TX-4745` GCP Cloud Identity logs
+- `TX-4746` GCP IAM logs
+- `TX-4747` GCP Cloud KMS logs
 - `TX-4748` GCP Cloud Storage logs
 - `TX-4749` GCP Cloud SQL logs
 - `TX-4750` GCP Cloud Spanner logs
 - `TX-4751` GCP Cloud Bigtable logs
-- `TX-4752` GCP Cloud Datastore logs
-- `TX-4753` GCP Cloud Firestore logs
-- `TX-4754` GCP Cloud Functions logs
+- `TX-4752` GCP Firestore in Datastore mode logs
+- `TX-4753` GCP Firestore logs
+- `TX-4754` GCP Cloud Run functions logs
 - `TX-4755` GCP Cloud Run logs
 - `TX-4756` GCP GKE logs
 - `TX-4757` GCP Cloud Build logs
@@ -5248,23 +3626,6 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-4759` GCP Cloud Scheduler logs
 - `TX-4760` GCP Cloud Tasks logs
 - `TX-4761` GCP Cloud Pub/Sub logs
-- `TX-4762` CloudTrail — AWS audit **(U)**
-- `TX-4763` GuardDuty — AWS threat detection **(U)**
-- `TX-4764` Security Hub — AWS findings **(U)**
-- `TX-4765` Config — AWS compliance **(U)**
-- `TX-4766` Azure Sentinel — SIEM **(U)**
-- `TX-4767` Azure Defender — cloud security **(U)**
-- `TX-4768` ScoutSuite — cloud audit **(U)**
-- `TX-4769` Prowler — cloud audit **(U)**
-- `TX-4770` CloudSploit — cloud audit **(U)**
-- `TX-4771` Cloudsplaining — AWS IAM **(U)**
-- `TX-4772` PMapper — AWS IAM **(U)**
-- `TX-4773` Cartography — cloud graph **(U)**
-- `TX-4774` Steampipe — cloud query **(U)**
-- `TX-4775` CloudQuery — cloud query **(U)**
-- `TX-4776` Aqua — cloud security **(U)**
-- `TX-4777` Sysdig — cloud security **(U)**
-- `TX-4778` Falco — container runtime **(U)**
 
 #### Threat Hunting
 
@@ -5274,23 +3635,16 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-4782` Entity analytics hunting
 - `TX-4783` Crown jewel analysis
 - `TX-4784` Attack tree analysis
-- `TX-4785` ATT&CK mapping
-- `TX-4786` ATT&CK coverage
-- `TX-4787` ATT&CK navigator
-- `TX-4788` ATT&CK heatmap
-- `TX-4789` ATT&CK gap analysis
-- `TX-4790` ATT&CK purple team
-- `TX-4791` ATT&CK detection
+- `TX-4791` ATT&CK detection strategies and analytics<br>Replaced the free-text detection notes in ATT&CK v18 (October 2025). ([source](https://attack.mitre.org/resources/updates/updates-october-2025/))
 - `TX-4792` ATT&CK mitigation
-- `TX-4793` ATT&CK data source
+- `TX-4793` ATT&CK data source<br>*Legacy.* Data sources were deprecated in ATT&CK v18; use detection strategies, analytics and data components. ([source](https://attack.mitre.org/datasources/))
 - `TX-4794` ATT&CK data component
 - `TX-4795` ATT&CK procedure
 - `TX-4796` ATT&CK technique
-- `TX-4797` ATT&CK tactic
+- `TX-4797` ATT&CK tactic<br>ATT&CK v19 (April 2026) split Defense Evasion into Stealth (TA0005) and Defense Impairment (TA0112). ([source](https://attack.mitre.org/resources/updates/updates-april-2026/))
 - `TX-4798` ATT&CK group
 - `TX-4799` ATT&CK software
 - `TX-4800` ATT&CK campaign
-- `TX-4801` ATT&CK course of action
 
 #### Threat Intelligence
 
@@ -5303,31 +3657,18 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-4808` TTP (Tactics, Techniques, Procedures)
 - `TX-4809` IOC vs IOA vs TTP
 - `TX-4810` Threat actor attribution
-- `TX-4811` Threat actor tracking
 - `TX-4812` Threat actor naming
 - `TX-4813` Threat actor aliasing
-- `TX-4814` Threat actor infrastructure
 - `TX-4815` Threat actor infrastructure tracking
 - `TX-4816` Threat actor infrastructure pivot
-- `TX-4817` Threat actor campaign
-- `TX-4818` Threat actor campaign tracking
 - `TX-4819` Threat actor tooling
-- `TX-4820` Threat actor tooling tracking
 - `TX-4821` Threat actor malware
-- `TX-4822` Threat actor malware tracking
 - `TX-4823` Threat actor malware family
 - `TX-4824` Threat actor malware variant
 - `TX-4825` Threat actor malware sample
-- `TX-4826` Threat actor malware analysis
 - `TX-4827` Threat actor malware attribution
 - `TX-4828` Threat actor malware evolution
 - `TX-4829` Threat actor malware TTP
-- `TX-4830` Threat actor malware TTP mapping
-- `TX-4831` Threat actor malware TTP tracking
-- `TX-4832` MISP — threat intelligence platform **(U)**
-- `TX-4833` OpenCTI — threat intelligence platform **(U)**
-- `TX-4834` TheHive — incident response platform **(U)**
-- `TX-4835` Cortex — observable analysis **(U)**
 
 ### Password Attacks
 
@@ -5342,19 +3683,16 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-4842` Markov attack
 - `TX-4843` Toggle attack
 - `TX-4844` Permutation attack
-- `TX-4845` Table attack
-- `TX-4846` Brain attack
-- `TX-4847` Distributed attack
-- `TX-4848` Cloud attack
-- `TX-4849` GPU attack
-- `TX-4850` CPU attack
-- `TX-4851` FPGA attack
-- `TX-4852` ASIC attack
+- `TX-4845` Table-lookup cracking
+- `TX-4846` Cracking candidate deduplication
+- `TX-4847` Distributed cracking
+- `TX-4848` Cloud-based cracking
+- `TX-4849` GPU cracking
+- `TX-4850` CPU cracking
+- `TX-4851` FPGA cracking
+- `TX-4852` ASIC cracking
 - `TX-4853` Rainbow table
 - `TX-4854` Lookup table
-- `TX-4855` Hash cracking
-- `TX-4856` Password stuffing
-- `TX-4857` Password guessing
 - `TX-4858` Password reuse
 - `TX-4859` Password history
 - `TX-4860` Password policy bypass
@@ -5363,11 +3701,7 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-4863` Password expiration bypass
 - `TX-4864` Password lockout bypass
 - `TX-4865` Password reset abuse
-- `TX-4866` Password reset poisoning
-- `TX-4867` Password reset token leakage
 - `TX-4868` Password reset enumeration
-- `TX-4869` Password reset via Host header
-- `TX-4870` Password reset via Referer
 - `TX-4871` Password reset via email
 - `TX-4872` Password reset via SMS
 - `TX-4873` Password reset via voice
@@ -5379,324 +3713,197 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-4879` Password reset via recovery code
 - `TX-4880` Password reset via recovery link
 
-#### Password Tools
-
-- `TX-4881` hashcat — password cracker **(U)**
-- `TX-4882` john the ripper — password cracker **(U)**
-- `TX-4883` hashid — hash identifier **(U)**
-- `TX-4884` hash-identifier — hash identifier **(U)**
-- `TX-4885` hcxtools — WiFi hash tools **(U)**
-- `TX-4886` hcxdumptool — WiFi hash capture **(U)**
-- `TX-4887` cowpatty — WiFi cracker **(U)**
-- `TX-4888` aircrack-ng — WiFi cracker **(U)**
-- `TX-4889` pyrit — WiFi cracker **(U)**
-- `TX-4890` oclHashcat — GPU cracker **(U)**
-- `TX-4891` cudaHashcat — GPU cracker **(U)**
-- `TX-4892` JtR Jumbo — JtR extended **(U)**
-- `TX-4893` JtR Bleeding — JtR bleeding edge **(U)**
-- `TX-4894` JtR Community — JtR community **(U)**
-- `TX-4895` JtR Pro — JtR commercial **(U)**
-- `TX-4896` JtR Enterprise — JtR enterprise **(U)**
-- `TX-4897` JtR Distributed — JtR distributed **(U)**
-- `TX-4898` JtR Cloud — JtR cloud **(U)**
-- `TX-4899` JtR Cluster — JtR cluster **(U)**
-- `TX-4900` JtR Rig — JtR rig **(U)**
-- `TX-4901` Hydra — brute force **(U)**
-- `TX-4902` Medusa — brute force **(U)**
-- `TX-4903` Ncrack — brute force **(U)**
-- `TX-4904` Patator — brute force **(U)**
-- `TX-4905` Crowbar — brute force **(U)**
-- `TX-4906` Brutespray — brute force **(U)**
-- `TX-4907` Spray — password spraying **(U)**
-- `TX-4908` SprayingToolkit — password spraying **(U)**
-- `TX-4909` DomainPasswordSpray — password spraying **(U)**
-- `TX-4910` Ruler — password spraying **(U)**
-- `TX-4911` MailSniper — password spraying **(U)**
-- `TX-4912` TrSpray — password spraying **(U)**
-- `TX-4913` GoSpray — password spraying **(U)**
-- `TX-4914` Kerbrute — Kerberos brute **(U)**
-- `TX-4915` Rubeus — Kerberos abuse **(U)**
-- `TX-4916` ASREPRoast — Kerberos attack **(U)**
-- `TX-4917` Kerberoast — Kerberos attack **(U)**
-- `TX-4918` Responder — NTLM poisoning **(U)**
-- `TX-4919` ntlmrelayx — NTLM relay **(U)**
-- `TX-4920` mitm6 — IPv6 poisoning **(U)**
-- `TX-4921` Inveigh — NTLM poisoning **(U)**
-- `TX-4922` InveighZero — NTLM poisoning **(U)**
-- `TX-4923` PetitPotam — coercion **(U)**
-- `TX-4924` PrinterBug — coercion **(U)**
-- `TX-4925` ShadowCoerce — coercion **(U)**
-- `TX-4926` DFSCoerce — coercion **(U)**
-- `TX-4927` MS-EFSRPC — coercion **(U)**
-- `TX-4928` MS-RPRN — coercion **(U)**
-- `TX-4929` MS-DFSNM — coercion **(U)**
-- `TX-4930` MS-FSRVP — coercion **(U)**
-- `TX-4931` MS-PAR — coercion **(U)**
-- `TX-4932` MS-EVEN6 — coercion **(U)**
-- `TX-4933` MS-ICPR — coercion **(U)**
-
 ### Compliance & Governance
 
 #### Frameworks
 
-- `TX-4992` NIST CSF
-- `TX-4993` NIST SP 800-53
-- `TX-4994` NIST SP 800-171
-- `TX-4995` NIST SP 800-61
-- `TX-4996` NIST SP 800-37
-- `TX-4997` NIST SP 800-30
-- `TX-4998` NIST SP 800-39
-- `TX-4999` NIST SP 800-137
+- `TX-4992` NIST CSF 2.0 **(U)**
+- `TX-4993` NIST SP 800-53r5 (Security and Privacy Controls) **(U)**<br>Release 5.2.0 of 2025-08-27 added controls on software updates and patches. ([source](https://csrc.nist.gov/news/2025/nist-releases-revision-to-sp-800-53-controls))
+- `TX-4994` NIST SP 800-171r3 (CUI Protection) **(U)**<br>Revision 3 is the current NIST text; CMMC Level 2 still assesses against revision 2. ([source](https://dodcio.defense.gov/cmmc/About))
+- `TX-4996` NIST SP 800-37r2 (Risk Management Framework) **(U)**
+- `TX-4997` NIST SP 800-30r1 (Risk Assessment) **(U)**
+- `TX-4998` NIST SP 800-39 (Managing Information Security Risk) **(U)**
+- `TX-4999` NIST SP 800-137 (Continuous Monitoring) **(U)**
 - `TX-5000` NIST SP 800-207 (Zero Trust) **(U)**
 - `TX-5001` NIST SP 800-190 (Container Security) **(U)**
 - `TX-5002` NIST SP 800-204 (Microservices) **(U)**
 - `TX-5003` NIST SP 800-207A (Zero Trust) **(U)**
 - `TX-5004` NIST SP 800-213 (IoT) **(U)**
-- `TX-5005` NIST SP 800-82 (ICS) **(U)**
+- `TX-5005` NIST SP 800-82r3 (Operational Technology) **(U)**
 - `TX-5006` NIST SP 800-183 (IoT) **(U)**
-- `TX-5007` NIST SP 800-160 (Systems Security Engineering) **(U)**
-- `TX-5008` NIST SP 800-154 (Threat Modeling) **(U)**
+- `TX-5007` NIST SP 800-160v1r1 (Systems Security Engineering) **(U)**
+- `TX-5008` NIST SP 800-154 (Data-Centric Threat Modeling) **(U)**<br>Still the 2016 public draft; NIST said in January 2025 that it plans to finalize it. ([source](https://csrc.nist.gov/pubs/sp/800/154/ipd))
 - `TX-5009` NIST SP 800-115 (Security Testing) **(U)**
-- `TX-5010` NIST SP 800-41 (Firewall) **(U)**
-- `TX-5011` NIST SP 800-77 (IPsec) **(U)**
-- `TX-5012` NIST SP 800-52 (TLS) **(U)**
-- `TX-5013` NIST SP 800-131A (Crypto) **(U)**
-- `TX-5014` NIST SP 800-57 (Key Management) **(U)**
-- `TX-5015` NIST SP 800-108 (KDF) **(U)**
+- `TX-5010` NIST SP 800-41r1 (Firewall) **(U)**
+- `TX-5011` NIST SP 800-77r1 (IPsec) **(U)**
+- `TX-5012` NIST SP 800-52r2 (TLS) **(U)**
+- `TX-5013` NIST SP 800-131Ar2 (Crypto Transitions) **(U)**<br>Revision 3 has been a draft since October 2024. ([source](https://csrc.nist.gov/pubs/sp/800/131/a/r3/ipd))
+- `TX-5014` NIST SP 800-57 Part 1 r5 (Key Management) **(U)**<br>Revision 6 has been a draft since December 2025. ([source](https://csrc.nist.gov/pubs/sp/800/57/pt1/r6/ipd))
+- `TX-5015` NIST SP 800-108r1 (KDF) **(U)**
 - `TX-5016` NIST SP 800-132 (Password-Based) **(U)**
-- `TX-5017` NIST SP 800-63 (Digital Identity) **(U)**
-- `TX-5018` NIST SP 800-63A (Enrollment) **(U)**
-- `TX-5019` NIST SP 800-63B (Authentication) **(U)**
-- `TX-5020` NIST SP 800-63C (Federation) **(U)**
+- `TX-5017` NIST SP 800-63-4 (Digital Identity) **(U)**<br>Revision 4 is final since 2025-07-31 and replaced 800-63-3. ([source](https://csrc.nist.gov/pubs/sp/800/63/4/final))
+- `TX-5018` NIST SP 800-63A-4 (Identity Proofing and Enrollment) **(U)**
+- `TX-5019` NIST SP 800-63B-4 (Authentication) **(U)**
+- `TX-5020` NIST SP 800-63C-4 (Federation) **(U)**
 - `TX-5021` NIST SP 800-162 (ABAC) **(U)**
 - `TX-5022` NIST SP 800-178 (ABAC) **(U)**
 - `TX-5023` NIST SP 800-205 (ABAC) **(U)**
 - `TX-5024` NIST SP 800-204D (DevSecOps) **(U)**
 - `TX-5025` NIST SP 800-218 (SSDF) **(U)**
-- `TX-5026` NIST SP 800-218A (SSDF) **(U)**
-- `TX-5027` NIST SP 800-161 (Supply Chain) **(U)**
+- `TX-5026` NIST SP 800-218A (SSDF Profile for Generative AI) **(U)**
 - `TX-5028` NIST SP 800-161r1 (Supply Chain) **(U)**
-- `TX-5029` NIST SP 800-172 (Enhanced Security) **(U)**
-- `TX-5030` NIST SP 800-172A (Enhanced Security) **(U)**
-- `TX-5031` NIST SP 800-207B (Zero Trust) **(U)**
-- `TX-5032` NIST CSF — cybersecurity framework **(U)**
-- `TX-5033` NIST SP 800-53 — security controls **(U)**
-- `TX-5034` NIST SP 800-171 — CUI protection **(U)**
-- `TX-5035` NIST SP 800-61 — incident response **(U)**
-- `TX-5036` NIST SP 800-37 — risk management **(U)**
-- `TX-5037` NIST SP 800-30 — risk assessment **(U)**
-- `TX-5038` NIST SP 800-39 — risk management **(U)**
-- `TX-5039` NIST SP 800-137 — continuous monitoring **(U)**
-- `TX-5040` ISO 27001 — ISMS **(U)**
-- `TX-5041` ISO 27002 — security controls **(U)**
-- `TX-5042` ISO 27005 — risk management **(U)**
-- `TX-5043` ISO 27017 — cloud security **(U)**
-- `TX-5044` ISO 27018 — cloud privacy **(U)**
-- `TX-5045` ISO 27032 — cybersecurity **(U)**
-- `TX-5046` ISO 27035 — incident management **(U)**
-- `TX-5047` ISO 27036 — supply chain **(U)**
-- `TX-5048` ISO 27037 — digital evidence **(U)**
-- `TX-5049` ISO 27040 — storage security **(U)**
-- `TX-5050` ISO 27041 — digital evidence **(U)**
-- `TX-5051` ISO 27042 — digital evidence **(U)**
-- `TX-5052` ISO 27043 — digital evidence **(U)**
-- `TX-5053` ISO 27050 — eDiscovery **(U)**
-- `TX-5054` ISO 27701 — privacy **(U)**
-- `TX-5055` ISO 22301 — business continuity **(U)**
-- `TX-5056` ISO 31000 — risk management **(U)**
-- `TX-5057` ISO 9001 — quality **(U)**
-- `TX-5058` ISO 20000 — IT service **(U)**
-- `TX-5059` ISO 38500 — IT governance **(U)**
+- `TX-5029` NIST SP 800-172r3 (Enhanced Security Requirements) **(U)**<br>Final since May 2026. ([source](https://csrc.nist.gov/pubs/sp/800/172/r3/final))
+- `TX-5030` NIST SP 800-172Ar3 (Assessing Enhanced Security Requirements) **(U)**<br>Final since May 2026. ([source](https://csrc.nist.gov/pubs/sp/800/172/a/r3/final))
+- `TX-5040` ISO/IEC 27001:2022 (ISMS) **(U)**
+- `TX-5041` ISO/IEC 27002:2022 (security controls) **(U)**
+- `TX-5042` ISO/IEC 27005:2022 (risk management) **(U)**
+- `TX-5043` ISO/IEC 27017:2026 (cloud security) **(U)**<br>Second edition, July 2026; replaced the 2015 edition. ([source](https://www.iso.org/standard/82878.html))
+- `TX-5044` ISO/IEC 27018:2025 (PII in public clouds) **(U)**<br>Third edition, August 2025; replaced the 2019 edition. ([source](https://www.iso.org/standard/27018))
+- `TX-5045` ISO/IEC 27032:2023 (Internet security guidelines) **(U)**
+- `TX-5046` ISO/IEC 27035 series (incident management) **(U)**
+- `TX-5047` ISO/IEC 27036 series (supplier relationships) **(U)**
+- `TX-5048` ISO/IEC 27037 (digital evidence collection) **(U)**
+- `TX-5049` ISO/IEC 27040:2024 (storage security) **(U)**
+- `TX-5050` ISO/IEC 27041 (investigation method assurance) **(U)**
+- `TX-5051` ISO/IEC 27042 (evidence analysis and interpretation) **(U)**
+- `TX-5052` ISO/IEC 27043 (investigation principles and processes) **(U)**
+- `TX-5053` ISO/IEC 27050 series (eDiscovery) **(U)**
+- `TX-5054` ISO/IEC 27701:2025 (privacy information management) **(U)**<br>Stand-alone since the October 2025 edition; ISO 27001 is no longer a prerequisite. ([source](https://www.dnv.com/news/2025/iso-iec-27701-standard-update-release/))
+- `TX-5055` ISO 22301 (business continuity) **(U)**
+- `TX-5056` ISO 31000 (risk management) **(U)**
+- `TX-5057` ISO 9001:2026 (quality) **(U)**<br>Published 2026-09-16; replaced the 2015 edition. ([source](https://www.iso.org/news/2026/09/ISO9001-2026))
+- `TX-5058` ISO/IEC 20000-1 (IT service management) **(U)**
+- `TX-5059` ISO/IEC 38500:2024 (IT governance) **(U)**
 - `TX-5060` SOC 2 — trust services **(U)**
 - `TX-5061` SOC 1 — financial **(U)**
 - `TX-5062` SOC 3 — public **(U)**
-- `TX-5063` PCI DSS — payment card **(U)**
+- `TX-5063` PCI DSS v4.0.1 (payment card) **(U)**
 - `TX-5064` HIPAA — healthcare **(U)**
 - `TX-5065` HITRUST — healthcare **(U)**
 - `TX-5066` GDPR — EU privacy **(U)**
-- `TX-5067` CCPA — California privacy **(U)**
-- `TX-5068` CPRA — California privacy **(U)**
+- `TX-5067` CCPA as amended by the CPRA (California privacy) **(U)**
 - `TX-5069` LGPD — Brazil privacy **(U)**
 - `TX-5070` PIPL — China privacy **(U)**
 - `TX-5071` POPIA — South Africa privacy **(U)**
 - `TX-5072` PDPA — Singapore privacy **(U)**
 - `TX-5073` PDPA — Malaysia privacy **(U)**
 - `TX-5074` PDPA — Thailand privacy **(U)**
-- `TX-5075` PDPA — Indonesia privacy **(U)**
-- `TX-5076` UU PDP — Indonesia privacy **(U)**
-- `TX-5077` UU ITE — Indonesia IT **(U)**
-- `TX-5078` PP 71/2019 — Indonesia **(U)**
-- `TX-5079` Permenkominfo 5/2020 — Indonesia **(U)**
-- `TX-5080` BSSN — Indonesia **(U)**
-- `TX-5081` SNI ISO 27001 — Indonesia **(U)**
-- `TX-5082` SNI ISO 27002 — Indonesia **(U)**
-- `TX-5083` SNI ISO 27005 — Indonesia **(U)**
-- `TX-5084` SNI ISO 27017 — Indonesia **(U)**
-- `TX-5085` SNI ISO 27018 — Indonesia **(U)**
-- `TX-5086` SNI ISO 27032 — Indonesia **(U)**
-- `TX-5087` SNI ISO 27035 — Indonesia **(U)**
-- `TX-5088` SNI ISO 27036 — Indonesia **(U)**
-- `TX-5089` SNI ISO 27037 — Indonesia **(U)**
-- `TX-5090` SNI ISO 27040 — Indonesia **(U)**
-- `TX-5091` SNI ISO 27041 — Indonesia **(U)**
-- `TX-5092` SNI ISO 27042 — Indonesia **(U)**
-- `TX-5093` SNI ISO 27043 — Indonesia **(U)**
-- `TX-5094` SNI ISO 27050 — Indonesia **(U)**
-- `TX-5095` SNI ISO 27701 — Indonesia **(U)**
-- `TX-5096` SNI ISO 22301 — Indonesia **(U)**
-- `TX-5097` SNI ISO 31000 — Indonesia **(U)**
-- `TX-5098` SNI ISO 9001 — Indonesia **(U)**
-- `TX-5099` SNI ISO 20000 — Indonesia **(U)**
-- `TX-5100` SNI ISO 38500 — Indonesia **(U)**
+- `TX-5076` UU PDP, Law 27/2022 (Indonesia personal data protection) **(U)**
+- `TX-5077` UU ITE, Law 11/2008 as last amended by Law 1/2024 (Indonesia electronic transactions) **(U)**<br>Law 1/2024 of 2024-01-02 is the second amendment. ([source](https://peraturan.bpk.go.id/Details/274494/uu-no-1-tahun-2024))
+- `TX-5078` PP 71/2019 (Indonesia electronic systems and transactions) **(U)**
+- `TX-5079` Permenkominfo 5/2020 as amended by 10/2021 (Indonesia private electronic system operators) **(U)**
+- `TX-5080` BSSN regulations (Indonesia national cyber agency) **(U)**
+- `TX-5081` SNI adoptions of ISO security standards (Indonesia) **(U)**
+- `TX-5685` EU NIS2 Directive
+- `TX-5686` EU Digital Operational Resilience Act (DORA)
+- `TX-5687` EU Cyber Resilience Act (CRA)
+- `TX-5688` EU AI Act
+- `TX-5689` CMMC 2.0
+- `TX-5690` ISO/IEC 42001 (AI management system)
+- `TX-5691` NIST AI Risk Management Framework
+- `TX-5692` SSVC vulnerability decision model **(U)**
+- `TX-5693` European Vulnerability Database (EUVD) tracking **(U)**
+- `TX-5694` Likely Exploited Vulnerabilities (LEV) metric **(U)**
 
-### Specialized / Underrated
+### Endpoint Evasion
 
-#### Underrated Techniques
+- `TX-5602` EDR killer analysis
+- `TX-5603` Call stack spoofing **(U)**
+- `TX-5604` Indirect system calls
+- `TX-5605` Threadless process injection **(U)**
+- `TX-5606` In-memory object file execution
+- `TX-5607` App-bound browser encryption bypass **(U)**
+- `TX-5608` Security process suspension **(U)**
 
-- `TX-5101` HTTP/2 single-packet attack **(U)**
-- `TX-5102` HTTP/3 race condition **(U)**
-- `TX-5103` WebSocket race condition **(U)**
-- `TX-5104` Client-side desync **(U)**
-- `TX-5105` Second-order SQLi **(U)**
-- `TX-5106` SQLi via ORDER BY column name **(U)**
-- `TX-5107` SQLi via HTTP header **(U)**
-- `TX-5108` SQLi via filename **(U)**
-- `TX-5109` SSTI via sandbox escape **(U)**
+### AI & Agent Security
 
-#### Underrated Tools
+- `TX-5612` Direct prompt injection
+- `TX-5613` Indirect prompt injection
+- `TX-5614` Multimodal prompt injection **(U)**
+- `TX-5615` Safety policy jailbreak testing
+- `TX-5616` System prompt leakage
+- `TX-5617` Insecure model output handling
+- `TX-5618` Data exfiltration through rendered markdown and links **(U)**
+- `TX-5619` Agent goal hijack
+- `TX-5620` Agent tool misuse
+- `TX-5621` Agent identity and privilege abuse
+- `TX-5622` Unexpected code execution by agents
+- `TX-5623` Agent memory and context poisoning **(U)**
+- `TX-5624` Insecure inter-agent communication **(U)**
+- `TX-5625` Cascading multi-agent failure **(U)**
+- `TX-5626` Human approval fatigue and trust exploitation **(U)**
+- `TX-5627` Rogue agent detection
+- `TX-5628` MCP tool description poisoning **(U)**
+- `TX-5629` MCP tool redefinition after approval (rug pull) **(U)**
+- `TX-5630` MCP server shadowing **(U)**
+- `TX-5631` MCP token passthrough and confused deputy **(U)**
+- `TX-5632` MCP local server command execution review
+- `TX-5633` MCP server inventory and allowlisting
+- `TX-5634` Coding agent configuration and rules file backdoor **(U)**
+- `TX-5635` Agent skill and plugin supply chain review
+- `TX-5636` Slopsquatting (hallucinated package names) **(U)**
+- `TX-5637` Retrieval corpus poisoning
+- `TX-5638` Embedding inversion **(U)**
+- `TX-5639` Vector store tenant isolation review
+- `TX-5640` Malicious model file deserialization
+- `TX-5641` Model backdoor detection **(U)**
+- `TX-5642` Training data poisoning
+- `TX-5643` Model extraction
+- `TX-5644` Model inversion
+- `TX-5645` Membership inference **(U)**
+- `TX-5646` Adversarial example testing
+- `TX-5647` Unbounded consumption (denial of wallet)
+- `TX-5648` AI bill of materials
+- `TX-5649` AI red teaming methodology
+- `TX-5650` Guardrail bypass and robustness evaluation
+- `TX-5651` Agent sandboxing and egress control
+- `TX-5652` Agent action audit logging
+- `TX-5653` Shadow AI discovery
+- `TX-5654` MITRE ATLAS mapping
+- `TX-5655` OWASP Top 10 for LLM Applications mapping
+- `TX-5656` OWASP Top 10 for Agentic Applications mapping
 
-- `TX-5110` gau — GetAllUrls **(U)**
-- `TX-5111` waymore — wayback + otx + commoncrawl **(U)**
-- `TX-5112` unfurl — URL parsing **(U)**
-- `TX-5113` qsreplace — query value replace **(U)**
-- `TX-5114` interactsh — OOB interaction **(U)**
-- `TX-5115` dnsx — DNS toolkit **(U)**
-- `TX-5116` notify — notification **(U)**
-- `TX-5117` kiterunner — API endpoint brute **(U)**
-- `TX-5118` graphql-cop — GraphQL scanner **(U)**
-- `TX-5119` clairvoyance — GraphQL schema recovery **(U)**
-- `TX-5120` InQL — Burp GraphQL **(U)**
-- `TX-5121` APIsec — API security **(U)**
-- `TX-5122` 42Crunch — API security **(U)**
-- `TX-5123` Salt Security — API security **(U)**
-- `TX-5124` Traceable — API security **(U)**
-- `TX-5125` Noname — API security **(U)**
-- `TX-5126` Wallarm — API security **(U)**
-- `TX-5127` Neosec — API security **(U)**
-- `TX-5128` Firetail — API security **(U)**
-- `TX-5129` Escape — API security **(U)**
-- `TX-5130` Akto — API security **(U)**
-- `TX-5131` Certipy — AD CS abuse **(U)**
-- `TX-5132` Certify — AD CS abuse **(U)**
-- `TX-5133` ForgeCert — AD CS abuse **(U)**
-- `TX-5134` Whisker — AD CS abuse **(U)**
-- `TX-5135` KrbRelayUp — Kerberos relay **(U)**
-- `TX-5136` KrbRelay — Kerberos relay **(U)**
-- `TX-5137` KrbRelayX — Kerberos relay **(U)**
-- `TX-5138` SharpKatz — Mimikatz alternative **(U)**
-- `TX-5139` SafetyKatz — Mimikatz alternative **(U)**
-- `TX-5140` BetterSafetyKatz — Mimikatz alternative **(U)**
-- `TX-5141` SharpDPAPI — DPAPI abuse **(U)**
-- `TX-5142` SharpChrome — Chrome abuse **(U)**
-- `TX-5143` SharpSCCM — SCCM abuse **(U)**
-- `TX-5144` SharpWSUS — WSUS abuse **(U)**
-- `TX-5145` SharpUp — privilege escalation **(U)**
-- `TX-5146` Seatbelt — host enumeration **(U)**
-- `TX-5147` Watson — host enumeration **(U)**
-- `TX-5148` GhostPack — .NET offensive tools **(U)**
-- `TX-5149` PowerView — AD enumeration **(U)**
-- `TX-5150` PowerSploit — PowerShell offensive **(U)**
-- `TX-5151` Empire — C2 framework **(U)**
-- `TX-5152` Starkiller — Empire GUI **(U)**
-- `TX-5153` Cobalt Strike — C2 framework **(U)**
-- `TX-5154` Sliver — C2 framework **(U)**
-- `TX-5155` Brute Ratel — C2 framework **(U)**
-- `TX-5156` Havoc — C2 framework **(U)**
-- `TX-5157` Mythic — C2 framework **(U)**
-- `TX-5158` Nighthawk — C2 framework **(U)**
-- `TX-5159` PoshC2 — C2 framework **(U)**
-- `TX-5160` Merlin — C2 framework **(U)**
-- `TX-5161` Metasploit — exploitation framework **(U)**
-- `TX-5162` Impacket — Python offensive **(U)**
-- `TX-5163` CrackMapExec — AD offensive **(U)**
-- `TX-5164` NetExec — AD offensive **(U)**
-- `TX-5165` BloodHound — AD graph **(U)**
-- `TX-5166` SharpHound — AD graph collector **(U)**
-- `TX-5167` AzureHound — Azure AD graph **(U)**
-- `TX-5168` ADRecon — AD recon **(U)**
-- `TX-5169` ADSearch — AD recon **(U)**
-- `TX-5170` AdFind — AD recon **(U)**
-- `TX-5171` ldapsearch — LDAP recon **(U)**
-- `TX-5172` ldapdomaindump — LDAP recon **(U)**
-- `TX-5173` PingCastle — AD security **(U)**
-- `TX-5174` Purple Knight — AD security **(U)**
-- `TX-5175` Forest Druid — AD security **(U)**
-- `TX-5176` Group3r — GPO security **(U)**
-- `TX-5177` ADACLScanner — AD ACL **(U)**
-- `TX-5178` LinPEAS — Linux enumeration **(U)**
-- `TX-5179` LinEnum — Linux enumeration **(U)**
-- `TX-5180` linuxprivchecker — Linux enumeration **(U)**
-- `TX-5181` LES — Linux enumeration **(U)**
-- `TX-5182` GTFOBins — Linux privilege escalation **(U)**
-- `TX-5183` LOLBAS — Windows privilege escalation **(U)**
-- `TX-5184` LOLDrivers — Windows driver abuse **(U)**
-- `TX-5185` PEASS-ng — privilege escalation **(U)**
-- `TX-5186` pspy — Linux process spy **(U)**
-- `TX-5187` unix-privesc-check — Linux enumeration **(U)**
-- `TX-5188` linux-exploit-suggester — Linux exploits **(U)**
-- `TX-5189` linux-exploit-suggester-2 — Linux exploits **(U)**
-- `TX-5190` linux-smart-enumeration — Linux enumeration **(U)**
-- `TX-5191` traitor — Linux privilege escalation **(U)**
-- `TX-5192` DirtyPipe — Linux exploit **(U)**
-- `TX-5193` PwnKit — Linux exploit **(U)**
-- `TX-5194` Baron Samedit — Linux exploit **(U)**
-- `TX-5195` OverlayFS — Linux exploit **(U)**
-- `TX-5196` DirtyCow — Linux exploit **(U)**
-- `TX-5197` Polkit — Linux exploit **(U)**
-- `TX-5198` Snap — Linux exploit **(U)**
-- `TX-5199` sudo — Linux exploit **(U)**
-- `TX-5200` pwntools — exploit development **(U)**
+### Post-Quantum Cryptography
 
-## D. Claude-BugHunter capability inventory
+- `TX-5657` ML-KEM key encapsulation (FIPS 203)
+- `TX-5658` ML-DSA signatures (FIPS 204)
+- `TX-5659` SLH-DSA hash-based signatures (FIPS 205)
+- `TX-5660` Hybrid key exchange in TLS (X25519MLKEM768)
+- `TX-5661` Harvest-now-decrypt-later exposure assessment
+- `TX-5662` Cryptographic agility review
+- `TX-5663` Cryptographic bill of materials (CBOM)
+- `TX-5664` Quantum-vulnerable algorithm inventory
+- `TX-5665` Post-quantum downgrade detection **(U)**
+- `TX-5666` Side-channel review of lattice implementations **(U)**
+
+### Software Supply Chain
+
+- `TX-5671` Privileged pull request workflow abuse (pwn request) **(U)**
+- `TX-5672` CI workflow expression injection **(U)**
+- `TX-5673` CI cache poisoning **(U)**
+- `TX-5674` Mutable action tag hijack **(U)**
+- `TX-5675` CI OIDC trust policy misconfiguration **(U)**
+- `TX-5676` Trusted publishing review
+- `TX-5677` Self-hosted CI runner takeover **(U)**
+- `TX-5678` CI artifact poisoning **(U)**
+- `TX-5679` Self-propagating package worm analysis
+- `TX-5680` Package install script analysis
+- `TX-5681` IDE extension supply chain review
+- `TX-5682` Browser extension takeover analysis
+- `TX-5683` Repository name reuse hijack **(U)**
+- `TX-5684` Invisible Unicode code injection detection **(U)**
+
+## D. Bug hunting capability inventory
 
 ### Vulnerability-class hunting
 
-- `TX-5201` SQL injection hunting
-- `TX-5202` NoSQL injection hunting
-- `TX-5203` LDAP injection hunting
-- `TX-5204` Cross-site scripting (XSS) hunting
 - `TX-5205` DOM-based vulnerability hunting
 - `TX-5206` HTML injection hunting
-- `TX-5207` Server-side template injection (SSTI) hunting
-- `TX-5208` XML external entity (XXE) hunting
-- `TX-5209` Server-side request forgery (SSRF) hunting
 - `TX-5210` Local/remote file inclusion and path traversal hunting
 - `TX-5211` Remote code execution (RCE) hunting
-- `TX-5212` Insecure deserialization hunting
-- `TX-5213` File upload vulnerability hunting
-- `TX-5214` IDOR / broken object-level authorization hunting
-- `TX-5215` CSRF hunting
-- `TX-5216` CORS misconfiguration hunting
-- `TX-5217` Clickjacking hunting
 - `TX-5218` Open redirect hunting (including OAuth token theft chains)
-- `TX-5219` Host header attack hunting
-- `TX-5220` HTTP request smuggling hunting
-- `TX-5221` Web cache poisoning hunting
-- `TX-5222` Race condition hunting
-- `TX-5223` Business logic flaw hunting
-- `TX-5224` Authentication bypass hunting
-- `TX-5225` MFA bypass hunting
-- `TX-5226` CAPTCHA bypass hunting
-- `TX-5227` Missing or weak rate limiting (brute force, OTP, credential stuffing)
 - `TX-5228` Password reset and account recovery flaw hunting
 - `TX-5229` Account takeover path mapping and chaining
-- `TX-5230` Session management flaw hunting
-- `TX-5231` JWT and token cryptography weakness hunting
-- `TX-5232` OAuth flow flaw hunting
-- `TX-5233` SAML flaw hunting
-- `TX-5234` GraphQL vulnerability hunting
-- `TX-5235` gRPC service hunting
-- `TX-5236` WebSocket vulnerability hunting
 - `TX-5237` API misconfiguration hunting
 - `TX-5238` Shadow, zombie and undocumented API discovery (OWASP API9)
 - `TX-5239` Single-page-app hidden backend API discovery from JS bundles
@@ -5704,7 +3911,6 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-5241` Exceptional-condition handling (fail-open on malformed input, verbose errors)
 - `TX-5242` NTLM/Negotiate information disclosure on IIS, SharePoint and Exchange
 - `TX-5243` TLS and network service weakness hunting
-- `TX-5244` Subdomain takeover and enumeration
 - `TX-5245` CI/CD pipeline weakness hunting
 - `TX-5246` Cloud misconfiguration hunting
 - `TX-5247` Kubernetes misconfiguration hunting
@@ -5745,7 +3951,6 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 
 ### Web3
 
-- `TX-5270` Smart contract security audit
 - `TX-5271` Meme-coin / token risk audit
 
 ### Methodology and discipline
@@ -5758,7 +3963,7 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-5277` Exploit completion (confirm the payload actually landed)
 - `TX-5278` Mid-engagement detection of client patches and SOC activity
 - `TX-5279` Payload, bypass table and wordlist arsenal
-- `TX-5280` Local toolkit and wordlist path lookup
+- `TX-5280` Local payload and wordlist path lookup
 
 ### Validation and reporting
 
@@ -5773,36 +3978,29 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-5286` Autonomous hunt loop
 - `TX-5287` Bug chaining
 - `TX-5288` Target diffing between runs
-- `TX-5289` Intake interrogation
 - `TX-5290` Targeted hunt
 - `TX-5291` Threat intelligence lookup
 - `TX-5292` Memory pruning
 - `TX-5293` Resume a previous hunt
 - `TX-5294` Recon run
 - `TX-5295` Store notes
-- `TX-5296` Report generation
 - `TX-5297` Scope parsing
 - `TX-5298` Attack surface listing
 - `TX-5299` Token contract scan
-- `TX-5300` Finding validation
-- `TX-5301` Web3 audit run
 
 ## E. Certifications and communities
 
 ### Certifications
 
-- `TX-5302` OSCP — offensive security **(U)**
-- `TX-5303` OSCE — offensive security **(U)**
+- `TX-5302` OSCP and OSCP+ — penetration testing **(U)**<br>Since 2024-11-01 the exam awards both; only the plus expires, after three years. ([source](https://help.offsec.com/hc/en-us/articles/29840452210580))
+- `TX-5303` OSCE³ — expert bundle (OSWE, OSEP, OSED) **(U)**<br>The original OSCE is retired; OSCE³ is awarded for its three component exams. ([source](https://www.offsec.com/offsec/osce3-certification/))
 - `TX-5304` OSWE — web exploitation **(U)**
 - `TX-5305` OSEP — evasion **(U)**
 - `TX-5306` OSED — exploit development **(U)**
-- `TX-5307` OSMR — mobile **(U)**
+- `TX-5307` OSMR — macOS security research **(U)**<br>*Discontinued.* No new exams since 2025-11-02 (on hiatus); existing holders keep it. ([source](https://help.offsec.com/hc/en-us/articles/41591722499604-OSMR-Certification-Exam-Changes-FAQ))
 - `TX-5308` OSEE — exploit development **(U)**
 - `TX-5309` OSWP — wireless **(U)**
 - `TX-5310` OSTH — threat hunting **(U)**
-- `TX-5311` OSWE — web **(U)**
-- `TX-5312` OSED — exploit dev **(U)**
-- `TX-5313` OSEE — exploit dev **(U)**
 - `TX-5314` GPEN — pentest **(U)**
 - `TX-5315` GWAPT — web **(U)**
 - `TX-5316` GXPN — exploit **(U)**
@@ -5820,11 +4018,11 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-5328` GSLC — security leadership **(U)**
 - `TX-5329` GSTRT — strategy **(U)**
 - `TX-5330` GCPM — project management **(U)**
-- `TX-5331` GPCS — cloud security **(U)**
+- `TX-5331` GPCS — public cloud security **(U)**
 - `TX-5332` GCLD — cloud **(U)**
-- `TX-5333` GCDA — cloud detection **(U)**
+- `TX-5333` GCDA — detection analyst **(U)**
 - `TX-5334` GCTI — threat intelligence **(U)**
-- `TX-5335` GDSA — detection **(U)**
+- `TX-5335` GDSA — defensible security architecture **(U)**
 - `TX-5336` GCCC — critical controls **(U)**
 - `TX-5337` GICSP — ICS **(U)**
 - `TX-5338` GRID — ICS **(U)**
@@ -5832,14 +4030,11 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-5340` CEH — ethical hacker **(U)**
 - `TX-5341` CPENT — pentest **(U)**
 - `TX-5342` CHFI — forensic **(U)**
-- `TX-5343` ECSA — security analyst **(U)**
-- `TX-5344` LPT — pentest **(U)**
+- `TX-5343` ECSA — security analyst **(U)**<br>*Discontinued.* EC-Council lists ECSA as retired; CPENT took its place. ([source](https://www.eccouncil.org/train-certify/certified-penetration-testing-professional-cpent/))
+- `TX-5344` LPT — pentest **(U)**<br>No separate exam any more: awarded for a CPENT score of 90 percent or higher. ([source](https://www.eccouncil.org/train-certify/certified-penetration-testing-professional-cpent/))
 - `TX-5345` CND — network defense **(U)**
-- `TX-5346` CSA — security analyst **(U)**
+- `TX-5346` CSA — SOC analyst **(U)**
 - `TX-5347` CTIA — threat intelligence **(U)**
-- `TX-5348` CSOC — SOC analyst **(U)**
-- `TX-5349` CBRM — breach response **(U)**
-- `TX-5350` CDRP — disaster recovery **(U)**
 - `TX-5351` CCISO — CISO **(U)**
 - `TX-5352` CISM — security manager **(U)**
 - `TX-5353` CISA — IS auditor **(U)**
@@ -5848,13 +4043,13 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-5356` CISSP — security professional **(U)**
 - `TX-5357` CCSP — cloud security **(U)**
 - `TX-5358` CSSLP — secure lifecycle **(U)**
-- `TX-5359` ISSAP — architecture **(U)**
-- `TX-5360` ISSEP — engineering **(U)**
-- `TX-5361` ISSMP — management **(U)**
-- `TX-5362` HCISPP — healthcare **(U)**
+- `TX-5359` ISSAP — architecture **(U)**<br>CISSP is no longer required; seven years of relevant experience also qualifies. ([source](https://www.isc2.org/Insights/2025/08/ISC2-Updates-Advanced-Certifications))
+- `TX-5360` ISSEP — engineering **(U)**<br>CISSP is no longer required; seven years of relevant experience also qualifies. ([source](https://www.isc2.org/Insights/2025/08/ISC2-Updates-Advanced-Certifications))
+- `TX-5361` ISSMP — management **(U)**<br>CISSP is no longer required; seven years of relevant experience also qualifies. ([source](https://www.isc2.org/Insights/2025/08/ISC2-Updates-Advanced-Certifications))
+- `TX-5362` HCISPP — healthcare **(U)**<br>*Discontinued.* Last exam 2023-12-01; inactive since 2026-12-01. ([source](https://www.isc2.org/Certifications/HCISPP))
 - `TX-5363` SSCP — security practitioner **(U)**
-- `TX-5364` CAP — authorization **(U)**
-- `TX-5365` CASP+ — advanced security **(U)**
+- `TX-5364` CGRC — governance, risk and compliance **(U)**<br>Renamed from CAP on 2023-02-15. ([source](https://www.isc2.org/Insights/2023/02/ISC2-Launches-Certified-in-Governance-Risk-and-Compliance-CGRC-Certification))
+- `TX-5365` SecurityX — advanced security **(U)**<br>Renamed from CASP+ on 2024-12-17. ([source](https://www.comptia.org/en/blog/introducing-comptia-securityx/))
 - `TX-5366` Security+ — security **(U)**
 - `TX-5367` CySA+ — analyst **(U)**
 - `TX-5368` PenTest+ — pentest **(U)**
@@ -5864,30 +4059,25 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-5372` Linux+ — Linux **(U)**
 - `TX-5373` Server+ — server **(U)**
 - `TX-5374` Project+ — project **(U)**
-- `TX-5375` CTT+ — trainer **(U)**
+- `TX-5375` CTT+ — trainer **(U)**<br>*Discontinued.* Retired on 2023-10-31. ([source](https://en.wikipedia.org/wiki/CompTIA))
 - `TX-5376` Data+ — data **(U)**
 - `TX-5377` DataSys+ — data **(U)**
-- `TX-5378` DataX — data **(U)**
+- `TX-5378` DataAI — data science and AI **(U)**<br>Renamed from DataX in January 2026. ([source](https://www.comptia.org/en-au/blog/comptia-dataai-the-reimagined-datax-certification-for-the-advanced-data-and-ai-workforce/))
+- `TX-5695` SecAI+ — AI security
 
 ### Communities
 
 - `TX-5379` OWASP — web security **(U)**
-- `TX-5380` OWASP Top 10 — web risks **(U)**
-- `TX-5381` OWASP ASVS — verification **(U)**
+- `TX-5380` OWASP Top 10:2025 — web risks **(U)**<br>Adds software supply chain failures (A03) and mishandling of exceptional conditions (A10). ([source](https://owasp.org/Top10/2025/0x00_2025-Introduction/))
+- `TX-5381` OWASP ASVS 5.0 — verification **(U)**<br>Released 2025-05-30. ([source](https://owasp.org/www-project-application-security-verification-standard/))
 - `TX-5382` OWASP SAMM — maturity **(U)**
 - `TX-5383` OWASP MASVS — mobile **(U)**
-- `TX-5384` OWASP MSTG — mobile testing **(U)**
+- `TX-5384` OWASP MASTG — mobile testing **(U)**<br>Renamed from MSTG in 2022. ([source](https://github.com/OWASP/owasp-mastg))
 - `TX-5385` OWASP WSTG — web testing **(U)**
 - `TX-5386` OWASP Cheat Sheets — cheat sheets **(U)**
-- `TX-5387` OWASP Juice Shop — vulnerable app **(U)**
-- `TX-5388` OWASP WebGoat — vulnerable app **(U)**
-- `TX-5389` OWASP DVWA — vulnerable app **(U)**
-- `TX-5390` OWASP Mutillidae — vulnerable app **(U)**
-- `TX-5391` OWASP Broken Web Apps — vulnerable app **(U)**
-- `TX-5392` OWASP Vulnerable Web Applications Directory **(U)**
 - `TX-5393` PortSwigger Web Security Academy **(U)**
 - `TX-5394` PortSwigger Research **(U)**
-- `TX-5395` PortSwigger Daily Swig **(U)**
+- `TX-5395` PortSwigger Daily Swig **(U)**<br>*Discontinued.* PortSwigger closed The Daily Swig in 2023. ([source](https://portswigger.net/daily-swig/were-going-teetotal-its-goodbye-to-the-daily-swig))
 - `TX-5396` HackTheBox **(U)**
 - `TX-5397` TryHackMe **(U)**
 - `TX-5398` VulnHub **(U)**
@@ -5898,7 +4088,7 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-5403` CTFtime **(U)**
 - `TX-5404` DEF CON **(U)**
 - `TX-5405` Black Hat **(U)**
-- `TX-5406` RSA Conference **(U)**
+- `TX-5406` RSAC Conference **(U)**<br>Renamed from RSA Conference in 2025. ([source](https://www.onersac.com/about-us/press-releases/rsac-unveils-expanded-vision))
 - `TX-5407` BSides **(U)**
 - `TX-5408` OWASP Global AppSec **(U)**
 - `TX-5409` Nullcon **(U)**
@@ -5909,7 +4099,6 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-5414` Pwn2Own **(U)**
 - `TX-5415` TianfuCup **(U)**
 - `TX-5416` GeekPwn **(U)**
-- `TX-5417` Mobile Pwn2Own **(U)**
 - `TX-5418` Zer0Con **(U)**
 - `TX-5419` OffensiveCon **(U)**
 - `TX-5420` BlueHat **(U)**
@@ -5922,3 +4111,158 @@ Machine-readable copy: [`taxonomy.json`](taxonomy.json) (same IDs).
 - `TX-5427` Cobalt **(U)**
 - `TX-5428` Zerocopter **(U)**
 - `TX-5429` Open Bug Bounty **(U)**
+
+## F. Engines to build from scratch
+
+### Recon engines
+
+- `TX-5430` Bulk HTTP probing engine
+- `TX-5431` Web page screenshot capture
+- `TX-5432` Web crawler and link extractor
+- `TX-5433` High-speed DNS resolver with wildcard filtering
+- `TX-5434` Template-driven vulnerability check engine
+- `TX-5435` OSINT entity graph builder
+- `TX-5436` URL list parsing and deduplication
+- `TX-5437` Query string value replacement for fuzzing
+- `TX-5438` Out-of-band interaction server (DNS, HTTP, SMTP)
+- `TX-5439` Finding notification dispatcher
+
+### Network engines
+
+- `TX-5440` Protocol dissector
+- `TX-5441` PCAP rewrite and replay
+- `TX-5442` Full packet capture storage and index
+- `TX-5443` Packet crafting engine
+- `TX-5444` Bidirectional socket relay
+- `TX-5445` TCP/UDP port forwarder
+- `TX-5446` SOCKS proxy chaining
+- `TX-5447` Reverse tunnel for authorised pivoting
+- `TX-5448` Layer 3 tunnel over SSH
+- `TX-5449` Windows protocol library (SMB, MSRPC, LDAP, Kerberos)
+
+### Web engines
+
+- `TX-5450` Intercepting HTTP proxy
+- `TX-5451` Proxy extension and filter scripting interface
+- `TX-5452` HTTP request replay and editing
+- `TX-5453` Session handling and login macro automation
+- `TX-5454` Authorization matrix replay testing
+- `TX-5455` Synchronised request sender for race testing
+- `TX-5456` DOM source and sink tracing
+- `TX-5457` Encoding and transformation workbench
+- `TX-5458` Token signing and tampering workbench
+- `TX-5459` Template engine fingerprinting and SSTI probing
+- `TX-5460` Serialized object parser and inspector
+- `TX-5461` Deliberately vulnerable training application
+
+### API engines
+
+- `TX-5462` API collection runner
+- `TX-5463` Specification-driven stateful API fuzzer
+- `TX-5464` GraphQL schema recovery without introspection
+- `TX-5465` gRPC reflection client
+
+### Mobile engines
+
+- `TX-5466` Android binary manifest and resource decoder
+- `TX-5467` APK packer and protector fingerprinting
+- `TX-5468` App package secret scanner
+- `TX-5469` Android IPC attack surface enumerator
+- `TX-5470` Objective-C and Swift class metadata extractor
+- `TX-5471` iOS UI hierarchy inspection
+- `TX-5472` iOS device service client
+- `TX-5473` iOS backup parser
+- `TX-5474` iOS device traffic capture
+- `TX-5475` Mobile traffic interception
+- `TX-5476` Mobile device acquisition workflow
+- `TX-5477` iOS jailbreak state assessment
+
+### Cloud engines
+
+- `TX-5478` Cloud asset relationship graph
+- `TX-5479` Cloud credential permission enumerator
+- `TX-5480` IAM privilege path graph
+- `TX-5481` IAM policy linter and least-privilege advisor
+- `TX-5482` Leaked cloud credential validity check
+- `TX-5483` Local cloud credential vault
+- `TX-5484` Console session from temporary credentials
+- `TX-5485` Lab account cleanup automation
+- `TX-5486` Kubernetes configuration benchmark checker
+
+### Host and directory engines
+
+- `TX-5487` Directory object graph collector
+- `TX-5488` Active Directory posture scoring
+- `TX-5489` Group Policy misconfiguration auditor
+- `TX-5490` Credential validity check across network services
+- `TX-5491` Kerberos pre-authentication username check
+- `TX-5492` Windows host privilege escalation auditor
+- `TX-5493` Kernel vulnerability applicability checker
+- `TX-5494` Unix binary abuse knowledge base
+- `TX-5495` Vulnerable driver knowledge base
+- `TX-5496` Unprivileged Linux process monitor
+- `TX-5497` Endpoint state query engine
+- `TX-5498` macOS persistence enumerator
+- `TX-5499` macOS persistence change monitor
+- `TX-5500` macOS outbound connection monitor
+- `TX-5501` macOS keyboard event tap detector
+- `TX-5502` macOS camera and microphone use monitor
+- `TX-5503` macOS physical access detector
+- `TX-5504` macOS ransomware behaviour monitor
+- `TX-5505` macOS installer package inspector
+- `TX-5506` macOS code signature inspector
+- `TX-5507` macOS process tree reconstruction
+- `TX-5508` macOS dynamic tracing
+
+### Wireless and hardware engines
+
+- `TX-5509` Wi-Fi handshake extraction and conversion
+- `TX-5510` 802.11 monitor-mode capture
+- `TX-5511` 802.11 frame injection for lab testing
+- `TX-5512` Bluetooth HCI capture and analysis
+- `TX-5513` RFID and NFC reader interface
+- `TX-5514` Multi-protocol hardware bus interface
+- `TX-5515` Debug pin identification
+
+### Reverse engineering engines
+
+- `TX-5516` Multi-architecture disassembler
+- `TX-5517` Native code decompiler
+- `TX-5518` .NET IL decompiler
+- `TX-5519` JVM bytecode decompiler
+- `TX-5520` Python bytecode decompiler
+- `TX-5521` Go symbol and type recovery
+- `TX-5522` Debugger engine (breakpoints, stepping, memory view)
+- `TX-5523` API and system call monitor
+- `TX-5524` File type, compiler and packer signature engine
+- `TX-5525` Binary capability detection
+- `TX-5526` Obfuscated string recovery
+- `TX-5527` In-memory code anomaly scanner
+- `TX-5528` Exploit scripting library for labs
+- `TX-5529` Code-reuse gadget finder
+- `TX-5530` C library version identification
+- `TX-5531` Binary mitigation checker
+- `TX-5532` Heap and stack state visualiser
+
+### Forensics and detection engines
+
+- `TX-5533` Forensic artifact collector
+- `TX-5534` Evidence image reader (E01, AFF4, raw)
+- `TX-5535` Memory image parser
+- `TX-5536` Windows event log parser and rule matcher
+- `TX-5537` Timeline viewer
+- `TX-5538` Log shipping agent
+- `TX-5539` Log indexing and search engine
+- `TX-5540` Log visualisation dashboard
+- `TX-5541` Purple team result tracker
+
+### Cryptography engines
+
+- `TX-5542` Symmetric cipher implementation with test vectors
+- `TX-5543` Hash and MAC implementation with test vectors
+- `TX-5544` Public-key primitive implementation with test vectors
+- `TX-5545` Secure random number generation
+- `TX-5546` TLS handshake and certificate parser
+- `TX-5547` JOSE and JWT implementation
+- `TX-5548` OAuth and OpenID Connect client implementation
+- `TX-5549` One-time password implementation (HOTP, TOTP)

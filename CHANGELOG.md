@@ -7,6 +7,23 @@ as the compatibility signal.
 
 ## [Unreleased]
 
+### Changed — taxonomy v2: built from scratch, reviewed for December 2026
+
+- `docs/TAXONOMY.md` and `docs/taxonomy.json` no longer list third-party
+  tools, products or libraries. Each entry names the capability, so secai
+  can build it with its own code. Platforms are named only as a target,
+  log source or format.
+- 5,429 entries became 3,776: 1,919 retired (1,029 tools, 602 duplicates,
+  226 filler, 38 unverified, 24 mislabelled) and 266 added, including
+  AI and agent security, post-quantum cryptography, CI supply chain and
+  a new Part F with the engines to build.
+- Renamed services, standards, certifications and laws use their current
+  names. Shut-down or replaced ones are marked, with a source link.
+- **Schema `secai-taxonomy/v2`.** New top-level keys `reviewed` and
+  `retired`; items may carry `status`, `note` and `evidence`. IDs are
+  unchanged and never reused: every retired ID lists its reason and the
+  entries that cover it. Part D is now "Bug hunting capability inventory".
+
 ### Changed — English output, code comments and docs
 
 - Every tool, skill, the Rust core, the lab and the docs now print and
