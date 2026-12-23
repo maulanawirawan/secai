@@ -52,8 +52,10 @@ import argparse
 import json
 import re
 import sys
-import xml.etree.ElementTree as ET
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _triage import event_root  # noqa: E402
 
 SCHEMA = "secai.dcsync-triage/1"
 MAX_FILE_BYTES = 256 * 1024 * 1024
@@ -77,7 +79,7 @@ REPLICATION_NAMES_RE = re.compile(
 
 CONTROL_ACCESS_MASKS = frozenset({"0x100", "256"})
 
-EVENT_NS = ".//{http://schemas.microsoft.com/win/2004/windows/events/log}"
+EVENT_NS = ".//{*}"  # any namespace: exports use 2004/08/events/event
 
 
 def _strip_ipv6_prefix(ip: str) -> str:
@@ -88,11 +90,7 @@ def _strip_ipv6_prefix(ip: str) -> str:
 def parse_event_file(path: Path) -> tuple[list[dict], int]:
     """Parse one Security XML file -> (validated 4662 events, total
     <Event> elements). Events without EventID/EventData are skipped (counted)."""
-    raw = path.read_text(encoding="utf-8", errors="replace")
-    try:
-        root = ET.fromstring(raw)
-    except ET.ParseError as exc:
-        raise ValueError(f"invalid XML: {path.name}: {exc}") from exc
+    root = event_root(path)
     events: list[dict] = []
     total = 0
     for ev in root.iter():

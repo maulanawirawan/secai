@@ -22,8 +22,8 @@ def _ev(eid: int, user: str, etype: str, ip: str = "::ffff:10.0.0.5",
         time: str = "2026-01-01T10:00:00.000Z",
         extra: str = "") -> str:
     return (
-        f'<Event xmlns="http://schemas.microsoft.com/win/2004/windows/'
-        f'events/log"><System><EventID>{eid}</EventID>'
+        f'<Event xmlns="http://schemas.microsoft.com/win/2004/08/'
+        f'events/event"><System><EventID>{eid}</EventID>'
         f'<TimeCreated SystemTime="{time}"/></System><EventData>'
         f'<Data Name="TargetUserName">{user}</Data>'
         f'<Data Name="IpAddress">{ip}</Data>'

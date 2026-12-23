@@ -32,6 +32,9 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _triage import windows_text  # noqa: E402
+
 SCHEMA = "secai.kerberos-log-triage/1"
 MAX_FILE_BYTES = 64 * 1024 * 1024
 
@@ -211,7 +214,7 @@ def main(argv: list[str] | None = None) -> int:
             raise ValueError(f"file not found: {p}")
         if p.stat().st_size > MAX_FILE_BYTES:
             raise ValueError(f"file exceeds {MAX_FILE_BYTES} bytes")
-        text = p.read_text(encoding="utf-8", errors="replace")
+        text = windows_text(p)
         events = parse_events(text, p.name)
     except ValueError as exc:
         print(f"[kerberos-log-triage] input error: {exc}",

@@ -85,15 +85,17 @@ import argparse
 import json
 import re
 import sys
-import xml.etree.ElementTree as ET
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _triage import event_root  # noqa: E402
 
 SCHEMA = "secai.win-persist-triage/1"
 MAX_FILE_BYTES = 256 * 1024 * 1024
 
 WATCHED_EIDS = frozenset({1, 11, 12, 13, 4697, 4698, 4699, 4700, 4702})
 
-EVENT_NS = ".//{http://schemas.microsoft.com/win/2004/windows/events/log}"
+EVENT_NS = ".//{*}"  # any namespace: exports use 2004/08/events/event
 
 # path registry autostart (case-insensitive, substring)
 RUN_KEY_RE = re.compile(
@@ -147,11 +149,7 @@ SVC_PATH_RE = re.compile(
 def parse_event_file(path: Path) -> tuple[list[dict], int]:
     """Parse one Windows XML file -> (validated events, total <Event>s).
     Events without an EventID/outside WATCHED_EIDS are skipped (counted)."""
-    raw = path.read_text(encoding="utf-8", errors="replace")
-    try:
-        root = ET.fromstring(raw)
-    except ET.ParseError as exc:
-        raise ValueError(f"invalid XML: {path.name}: {exc}") from exc
+    root = event_root(path)
     events: list[dict] = []
     total = 0
     for ev in root.iter():

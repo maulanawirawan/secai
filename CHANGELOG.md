@@ -7,6 +7,19 @@ as the compatibility signal.
 
 ## [Unreleased]
 
+### Fixed — Windows tools could not read real Windows exports
+
+- `dcsync_triage`, `account_manip_triage` and `win_persist_triage` looked
+  for an XML namespace that Windows does not use. A real DCSync event ended
+  in "0 findings" with exit code 0. Their fixtures repeated the mistake, so
+  the tests were green. All fixtures now use the namespace of a real export.
+- Fifteen more Windows tools failed, or missed content, when the input was
+  UTF-16, which is what `reg export` and a PowerShell redirect write. All of
+  them now read their input through one decoder in `tools/_triage.py`.
+- Plain `wevtutil qe /f:xml` output, which has no root element, is accepted.
+- `tests/test_real_windows_export_format.py` runs ten tools against all three
+  export shapes.
+
 ### Added — taxonomy v3: coverage map and skill roadmap
 
 - Every taxonomy entry now belongs to one of 129 skills and says whether

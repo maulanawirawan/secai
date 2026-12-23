@@ -24,8 +24,8 @@ def _ev(eid: int, data: "dict[str, str] | None" = None,
     fields = "".join(
         f'<Data Name="{k}">{v}</Data>' for k, v in (data or {}).items())
     return (
-        '<Event xmlns="http://schemas.microsoft.com/win/2004/windows/'
-        f'events/log"><System><EventID>{eid}</EventID>'
+        '<Event xmlns="http://schemas.microsoft.com/win/2004/08/'
+        f'events/event"><System><EventID>{eid}</EventID>'
         f'<TimeCreated SystemTime="{time}"/>'
         f'<Computer>{computer}</Computer></System><EventData>{fields}'
         "</EventData></Event>")

@@ -57,9 +57,11 @@ import argparse
 import json
 import re
 import sys
-import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _triage import event_root  # noqa: E402
 
 SCHEMA = "secai.account-manip-triage/1"
 MAX_FILE_BYTES = 256 * 1024 * 1024
@@ -75,17 +77,13 @@ PRIVILEGED_GROUPS = frozenset({
 
 CN_RE = re.compile(r"CN=([^,]+)", re.I)
 
-EVENT_NS = ".//{http://schemas.microsoft.com/win/2004/windows/events/log}"
+EVENT_NS = ".//{*}"  # any namespace: exports use 2004/08/events/event
 
 
 def parse_event_file(path: Path) -> tuple[list[dict], int]:
     """Parse one Security XML file -> (validated events, total
     <Event>s). Events outside WATCHED_EIDS are skipped (counted)."""
-    raw = path.read_text(encoding="utf-8", errors="replace")
-    try:
-        root = ET.fromstring(raw)
-    except ET.ParseError as exc:
-        raise ValueError(f"invalid XML: {path.name}: {exc}") from exc
+    root = event_root(path)
     events: list[dict] = []
     total = 0
     for ev in root.iter():

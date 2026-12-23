@@ -21,8 +21,8 @@ def _ev(eid: int, user: str, ip: str, ltype: int,
         sub: str = "", time: str = "2026-01-01T10:00:00.000Z") -> str:
     extra = f'<Data Name="SubStatus">{sub}</Data>' if sub else ""
     return (
-        '<Event xmlns="http://schemas.microsoft.com/win/2004/windows/'
-        f'events/log"><System><EventID>{eid}</EventID>'
+        '<Event xmlns="http://schemas.microsoft.com/win/2004/08/'
+        f'events/event"><System><EventID>{eid}</EventID>'
         f'<TimeCreated SystemTime="{time}"/></System><EventData>'
         f'<Data Name="TargetUserName">{user}</Data>'
         f'<Data Name="IpAddress">{ip}</Data>'

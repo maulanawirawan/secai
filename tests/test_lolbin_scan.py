@@ -23,8 +23,8 @@ def _ev(eid: int, **data: str) -> str:
     host = data.pop("host", "PC-01.corp.local")
     body = "".join(
         f'<Data Name="{k}">{v}</Data>' for k, v in data.items())
-    return (f'<Event xmlns="http://schemas.microsoft.com/win/2004/'
-            f'windows/events/log"><System><EventID>{eid}</EventID>'
+    return (f'<Event xmlns="http://schemas.microsoft.com/win/2004/08/'
+            f'events/event"><System><EventID>{eid}</EventID>'
             f'<TimeCreated SystemTime="{t}"/>'
             f'<Computer>{host}</Computer></System>'
             f'<EventData>{body}</EventData></Event>')

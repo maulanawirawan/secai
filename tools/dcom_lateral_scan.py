@@ -52,8 +52,10 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-import xml.etree.ElementTree as ET
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _triage import event_root  # noqa: E402
 
 SCHEMA = "secai.dcom-lateral-scan/1"
 MAX_FILE_BYTES = 256 * 1024 * 1024
@@ -78,11 +80,7 @@ def _basename(path: str) -> str:
 
 def parse_events(path: Path) -> "list[dict]":
     """Parse a Sysmon XML export -> watched EID 1/3 events."""
-    try:
-        tree = ET.parse(path)
-    except ET.ParseError as exc:
-        raise ValueError(f"invalid XML: {path}: {exc}") from exc
-    root = tree.getroot()
+    root = event_root(path)
     events: "list[dict]" = []
     for ev in root.iter():
         if _local(ev.tag) != "Event":

@@ -81,6 +81,9 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _triage import windows_text  # noqa: E402
+
 SCHEMA = "secai.sysmon-triage/1"
 MAX_FILE_BYTES = 256 * 1024 * 1024
 
@@ -460,7 +463,7 @@ def main(argv: "list[str] | None" = None) -> int:
                       file=sys.stderr)
                 return 2
             events.extend(parse_events(
-                path.read_text(encoding="utf-8", errors="replace"),
+                windows_text(path),
                 str(path)))
         except (OSError, ValueError) as exc:
             print(f"ERROR: {exc}", file=sys.stderr)

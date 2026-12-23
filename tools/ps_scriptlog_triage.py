@@ -46,8 +46,10 @@ import argparse
 import json
 import re
 import sys
-import xml.etree.ElementTree as ET
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _triage import event_root  # noqa: E402
 
 SCHEMA = "secai.ps-scriptlog-triage/1"
 MAX_FILE_BYTES = 256 * 1024 * 1024
@@ -74,11 +76,7 @@ def _local(tag: str) -> str:
 
 def parse_events(path: Path) -> "list[dict]":
     """Parse an XML export -> list of events {eid, time, computer, data}."""
-    try:
-        tree = ET.parse(path)
-    except ET.ParseError as exc:
-        raise ValueError(f"invalid XML: {path}: {exc}") from exc
-    root = tree.getroot()
+    root = event_root(path)
     events: "list[dict]" = []
     for ev in root.iter():
         if _local(ev.tag) != "Event":

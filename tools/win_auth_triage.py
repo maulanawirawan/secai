@@ -62,11 +62,15 @@ from __future__ import annotations
 
 import argparse
 import csv
+import io
 import json
 import sys
 import xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _triage import windows_text  # noqa: E402
 
 SCHEMA = "secai.win-auth-triage/1"
 MAX_FILE_BYTES = 64 * 1024 * 1024
@@ -156,7 +160,7 @@ def parse_events(xml_text: str, src: str) -> "tuple[list[dict], int]":
 
 def _load_inventory(path: Path) -> dict[str, str]:
     """CSV (hostname,ip) -> {hostname-lower: ip}. Fail-closed in the caller."""
-    with path.open(encoding="utf-8-sig", errors="replace", newline="") as fh:
+    with io.StringIO(windows_text(path)) as fh:
         reader = csv.DictReader(fh)
         cols = [c.lower() for c in (reader.fieldnames or [])]
         hn = next((c for c in ("hostname", "host", "name", "computer")
@@ -374,7 +378,7 @@ def main(argv: "list[str] | None" = None) -> int:
             if f.stat().st_size > MAX_FILE_BYTES:
                 raise ValueError(f"{f} exceeds {MAX_FILE_BYTES} bytes")
             parsed, total = parse_events(
-                f.read_text(encoding="utf-8", errors="replace"), f.name)
+                windows_text(f), f.name)
             events.extend(parsed)
             total_events += total
         if not events:

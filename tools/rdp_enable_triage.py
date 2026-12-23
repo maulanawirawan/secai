@@ -35,6 +35,9 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _triage import windows_text  # noqa: E402
+
 SCHEMA = "secai.rdp-enable-triage/1"
 
 _RE_RDP_CTX = re.compile(
@@ -154,7 +157,7 @@ def main(argv: list[str] | None = None) -> int:
     if not path.is_file():
         print(f"ERROR: file not found: {path}", file=sys.stderr)
         return 2
-    text = path.read_text(encoding="utf-8", errors="replace")
+    text = windows_text(path)
     try:
         result = triage_text(text)
     except ValueError as exc:

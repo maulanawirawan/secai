@@ -64,6 +64,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import io
 import json
 import os
 import re
@@ -71,6 +72,9 @@ import sys
 import xml.etree.ElementTree as ET
 from collections import Counter
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _triage import windows_text  # noqa: E402
 
 SEV_ORDER = {"info": 0, "medium": 1, "high": 2}
 
@@ -200,7 +204,7 @@ def audit_policy(xml_text: str,
 def audit_events(csv_path: Path, findings: list[dict], notes: list[str],
                  hot: int, min_repeat: int) -> dict:
     """Parse an audit-mode event CSV -> aggregate block candidates."""
-    with csv_path.open(encoding="utf-8-sig", newline="") as fh:
+    with io.StringIO(windows_text(csv_path)) as fh:
         reader = csv.reader(fh)
         try:
             header = next(reader)
@@ -222,7 +226,7 @@ def audit_events(csv_path: Path, findings: list[dict], notes: list[str],
     seen: set[str] = set()
     eid_counter: Counter = Counter()
     skipped = 0
-    with csv_path.open(encoding="utf-8-sig", newline="") as fh:
+    with io.StringIO(windows_text(csv_path)) as fh:
         reader = csv.reader(fh)
         next(reader)  # header
         for row in reader:
@@ -321,7 +325,7 @@ def main(argv: "list[str] | None" = None) -> int:
             print(f"error: file not found: {p}", file=sys.stderr)
             return 2
         try:
-            summary["policy"] = audit_policy(p.read_text(encoding="utf-8"),
+            summary["policy"] = audit_policy(windows_text(p),
                                              findings, notes)
         except ValueError as exc:
             print(f"error: {exc}", file=sys.stderr)

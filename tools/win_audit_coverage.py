@@ -50,6 +50,9 @@ import json
 import re
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _triage import windows_text  # noqa: E402
 from typing import Any
 
 SCHEMA = "secai.win-audit-coverage/1"
@@ -207,14 +210,14 @@ def lint_sources(auditpol_files: list[Path], wevt_files: list[Path]) -> tuple[li
     metas: list[dict[str, Any]] = []
     for f in auditpol_files:
         label = f.name
-        subcats, leads = parse_auditpol(f.read_text(encoding="utf-8", errors="replace"), label)
+        subcats, leads = parse_auditpol(windows_text(f), label)
         findings.extend(leads)
         if not leads and subcats is not None:
             findings.extend(audit_policy(subcats, label))
         metas.append({"source": label, "type": "auditpol", "subcategories": len(subcats)})
     for f in wevt_files:
         label = f.name
-        channels, leads = parse_wevtutil(f.read_text(encoding="utf-8", errors="replace"), label)
+        channels, leads = parse_wevtutil(windows_text(f), label)
         findings.extend(leads)
         if not leads:
             findings.extend(audit_channels(channels, label))

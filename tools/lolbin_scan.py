@@ -63,6 +63,9 @@ import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _triage import windows_text  # noqa: E402
+
 SCHEMA = "secai.lolbin-scan/1"
 MAX_FILE_BYTES = 64 * 1024 * 1024
 RELEVANT_EIDS = frozenset({1, 11})
@@ -319,7 +322,7 @@ def main(argv: "list[str] | None" = None) -> int:
             if f.stat().st_size > MAX_FILE_BYTES:
                 raise ValueError(f"{f} exceeds {MAX_FILE_BYTES} bytes")
             parsed, total = parse_events(
-                f.read_text(encoding="utf-8", errors="replace"), f.name)
+                windows_text(f), f.name)
             events.extend(parsed)
             total_events += total
         if not events:
