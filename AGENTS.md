@@ -66,8 +66,7 @@ that cannot be proven never ships.
    mass exfiltration) is refused no matter what flags are passed — do
    not add techniques from it, and do not weaken the gates. Exploit-lab
    skills add a fourth key on top: env `LAB=1` (no flag can replace it).
-4. License is PolyForm NC: free for noncommercial use, commercial use by
-   arrangement with the owner. Contributions follow the same license.
+4. License is Apache 2.0. Contributions come in under the same license.
 
 ## Commands
 

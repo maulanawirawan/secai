@@ -386,9 +386,16 @@ def dispatch(argv: list[str], runner=None) -> int:
     return run_script(entry["script"], rest, runner=runner)
 
 
+def safe_console() -> None:
+    """A console that cannot show a character gets an escape, not a crash."""
+    for stream in (sys.stdout, sys.stderr):
+        change = getattr(stream, "reconfigure", None)
+        if change is not None:
+            change(errors="backslashreplace")
+
+
 def main(argv: list[str] | None = None) -> int:
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(errors="backslashreplace")
+    safe_console()
     return dispatch(list(sys.argv[1:] if argv is None else argv))
 
 

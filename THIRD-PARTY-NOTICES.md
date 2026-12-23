@@ -40,8 +40,6 @@ Pulled in at sync time, **not** redistributed inside this repo.
   BSD).
 - The main skill path runs on the Python standard library alone.
 
-## Commercial use
+## License of secai itself
 
-Using SecAI commercially needs a separate license — see
-[LICENSE](LICENSE) (PolyForm Noncommercial 1.0.0) and get in touch
-through https://github.com/maulanawirawan/secai/issues.
+Apache License 2.0, see [LICENSE](LICENSE).

@@ -7,6 +7,18 @@ as the compatibility signal.
 
 ## [Unreleased]
 
+## [v0.5.0] — 2026-12-23
+
+### Changed — license is now Apache 2.0
+
+- secai moves from PolyForm Noncommercial 1.0.0 to the Apache License 2.0, so
+  it can be used at work. Versions up to v0.4.0 stay under the old license.
+- The two parts that outside contributors had sent (#9, #10) were written anew
+  with the same behaviour. `submission_report` now describes each platform in
+  one table, so a new platform is one entry.
+- `tests/test_release_consistency.py` keeps version and license the same in
+  every file.
+
 ### Fixed — Python 3.10 and the Docker image
 
 - Four modules used f-string syntax that only Python 3.12 accepts, although

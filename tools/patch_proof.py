@@ -5,7 +5,7 @@ The "three-arm proof" concept (the representative must FAIL on the baseline and 
 on the patched version; the control PASSES in both arms; each arm is stored as a
 receipt) follows the prove-patch skill in the trailofbits/skills repo (8k+
 stars, CC-BY-SA-4.0) — built from scratch WITHOUT code from that repo.
-secai licence: PolyForm NC.
+secai licence: Apache-2.0.
 
 The problem answered: "the bug is fixed" claims are often tested on only one
 side (passes after the patch) without proving the previous arm really FAILED

@@ -45,7 +45,18 @@ from pathlib import Path
 
 SCHEMA = "submission_report/v1"
 
-PLATFORMS = ("hackerone", "bugcrowd", "intigriti", "yeswehack")
+# How each platform lays out a report. A new platform is one more entry.
+LAYOUT = {
+    "hackerone": {"heading": "## ", "colon_title": False, "severity_first": True, "score": "CVSS 3.1",
+                  "score_hint": "CVSS 3.1 vector", "intro": "Summary", "fix": "Recommended Fix"},
+    "bugcrowd": {"heading": "# ", "colon_title": False, "severity_first": False, "score": "VRT",
+                 "score_hint": "VRT category", "intro": "Summary", "fix": "Recommended Fix"},
+    "intigriti": {"heading": "# ", "colon_title": True, "severity_first": False, "score": "CVSS 3.1",
+                  "score_hint": "vector", "intro": "Summary", "fix": "Recommended Fix"},
+    "yeswehack": {"heading": "# ", "colon_title": False, "severity_first": False, "score": "CVSS",
+                  "score_hint": "CVSS vector", "intro": "Description", "fix": "Remediation"},
+}
+PLATFORMS = tuple(LAYOUT)
 EVIDENCE_FIELDS = ("request", "response", "poc")
 IMPACT_KEYS = ("impact", "impact_statement")
 FIX_KEYS = ("recommended_fix", "fix", "remediation")
@@ -235,33 +246,15 @@ def build_draft(f: dict, platform: str, src_name: str, index: int) -> "tuple[str
     hdr.append("")
 
     body: list[str] = []
-    if platform == "hackerone":
-        body.append("## " + title)
-        body.append("")
-        body.append(f"**Severity:** {severity} | **CVSS 3.1:** "
-                    "[FILL IN MANUALLY: CVSS 3.1 vector]")
-        body.append("")
-    elif platform == "bugcrowd":
-        body.append("# " + title)
-        body.append("")
-        body.append(f"**VRT:** [FILL IN MANUALLY: VRT category] | "
-                    f"**Severity:** {severity}")
-        body.append("")
-    elif platform == "intigriti":  # title style "[Class]: impact"
-        body.append("# " + title.replace("] ", "]: ", 1))
-        body.append("")
-        body.append(f"**CVSS 3.1:** [FILL IN MANUALLY: vector] | "
-                    f"**Severity:** {severity}")
-        body.append("")
-    else:  # yeswehack — usual sections: Description/Remediation
-        body.append("# " + title)
-        body.append("")
-        body.append(f"**CVSS:** [FILL IN MANUALLY: CVSS vector] | "
-                    f"**Severity:** {severity}")
-        body.append("")
+    form = LAYOUT[platform]
+    score = f"**{form['score']}:** [FILL IN MANUALLY: {form['score_hint']}]"
+    rating = f"**Severity:** {severity}"
+    body.append(form["heading"] + (title.replace("] ", "]: ", 1) if form["colon_title"] else title))
+    body.append("")
+    body.append(" | ".join([rating, score] if form["severity_first"] else [score, rating]))
+    body.append("")
 
-    body.append("## Description" if platform == "yeswehack"
-                else "## Summary")
+    body.append(f"## {form['intro']}")
     body.append("")
     class_txt = _first(f, ("check", "vuln_class")) or "?"
     target_txt = _first(f, ("target_url", "endpoint", "file_path")) or "?"
@@ -282,8 +275,7 @@ def build_draft(f: dict, platform: str, src_name: str, index: int) -> "tuple[str
     body.append(impact_section(f, refs, level == "L1").rstrip())
     body.append("")
 
-    body.append("## Remediation" if platform == "yeswehack"
-                else "## Recommended Fix")
+    body.append(f"## {form['fix']}")
     body.append("")
     body.append(_first(f, FIX_KEYS) or PLACEHOLDER_FIX)
     body.append("")

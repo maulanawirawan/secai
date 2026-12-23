@@ -17,7 +17,7 @@ salida estricto que ambos respetan.
 [![coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/maulanawirawan/secai/gh-pages/coverage-badge.json)](https://github.com/maulanawirawan/secai/actions/workflows/ci.yml)
 [![python](https://img.shields.io/badge/python-3.10%2B-3776AB)](#inicio-rápido)
 [![rust](https://img.shields.io/badge/rust-stable-orange)](#inicio-rápido)
-[![license](https://img.shields.io/badge/license-PolyForm%20NC%201.0-blue)](LICENSE.md)
+[![license](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
 [English](README.md) · [中文](README.zh.md) · **Español**
 
@@ -402,13 +402,8 @@ Si secai te ahorra tiempo, una ⭐ ayuda a que otros lo encuentren.
 
 ## Licencia
 
-[PolyForm Noncommercial 1.0.0](LICENSE.md). Libre para usar, estudiar,
-modificar y compartir con fines **no comerciales**.
-
-¿Quieres usarlo comercialmente, por ejemplo dentro de un servicio de
-pago? También se puede, solo pregunta primero y acordamos una licencia.
-Abre un [issue](https://github.com/maulanawirawan/secai/issues) o
-escribe a [@maulanawirawan](https://github.com/maulanawirawan).
+[Apache License 2.0](LICENSE). Libre para usar, estudiar, modificar y
+compartir, también con fines comerciales.
 
 Los componentes y fuentes de datos de terceros se acreditan en
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

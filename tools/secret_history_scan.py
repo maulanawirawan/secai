@@ -10,7 +10,7 @@ a private repo is published, even if they were deleted from HEAD long ago. This 
 closes that gap. Built from scratch (the git object walk mechanism was written
 by us); the pattern vocabulary is REUSED from repo-secret-scan so the
 zero-FP discipline is identical (strong patterns + generic with entropy + placeholder suppression +
-value masking). secai licence: PolyForm NC.
+value masking). secai licence: Apache-2.0.
 
 Mechanism (ZERO network, local git objects):
   1. `git rev-list --objects --all` (limited to the --max-commits newest commits,

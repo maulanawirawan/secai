@@ -8,8 +8,8 @@ version = "0.5.0"
 description = "Security checks that show their proof: Sigma rules on .evtx files, web checks with controls, offline forensics and cloud triage. No dependencies."
 readme = "README.md"
 requires-python = ">=3.10"
-license = "PolyForm-Noncommercial-1.0.0"
-license-files = ["LICENSE.md", "THIRD-PARTY-NOTICES.md"]
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE", "THIRD-PARTY-NOTICES.md"]
 authors = [{ name = "maulanawirawan" }]
 keywords = ["security", "dfir", "sigma", "evtx", "bug-bounty", "blue-team", "mcp", "forensics"]
 classifiers = [

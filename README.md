@@ -6,7 +6,7 @@
 [![release](https://img.shields.io/github/v/release/maulanawirawan/secai)](https://github.com/maulanawirawan/secai/releases)
 [![coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/maulanawirawan/secai/gh-pages/coverage-badge.json)](https://github.com/maulanawirawan/secai/actions/workflows/ci.yml)
 [![python](https://img.shields.io/badge/python-3.10%2B%20%C2%B7%20no%20dependencies-3776AB)](pyproject.toml)
-[![license](https://img.shields.io/badge/license-PolyForm%20NC%201.0.0-blue)](LICENSE.md)
+[![license](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
 **English** · [中文](README.zh.md) · [Español](README.es.md) <sub>(translations lag behind this page)</sub>
 
@@ -15,15 +15,17 @@
 Run Sigma rules on Windows event logs, check a web host, or look through a
 cloud, identity or supply chain export. One command, plain Python, nothing
 else to install. Use it from a terminal, in CI, or from an AI agent over MCP.
+Open source under Apache 2.0, for work and for fun.
 
 ## Try it
 
 ```bash
-uvx --from git+https://github.com/maulanawirawan/secai secai demo
+uvx --from https://github.com/maulanawirawan/secai/releases/download/v0.5.0/secai-0.5.0-py3-none-any.whl secai demo
 ```
 
-`pipx install git+https://github.com/maulanawirawan/secai` keeps it. The demo
-takes a second, runs on your computer only, and is the picture above.
+`pipx install` with the same address keeps it. The demo takes a second, runs on
+your computer only, and is the picture above. For the newest state instead of
+the release, use `git+https://github.com/maulanawirawan/secai`.
 
 From a clone, the command is `python secai.py`:
 
@@ -91,7 +93,7 @@ client. Skills that actively probe, use credentials or change state are never
 offered, and every result is validated before the agent sees it.
 
 ```bash
-pipx install "secai[mcp] @ git+https://github.com/maulanawirawan/secai"
+pipx install "secai[mcp] @ https://github.com/maulanawirawan/secai/releases/download/v0.5.0/secai-0.5.0-py3-none-any.whl"
 claude mcp add secai -- secai mcp
 ```
 
@@ -102,7 +104,7 @@ claude mcp add secai -- secai mcp
 Checks your workflows on every pull request and marks the lines:
 
 ```yaml
-- uses: maulanawirawan/secai@v0.4.0
+- uses: maulanawirawan/secai@v0.5.0
   with:
     fail-on: high   # high | medium | none
 ```
@@ -169,6 +171,5 @@ Concepts for the scope, planning and report tools come from
 others were rebuilt from ideas in public security collections, without copying
 code. Data sources: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
-[PolyForm Noncommercial 1.0.0](LICENSE.md): the source is open to read, use,
-change and share for noncommercial purposes. For commercial use, please
-[ask first](https://github.com/maulanawirawan/secai/issues).
+[Apache License 2.0](LICENSE): use, change and share it, at work too. Versions up
+to v0.4.0 were published under PolyForm Noncommercial and stay under it.

@@ -16,7 +16,7 @@ Rust，两边遵守同一份严格的输出契约。
 [![coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/maulanawirawan/secai/gh-pages/coverage-badge.json)](https://github.com/maulanawirawan/secai/actions/workflows/ci.yml)
 [![python](https://img.shields.io/badge/python-3.10%2B-3776AB)](#快速开始)
 [![rust](https://img.shields.io/badge/rust-stable-orange)](#快速开始)
-[![license](https://img.shields.io/badge/license-PolyForm%20NC%201.0-blue)](LICENSE.md)
+[![license](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
 [English](README.md) · **中文** · [Español](README.es.md)
 
@@ -362,12 +362,7 @@ secai 仅用于**已授权**的测试：你自己的系统，或明确给予许�
 
 ## 许可证
 
-[PolyForm Noncommercial 1.0.0](LICENSE.md)。可在**非商业**用途下自由
-使用、学习、修改和分享。
-
-想商用，比如集成进付费服务？也可以，先问一声，我们来商量授权。可以开
-一个 [issue](https://github.com/maulanawirawan/secai/issues) 或联系
-[@maulanawirawan](https://github.com/maulanawirawan)。
+[Apache License 2.0](LICENSE)。可自由使用、学习、修改和分享，包括商业用途。
 
 第三方组件和数据来源见
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。

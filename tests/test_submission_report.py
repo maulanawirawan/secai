@@ -191,37 +191,28 @@ class TestPlatforms(Base):
         _, text = self._run(platform="intigriti")
         self.assertIn("CVSS 3.1:", text.split("\n")[4] + text)
 
-    def test_yeswehack_sections(self):
-        self._write({"findings": [_confirmed()]})
-        rc, text = self._run(platform="yeswehack")
-        self.assertEqual(rc, 0)
-        self.assertIn("DRAFT L2", text)
-        self.assertIn("platform: yeswehack", text)
-        for sec in ("## Description", "## Steps to Reproduce",
-                    "## Impact", "## Remediation"):
-            self.assertIn(sec, text)
+    def test_every_platform_follows_its_layout_in_order(self):
+        for name, form in sr.LAYOUT.items():
+            with self.subTest(platform=name):
+                self._write({"findings": [_confirmed()]})
+                rc, text = self._run(platform=name)
+                self.assertEqual(rc, 0)
+                self.assertIn(f"platform: {name}", text)
+                self.assertIn(f"**{form['score']}:**", text)
+                heads = [ln[3:] for ln in text.splitlines()
+                         if ln.startswith("## ")][-4:]
+                self.assertEqual(heads, [form["intro"], "Steps to Reproduce",
+                                         "Impact", form["fix"]])
 
-    def test_yeswehack_keeps_safety_banner_and_l1_logic(self):
-        f = _confirmed()
-        f["status"] = "unconfirmed"
-        self._write({"findings": [f]})
-        rc, text = self._run(platform="yeswehack")
-        self.assertEqual(rc, 1)
-        self.assertIn("DRAFT L1", text)
-        self.assertIn("WARNING L1", text)
-        self.assertIn("zero network", text)
-
-    def test_all_platforms_have_four_sections(self):
-        self._write({"findings": [_confirmed()]})
-        for p in sr.PLATFORMS:
-            _, text = self._run(platform=p)
-            summary = "## Description" if p == "yeswehack" \
-                else "## Summary"
-            fix = "## Remediation" if p == "yeswehack" \
-                else "## Recommended Fix"
-            for sec in (summary, "## Steps to Reproduce",
-                        "## Impact", fix):
-                self.assertIn(sec, text, p)
+    def test_an_unconfirmed_finding_is_marked_on_every_platform(self):
+        weak = {**_confirmed(), "status": "unconfirmed"}
+        for name in sr.PLATFORMS:
+            with self.subTest(platform=name):
+                self._write({"findings": [weak]})
+                rc, text = self._run(platform=name)
+                self.assertEqual(rc, 1)
+                for part in ("DRAFT L1", "WARNING L1", "zero network"):
+                    self.assertIn(part, text)
 
 
 class TestPolicy(Base):

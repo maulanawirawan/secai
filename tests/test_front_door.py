@@ -2,10 +2,13 @@
 from __future__ import annotations
 
 import io
+import os
 import subprocess
 import sys
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -67,3 +70,12 @@ def test_run_starts_any_tool_and_refuses_unknown_names():
         code, _, err = _say("run", bad, runner=lambda a: seen.append(a) or 0)
         assert code == 2 and "secai list" in err
     assert len(seen) == 1
+
+
+@pytest.mark.parametrize("args", [[], ["demo"], ["list"], ["skills"], ["no-such-mode"]])
+@pytest.mark.parametrize("encoding", ["cp1252", "ascii"])
+def test_a_narrow_console_never_ends_in_a_traceback(args, encoding):
+    r = subprocess.run([sys.executable, str(ROOT / "secai.py"), *args], capture_output=True, timeout=60,
+                       env={**os.environ, "PYTHONIOENCODING": encoding, "PYTHONUTF8": "0"})
+    assert r.returncode == (2 if args == ["no-such-mode"] else 0)
+    assert b"Traceback" not in r.stdout + r.stderr

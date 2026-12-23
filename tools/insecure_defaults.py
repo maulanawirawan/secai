@@ -4,7 +4,7 @@ The audit category concepts (default credentials, fail-open security settings,
 active debug features, weak crypto) follow the insecure-defaults plugin of the
 repo trailofbits/skills (8k+ stars, CC-BY-SA-4.0) — built from scratch
 WITHOUT code/data from that repo: every pattern below was written by us from
-common public configuration knowledge. secai licence: PolyForm NC.
+common public configuration knowledge. secai licence: Apache-2.0.
 
 Read-only, ZERO network requests: scans local configuration files/directories
 (--source). Precision over recall (zero-FP, the repo contract):

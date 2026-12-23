@@ -126,10 +126,10 @@ an FP-control test.
 
 ## License
 
-Contributions fall under the [LICENSE](LICENSE.md) (PolyForm NC): free for
-noncommercial use. If secai is ever used commercially, that is sorted out
-in the open with everyone who contributed — standard for a
-source-available project. A merged PR puts you in the contributors list.
+secai is under the [Apache License 2.0](LICENSE), and contributions come in
+under the same license (its section 5). There is nothing to sign. Only send
+work you wrote yourself or may pass on. A merged PR puts you in the
+contributors list.
 
 ---
 
