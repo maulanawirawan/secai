@@ -7,6 +7,13 @@ as the compatibility signal.
 
 ## [Unreleased]
 
+## [v0.5.1] — 2026-12-23
+
+- On PyPI as **`secai-cli`**: `uvx secai-cli demo` or `pipx install secai-cli`.
+  The command stays `secai`. PyPI does not allow the name `secai`, because it is
+  too close to another project.
+- README links are absolute, so pictures and documents also work on PyPI.
+
 ## [v0.5.0] — 2026-12-23
 
 ### Changed — license is now Apache 2.0

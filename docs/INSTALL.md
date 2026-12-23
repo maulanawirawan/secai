@@ -5,9 +5,10 @@
 ## As a package (most users)
 
 ```bash
-uvx --from git+https://github.com/maulanawirawan/secai secai demo   # try it once
-pipx install git+https://github.com/maulanawirawan/secai            # keep it
-pipx install "secai[mcp] @ git+https://github.com/maulanawirawan/secai"   # with the MCP server
+uvx secai-cli demo                 # try it once
+pipx install secai-cli             # keep it; the command is `secai`
+pipx install "secai-cli[mcp]"      # with the MCP server
+pipx install git+https://github.com/maulanawirawan/secai   # newest state
 ```
 
 Python 3.10 or later is all it needs. The command is `secai`; `secai list`

@@ -17,7 +17,7 @@ I wanted to look through .evtx files with Sigma rules without installing a
 stack or a binary, so I wrote an event log reader and a rule engine using only
 the Python standard library.
 
-    uvx --from <wheel address from the release page> secai demo
+    uvx secai-cli demo
 
 The part I would like to talk about is testing. My own fixtures had the same
 mistake as my code: an XML namespace that Windows does not use. Every test was
@@ -55,7 +55,7 @@ it, and what stays untested.
 
 ## Short post
 
-secai 0.5.0 runs Sigma rules directly on .evtx files. Plain Python, no
+secai runs Sigma rules directly on .evtx files. Plain Python, no
 dependencies, any system.
 
 474 of 474 public rules hit their own sample log. 509 of 509 events equal what

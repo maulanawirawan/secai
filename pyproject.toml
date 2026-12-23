@@ -3,8 +3,8 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "secai"
-version = "0.5.0"
+name = "secai-cli"
+version = "0.5.1"
 description = "Security checks that show their proof: Sigma rules on .evtx files, web checks with controls, offline forensics and cloud triage. No dependencies."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -32,6 +32,7 @@ Changelog = "https://github.com/maulanawirawan/secai/blob/main/CHANGELOG.md"
 
 [project.scripts]
 secai = "secai_app.secai:main"
+secai-cli = "secai_app.secai:main"  # so that `uvx secai-cli demo` works
 
 # The repository layout is the package layout: every script finds its data
 # relative to its own file, in a clone and when installed.

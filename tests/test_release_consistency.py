@@ -17,12 +17,25 @@ VERSION = re.search(r'^version = "([^"]+)"', _read("pyproject.toml"), re.M).grou
 
 def test_version_is_the_same_everywhere():
     readme = _read("README.md")
-    assert re.findall(r"/releases/download/v([\d.]+)/secai-([\d.]+)-py3-none-any\.whl", readme)
-    for tag, wheel in re.findall(r"/releases/download/v([\d.]+)/secai-([\d.]+)-py3-none-any\.whl", readme):
-        assert tag == wheel == VERSION
     assert set(re.findall(r"maulanawirawan/secai@v([\d.]+)", readme)) == {VERSION}
     assert f"## [v{VERSION}]" in _read("CHANGELOG.md")
-    assert (ROOT / "docs" / "releases" / f"v{VERSION}.md").is_file()
+    notes = _read(f"docs/releases/v{VERSION}.md")
+    assert notes.startswith(f"## secai v{VERSION}: ")
+
+
+def test_package_name_is_the_same_everywhere():
+    name = re.search(r'^name = "([^"]+)"', _read("pyproject.toml"), re.M).group(1)
+    assert name == "secai-cli" and f"{name} = " in _read("pyproject.toml")  # `uvx NAME` runs the script of that name
+    for doc in ("README.md", "docs/INSTALL.md"):
+        assert f"uvx {name} demo" in _read(doc)
+
+
+def test_readme_links_also_work_on_pypi():
+    links = re.findall(r"\]\(([^)]+)\)", _read("README.md"))
+    assert [x for x in links if not x.startswith(("https://", "#"))] == []
+    for x in links:
+        m = re.match(r"https://(?:github\.com/maulanawirawan/secai/blob|raw\.githubusercontent\.com/maulanawirawan/secai)/main/([^#]+)", x)
+        assert m is None or (ROOT / m.group(1)).exists(), x
 
 
 def test_licence_is_the_same_everywhere():
@@ -33,7 +46,7 @@ def test_licence_is_the_same_everywhere():
     assert not (ROOT / "LICENSE.md").exists()
     files = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True).stdout.split("\n")
     assert "license-Apache%202.0" in _read("README.md")
-    history = {"CHANGELOG.md", "README.md", f"docs/releases/v{VERSION}.md", "tests/test_release_consistency.py"}
+    history = {"CHANGELOG.md", "README.md", "docs/releases/v0.5.0.md", "tests/test_release_consistency.py"}
     old = [f for f in files if f.endswith((".md", ".py", ".toml", ".yml", ".rs", ".sh")) and f not in history
            and (ROOT / f).is_file() and re.search(r"polyform", (ROOT / f).read_text(encoding="utf-8", errors="replace"), re.I)]
     assert old == []

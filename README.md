@@ -5,12 +5,12 @@
 [![CI](https://github.com/maulanawirawan/secai/actions/workflows/ci.yml/badge.svg)](https://github.com/maulanawirawan/secai/actions/workflows/ci.yml)
 [![release](https://img.shields.io/github/v/release/maulanawirawan/secai)](https://github.com/maulanawirawan/secai/releases)
 [![coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/maulanawirawan/secai/gh-pages/coverage-badge.json)](https://github.com/maulanawirawan/secai/actions/workflows/ci.yml)
-[![python](https://img.shields.io/badge/python-3.10%2B%20%C2%B7%20no%20dependencies-3776AB)](pyproject.toml)
-[![license](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
+[![python](https://img.shields.io/badge/python-3.10%2B%20%C2%B7%20no%20dependencies-3776AB)](https://github.com/maulanawirawan/secai/blob/main/pyproject.toml)
+[![license](https://img.shields.io/badge/license-Apache%202.0-blue)](https://github.com/maulanawirawan/secai/blob/main/LICENSE)
 
-**English** · [中文](README.zh.md) · [Español](README.es.md) <sub>(translations lag behind this page)</sub>
+**English** · [中文](https://github.com/maulanawirawan/secai/blob/main/README.zh.md) · [Español](https://github.com/maulanawirawan/secai/blob/main/README.es.md) <sub>(translations lag behind this page)</sub>
 
-![Output of "secai demo": two proven exposures, one candidate dropped because a random path gave the same answer, and four Sigma rules hitting a Windows event log](assets/media/demo.svg)
+![Output of "secai demo": two proven exposures, one candidate dropped because a random path gave the same answer, and four Sigma rules hitting a Windows event log](https://raw.githubusercontent.com/maulanawirawan/secai/main/assets/media/demo.svg)
 
 Run Sigma rules on Windows event logs, check a web host, or look through a
 cloud, identity or supply chain export. One command, plain Python, nothing
@@ -20,12 +20,12 @@ Open source under Apache 2.0, for work and for fun.
 ## Try it
 
 ```bash
-uvx --from https://github.com/maulanawirawan/secai/releases/download/v0.5.0/secai-0.5.0-py3-none-any.whl secai demo
+uvx secai-cli demo
 ```
 
-`pipx install` with the same address keeps it. The demo takes a second, runs on
-your computer only, and is the picture above. For the newest state instead of
-the release, use `git+https://github.com/maulanawirawan/secai`.
+The package is called `secai-cli`, the command `secai`. `pipx install secai-cli`
+keeps it. The demo takes a second, runs on your computer only, and is the
+picture above.
 
 From a clone, the command is `python secai.py`:
 
@@ -84,7 +84,7 @@ The readers are compared with the real thing, not only with own test files:
 | Driver image hash | the digest inside the signature of 290 Windows drivers | 290 of 290 identical |
 | YAML reader | a reference parser on 10,560 real files | 10,558 identical |
 
-How to repeat this, and what it does not show: [docs/VERIFICATION.md](docs/VERIFICATION.md).
+How to repeat this, and what it does not show: [docs/VERIFICATION.md](https://github.com/maulanawirawan/secai/blob/main/docs/VERIFICATION.md).
 
 ## For AI agents
 
@@ -93,18 +93,18 @@ client. Skills that actively probe, use credentials or change state are never
 offered, and every result is validated before the agent sees it.
 
 ```bash
-pipx install "secai[mcp] @ https://github.com/maulanawirawan/secai/releases/download/v0.5.0/secai-0.5.0-py3-none-any.whl"
+pipx install "secai-cli[mcp]"
 claude mcp add secai -- secai mcp
 ```
 
-[SKILL.md](SKILL.md) and [AGENTS.md](AGENTS.md) are the manuals for agents.
+[SKILL.md](https://github.com/maulanawirawan/secai/blob/main/SKILL.md) and [AGENTS.md](https://github.com/maulanawirawan/secai/blob/main/AGENTS.md) are the manuals for agents.
 
 ## GitHub Action
 
 Checks your workflows on every pull request and marks the lines:
 
 ```yaml
-- uses: maulanawirawan/secai@v0.5.0
+- uses: maulanawirawan/secai@v0.5.1
   with:
     fail-on: high   # high | medium | none
 ```
@@ -141,7 +141,7 @@ For systems you own, a local lab, or a target that gave you permission.
 - `python tools/lab_target.py` starts a deliberately vulnerable site on
   `127.0.0.1:8777` to practise on.
 
-Security problems in secai itself: [SECURITY.md](.github/SECURITY.md).
+Security problems in secai itself: [SECURITY.md](https://github.com/maulanawirawan/secai/blob/main/.github/SECURITY.md).
 
 ## Contributing
 
@@ -160,16 +160,16 @@ The easiest start is a new web check: one JSON file, no Python.
 
 Put it in `assets/checks/my-service-open.json` and run
 `python secai.py check --self-test`. For everything else see
-[CONTRIBUTING.md](CONTRIBUTING.md), the [skill roadmap](docs/SKILL-ROADMAP.md)
+[CONTRIBUTING.md](https://github.com/maulanawirawan/secai/blob/main/CONTRIBUTING.md), the [skill roadmap](https://github.com/maulanawirawan/secai/blob/main/docs/SKILL-ROADMAP.md)
 and the [open issues](https://github.com/maulanawirawan/secai/issues).
-[More tested examples](docs/QUICKSTART.md) · [Install options](docs/INSTALL.md) · [Changelog](CHANGELOG.md)
+[More tested examples](https://github.com/maulanawirawan/secai/blob/main/docs/QUICKSTART.md) · [Install options](https://github.com/maulanawirawan/secai/blob/main/docs/INSTALL.md) · [Changelog](https://github.com/maulanawirawan/secai/blob/main/CHANGELOG.md)
 
 ## Credits and licence
 
 Concepts for the scope, planning and report tools come from
 [Agentic-Bug-Hunter](https://github.com/awarexone/Agentic-Bug-Hunter) (MIT);
 others were rebuilt from ideas in public security collections, without copying
-code. Data sources: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+code. Data sources: [THIRD-PARTY-NOTICES.md](https://github.com/maulanawirawan/secai/blob/main/THIRD-PARTY-NOTICES.md).
 
-[Apache License 2.0](LICENSE): use, change and share it, at work too. Versions up
+[Apache License 2.0](https://github.com/maulanawirawan/secai/blob/main/LICENSE): use, change and share it, at work too. Versions up
 to v0.4.0 were published under PolyForm Noncommercial and stay under it.
