@@ -1,5 +1,5 @@
-"""test_pkg_typosquat_check — deteksi OFFLINE nama paket typosquat
-(#0469 #0470), zero network. Fixture manifest sintetis.
+"""test_pkg_typosquat_check — OFFLINE detection of typosquatted package names
+(#0469 #0470), zero network. Synthetic manifest fixtures.
 """
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ def _pkg(out: dict, check: str) -> dict:
     return next(f for f in out["findings"] if f["check"] == check)
 
 
-# ------------------------------------------------------- primitif
+# ------------------------------------------------------- primitives
 def test_typo_distance_1():
     _, out, _ = _run("--name", "reqeusts")
     f = _pkg(out, "typo-distance-1")
@@ -57,14 +57,14 @@ def test_word_order_swap():
 
 def test_scope_confusion():
     _, out, _ = _run("--name", "types-node", "--ecosystem", "npm")
-    # types-node sendiri mirip @types/node via scope-confusion
+    # types-node itself resembles @types/node via scope confusion
     assert "scope-confusion" in _checks(out)
 
 
 def test_suffix_variant():
     _, out, _ = _run("--name", "requestss")
-    # requestss = requests + s -> suffix-variant ATAU typo-2
-    assert _checks(out), "harusnya ada temuan utk requestss"
+    # requestss = requests + s -> suffix-variant OR typo-2
+    assert _checks(out), "there should be a finding for requestss"
 
 
 def test_homoglyph_name():
@@ -91,12 +91,12 @@ def test_case_canonical():
 # ------------------------------------------------------- manifest
 def test_requirements_file(tmp_path):
     f = tmp_path / "requirements.txt"
-    f.write_text("requests==2.31.0\nreqeusts==1.0.0\n# komentar\n"
+    f.write_text("requests==2.31.0\nreqeusts==1.0.0\n# comment\n"
                  "numpy\n-r base.txt\n", encoding="utf-8")
     rc, out, _ = _run("--file", str(f))
     assert rc == 1
     names = out["stats"]["names_checked"]
-    assert names == 3  # komentar & -r dilewati
+    assert names == 3  # comments & -r are skipped
     assert "typo-distance-1" in _checks(out)
 
 
@@ -124,7 +124,7 @@ def test_pyproject_file(tmp_path):
 
 # ------------------------------------------------------- fail-closed
 def test_missing_file_exit2():
-    rc, out, err = _run("--file", "TIDAK-ADA.txt")
+    rc, out, err = _run("--file", "MISSING.txt")
     assert rc == 2 and out is None
 
 
@@ -148,8 +148,8 @@ def test_meta_limitation_written():
 def test_fail_on_high_gate(tmp_path):
     f = tmp_path / "requirements.txt"
     f.write_text("numpy-numpy\n", encoding="utf-8")
-    # numpy-numpy: jarak edit > 2, tapi word-order/delimiter? bukan.
-    # pakai near-miss medium-only: raqeusts
+    # numpy-numpy: edit distance > 2, but word-order/delimiter? no.
+    # use a medium-only near miss: raqeusts
     f.write_text("raqeusts\n", encoding="utf-8")
     rc, out, _ = _run("--file", str(f), "--fail-on", "high")
     assert rc == 0 and out["stats"]["names_checked"] == 1

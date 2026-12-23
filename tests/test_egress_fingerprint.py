@@ -1,8 +1,8 @@
 """Test skill egress-fingerprint-check — ZERO network (echo mocked).
 
-Pola yang diuji (dari review bridge): konsistensi lintas lapisan UA vs
-OS host, proxy env vs kemampuan stack, redaksi kredensial sebelum
-output, dan echo differential (dikirim vs dilihat server) — zero-FP.
+Patterns tested (from a bridge review): cross-layer consistency of UA vs
+host OS, proxy env vs stack capability, credential redaction before
+output, and echo differential (sent vs seen by the server) — zero-FP.
 """
 from __future__ import annotations
 
@@ -45,13 +45,13 @@ class ConfigAuditTest(unittest.TestCase):
         self.assertEqual(inv[0]["category"], "EGRESS")
 
     def test_browser_ua_on_mismatched_os_is_lead(self):
-        # lesi lintas-lapisan dari review: UA Chrome Windows di host lain
+        # cross-layer lesson from the review: a Chrome Windows UA on another host
         with patch.dict("os.environ", {"SECAI_UA": "browser"}), \
                 patch.object(efc.platform, "system", return_value="Linux"):
             rows, _ = efc.audit(None, None)
         hits = [r for r in rows if "does not match the host OS" in r["title"]]
         self.assertEqual(len(hits), 1)
-        self.assertEqual(hits[0]["verdict"], 1, "lead, bukan klaim")
+        self.assertEqual(hits[0]["verdict"], 1, "a lead, not a claim")
         self.assertTrue(all_valid(rows))
 
     def test_browser_ua_on_windows_is_clear(self):
@@ -64,10 +64,10 @@ class ConfigAuditTest(unittest.TestCase):
 
     def test_proxy_url_redacted_in_rows_and_meta(self):
         with patch.dict("os.environ",
-                        {"HTTPS_PROXY": "http://user:rahasia@10.9.9.9:8128"}):
+                        {"HTTPS_PROXY": "http://user:hunter2@10.9.9.9:8128"}):
             rows, meta = efc.audit(None, None)
         blob = json.dumps([rows, meta])
-        self.assertNotIn("rahasia", blob, "kredensial tidak boleh bocor")
+        self.assertNotIn("hunter2", blob, "credentials must not leak")
         self.assertIn("***@10.9.9.9:8128", blob)
         self.assertEqual(meta["proxies"]["HTTPS_PROXY"],
                          "http://***@10.9.9.9:8128")
@@ -80,7 +80,7 @@ class ConfigAuditTest(unittest.TestCase):
         self.assertEqual(hits[0]["verdict"], 1)
 
     def test_socks5_without_pysocks_is_lead(self):
-        # ua.py fail-loud (stderr); skill ini mengangkatnya jadi temuan
+        # ua.py is fail-loud (stderr); this skill turns it into a finding
         builtins = __import__("builtins")
         real_import = builtins.__import__
 
@@ -119,7 +119,7 @@ class EchoTest(unittest.TestCase):
         self.assertEqual(hit[0]["severity"], "medium")
 
     def test_non_echo_target_no_claim(self):
-        # respons tidak memuat UA -> info unconfirmed, bukan klaim
+        # the response does not contain the UA -> unconfirmed info, not a claim
         res = {"status": 200, "headers": {"content-type": "text/html"},
                "seen_ua": None}
         rows, _ = efc.audit("http://lab.local/", res)
@@ -135,7 +135,7 @@ class EchoTest(unittest.TestCase):
         hit = [r for r in rows if "cannot be verified" in r["title"]]
         self.assertEqual(len(hit), 1)
         self.assertEqual(hit[0]["status"], "unconfirmed")
-        # header respons echo ikut ter-redaksi di meta
+        # echoed response headers are redacted in meta too
         self.assertEqual(meta["echo"]["headers"], {})
 
 
@@ -145,7 +145,7 @@ class RedactIntegrationTest(unittest.TestCase):
         h = redact_headers({"cookie": "SID=abc", "accept": "*/*"})
         self.assertTrue(h["cookie"].startswith("[REDACTED sha256:"))
         self.assertEqual(h["accept"], "*/*")
-        # deterministik: nilai sama -> penanda sama
+        # deterministic: same value -> same marker
         self.assertEqual(h["cookie"], redact_headers(
             {"cookie": "SID=abc"})["cookie"])
 

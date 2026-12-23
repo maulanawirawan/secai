@@ -1,11 +1,11 @@
-"""test_lambda_config_audit — audit konfigurasi serverless offline
+"""test_lambda_config_audit — offline audit of serverless configuration
 (#0890), zero network.
 
-Fixture = ekspor JSON sintetis mengikuti bentuk publik AWS CLI
+Fixture = synthetic JSON exports following the public shape of the AWS CLI
 (list-functions / get-function-configuration / get-policy /
-list-function-url-configs) dan gcloud functions list; bukan salinan
-kode alat sumber dan bukan dump tenant nyata. Nilai kredensial dalam
-fixture dipastikan TIDAK PERNAH muncul di output (redaksi).
+list-function-url-configs) and gcloud functions list; not a copy of the
+source tool's code and not a real tenant dump. Credential values in the
+fixtures are verified to NEVER appear in the output (redaction).
 """
 from __future__ import annotations
 
@@ -163,11 +163,11 @@ def test_aws_findings(tmp_path: Path) -> None:
                if f["id"] == "env-secret-value"]
     joined = " ".join(f["message"] + f["poc"] for f in secrets)
     assert "DB_PASSWORD" in joined and "STRIPE_SECRET_KEY" in joined
-    assert ("AKIA" + "IOSFODNN7EXAMPLE") not in joined          # redaksi
+    assert ("AKIA" + "IOSFODNN7EXAMPLE") not in joined          # redaction
     assert "sk_live_51H8xQ2eZvKYlo2Cxyzabc" not in joined
-    assert "aws-access-key-id" in joined                 # nama pola
-    assert "REGION" not in joined                        # bersih
-    # env-sensitive-name: API_TOKEN bernama sensitif tanpa pola nilai
+    assert "aws-access-key-id" in joined                 # pattern name
+    assert "REGION" not in joined                        # clean
+    # env-sensitive-name: API_TOKEN has a sensitive name without a value pattern
     assert "env-sensitive-name" in ids
     assert "report-gen:API_TOKEN" in " ".join(
         f["poc"] for f in res["findings"]
@@ -181,10 +181,10 @@ def test_aws_findings(tmp_path: Path) -> None:
     # public invoke
     assert "public-invoke" in ids
     pub = [f for f in res["findings"] if f["id"] == "public-invoke"]
-    assert any(f["severity"] == "high" for f in pub)     # tanpa condition
-    # policy rusak -> fail-closed visible
+    assert any(f["severity"] == "high" for f in pub)     # without a condition
+    # broken policy -> fail-closed visible
     assert "policy-unparseable" in ids
-    # url tanpa auth
+    # url without auth
     assert "url-no-auth" in ids
     assert "payment-processor" in " ".join(
         f["poc"] for f in res["findings"] if f["id"] == "url-no-auth")
@@ -192,11 +192,11 @@ def test_aws_findings(tmp_path: Path) -> None:
     assert "role-wildcard" in ids
     rw = [f for f in res["findings"] if f["id"] == "role-wildcard"]
     assert len(rw) == 1 and "admin-lambda-role" in rw[0]["message"]
-    # no-vpc info utk report-gen
+    # no-vpc info for report-gen
     assert "no-vpc" in ids
     assert res["verdict"] == "findings" and rc == 1
     assert res["stats"]["aws_functions"] == 3
-    # schema + tidak ada nilai rahasia di seluruh output
+    # schema + no secret values anywhere in the output
     assert res["schema"] == lca.SCHEMA
     blob = out.read_text(encoding="utf-8")
     assert ("AKIA" + "IOSFODNN7EXAMPLE") not in blob
@@ -204,8 +204,8 @@ def test_aws_findings(tmp_path: Path) -> None:
 
 
 def test_url_arn_and_default_sa(tmp_path: Path) -> None:
-    """Bentuk asli list-function-url-configs: FunctionArn, bukan
-    FunctionName; default SA bentuk @appspot juga tertandai."""
+    """The real shape of list-function-url-configs: FunctionArn, not
+    FunctionName; a default SA in the @appspot form is flagged too."""
     out = tmp_path / "arn.json"
     lca.main([
         "--urls", _write(tmp_path, "arn-urls.json", {
@@ -247,7 +247,7 @@ def test_gcp_findings(tmp_path: Path) -> None:
     assert "gcp-default-sa" in ids
     pocs = " ".join(f["poc"] for f in res["findings"])
     assert "pubFn" in pocs and "defFn" in pocs
-    assert "okFn" not in pocs                            # bersih
+    assert "okFn" not in pocs                            # clean
     assert res["stats"]["gcp_functions"] == 3
     assert rc == 1
 
@@ -265,7 +265,7 @@ def test_configs_merge_and_runtime_eol_ext(tmp_path: Path) -> None:
     assert res["stats"]["aws_functions"] == 1
     pocs = " ".join(f["poc"] for f in res["findings"])
     assert "ruby2.7" in pocs
-    # runtime tambahan dari --runtime-eol ikut dinilai
+    # extra runtimes from --runtime-eol are assessed too
     rc2 = lca.main([
         "--configs", _write(tmp_path, "cfg2.json",
                             [{"FunctionName": "fn-x",
@@ -276,16 +276,16 @@ def test_configs_merge_and_runtime_eol_ext(tmp_path: Path) -> None:
 
 
 def test_fail_closed(tmp_path: Path) -> None:
-    # tanpa sumber -> exit 2
+    # without a source -> exit 2
     assert lca.main([]) == 2
-    # JSON rusak -> exit 2
+    # broken JSON -> exit 2
     bad = tmp_path / "bad.json"
     bad.write_text("{not json", encoding="utf-8")
     assert lca.main(["--functions", str(bad)]) == 2
-    # file tak ada -> exit 2
+    # missing file -> exit 2
     assert lca.main(["--functions",
                      str(tmp_path / "missing.json")]) == 2
-    # sumber ada tapi nol fungsi dikenali -> exit 2
+    # a source exists but zero functions recognised -> exit 2
     empty = tmp_path / "empty.json"
     empty.write_text('{"foo": []}', encoding="utf-8")
     assert lca.main(["--functions", str(empty)]) == 2
@@ -306,7 +306,7 @@ def test_clean_verdict(tmp_path: Path) -> None:
         "--out", str(out),
     ])
     res = json.loads(out.read_text(encoding="utf-8"))
-    # tidy lengkap (ada VPC) -> nol temuan; no-vpc info sudah dicakup
+    # fully tidy (has a VPC) -> zero findings; the no-vpc info is already covered by
     # report-gen di test_aws_findings
     assert _ids(res) == []
     assert res["verdict"] == "clean" and rc == 0

@@ -1,5 +1,5 @@
-"""Zero network — test brand_lookalike_scan (klasifikasi domain lookalike
-merek OFFLINE; fail-closed; metadata risiko hanya bila ada di input)."""
+"""Zero network — test brand_lookalike_scan (OFFLINE classification of brand
+lookalike domains; fail-closed; risk metadata only when present in the input)."""
 from __future__ import annotations
 
 import json
@@ -31,7 +31,7 @@ BRANDS_JSON = json.dumps({"brands": [{
 class UnitTests(unittest.TestCase):
     def test_damerau_osa_basic(self):
         self.assertEqual(bls.damerau_osa("acme", "acme"), 0)
-        self.assertEqual(bls.damerau_osa("acme", "acem"), 1)   # transposisi
+        self.assertEqual(bls.damerau_osa("acme", "acem"), 1)   # transposition
         self.assertEqual(bls.damerau_osa("acme", "acm"), 1)    # omission
         self.assertEqual(bls.damerau_osa("acmes", "acme"), 1)  # insertion
         self.assertEqual(bls.damerau_osa("xcrme", "acme"), 2)
@@ -51,7 +51,7 @@ class UnitTests(unittest.TestCase):
         self.assertEqual(bls.skeleton("g00gle"), "google")  # digit swap
         self.assertEqual(bls.skeleton("gооgle"), "google")  # Cyrillic о
         self.assertEqual(bls.skeleton("acrn"), "acm")       # rn -> m
-        # identitas utk ASCII murni
+        # identity for pure ASCII
         self.assertEqual(bls.skeleton("acme.com"), "acme.com")
 
     def test_registrable_multilabel_suffix(self):
@@ -73,7 +73,7 @@ class UnitTests(unittest.TestCase):
         dom, ok, _ = bls.decode_domain("*.Acme.COM.")
         self.assertEqual(dom, "acme.com")
         dom, ok, _ = bls.decode_domain("xn--!!!.com")
-        self.assertFalse(ok)  # punycode rusak = idn-unparseable
+        self.assertFalse(ok)  # broken punycode = idn-unparseable
 
 
 class CliTests(unittest.TestCase):
@@ -101,7 +101,7 @@ class CliTests(unittest.TestCase):
                 self.assertEqual(f["severity"], "medium")
                 self.assertEqual(f["verdict"], 2)
                 self.assertEqual(f["status"], "confirmed")
-            # tanpa metadata = tanpa uplift, dicatat None
+            # no metadata = no uplift, recorded as None
             self.assertIsNone(data["findings"][0]["age_days"])
 
     def test_homoglyph_cyrillic(self):
@@ -112,8 +112,8 @@ class CliTests(unittest.TestCase):
             self.assertEqual(data["findings"][0]["severity"], "high")
 
     def test_homoglyph_punycode(self):
-        # klasik: label punycode menyembunyikan homoglyph (kasus аpple)
-        cyr = "аcmе"  # а dan е Cyrillic
+        # classic: a punycode label hides a homoglyph (the аpple case)
+        cyr = "аcmе"  # а and е are Cyrillic
         puny = "xn--" + cyr.encode("punycode").decode("ascii")
         with tempfile.TemporaryDirectory() as tmp:
             rc, data = self._run(tmp, puny + ".com\n")
@@ -131,7 +131,7 @@ class CliTests(unittest.TestCase):
             techs = sorted(f["param"] for f in data["findings"])
             self.assertEqual(techs, ["typo-distance-1"] * 3)
             ops = sorted(json.dumps(f) for f in data["findings"])
-            # kelas operasi tercatat di poc/detail
+            # the operation class is recorded in poc/detail
             joined = " ".join(f["description"] for f in data["findings"])
             self.assertIn("omission", joined)
             self.assertIn("transposition", joined)
@@ -142,7 +142,7 @@ class CliTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             rc, data = self._run(tmp, "xcrme.com\n",
                                  extra=["--fail-on", "high"])
-            # low < fail-on high -> exit 0, temuan tetap tercatat
+            # low < fail-on high -> exit 0, the finding is still recorded
             self.assertEqual(rc, 0)
             self.assertEqual(data["findings"][0]["param"],
                              "typo-distance-2")
@@ -186,7 +186,7 @@ class CliTests(unittest.TestCase):
             self.assertEqual(data["data"]["observed_unique"], 4)
 
     def test_metadata_uplift_recent_mx(self):
-        # JSON dnstwist-ish: created 10 hari lalu + mx -> medium naik high
+        # dnstwist-ish JSON: created 10 days ago + mx -> medium raised to high
         recent = (datetime.now(timezone.utc) - timedelta(days=10)
                   ).date().isoformat()
         obs = json.dumps([
@@ -213,14 +213,14 @@ class CliTests(unittest.TestCase):
     def test_dedup_and_junk_counted(self):
         with tempfile.TemporaryDirectory() as tmp:
             rc, data = self._run(
-                tmp, "acme.org\nacme.org\ntotal tidak jelas ::\n")
+                tmp, "acme.org\nacme.org\ntotally unclear ::\n")
             self.assertEqual(rc, 1)
             self.assertEqual(data["data"]["duplicates"], 1)
             self.assertEqual(len(data["findings"]), 1)
             self.assertTrue(data["data"]["junk_samples"])
 
     def test_idn_unparseable_counted(self):
-        bad = "xn--abc!!!.com"  # punycode tak sah (karakter non-basic)
+        bad = "xn--abc!!!.com"  # invalid punycode (non-basic characters)
         with tempfile.TemporaryDirectory() as tmp:
             rc, data = self._run(tmp, bad + "\n")
             self.assertEqual(data["data"]["idn_unparseable"], 1)
@@ -234,14 +234,14 @@ class CliTests(unittest.TestCase):
 
     def test_fail_closed_empty_observed(self):
         with tempfile.TemporaryDirectory() as tmp:
-            obs = _write(tmp, "obs.txt", "# komentar saja\n\n")
+            obs = _write(tmp, "obs.txt", "# comments only\n\n")
             bp = _write(tmp, "brands.json", BRANDS_JSON)
             rc = bls.main(["--observed", str(obs), "--brands", str(bp),
                            "--out", str(Path(tmp) / "o.json")])
             self.assertEqual(rc, 2)
 
     def test_fail_closed_missing_file(self):
-        rc = bls.main(["--observed", "TIDAK-ADA-file.txt",
+        rc = bls.main(["--observed", "MISSING-file.txt",
                        "--brand", "acme.com",
                        "--out", "o-tmp-bls.json"])
         self.assertEqual(rc, 2)

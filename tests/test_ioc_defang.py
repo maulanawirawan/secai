@@ -1,4 +1,4 @@
-"""Zero network — test ioc_defang (ekstraksi/defang/refang IOC)."""
+"""Zero network — test ioc_defang (IOC extraction/defang/refang)."""
 from __future__ import annotations
 
 import json
@@ -30,7 +30,7 @@ class TestRefang(unittest.TestCase):
         self.assertEqual(iocd.refang_text("Hxxps://A.B"), "https://A.B")
 
     def test_prose_words_untouched(self):
-        # 'hp'/'php' tidak boleh berubah jadi http
+        # 'hp'/'php' must not turn into http
         self.assertEqual(iocd.refang_text("php is fun, hp printers"),
                          "php is fun, hp printers")
 
@@ -47,7 +47,7 @@ class TestRefang(unittest.TestCase):
         raw = "goto hxxp://bad[.]host/p and mail a[@]b[.]c-d.org"
         once = iocd.defang_text(raw)
         twice = iocd.defang_text(once)
-        self.assertEqual(once, twice)  # idempoten
+        self.assertEqual(once, twice)  # idempotent
 
 
 class TestExtract(unittest.TestCase):
@@ -60,8 +60,8 @@ class TestExtract(unittest.TestCase):
                          ["admin@phish-demo.net", "soc@corp.example"])
         self.assertIn("evil-c2.example.com",
                       {iocd._host_of(u) for u in r["url"]})
-        # path URL tidak boleh jadi 'domain' (anti-FP); domain email
-        # dan host URL juga tidak diulang di bucket domain
+        # a URL path must not become a 'domain' (anti-FP); e-mail domains
+        # and URL hosts are not repeated in the domain bucket either
         self.assertEqual(r["domain"], [])
         self.assertEqual(r["md5"], ["d41d8cd98f00b204e9800998ecf8427e"])
         self.assertEqual(r["sha1"],
@@ -85,7 +85,7 @@ class TestExtract(unittest.TestCase):
             allowlist={"example.com"})
         self.assertNotIn("a.telemetry.example.com", r["domain"])
         self.assertNotIn("evil.example.com", r["domain"])
-        # tipe lain tidak tersentuh allowlist
+        # other types are untouched by the allowlist
         r2 = iocd.extract_iocs("http://ok.example.com/x",
                                allowlist={"example.com"})
         self.assertEqual(r2["url"], ["http://ok.example.com/x"])
@@ -118,8 +118,8 @@ class TestDefang(unittest.TestCase):
 
     def test_word_boundary_and_longest_first(self):
         out = iocd.defang_text("we monitor evil.com and evil.community")
-        self.assertIn("evil[.]com", out)          # host pendek
-        self.assertIn("evil[.]community", out)    # host panjang utuh
+        self.assertIn("evil[.]com", out)          # short host
+        self.assertIn("evil[.]community", out)    # the long host stays whole
         self.assertNotIn("evil[.]communityx", out)
 
     def test_ip_boundary(self):
@@ -155,7 +155,7 @@ class TestCli(unittest.TestCase):
         self.assertEqual(cm.exception.code, 2)
 
     def test_missing_file_exit_2(self):
-        rc = iocd.main(["--file", "tidak-ada-xyz.txt"])
+        rc = iocd.main(["--file", "missing-xyz.txt"])
         self.assertEqual(rc, 2)
 
     def test_text_flow_and_out(self):

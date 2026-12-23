@@ -1,7 +1,7 @@
-"""Zero network — test cloudtrail_scan (triase log CloudTrail offline).
+"""Zero network — test cloudtrail_scan (offline CloudTrail log triage).
 
-Event CloudTrail sintetis (struktur userIdentity/eventName/request
-Parameters mengikuti format log CloudTrail publik) dibangun di memori.
+Synthetic CloudTrail events (userIdentity/eventName/request
+Parameters structure following the public CloudTrail log format) are built in memory.
 """
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ def checks(fnds):
 
 
 class TestCheckEvent(unittest.TestCase):
-    """Zero network — cek deterministik per event."""
+    """Zero network — deterministic per-event checks."""
 
     def test_root_activity(self):
         f = ct.check_event(ev("ConsoleLogin", typ="Root",
@@ -93,12 +93,12 @@ class TestCheckEvent(unittest.TestCase):
                                "operationType": "add",
                                "group": "all"}))
         self.assertIn("snapshot-shared-public", checks(pub))
-        pribadi = ct.check_event(ev(
+        private = ct.check_event(ev(
             "ModifySnapshotAttribute",
             requestParameters={"attribute": "createVolumePermission",
                                "operationType": "remove",
                                "userId": {"items": ["12345"]}}))
-        self.assertNotIn("snapshot-shared-public", checks(pribadi))
+        self.assertNotIn("snapshot-shared-public", checks(private))
 
     def test_cross_account_assume(self):
         f = ct.check_event(ev(
@@ -106,11 +106,11 @@ class TestCheckEvent(unittest.TestCase):
             requestParameters={"roleArn":
                                "arn:aws:iam::999900001111:role/cross"}))
         self.assertIn("cross-account-assume", checks(f))
-        sama = ct.check_event(ev(
+        same = ct.check_event(ev(
             "AssumeRole", ident=ROLE, typ="AssumedRole",
             requestParameters={"roleArn":
                                "arn:aws:iam::111122223333:role/app"}))
-        self.assertNotIn("cross-account-assume", checks(sama))
+        self.assertNotIn("cross-account-assume", checks(same))
 
     def test_bucket_and_key_medium(self):
         self.assertIn("bucket-policy-change", checks(
@@ -120,7 +120,7 @@ class TestCheckEvent(unittest.TestCase):
 
 
 class TestScan(unittest.TestCase):
-    """Zero network — agregat burst + loader."""
+    """Zero network — burst aggregate + loader."""
 
     def test_denied_burst(self):
         events = [ev("GetObject", ts=f"2026-11-08T10:00:{i:02d}Z",
@@ -148,7 +148,7 @@ class TestScan(unittest.TestCase):
             evs2, bad2 = ct._load_events(p2)
             self.assertEqual(len(evs2), 2)
 
-            p3 = Path(td) / "rusak.jsonl"
+            p3 = Path(td) / "broken.jsonl"
             p3.write_text("{not json}\n", encoding="utf-8")
             evs3, bad3 = ct._load_events(p3)
             self.assertEqual(evs3, [])
@@ -172,7 +172,7 @@ class TestCLI(unittest.TestCase):
 
     def test_exit_1_0_2(self):
         with tempfile.TemporaryDirectory() as td:
-            bad_f = Path(td) / "buruk.json"
+            bad_f = Path(td) / "bad.json"
             bad_f.write_text(json.dumps({"Records": [
                 ev("ConsoleLogin", typ="Root",
                    additionalEventData={"MFAUsed": "No"}),
@@ -185,19 +185,19 @@ class TestCLI(unittest.TestCase):
             self.assertIn("root-activity", checks(out["findings"]))
             self.assertIn("logging-impaired", checks(out["findings"]))
 
-            ok_f = Path(td) / "tenang.jsonl"
+            ok_f = Path(td) / "quiet.jsonl"
             ok_f.write_text(json.dumps(ev("DescribeInstances")) + "\n",
                             encoding="utf-8")
             r0 = self._run("--log", str(ok_f))
             self.assertEqual(r0.returncode, 0)
             self.assertIn("CLEAN_NO_HIGH_RISK_EVENT", r0.stdout)
 
-            r2 = self._run("--log", str(Path(td) / "tak-ada.json"))
+            r2 = self._run("--log", str(Path(td) / "missing.json"))
             self.assertEqual(r2.returncode, 2)
 
-            kosong = Path(td) / "kosong.jsonl"
-            kosong.write_text("{rusak}\n", encoding="utf-8")
-            r3 = self._run("--log", str(kosong))
+            empty = Path(td) / "empty.jsonl"
+            empty.write_text("{broken}\n", encoding="utf-8")
+            r3 = self._run("--log", str(empty))
             self.assertEqual(r3.returncode, 2)
 
     def test_fail_on_medium(self):

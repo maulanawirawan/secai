@@ -1,11 +1,11 @@
-"""Test F43 — komponen CWE (intel_sync) + cwe_check (audit referensi).
+"""Test F43 — CWE component (intel_sync) + cwe_check (reference audit).
 
-ZERO network (katalog fixture). Locked in:
-  - referensi tidak dikenal katalog = lead; Deprecated = lead; bersih =
-    satu baris AMAN; katalog hilang = baris audit (bukan klaim bersih);
-  - load_cwe_catalog mengurai CSV MITRE (header, CWE-ID numerik) dan
-    fail-closed pada file tidak ada;
-  - verify_counts komponen cwe: baris aktual vs manifest + drift.
+ZERO network (catalogue fixture). Locked in:
+  - a reference unknown to the catalogue = lead; Deprecated = lead; clean =
+    one CLEAR row; missing catalogue = audit row (not a clean claim);
+  - load_cwe_catalog parses the MITRE CSV (header, numeric CWE-ID) and is
+    fail-closed on a missing file;
+  - verify_counts for the cwe component: actual rows vs manifest + drift.
 """
 from __future__ import annotations
 
@@ -77,7 +77,7 @@ class CollectRefsTest(unittest.TestCase):
             (td / "skills").mkdir()
             (td / "skills" / "a.py").write_text(
                 'x = "CWE-125"\n# note CWE-200\n', encoding="utf-8")
-            (td / "reg.json").write_text('{"desc": "lihat CWE-125"}',
+            (td / "reg.json").write_text('{"desc": "see CWE-125"}',
                                          encoding="utf-8")
             with patch.object(cc, "ROOT", td):
                 refs = cc.collect_cwe_refs(["skills", "reg.json"])
@@ -98,8 +98,8 @@ class LoadCatalogTest(unittest.TestCase):
             p = Path(td) / "cwe-1000.csv"
             p.write_text(
                 'CWE-ID,Name,Weakness Abstraction,Status,Description\n'
-                '125,"Out-of-bounds Read",Base,Stable,"baca di luar batas"\n'
-                '16,Configuration,Category,Deprecated,"kategori lama"\n',
+                '125,"Out-of-bounds Read",Base,Stable,"read out of bounds"\n'
+                '16,Configuration,Category,Deprecated,"old category"\n',
                 encoding="utf-8")
             cat = intel_sync.load_cwe_catalog(p)
         self.assertEqual(cat["CWE-125"]["status"], "Stable")
@@ -107,7 +107,7 @@ class LoadCatalogTest(unittest.TestCase):
 
     def test_missing_file_is_empty(self):
         self.assertEqual(intel_sync.load_cwe_catalog(
-            Path("Z:/tidak/ada.csv")), {})
+            Path("Z:/missing/none.csv")), {})
 
 
 class VerifyCountsCweTest(unittest.TestCase):
@@ -115,7 +115,7 @@ class VerifyCountsCweTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             td = Path(td)
             csv = td / "cwe-1000.csv"
-            csv.write_text("h\n1\n2\n3\n", encoding="utf-8")  # 3 baris data
+            csv.write_text("h\n1\n2\n3\n", encoding="utf-8")  # 3 data rows
             man = {"components": {"cwe": {"entry_count": 3,
                                           "synced_at": 1.0}}}
             (td / "manifest.json").write_text(
@@ -123,14 +123,14 @@ class VerifyCountsCweTest(unittest.TestCase):
             with patch.object(intel_sync, "INTEL", td), \
                  patch.object(intel_sync, "MANIFEST", td / "manifest.json"):
                 rc = intel_sync.verify_counts({"cwe"})
-        # rc None bila ok (print report exit 0)
+        # rc is None when ok (print report exit 0)
         self.assertEqual(rc, 0)
 
     def test_count_mismatch_exits_2(self):
         with tempfile.TemporaryDirectory() as td:
             td = Path(td)
             csv = td / "cwe-1000.csv"
-            csv.write_text("h\n1\n", encoding="utf-8")  # 1 baris data
+            csv.write_text("h\n1\n", encoding="utf-8")  # 1 data row
             man = {"components": {"cwe": {"entry_count": 3,
                                           "synced_at": 1.0}}}
             (td / "manifest.json").write_text(

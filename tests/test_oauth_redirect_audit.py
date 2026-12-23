@@ -1,20 +1,20 @@
 """Test oauth_redirect_audit (#0983) — ZERO network.
 
 Locked in:
-  - matriks varian deterministik dari kanonik (24 baris, id unik,
-    baseline kontrol selalu ada); canonical tak-valid = ValueError;
-  - gerbang kontrol fail-closed: tanpa probe baseline / baseline tidak
-    menerbitkan code -> ValueError (bukan temuan);
-  - klasifikasi: lintas-origin + javascript = high CWE-601 confirmed
+  - deterministic variant matrix from the canonical URI (24 rows, unique ids,
+    the control baseline is always there); invalid canonical = ValueError;
+  - fail-closed control gate: without a baseline probe / the baseline does not
+    issue a code -> ValueError (not a finding);
+  - classification: cross-origin + javascript = high CWE-601 confirmed
     L3; http-downgrade & implicit = medium CWE-319 confirmed L3;
     code-replay 2x200 = high CWE-294; same-origin lax = low L1
-    unconfirmed; no-state = info L1; server strict = NOL temuan;
-  - anti-FP: probe behavior (implicit/no-state) yang balik ke kanonik
-    TIDAK memicu temuan lax same-origin;
-  - redaksi: nilai code/access_token tidak pernah menulis keluar
-    (marker REDACTED), host tetap tampil;
-  - kontrak findings: semua finding lolos validate_finding; id
-    deterministik; CLI exit 0/1/2.
+    unconfirmed; no-state = info L1; strict server = ZERO findings;
+  - anti-FP: behaviour probes (implicit/no-state) that return to the canonical URI
+    do NOT trigger the lax same-origin finding;
+  - redaction: code/access_token values are never written out
+    (REDACTED marker), the host stays visible;
+  - findings contract: every finding passes validate_finding; deterministic
+    ids; CLI exit 0/1/2.
 """
 from __future__ import annotations
 
@@ -50,13 +50,13 @@ class MatrixTest(unittest.TestCase):
         self.assertEqual(len(ids), len(set(ids)))
         self.assertEqual(ids[0], "baseline")
         self.assertGreaterEqual(len(ids), 20)
-        # varian kelas redirect membawa redirect_uri berbeda dari kanonik
+        # redirect-class variants carry a redirect_uri different from the canonical one
         for r in rows1:
             if r["class"] == "redirect":
                 self.assertNotEqual(r["redirect_uri"], CANON)
 
     def test_matrix_invalid_canonical(self):
-        for bad in ("", "bukan-url", "/path/tanpa/host",
+        for bad in ("", "not-a-url", "/path/without/host",
                     "ftp://x/y"):
             with self.assertRaises(ValueError):
                 ora.build_redirect_matrix(bad)
@@ -111,9 +111,9 @@ class ClassificationTest(unittest.TestCase):
                             and f["verdict"] == 3
                             and f["status"] == "confirmed"
                             for f in findings),
-                        "lintas-origin harus high L3")
+                        "cross-origin must be high L3")
         self.assertTrue(any(f["cwe"] == "CWE-294" and f["verdict"] == 3
-                            for f in findings), "replay harus high")
+                            for f in findings), "replay must be high")
         self.assertTrue(any(f["cwe"] == "CWE-319"
                             and "implicit" in f["title"]
                             and f["verdict"] == 3 for f in findings))
@@ -121,7 +121,7 @@ class ClassificationTest(unittest.TestCase):
                             f["description"]
                             and "http-downgrade" in f["param"]
                             and f["verdict"] == 3 for f in findings),
-                        "downgrade http = lintas-origin + cleartext")
+                        "http downgrade = cross-origin + cleartext")
         self.assertTrue(any(f["verdict"] == 1
                             and f["status"] == "unconfirmed"
                             and "trailing-slash" in f["param"]
@@ -131,16 +131,16 @@ class ClassificationTest(unittest.TestCase):
         self.assertTrue(any("PKCE" in f["title"] for f in findings))
         for f in findings:
             self.assertEqual(validate_finding(f), [])
-        # redaksi: nilai code/token tak pernah menulis keluar
+        # redaction: code/token values are never written out
         blob = json.dumps(findings)
         for secret in ("SECRET-CODE-", "SECRET-TOK-1"):
             self.assertNotIn(secret, blob)
         self.assertIn("REDACTED", blob)
-        # host tetap tampil utk korelasi
+        # the host stays visible for correlation
         self.assertIn("app.lab.local", blob)
 
     def test_anti_fp_behavior_probe_not_lax(self):
-        # implicit + no-state diterbitkan ke kanonik = BUKAN temuan lax
+        # implicit + no-state issued to the canonical URI = NOT a lax finding
         probes = [
             {"id": "baseline", "redirect_uri": CANON, "status": 302,
              "location": CANON + "?code=C1&state=s"},
@@ -151,12 +151,12 @@ class ClassificationTest(unittest.TestCase):
         ]
         findings, _, _ = ora.audit_evidence(_ev(probes), None)
         lax = [f for f in findings if "loose matching" in f["title"]]
-        self.assertEqual(lax, [], "behavior probe tak boleh jadi lax")
-        self.assertEqual(len(findings), 2)  # implicit + no-state saja
+        self.assertEqual(lax, [], "behaviour probes must not become lax")
+        self.assertEqual(len(findings), 2)  # implicit + no-state only
 
     def test_anti_fp_behavior_probe_with_canonical_uri(self):
-        # bukti nyata: behavior probe ikut mencatat redirect_uri
-        # kanonik — tetap BUKAN temuan lax
+        # real evidence: behaviour probes also record the canonical
+        # redirect_uri — still NOT a lax finding
         probes = [
             {"id": "baseline", "redirect_uri": CANON, "status": 302,
              "location": CANON + "?code=C1&state=s"},
@@ -207,7 +207,7 @@ class ClassificationTest(unittest.TestCase):
             {"id": "baseline", "redirect_uri": CANON, "status": 302,
              "location": CANON + "?code=OK3"},
             {"id": "weird", "status": "abc", "location": ""},
-            "bukan-objek",
+            "not-an-object",
         ]
         findings, _, notes = ora.audit_evidence(_ev(probes), None)
         self.assertEqual(findings, [])
@@ -220,24 +220,24 @@ class ClassificationTest(unittest.TestCase):
             _ev(base, [{"id": "code-replay", "attempts": [200, 200]}]), None)
         self.assertEqual(len(good), 1)
         self.assertEqual(good[0]["cwe"], "CWE-294")
-        # pemakaian kedua ditolak = BUKAN replay
+        # the second use is rejected = NOT a replay
         clean, _, _ = ora.audit_evidence(
             _ev(base, [{"id": "code-replay", "attempts": [200, 400]}]), None)
         self.assertEqual(clean, [])
-        # satu percobaan saja = tidak bisa diklaim
+        # only one attempt = cannot be claimed
         single, _, _ = ora.audit_evidence(
             _ev(base, [{"id": "code-replay", "attempts": [200]}]), None)
         self.assertEqual(single, [])
 
     def test_fail_closed_gates(self):
-        with self.assertRaises(ValueError):  # tanpa baseline
+        with self.assertRaises(ValueError):  # without a baseline
             ora.audit_evidence(_ev([{"id": "x", "status": 400,
                                      "location": ""}]), None)
-        with self.assertRaises(ValueError):  # baseline ditolak
+        with self.assertRaises(ValueError):  # baseline rejected
             ora.audit_evidence(_ev([{"id": "baseline",
                                      "redirect_uri": CANON,
                                      "status": 400, "location": ""}]), None)
-        with self.assertRaises(ValueError):  # probes kosong
+        with self.assertRaises(ValueError):  # empty probes
             ora.audit_evidence(_ev([]), None)
         with self.assertRaises(ValueError):  # baseline error page
             ora.audit_evidence(_ev([{"id": "baseline",
@@ -247,7 +247,7 @@ class ClassificationTest(unittest.TestCase):
                                 None)
 
     def test_canonical_origin_from_baseline(self):
-        # tanpa --canonical: origin diambil dari baseline
+        # without --canonical: the origin is taken from the baseline
         probes = [
             {"id": "baseline", "redirect_uri": CANON, "status": 302,
              "location": CANON + "?code=OK5"},
@@ -300,16 +300,16 @@ class CliTest(unittest.TestCase):
             rc = ora.main(["--evidence", str(ev2p),
                            "--out", str(fout)])
             self.assertEqual(rc, 0)
-            # tanpa argumen -> exit 2
+            # without arguments -> exit 2
             self.assertEqual(ora.main([]), 2)
-            # evidence rusak -> exit 2
+            # broken evidence -> exit 2
             bad = Path(td) / "bad.json"
             bad.write_text("{not json", encoding="utf-8")
             self.assertEqual(ora.main(["--evidence", str(bad),
                                        "--out", str(fout)]), 2)
-            # matrix tanpa canonical -> exit 2
+            # matrix without canonical -> exit 2
             self.assertEqual(ora.main(["--matrix"]), 2)
-            # baseline hilang -> exit 2
+            # missing baseline -> exit 2
             nobase = Path(td) / "nb.json"
             nobase.write_text(json.dumps(
                 _ev([{"id": "x", "status": 400, "location": "k"}])

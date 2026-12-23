@@ -1,13 +1,13 @@
-"""Test lnk_triage — ZERO network, file .lnk dibangun sintetis.
+"""Test lnk_triage — ZERO network, .lnk files are built synthetically.
 
 Contracts locked in:
-  - LNK penyalahgunaan lengkap (target cmd.exe + argumen powershell
-    encoded + icon UNC mspaint) terskor high dengan semua sinyal;
-  - zero-FP: shortcut normal firefox.exe tanpa argumen, icon lokal
-    -> 0 sinyal, clean;
-  - LNK dengan icon UNC saja -> low; argumen encoded saja -> medium;
-  - deterministik: parsing MS-SHLLINK (header/CLSID/flags/StringData);
-  - fail-closed: file bukan LNK (header salah/CLSID salah) -> exit 2;
+  - a full abuse LNK (cmd.exe target + encoded powershell arguments
+    + UNC mspaint icon) scores high with every signal;
+  - zero-FP: a normal firefox.exe shortcut without arguments, local icon
+    -> 0 signals, clean;
+  - an LNK with only a UNC icon -> low; only encoded arguments -> medium;
+  - deterministic: MS-SHLLINK parsing (header/CLSID/flags/StringData);
+  - fail-closed: not an LNK file (wrong header/wrong CLSID) -> exit 2;
     missing file -> 2.
 """
 from __future__ import annotations
@@ -32,8 +32,8 @@ F_NAME, F_RELPATH, F_WORKDIR, F_ARGS, F_ICON, F_UNICODE = (
 
 
 def build_lnk(flags: int, strings: "list[str]") -> bytes:
-    """Shell Link minimal: header 76 byte + StringData unicode sesuai
-    urutan spec (name, relpath, workdir, args, icon)."""
+    """Minimal Shell Link: 76-byte header + unicode StringData in the
+    spec order (name, relpath, workdir, args, icon)."""
     hdr = b"".join([
         struct.pack("<I", 0x4C),
         LINK_CLSID,
@@ -62,10 +62,10 @@ class LnkTriageTest(unittest.TestCase):
     def test_full_abuse_scores_high(self):
         b64 = "jGS9y2hE3pKq7bZw1mXv8cR5tN4uL6oP" * 2  # 64 char base64-ish
         data = build_lnk(F_NAME | F_RELPATH | F_ARGS | F_ICON | F_UNICODE, [
-            "Annual Report 2026",                       # label penyamaran
+            "Annual Report 2026",                       # disguise label
             "C:\\Windows\\System32\\cmd.exe",           # target lolbin
             "cmd.exe /c powershell -nop -w hidden -enc " + b64,
-            "\\\\10.0.0.66\\share\\mspaint.ico",        # ikon UNC mspaint
+            "\\\\10.0.0.66\\share\\mspaint.ico",        # UNC mspaint icon
         ])
         with tempfile.TemporaryDirectory() as td:
             d = self._run(Path(td), data)
@@ -139,8 +139,8 @@ class LnkTriageTest(unittest.TestCase):
                 lt.main(["--file", str(Path(td) / "missing.lnk")]), 2)
 
     def test_tracker_block_enrichment(self):
-        """TrackerDataBlock (0xA0000003): MachineID + droid GUID ter-parse
-        sebagai EVIDENCE — skor shortcut normal tetap 0 (bukan sinyal)."""
+        """TrackerDataBlock (0xA0000003): MachineID + droid GUID are parsed
+        as EVIDENCE — a normal shortcut still scores 0 (not a signal)."""
         def tracker_block(machine: str) -> bytes:
             blk = struct.pack("<II", 0x5C, 0xA0000003) + struct.pack("<I", 0)
             blk += machine.encode("ascii").ljust(16, b"\x00")
@@ -155,7 +155,7 @@ class LnkTriageTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             d = self._run(Path(td), data)
             self.assertEqual(d["score"], 0)          # shortcut normal
-            self.assertEqual(d["clean_count"], 1)    # tetap clean
+            self.assertEqual(d["clean_count"], 1)    # still clean
             self.assertEqual(d["fields"]["tracker_machine"],
                              "WORKSTATION-42")
             self.assertEqual(d["fields"]["tracker_droid"],

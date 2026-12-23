@@ -1,19 +1,19 @@
 """Test script_assoc_audit — ZERO network, dump registry mocked.
 
 Contracts locked in:
-  - .reg hijack .vbs -> exe di \\Users\\pub\\evil.exe -> 4 sinyal
-    (override + unexpected-bin + lolbin? tidak — evil.exe bukan lolbin
+  - .reg hijack .vbs -> exe in \\Users\\pub\\evil.exe -> 4 signals
+    (override + unexpected-bin + lolbin? no — evil.exe is not on the lolbin
     list; override + unexpected + external = 3) -> high;
   - hijack .hta -> rundll32.exe System32 -> override + unexpected +
-    lolbin = 3 (tanpa external) -> high;
-  - .vbs -> notepad.exe (hardening "Prevent Script Execution") ->
-    override saja = low + evidence, zero-FP utk handler stok;
-  - ekspor HKCR stok (JSFile -> wscript, htafile -> mshta, cmdfile
-    "%1" %*) -> 0 sinyal clean;
-  - asosiasi aplikasi non-script (.myapp -> app.exe) -> exit 2
-    (fail-closed, bukan target);
-  - format reg query ((Default) REG_SZ ...) juga ter-parse;
-  - mutasi reg add /ve pada .js -> assoc-mutation-command;
+    lolbin = 3 (without external) -> high;
+  - .vbs -> notepad.exe ("Prevent Script Execution" hardening) ->
+    override only = low + evidence, zero-FP for stock handlers;
+  - stock HKCR export (JSFile -> wscript, htafile -> mshta, cmdfile
+    "%1" %*) -> 0 signals clean;
+  - non-script app association (.myapp -> app.exe) -> exit 2
+    (fail-closed, not a target);
+  - the reg query format ((Default) REG_SZ ...) is parsed too;
+  - a reg add /ve mutation on .js -> assoc-mutation-command;
   - missing file -> exit 2.
 """
 from __future__ import annotations
@@ -131,7 +131,7 @@ class ScriptAssocAuditTest(unittest.TestCase):
                 self.assertIn(sig, d["signals"])
             self.assertNotIn("assoc-lolbin-handler", d["signals"])
             self.assertEqual(d["severity"], "high")
-            # .js tetap stok — tidak menambah sinyal
+            # .js stays stock — adds no signal
             self.assertNotIn(".js", json.dumps(d["evidence"]))
 
     def test_hta_lolbin_high_no_external(self):
@@ -156,7 +156,7 @@ class ScriptAssocAuditTest(unittest.TestCase):
             self.assertEqual(d["score"], 0)
             self.assertEqual(d["severity"], "info")
             self.assertEqual(d["clean_count"], 1)
-            # .myapp (non-script) TIDAK dinilai
+            # .myapp (non-script) is NOT evaluated
             self.assertNotIn("myapp", d["checked_exts"])
 
     def test_query_style_parsed_external(self):

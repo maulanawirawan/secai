@@ -1,4 +1,4 @@
-"""Test linux_cis_audit (#0528) — zero network, fixture konfigurasi inline.
+"""Test linux_cis_audit (#0528) — zero network, inline configuration fixtures.
 """
 
 import json
@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import linux_cis_audit as lca
 
 GOOD_SSHD = """\
-# sshd hardening — acuan CIS 5.2
+# sshd hardening — CIS 5.2 reference
 PermitRootLogin no
 PasswordAuthentication no
 PermitEmptyPasswords no
@@ -28,7 +28,7 @@ ClientAliveCountMax 3
 
 BAD_SSHD = """\
 PermitRootLogin yes
-# PasswordAuthentication absen (default distro sering yes)
+# PasswordAuthentication absent (the distro default is often yes)
 PermitEmptyPasswords yes
 MaxAuthTries 6
 LoginGraceTime 120
@@ -62,13 +62,13 @@ net.ipv6.conf.default.accept_ra = 0
 """
 
 BAD_SYSCTL = """\
-# komentar dilewati
+# comments are skipped
 net.ipv4.ip_forward = 1
 net/ipv4/conf/all/accept_redirects = 1
 net.ipv4.tcp_syncookies = 0
 """
 
-BAD_PWQ = "minlen = 8\n# dcredit tidak diset\n"
+BAD_PWQ = "minlen = 8\n# dcredit not set\n"
 GOOD_PWQ = "minlen = 14\ndcredit = -1\nucredit = -1\nocredit = -1\nlcredit = -1\n"
 
 BAD_LDEFS = "PASS_MAX_DAYS 0\nPASS_MIN_DAYS 0\nPASS_WARN_AGE 3\nENCRYPT_METHOD MD5\n"
@@ -136,12 +136,12 @@ class TestSshd(unittest.TestCase):
         checks = self._by_check(rep)
         self.assertIn("sshd-permitrootlogin", checks)
         self.assertIn("sshd-passwordauthentication", checks)
-        # absen default = medium (bukan high) untuk password auth
+        # absent default = medium (not high) for password auth
         self.assertEqual(checks["sshd-passwordauthentication"]["severity"],
                          "medium")
 
     def test_first_wins_semantics(self):
-        # OpenSSH: nilai pertama menang — duplikat kedua tidak menutupi
+        # OpenSSH: the first value wins — a second duplicate does not hide it
         rc, rep = self._run(
             sshd="PermitRootLogin yes\nPermitRootLogin no\n")
         self.assertEqual(rc, 1)
@@ -154,21 +154,21 @@ class TestSshd(unittest.TestCase):
         rc, rep = self._run(sysctl=BAD_SYSCTL)
         self.assertEqual(rc, 1)
         msgs = " | ".join(f["message"] for f in rep["findings"])
-        # key slash dinormalisasi ke dotted
+        # slash keys are normalised to dotted
         self.assertIn("accept_redirects = 1", msgs)
         self.assertIn("ip_forward = 1", msgs)
         self.assertIn("tcp_syncookies = 0", msgs)
-        # parameter yang absen juga dilaporkan (fail-closed)
+        # absent parameters are reported too (fail-closed)
         n_missing = sum(1 for f in rep["findings"]
                         if "not found" in f["message"])
-        self.assertEqual(n_missing, 15)  # 18 param - 3 yang diberikan
+        self.assertEqual(n_missing, 15)  # 18 params - the 3 provided
 
     def test_pwquality(self):
         rc, rep = self._run(pwq=BAD_PWQ)
         self.assertEqual(rc, 1)
         checks = self._by_check(rep)
         self.assertIn("minlen = 8 < 14", checks["pwq-minlen"]["message"])
-        # empat kelas credit = empat temuan bernama sama — hitung dari list
+        # four credit classes = four findings with the same name — count from the list
         n_credit = sum(1 for f in rep["findings"]
                        if f["check"] == "pwq-class-credit")
         self.assertEqual(n_credit, 4)
@@ -195,8 +195,8 @@ class TestSshd(unittest.TestCase):
 
     def test_unreadable_exit2_with_finding(self):
         rc, rep = self._run(sshd=GOOD_SSHD, extra=["--fail-on", "low"])
-        # hapus file supaya run berikut gagal baca — pakai file khusus
-        p = Path(self.tmp.name) / "hilang.conf"
+        # delete the file so the next run fails to read — use a dedicated file
+        p = Path(self.tmp.name) / "gone.conf"
         rc2 = lca.main(["--sshd", str(p),
                         "--out", str(Path(self.tmp.name) / "r2.json")])
         rep2 = json.loads((Path(self.tmp.name) / "r2.json")

@@ -1,7 +1,7 @@
-"""Zero network — test scope_gate (gerbang cek scope aset sebelum request).
+"""Zero network — test scope_gate (asset scope gate before any request).
 
-Fixture kebijakan inline (ditulis ke tempfile saat test) — tidak ada
-request, tidak ada socket, tidak ada file eksternal repo.
+Inline policy fixtures (written to a tempfile during the test) — no
+requests, no sockets, no files outside the repo.
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ if sys_tools not in __import__("sys").path:
 
 import scope_gate as sg  # noqa: E402
 
-# Kebijakan demo lengkap: eksak + wildcard + CIDR + port + path + OOS.
+# Full demo policy: exact + wildcard + CIDR + port + path + OOS.
 POLICY = {
     "program": "demo-target",
     "in_scope": [
@@ -46,7 +46,7 @@ def write_policy(tmp: tempfile.TemporaryDirectory, data, name="policy.json"):
 
 
 def run_main(argv):
-    """Jalankan main() dgn stdout tertangkap; kembalikan (exit, output)."""
+    """Run main() with stdout captured; return (exit, output)."""
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
         code = sg.main(argv)
@@ -54,7 +54,7 @@ def run_main(argv):
 
 
 class ParseAssetTest(unittest.TestCase):
-    """Parser kanonik aset — fondasi semua keputusan."""
+    """Canonical asset parser — the foundation of every decision."""
 
     def test_domain_and_url(self):
         r = sg._parse_asset("DEV.Target.COM")
@@ -82,18 +82,18 @@ class ParseAssetTest(unittest.TestCase):
         invalid = [
             "", "   ", None, 123,
             "https://target.com\\@evil.com/",  # backslash trick
-            "ftp://target.com/",               # skema non-http(s)
+            "ftp://target.com/",               # non-http(s) scheme
             "javascript:alert(1)",
-            "10.0.0.999",                      # hampir-IP
-            "134744072",                       # IP desimal ambigu
-            "0x7f.0.0.1",                      # IP heks
-            "10.0.0.0/24",                     # CIDR bukan aset konkret
-            "*.target.com",                    # wildcard bukan aset konkret
-            "tar get.com",                     # spasi
+            "10.0.0.999",                      # almost an IP
+            "134744072",                       # ambiguous decimal IP
+            "0x7f.0.0.1",                      # hex IP
+            "10.0.0.0/24",                     # a CIDR is not a concrete asset
+            "*.target.com",                    # a wildcard is not a concrete asset
+            "tar get.com",                     # whitespace
             "targét.com",                      # unicode homoglyph
-            "tar..get.com",                    # label kosong
+            "tar..get.com",                    # empty label
             ".target.com",                     # leading dot
-            "target.com:99999",                # port liar
+            "target.com:99999",                # invalid port
             "target.com:0",                    # port 0
             "https://target.com:0/",           # port 0 via URL
             "target..com/x",
@@ -104,7 +104,7 @@ class ParseAssetTest(unittest.TestCase):
 
 
 class MatchingTest(unittest.TestCase):
-    """Semantik pencocokan: anchored wildcard, deny-first, CIDR, port, path."""
+    """Matching semantics: anchored wildcard, deny-first, CIDR, port, path."""
 
     @classmethod
     def setUpClass(cls):
@@ -127,8 +127,8 @@ class MatchingTest(unittest.TestCase):
                          "IN_SCOPE")
 
     def test_wildcard_not_apex_not_lookalike(self):
-        # Ini kasus wajib handoff: "*.target.com" vs "dev.target.com" in;
-        # apex dan "evil-target.com" TIDAK.
+        # The mandatory handoff case: "*.target.com" vs "dev.target.com" is in;
+        # the apex and "evil-target.com" are NOT.
         self.assertNotEqual(self.verdict("target.com")["matched_rule"],
                             "*.target.com")
         self.assertEqual(self.verdict("evil-target.com")["verdict"],
@@ -142,7 +142,7 @@ class MatchingTest(unittest.TestCase):
         r = self.verdict("target.com")
         self.assertEqual((r["verdict"], r["matched_rule"]),
                          ("IN_SCOPE", "target.com"))
-        # subdomain dicover wildcard, bukan rule eksak
+        # subdomain covered by the wildcard, not by an exact rule
         self.assertEqual(self.verdict("sub.target.com")["matched_rule"],
                          "*.target.com")
 
@@ -154,8 +154,8 @@ class MatchingTest(unittest.TestCase):
         self.assertEqual(r["finding"]["kind"], "out_of_scope")
 
     def test_oos_exact_covers_subdomain(self):
-        # melarang itu melarang cabangnya: cdn.blog ikut terblokir walau
-        # wildcard *.target.com menyala
+        # forbidding it forbids its branches: cdn.blog is blocked too even
+        # though the *.target.com wildcard is on
         r = self.verdict("cdn.blog.target.com")
         self.assertEqual(r["verdict"], "OUT_OF_SCOPE")
         self.assertEqual(r["matched_rule"], "blog.target.com")
@@ -163,7 +163,7 @@ class MatchingTest(unittest.TestCase):
     def test_oos_wildcard_anchored(self):
         self.assertEqual(self.verdict("x.internal.target.com")["verdict"],
                          "OUT_OF_SCOPE")
-        # apex tidak tertutup wildcard OOS -> kembali ke wildcard in-scope
+        # the apex is not covered by the OOS wildcard -> back to the in-scope wildcard
         r = self.verdict("internal.target.com")
         self.assertEqual((r["verdict"], r["matched_rule"]),
                          ("IN_SCOPE", "*.target.com"))
@@ -189,14 +189,14 @@ class MatchingTest(unittest.TestCase):
         self.assertEqual(
             self.verdict("https://api.target.com:8443/v2/users")["verdict"],
             "IN_SCOPE")
-        # port efektif https default 443 != 8443 -> rule port tidak kena;
-        # wildcard tanpa batas port tetap mencover
+        # effective default https port 443 != 8443 -> the port rule does not match;
+        # a wildcard without a port limit still covers it
         r = self.verdict("https://api.target.com/v2/users")
         self.assertEqual(r["matched_rule"], "*.target.com")
 
     def test_port_narrowing_isolated(self):
-        # kebijakan yang HANYA mengizinkan port 8443: aset port lain
-        # tidak terbukti in-scope (fail-closed), bukan otomatis boleh
+        # a policy that ONLY allows port 8443: an asset on another port is
+        # not proven in-scope (fail-closed), not automatically allowed
         tmp = tempfile.TemporaryDirectory()
         try:
             pol = sg.parse_policy_file(write_policy(tmp, {
@@ -214,8 +214,8 @@ class MatchingTest(unittest.TestCase):
             tmp.cleanup()
 
     def test_path_narrowing_and_segment_boundary(self):
-        # kebijakan terisolasi (tanpa rule eksak tanpa-path) agar batasan
-        # path benar-benar yang diuji
+        # isolated policy (no exact path-less rule) so the path
+        # restriction is what is really tested
         tmp = tempfile.TemporaryDirectory()
         try:
             pol = sg.parse_policy_file(write_policy(tmp, {
@@ -223,16 +223,16 @@ class MatchingTest(unittest.TestCase):
                 "out_of_scope": [{"asset": "target.com/api/admin/"}]}))
             self.assertEqual(sg.evaluate(
                 pol, "https://target.com/api/v2")["verdict"], "IN_SCOPE")
-            # cocok /api persis (trailing slash opsional)
+            # matches /api exactly (trailing slash optional)
             self.assertEqual(sg.evaluate(
                 pol, "https://target.com/api")["verdict"], "IN_SCOPE")
-            # batas segmen: /apixyz bukan /api/*
+            # segment boundary: /apixyz is not /api/*
             self.assertEqual(sg.evaluate(
                 pol, "https://target.com/apixyz")["verdict"], "NOT_IN_SCOPE")
-            # aset tanpa path tidak bisa membuktikan /api/* -> fail-closed
+            # an asset without a path cannot prove /api/* -> fail-closed
             self.assertEqual(sg.evaluate(
                 pol, "target.com")["verdict"], "NOT_IN_SCOPE")
-            # eksklusi path lebih dalam menang (deny-first)
+            # a deeper path exclusion wins (deny-first)
             self.assertEqual(sg.evaluate(
                 pol, "https://target.com/api/admin/users")["verdict"],
                 "OUT_OF_SCOPE")
@@ -240,7 +240,7 @@ class MatchingTest(unittest.TestCase):
             tmp.cleanup()
 
     def test_platform_style_help_wildcard_path(self):
-        # "target.com/help/*" gaya ekspor platform = prefix /help/
+        # "target.com/help/*" in platform export style = prefix /help/
         tmp = tempfile.TemporaryDirectory()
         try:
             pol = sg.parse_policy_file(write_policy(tmp, {
@@ -262,7 +262,7 @@ class MatchingTest(unittest.TestCase):
 
 
 class PolicyErrorTest(unittest.TestCase):
-    """Bentuk kebijakan tak dikenal = PolicyError -> exit 2 fail-closed."""
+    """Unknown policy shape = PolicyError -> exit 2 fail-closed."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -281,14 +281,14 @@ class PolicyErrorTest(unittest.TestCase):
         self.expect_policy_error({"in_scope": "target.com"})
         self.expect_policy_error({"in_scope": ["ok.io"],
                                   "out_of_scope": "x.io"})
-        self.expect_policy_error({"in_scope": [123]})       # entri bukan str/dict
-        self.expect_policy_error({"in_scope": [{"nope": "x.io"}]})  # tanpa field aset
+        self.expect_policy_error({"in_scope": [123]})       # entry is not a str/dict
+        self.expect_policy_error({"in_scope": [{"nope": "x.io"}]})  # no asset field
         self.expect_policy_error({"in_scope": [{"asset": "x.io",
-                                                "type": "gizmo"}]})  # tipe asing
+                                                "type": "gizmo"}]})  # foreign type
 
     def test_in_scope_absent_or_empty_valid_in_parser(self):
-        # parser menerima bentuk OOS-only (klaim larangan tetap berarti
-        # untuk aggregate); kecukupan isi adalah keputusan tiap tool
+        # the parser accepts the OOS-only shape (a prohibition still means
+        # something to aggregate); whether it is sufficient is up to each tool
         pol = sg.parse_policy_file(
             write_policy(self.tmp, {"out_of_scope": ["x.io"]}))
         self.assertEqual(pol.in_rules, [])
@@ -297,14 +297,14 @@ class PolicyErrorTest(unittest.TestCase):
         self.assertEqual(pol.in_rules, [])
 
     def test_gate_rejects_policy_without_rule_in_scope(self):
-        # gerbang tidak bisa mengizinkan apa pun -> exit 2 fail-closed
+        # the gate cannot allow anything -> exit 2 fail-closed
         for data in ({"out_of_scope": ["x.io"]}, {"in_scope": []}):
             path = write_policy(self.tmp, data, "empty.json")
             code, _ = run_main(["--policy", path, "--check", "x.io"])
             self.assertEqual(code, 2, data)
 
     def test_dangerous_pattern_rejected_hard(self):
-        # pola overbroad = DangerousPatternError SELALU naik, apa pun tipe
+        # overbroad pattern = DangerousPatternError ALWAYS raised, whatever the type
         for raw in ("*.com", "*.co.uk", "*.io", "*.localhost",
                     "foo.*.com", "*.target.*"):
             with self.subTest(raw=raw):
@@ -313,10 +313,10 @@ class PolicyErrorTest(unittest.TestCase):
                     {"in_scope": [{"asset": raw, "type": "OTHER"}]})
 
     def test_unparsable_untyped_entry_skipped(self):
-        # junk tanpa tipe (salah ketik, prosa) tidak mematikan seluruh
-        # kebijakan — dilewati tercatat (lihat test temuan policy-level);
-        # arah gagalnya tetap fail-closed: rule in-scope hilang = lebih
-        # sempit diizinkan, bukan lebih luas
+        # untyped junk (typos, prose) does not kill the whole
+        # policy — it is skipped on record (see the policy-level finding test);
+        # it still fails closed: a lost in-scope rule = less
+        # is allowed, not more
         path = write_policy(self.tmp, {
             "in_scope": ["ok.io", "ta rget.com", "", "*.tar get.com",
                          "10.0.0.5:8080", "10.0.0.0/24/api", "10.0.0.0/99",
@@ -327,14 +327,14 @@ class PolicyErrorTest(unittest.TestCase):
 
     def test_file_missing_and_broken_json(self):
         with self.assertRaises(sg.PolicyError):
-            sg.parse_policy_file(str(Path(self.tmp.name) / "tidak-ada.json"))
-        p = Path(self.tmp.name) / "rusak.json"
+            sg.parse_policy_file(str(Path(self.tmp.name) / "missing.json"))
+        p = Path(self.tmp.name) / "broken.json"
         p.write_text("{in_scope:", encoding="utf-8")
         with self.assertRaises(sg.PolicyError):
             sg.parse_policy_file(str(p))
 
     def test_platform_alias_field_entries(self):
-        # ekspor gaya platform pakai asset_identifier/asset_type
+        # platform-style export uses asset_identifier/asset_type
         path = write_policy(self.tmp, {
             "in_scope": [{"asset_identifier": "x.io",
                           "asset_type": "URL"}],
@@ -343,12 +343,12 @@ class PolicyErrorTest(unittest.TestCase):
         pol = sg.parse_policy_file(path)
         self.assertEqual(pol.in_rules[0]["base"], "x.io")
         self.assertEqual(pol.out_rules[0]["base"], "stg.x.io")
-        self.assertEqual(pol.program, Path(path).stem)  # fallback nama file
+        self.assertEqual(pol.program, Path(path).stem)  # file name fallback
 
     def test_non_network_type_skipped_and_recorded(self):
-        # pelajaran live-verify data H1 nyata: id aplikasi toko mirip
-        # domain ("com.wolt.android") tapi BUKAN host — tidak boleh
-        # dijadikan rule; dilewati TERCATAT, bukan senyap
+        # lesson from the live-verify on real H1 data: a store app id looks like
+        # a domain ("com.wolt.android") but is NOT a host — it must not
+        # become a rule; it is skipped ON RECORD, not silently
         path = write_policy(self.tmp, {
             "program": "wolt-like",
             "in_scope": [
@@ -363,26 +363,26 @@ class PolicyErrorTest(unittest.TestCase):
             ],
         })
         pol = sg.parse_policy_file(path)
-        # hanya aset jaringan yang jadi rule
+        # only network assets become rules
         self.assertEqual([r["base"] for r in pol.in_rules], ["wolt.com"])
         self.assertEqual([r["base"] for r in pol.out_rules], ["blog.wolt.com"])
         reasons = {(s["side"], s["reason"]) for s in pol.skipped}
         self.assertEqual(reasons, {("in_scope", "non_network"),
                                    ("out_of_scope", "non_network"),
                                    ("out_of_scope", "unparseable")})
-        # tidak ada rule liar dari string mirip-domain non-jaringan
+        # no stray rule from a non-network domain-like string
         self.assertFalse(
             any(r["kind"] == "domain" and "wolt.android" in r["base"]
                 for r in pol.in_rules + pol.out_rules))
-        # wildcard in-scope tetap bekerja
+        # the in-scope wildcard still works
         self.assertEqual(sg.evaluate(pol, "dev.wolt.com")["verdict"],
                          "IN_SCOPE")
 
     def test_unparsable_network_type_is_anomaly(self):
-        # ekspor mengklaim aset jaringan (URL) yang tak bisa dinilai
-        # -> PolicyError, manusia harus menilai (bukan dilewati senyap)
+        # the export claims a network asset (URL) that cannot be evaluated
+        # -> PolicyError, a human must decide (not skipped silently)
         path = write_policy(self.tmp, {
-            "in_scope": [{"asset": "bukan host!!", "type": "URL"}]})
+            "in_scope": [{"asset": "not a host!!", "type": "URL"}]})
         with self.assertRaises(sg.PolicyError):
             sg.parse_policy_file(path)
 
@@ -399,9 +399,9 @@ class PolicyErrorTest(unittest.TestCase):
         self.assertEqual(ev["skipped"][0]["reason"], "non_network")
 
     def test_untyped_junk_entry_skipped_but_becomes_policy_finding(self):
-        # entri tak bertipe yang tidak berbentuk jaringan (junk/prosa)
-        # dilewati tercatat; gate mengangkatnya jadi temuan medium
-        # policy-level agar wajib direview (tidak hilang senyap)
+        # an untyped entry that does not look like a network asset (junk/prose)
+        # is skipped on record; the gate raises it as a medium policy-level
+        # finding so it has to be reviewed (it does not vanish silently)
         path = write_policy(self.tmp, {
             "in_scope": ["x.io", "10.0.0.5:8080", "target.com:99999"],
             "out_of_scope": ["All other assets"],
@@ -418,7 +418,7 @@ class PolicyErrorTest(unittest.TestCase):
         self.assertIn("policy_skipped_unparseable", kinds)
 
     def test_network_typed_junk_entry_is_anomaly(self):
-        # ekspor mengklaim tipe jaringan tapi stringnya tak bisa dinilai
+        # the export claims a network type but the string cannot be evaluated
         for entry in ({"asset": "10.0.0.5:8080", "type": "IP_ADDRESS"},
                       {"asset": "10.0.0.0/99", "type": "CIDR"},
                       {"asset": "target.com:99999", "type": "URL"},
@@ -431,7 +431,7 @@ class PolicyErrorTest(unittest.TestCase):
 
 
 class MainExitCodesTest(unittest.TestCase):
-    """Exit codes: 0 bersih, 1 temuan (sesuai --fail-on), 2 error."""
+    """Exit codes: 0 clean, 1 findings (per --fail-on), 2 error."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -453,7 +453,7 @@ class MainExitCodesTest(unittest.TestCase):
         self.assertIn("OUT-OF-SCOPE (HIGH): staging.target.com", out)
 
     def test_fail_on_high_ignores_medium(self):
-        # hanya temuan medium (not_in_scope) -> dgn --fail-on high exit 0
+        # only medium findings (not_in_scope) -> with --fail-on high exit 0
         code, _ = run_main(["--policy", self.policy, "--fail-on", "high",
                             "--check", "unrelated.example"])
         self.assertEqual(code, 0)
@@ -486,7 +486,7 @@ class MainExitCodesTest(unittest.TestCase):
         self.assertEqual(ev["finding_count"], 1)
         self.assertEqual(ev["findings"][0]["severity"], "high")
         self.assertEqual(ev["results"][0]["matched_rule"], "*.target.com")
-        # baris kosong di file dilewati, bukan temuan
+        # an empty line in the file is skipped, not a finding
         self.assertNotIn("INVALID", out)
 
     def test_json_stdout(self):
@@ -510,16 +510,16 @@ class MainExitCodesTest(unittest.TestCase):
         self.assertEqual(code, 2)
 
     def test_argparse_error_systemexit_2(self):
-        # penyalahgunaan flag = parser.error -> SystemExit(2)
+        # flag misuse = parser.error -> SystemExit(2)
         with self.assertRaises(SystemExit) as ctx:
-            run_main(["--policy", self.policy])  # tanpa aset
+            run_main(["--policy", self.policy])  # no assets
         self.assertEqual(ctx.exception.code, 2)
         with self.assertRaises(SystemExit) as ctx:
             run_main(["--policy", self.policy, "--check", "a.io",
-                      "--explain", "b.io"])  # saling eksklusif
+                      "--explain", "b.io"])  # mutually exclusive
         self.assertEqual(ctx.exception.code, 2)
         with self.assertRaises(SystemExit) as ctx:
-            run_main(["--check", "a.io"])  # tanpa --policy
+            run_main(["--check", "a.io"])  # no --policy
         self.assertEqual(ctx.exception.code, 2)
 
 

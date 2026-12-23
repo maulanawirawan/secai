@@ -1,12 +1,12 @@
-"""test_timestomp_triage — deteksi timestomping SI-vs-FN (#0542), nol
-jaringan.
+"""test_timestomp_triage — SI-vs-FN timestomping detection (#0542), zero
+network.
 
-Fixture = CSV MFTECmd sintetis (format kolom Created0x10/Created0x30
-dst., pecahan 7 digit = presisi 100ns) + JSON mft_scan sintetis.
-Kasus: SI didorong mundur, SI Modified < FN Created, artefak nanodetik
-nol, anti-FP ambang delta, baris timestamp kosong (skip tercatat),
-fail-closed input salah, pembagian ranah dgn mft_scan (B08 = parser
-$MFT pemulihan file terhapus; tool ini konsumen hasilnya / CSV MFTECmd).
+Fixture = synthetic MFTECmd CSV (columns Created0x10/Created0x30
+etc., 7-digit fraction = 100ns precision) + synthetic mft_scan JSON.
+Cases: SI pushed back, SI Modified < FN Created, zero-nanosecond
+artifact, anti-FP delta threshold, empty timestamp row (skip recorded),
+fail-closed on wrong input, domain split with mft_scan (B08 = $MFT
+parser that recovers deleted files; this tool consumes its output / MFTECmd CSV).
 """
 from __future__ import annotations
 
@@ -46,7 +46,7 @@ def _run(*args: str) -> tuple[int, dict | None, str]:
     return proc.returncode, out, proc.stderr
 
 
-# ------------------------------------------------------- deteksi inti
+# ------------------------------------------------------- core detection
 def test_si_created_before_fn(tmp_path):
     p = _csv(tmp_path, [_row("2015-04-01 08:00:00.0000000",
                              "2026-01-10 10:00:00.6582539")])
@@ -141,7 +141,7 @@ def test_garbage_csv_row_skipped_not_crash(tmp_path):
                  "LastModified0x30,LastRecordChange0x30,LastAccess0x30\n"
                  "raw garbage line not enough\n", encoding="utf-8")
     rc, out, err = _run("--csv", str(p), "--json")
-    assert rc == 0  # baris malformasi = skipped, bukan crash
+    assert rc == 0  # malformed row = skipped, not a crash
     assert out is not None and out["stats"]["rows"] == 1
     assert out["stats"]["skipped_missing_ts"] == 1
 
@@ -173,7 +173,7 @@ def test_mft_json_composition(tmp_path):
 
 def test_mft_json_bad_structure_fail_closed(tmp_path):
     p = tmp_path / "bad.json"
-    p.write_text('{"schema": "lain", "foo": 1}', encoding="utf-8")
+    p.write_text('{"schema": "other", "foo": 1}', encoding="utf-8")
     rc, out, err = _run("--mft-json", str(p))
     assert rc == 2
 
@@ -187,7 +187,7 @@ def test_parse_ts_unit():
     assert zn2 is True
     assert tt.parse_ts("")[0] is None
     assert tt.parse_ts("1601-01-01 00:00:00.0000000")[0] is None
-    assert tt.parse_ts("bukan-tanggal")[0] is None
+    assert tt.parse_ts("not-a-date")[0] is None
     dt3, _ = tt.parse_ts("2026-01-10T10:00:00Z")
     assert dt3 is not None
 

@@ -1,9 +1,9 @@
-"""test_rat_config_scan — triase kanal ekstraksi & IOC dari sampel
-biner offline (#0517 #0519), zero network, sampel tidak dieksekusi.
+"""test_rat_config_scan — offline triage of exfiltration channels & IOCs from
+binary samples (#0517 #0519), zero network, samples are not executed.
 
-Fixture = blob sintetis berisi format konfigurasi publik (token bot
-Telegram, URL webhook Discord, skema SMTP/FTP) — BUKAN sampel malware
-asli, bukan salinan kode alat sumber.
+Fixture = synthetic blobs containing public configuration formats (Telegram bot
+tokens, Discord webhook URLs, SMTP/FTP schemes) — NOT real malware
+samples, not a copy of the source tool's code.
 """
 from __future__ import annotations
 
@@ -60,7 +60,7 @@ def test_hashes_present(tmp_path):
     assert len(out["detail"]["hashes"]["sha256"]) == 64
 
 
-# ------------------------------------------------------- kanal SMTP
+# ------------------------------------------------------- SMTP channel
 def test_smtp_channel(tmp_path):
     p = _sample(tmp_path, [
         b"smtp.mail.yahoo.com",
@@ -99,7 +99,7 @@ def test_telegram_token_format(tmp_path):
 
 
 def test_bogus_telegram_token_not_matched(tmp_path):
-    # Panjang salah -> bukan token bot (anti-FP format ketat).
+    # Wrong length -> not a bot token (strict-format anti-FP).
     p = _sample(tmp_path, [b"1234567890:shorttoken", b"chat_id=1"])
     rc, out, _ = _run("--file", str(p))
     assert "telegram" not in _types(out)
@@ -114,7 +114,7 @@ def test_discord_webhook(tmp_path):
     assert rc == 1 and "discord-webhook" in _types(out)
 
 
-# ------------------------------------------------------- kredensial/b64
+# ------------------------------------------------------- credentials/b64
 def test_cred_assignment_medium(tmp_path):
     p = _sample(tmp_path, [b"password=Sup3rSecret!"])
     rc, out, _ = _run("--file", str(p))
@@ -151,7 +151,7 @@ def test_dir_mode_multiple(tmp_path):
     assert len(out["summary"]) == 2
 
 
-# ------------------------------------------------------- determinisme
+# ------------------------------------------------------- determinism
 def test_deterministic(tmp_path):
     p = _sample(tmp_path, [b"smtp.mail.ru", b"admin@mail.ru",
                            b"password=abc12345"])

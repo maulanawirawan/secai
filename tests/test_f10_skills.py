@@ -1,7 +1,7 @@
-"""Test F10 — skill breadth baru: ssl_tls, cors, redirect, rdap, js_endpoints.
+"""Test F10 — new skill breadth: ssl_tls, cors, redirect, rdap, js_endpoints.
 
-Logika dites dengan fakta mocked (zero network); parser & verdict
-ladder yang diuji, bukan konektivitas.
+The logic is tested with mocked facts (zero network); the parser & verdict
+ladder are under test, not connectivity.
 """
 from __future__ import annotations
 
@@ -36,8 +36,8 @@ class SslTlsTest(unittest.TestCase):
 
     def test_modern_protocol_clear(self):
         rows, _ = ssla.audit("lab.id", self._facts())
-        aman = [r for r in rows if r.get("category") == "CLEAR"]
-        self.assertTrue(any("TLS protocol OK" in r["title"] for r in aman))
+        clear_rows = [r for r in rows if r.get("category") == "CLEAR"]
+        self.assertTrue(any("TLS protocol OK" in r["title"] for r in clear_rows))
 
     def test_expired_cert_high(self):
         import time
@@ -132,8 +132,8 @@ class RdapTest(unittest.TestCase):
 
     def test_transfer_locked_clear(self):
         rows, _ = rd.audit("lab.id", self._doc())
-        aman = [r for r in rows if r.get("category") == "CLEAR"]
-        self.assertTrue(any("transfer-locked" in r["title"] for r in aman))
+        clear_rows = [r for r in rows if r.get("category") == "CLEAR"]
+        self.assertTrue(any("transfer-locked" in r["title"] for r in clear_rows))
 
 
 class JsEndpointsTest(unittest.TestCase):
@@ -155,9 +155,9 @@ class JsEndpointsTest(unittest.TestCase):
     def test_secret_like_is_lead_not_claim(self):
         rows, _ = jsx.audit("https://lab.id/", self.HTML)
         secrets = [r for r in rows if "Secret-like" in r["title"]]
-        self.assertEqual(len(secrets), 1)  # regex konservatif: Bearer+spasi tidak dipicu (anti-FP)
+        self.assertEqual(len(secrets), 1)  # conservative regex: Bearer+space does not trigger (anti-FP)
         for r in secrets:
-            self.assertEqual(r["status"], "unconfirmed")  # LEAD, bukan klaim
+            self.assertEqual(r["status"], "unconfirmed")  # a LEAD, not a claim
             self.assertEqual(r["verdict"], 1)
             self.assertEqual(r["cwe"], "CWE-798")
 

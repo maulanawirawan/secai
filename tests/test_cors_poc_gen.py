@@ -1,5 +1,5 @@
 """test_cors_poc_gen — zero network. reflection+creds->L1, wildcard+creds->L0,
-locked origin->L0 (anti-FP), reflection no-creds->L1 low, validasi, CLI, determinisme.
+locked origin->L0 (anti-FP), reflection no-creds->L1 low, validation, CLI, determinism.
 """
 from __future__ import annotations
 
@@ -69,7 +69,7 @@ def _cli(tmp, *argv):
 
 
 def test_cli_missing_args_exit2(tmp_path):
-    assert _cli(tmp_path, "--url", "https://x/y").returncode == 2  # --acao wajib
+    assert _cli(tmp_path, "--url", "https://x/y").returncode == 2  # --acao is required
 
 
 def test_cli_out_contract_failon(tmp_path):

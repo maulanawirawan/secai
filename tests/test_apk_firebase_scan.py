@@ -91,7 +91,7 @@ class TestScan(Base):
 class TestCli(Base):
     def test_not_zip_exit2(self):
         p = self.tmp / "not.apk"
-        p.write_bytes(b"MZ bukan zip")
+        p.write_bytes(b"MZ not a zip")
         rc = afs.main(["--source", str(p)])
         self.assertEqual(rc, 2)
 

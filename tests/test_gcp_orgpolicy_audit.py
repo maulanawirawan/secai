@@ -1,9 +1,9 @@
-"""test_gcp_orgpolicy_audit — audit cakupan org policy GCP offline
-(#0629), zero network, tanpa kredensial gcloud.
+"""test_gcp_orgpolicy_audit — offline audit of GCP org policy coverage
+(#0629), zero network, without gcloud credentials.
 
-Fixture = ekspor JSON gcloud sintetis dari bentuk policy publik
-(booleanPolicy/listPolicy/restoreDefault/dryRunSpec); bukan salinan
-kode alat sumber.
+Fixture = synthetic gcloud JSON exports from the public policy shape
+(booleanPolicy/listPolicy/restoreDefault/dryRunSpec); not a copy of
+the source tool's code.
 """
 from __future__ import annotations
 
@@ -154,11 +154,11 @@ def test_list_deny_with_exceptions_medium(tmp_path):
     p = _write(tmp_path, "exc.json", doc)
     rc, out, _ = _run("--policies", str(p))
     assert "constraint-exceptions" in _checks(out)
-    assert rc == 1  # sisanya constraint-missing (high)
+    assert rc == 1  # the rest are constraint-missing (high)
 
 
 def test_valid_entry_beats_weak_entry(tmp_path):
-    """Dua entry utk constraint sama: yang valid menang."""
+    """Two entries for the same constraint: the valid one wins."""
     doc = [
         _bool(OSLOGIN, enforced=False),
         _bool(OSLOGIN, enforced=True),
@@ -182,7 +182,7 @@ def test_dry_run_only_medium(tmp_path):
         _bool(OSLOGIN),
         _bool("constraints/compute.disableSerialPortAccess"),
         _bool("constraints/storage.uniformBucketLevelAccess"),
-        # sql.restrictPublicIp hanya dry-run (belum enforce)
+        # sql.restrictPublicIp is dry-run only (not enforced yet)
         {"constraint": "constraints/sql.restrictPublicIp",
          "dryRunSpec": {"booleanPolicy": {"enforced": True}}},
     ]
@@ -193,12 +193,12 @@ def test_dry_run_only_medium(tmp_path):
     assert "constraint-missing" not in checks
     assert out["stats"]["entries_dryrun"] == 1
     assert out["stats"]["constraints_dryrun_only"] == 1
-    assert rc == 0  # hanya medium — tidak memicu default high
+    assert rc == 0  # medium only — does not trigger the default high
 
 
 # ------------------------------------------------------- fail-closed
 def test_unparsed_entry_high(tmp_path):
-    doc = [_bool(BOOL), "bukan-policy", {"updateTime": "2026-01-01"}]
+    doc = [_bool(BOOL), "not-a-policy", {"updateTime": "2026-01-01"}]
     p = _write(tmp_path, "mix.json", doc)
     rc, out, _ = _run("--policies", str(p))
     assert _checks(out).count("entry-unparsed") == 2 and rc == 1

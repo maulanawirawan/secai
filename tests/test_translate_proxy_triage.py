@@ -2,11 +2,11 @@
 
 Contracts locked in:
   - URL proxy translate.goog -> translate-proxy-host +
-    translate-target-host (target dari hostname hyphen dipulihkan);
-  - redirect lama translate.google.com?...u= -> translate-redirect-param
+    translate-target-host (target recovered from the hyphenated hostname);
+  - legacy redirect translate.google.com?...u= -> translate-redirect-param
     (proxy + redirect = high);
-  - zero-FP: translate.google.com polos tanpa u= -> 0 sinyal clean;
-  - fail-closed: daftar URL tanpa translation-service -> exit 2;
+  - zero-FP: plain translate.google.com without u= -> 0 signals clean;
+  - fail-closed: URL list without a translation service -> exit 2;
     missing file -> 2.
 """
 from __future__ import annotations

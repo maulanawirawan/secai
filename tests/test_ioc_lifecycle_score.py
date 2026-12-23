@@ -1,7 +1,7 @@
-"""Zero network — test ioc_lifecycle_score (decay + disposisi IOC).
+"""Zero network — test ioc_lifecycle_score (IOC decay + disposition).
 
---now dipatok deterministik; nilai decay diverifikasi eksak (rumus
-0.5^(umur/half-life)). No network requests.
+--now is pinned for determinism; decay values are verified exactly (formula
+0.5^(age/half-life)). No network requests.
 """
 from __future__ import annotations
 
@@ -48,12 +48,12 @@ class IocLifecycleScoreTest(unittest.TestCase):
         return rc, json.loads(out.read_text(encoding="utf-8"))
 
     def test_decay_exact_ip_30d(self) -> None:
-        # IP, umur tepat 30 hari, half-life 30 -> conf 80 -> 40.0
+        # IP, exactly 30 days old, half-life 30 -> conf 80 -> 40.0
         entries = [{"type": "ip", "value": "198.51.100.7",
                     "confidence": 80, "last_seen": "2026-10-09T00:00:00Z"}]
         rc, doc = self._run(entries)
         self.assertEqual(rc, 0)
-        scored = doc  # meta dibaca via data? (findings.json contract)
+        scored = doc  # is meta read via data? (findings.json contract)
         self.assertEqual(doc["findings"], [])
 
     def test_decay_math_via_score_indicator(self) -> None:
@@ -67,15 +67,15 @@ class IocLifecycleScoreTest(unittest.TestCase):
         self.assertEqual(res["state"], "MONITORING")  # 40 >= 30
         self.assertEqual(res["disposition"], "monitor")
 
-        # hash umur 365 hari, half-life 365: 50 -> 25 = UNDER-REVIEW
+        # hash 365 days old, half-life 365: 50 -> 25 = UNDER-REVIEW
         res2, _ = ils.score_indicator(
             {"type": "sha256", "value": "ab" * 32, "confidence": 50,
              "last_seen": "2025-11-08T00:00:00Z"}, now, 30, 10)
         self.assertAlmostEqual(res2["confidence_decayed"], 25.0, places=2)
         self.assertEqual(res2["state"], "UNDER-REVIEW")
 
-        # IP umur 90 hari: 80 -> 10 (tepat expire ambang = 10 TIDAK < 10,
-        # jadi bukan retire-by-threshold; 10 < 30 -> UNDER-REVIEW)
+        # IP 90 days old: 80 -> 10 (exactly at the expire threshold = 10 is NOT < 10,
+        # so not retire-by-threshold; 10 < 30 -> UNDER-REVIEW)
         res3, _ = ils.score_indicator(
             {"type": "ip", "value": "5.6.7.8", "confidence": 80,
              "last_seen": "2026-08-10T00:00:00Z"}, now, 30, 10)
@@ -91,7 +91,7 @@ class IocLifecycleScoreTest(unittest.TestCase):
              "hit_count": 3, "false_positive_count": 9}, now, 30, 10)
         self.assertAlmostEqual(res["fp_rate"], 0.75, places=3)
         self.assertEqual(res["state"], "RETIRE-CANDIDATE")
-        # gabungan = 90 * 0.5^(1/90) * (1-0.75) ≈ 22.33 (1 hari decay)
+        # combined = 90 * 0.5^(1/90) * (1-0.75) ≈ 22.33 (1 day of decay)
         expected = 90 * 0.5 ** (1 / 90) * (1 - 0.75)
         self.assertAlmostEqual(res["combined_factor"], expected, places=2)
 
@@ -118,15 +118,15 @@ class IocLifecycleScoreTest(unittest.TestCase):
         self.assertEqual(ils.main(["--indicators",
                                    str(self.tmp / "no.json"), "--now", NOW,
                                    "--out", str(out)]), 2)
-        # bukan list / kosong
+        # not a list / empty
         p = self.tmp / "empty.json"
         p.write_text("[]", encoding="utf-8")
         self.assertEqual(ils.main(["--indicators", str(p), "--now", NOW,
                                    "--out", str(out)]), 2)
-        # 0 valid (semua rusak)
+        # 0 valid (all broken)
         rc, _ = self._run([{"nope": 1}], out_name="y.json")
         self.assertEqual(rc, 2)
-        # threshold terbalik
+        # inverted thresholds
         p2 = write(self.tmp, [{"type": "ip", "value": "1.1.1.1",
                                "confidence": 50,
                                "last_seen": "2026-11-01T00:00:00Z"}],
@@ -140,7 +140,7 @@ class IocLifecycleScoreTest(unittest.TestCase):
     def test_cli_retire_finding_contract(self) -> None:
         entries = [
             {"type": "ip", "value": "203.0.113.66", "confidence": 70,
-             "last_seen": "2026-01-01T00:00:00Z"},  # ~311 hari, hl 30
+             "last_seen": "2026-01-01T00:00:00Z"},  # ~311 days, hl 30
             {"type": "domain", "value": "fresh.example.com",
              "confidence": 90, "last_seen": "2026-11-07T00:00:00Z",
              "hit_count": 10, "false_positive_count": 0},

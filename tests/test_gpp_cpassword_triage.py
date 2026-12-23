@@ -1,12 +1,12 @@
 """Test gpp_cpassword_triage — ZERO network, XML mocked.
 
 Contracts locked in:
-  - XML GPP dengan cpassword + userName terskor high (cpassword-embedded
+  - GPP XML with cpassword + userName scores high (cpassword-embedded
     + user-context);
-  - zero-FP: XML GPP tanpa cpassword (policy biasa) -> 0 sinyal, clean;
-  - sinyal deterministik (cpassword-embedded/user-context/aes-key-
-    referenced; plaintext-recovered hanya bila paket kripto tersedia);
-  - fail-closed: teks tanpa tag XML/kata kunci GPP -> exit 2 via main;
+  - zero-FP: GPP XML without cpassword (an ordinary policy) -> 0 signals, clean;
+  - deterministic signals (cpassword-embedded/user-context/aes-key-
+    referenced; plaintext-recovered only when a crypto package is available);
+  - fail-closed: text without XML tags/GPP keywords -> exit 2 via main;
     missing file -> 2.
 """
 from __future__ import annotations
@@ -23,7 +23,7 @@ if sys_path not in __import__("sys").path:
 
 import gpp_cpassword_triage as gc  # noqa: E402
 
-# cpassword dummy base64 (bukan kredensial asli; struktur sama)
+# dummy base64 cpassword (not a real credential; same structure)
 VULN_XML = r"""<?xml version="1.0" encoding="utf-8"?>
 <Groups clsid="{3125E9EB-EB46-4A82-BC93-4CBA40FCB9AA}">
   <User clsid="{DF5F1855-51E5-4d24-8A1C-A5B9D2E3B8C3}" name="svc_backup"
@@ -88,8 +88,8 @@ class GppCpasswordTriageTest(unittest.TestCase):
             self.assertIn("aes-key-referenced", d["signals"])
 
     def test_optional_decrypt_never_breaks(self):
-        # plaintext-recovered boleh ada/tidak (tergantung paket kripto),
-        # tapi skema tetap konsisten dan tidak pernah error.
+        # plaintext-recovered may or may not be present (depends on the crypto package),
+        # but the schema stays consistent and never errors.
         with tempfile.TemporaryDirectory() as td:
             d = self._run(Path(td), VULN_XML)
             self.assertIn("schema", d)

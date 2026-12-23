@@ -1,12 +1,12 @@
-"""Test pingcastle_report_triage — ZERO network, laporan mocked.
+"""Test pingcastle_report_triage — ZERO network, mocked reports.
 
 Contracts locked in:
-  - XML skor 22 + RiskId rules + points >= 200 -> ad-score-critical +
+  - XML score 22 + RiskId rules + points >= 200 -> ad-score-critical +
     ad-rules-listed + ad-points-heavy (high);
-  - skor 42 -> ad-score-low + rules (medium);
-  - zero-FP: laporan sehat skor 85 tanpa aturan -> 0 sinyal clean;
-  - HTML format ("Health score: 42") ter-parse;
-  - fail-closed: tanpa konteks AD-health -> exit 2; missing file -> 2.
+  - score 42 -> ad-score-low + rules (medium);
+  - zero-FP: a healthy report with score 85 without rules -> 0 signals, clean;
+  - the HTML format ("Health score: 42") is parsed;
+  - fail-closed: without AD-health context -> exit 2; missing file -> 2.
 """
 from __future__ import annotations
 
@@ -96,8 +96,8 @@ class PingcastleReportTriageTest(unittest.TestCase):
             self.assertEqual(d["format"], "xml")
 
     def test_mid_score_low(self):
-        # 2 rules < ambang min-rules 5 -> ad-rules-listed TIDAK menyala;
-        # daftar RiskId tetap masuk evidence
+        # 2 rules < the min-rules threshold of 5 -> ad-rules-listed does NOT fire;
+        # the RiskId list still goes into the evidence
         with tempfile.TemporaryDirectory() as td:
             d = self._run(Path(td), REPORT_MID_XML)
             self.assertIn("ad-score-low", d["signals"])
@@ -113,7 +113,7 @@ class PingcastleReportTriageTest(unittest.TestCase):
             self.assertEqual(d["clean_count"], 1)
 
     def test_html_format_parsed(self):
-        # div laporan well-formed -> xml.etree sanggup parse -> fmt xml
+        # the report div is well-formed -> xml.etree can parse it -> fmt xml
         with tempfile.TemporaryDirectory() as td:
             d = self._run(Path(td), REPORT_HTML)
             self.assertEqual(d["format"], "xml")

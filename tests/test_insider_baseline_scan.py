@@ -1,9 +1,9 @@
-"""test_insider_baseline_scan — baseline perilaku insider dari CSV
-aktivitas file (#0421 #0423), zero network.
+"""test_insider_baseline_scan — insider behaviour baseline from file
+activity CSVs (#0421 #0423), zero network.
 
-Fixture = CSV sintetis: baseline 10 hari ~50 MB/hari, hari target
-lonjakan 3x+, off-hours, bulk, peer group. Verifikasi juga jalur
-fail-closed (kolom kurang, CSV kosong, baris rusak) dan determinisme.
+Fixture = synthetic CSV: a 10-day baseline of ~50 MB/day, a target day with
+a 3x+ spike, off-hours, bulk, peer group. It also verifies the fail-closed
+paths (missing columns, empty CSV, broken lines) and determinism.
 """
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ sys.path.insert(0, str(TOOLS))
 
 import insider_baseline_scan as ibs  # noqa: E402
 
-# hari baseline 01-10, hari target 11
+# baseline days 01-10, target day 11
 DAYS = [f"2026-03-{d:02d}" for d in range(1, 11)]
 
 
@@ -59,11 +59,11 @@ def test_parse_timestamps_and_bad_rows(tmp_path):
                    ",bob,5\n", encoding="utf-8")
     good, bad, _cols = ibs.load_activity(p)
     assert len(good) == 1 and good[0]["user"] == "bob"
-    assert len(bad) == 2  # bytes rusak + timestamp kosong
+    assert len(bad) == 2  # broken bytes + empty timestamp
 
 
 def test_missing_column_fails_closed(tmp_path):
-    p = tmp_path / "rusak.csv"
+    p = tmp_path / "broken.csv"
     p.write_text("timestamp,user\n2026-03-11T08:30:00,bob\n",
                  encoding="utf-8")
     rc, out, err = _run("--log", str(p))
@@ -73,14 +73,14 @@ def test_missing_column_fails_closed(tmp_path):
 def test_empty_file_fails_closed(tmp_path):
     rows = [{"timestamp": "t", "user": "u", "bytes_transferred": "1"}]
     p = _csv(tmp_path, rows)
-    # header saja / nol baris valid
-    (tmp_path / "kosong.csv").write_text(
+    # header only / zero valid rows
+    (tmp_path / "empty.csv").write_text(
         "timestamp,user,bytes_transferred\n", encoding="utf-8")
-    rc, out, err = _run("--log", str(tmp_path / "kosong.csv"))
+    rc, out, err = _run("--log", str(tmp_path / "empty.csv"))
     assert rc == 2 and "zero valid activity rows" in err
 
 
-# ------------------------------------------------------- cek perilaku
+# ------------------------------------------------------- behaviour checks
 def test_volume_anomaly_3x(tmp_path):
     rows = _base_rows() + [
         {"timestamp": "2026-03-11T10:00:00", "user": "alice",
@@ -96,7 +96,7 @@ def test_volume_anomaly_3x(tmp_path):
 
 
 def test_small_baseline_skipped_with_note(tmp_path):
-    # baseline ~10 KB/hari (< default 1 MB) -> dilewati + catatan, bukan FP
+    # baseline ~10 KB/day (< default 1 MB) -> skipped + note, not an FP
     rows = [{"timestamp": f"2026-03-{d:02d}T10:00:00", "user": "eve",
              "bytes_transferred": "10000", "group": "eng", "file": "x",
              "action": "upload"} for d in range(1, 11)]
@@ -111,7 +111,7 @@ def test_small_baseline_skipped_with_note(tmp_path):
 
 
 def test_zscore_needs_min_days(tmp_path):
-    # 2 hari baseline + 1 hari target: z-score harus dilewati dgn catatan
+    # 2 baseline days + 1 target day: the z-score must be skipped with a note
     rows = [{"timestamp": f"2026-03-{d:02d}T10:00:00", "user": "zoe",
              "bytes_transferred": "5000000", "group": "eng", "file": "x",
              "action": "upload"} for d in (9, 10)]
@@ -144,7 +144,7 @@ def test_offhours_and_bulk(tmp_path):
 
 
 def test_peer_deviation_requires_group(tmp_path):
-    # tanpa kolom group -> peer-deviation dilewati + catatan
+    # without a group column -> peer-deviation skipped + note
     rows = _base_rows(group="")
     rows.append({"timestamp": "2026-03-11T10:00:00", "user": "alice",
                  "bytes_transferred": "200000000", "group": "",
@@ -161,7 +161,7 @@ def test_peer_deviation_flags_outlier_only(tmp_path):
     rows: list[dict] = []
     for u in ("a1", "a2", "a3"):  # peer ~50 MB
         rows += _base_rows(user=u)
-    # hari target: a1 = 1 GB (outlier), a2/a3 normal ~60 MB (peer aktif)
+    # target day: a1 = 1 GB (outlier), a2/a3 normal ~60 MB (active peers)
     rows.append({"timestamp": "2026-03-11T10:00:00", "user": "a1",
                  "bytes_transferred": "1000000000", "group": "eng",
                  "file": "dump", "action": "upload"})
@@ -178,8 +178,8 @@ def test_peer_deviation_flags_outlier_only(tmp_path):
 
 
 def test_peer_deviation_needs_active_peers(tmp_path):
-    # hanya 1 user aktif hari target -> < peer_min peer aktif -> dilewati
-    rows = _base_rows(user="solo")  # baseline eng, target kosong
+    # only 1 active user on the target day -> < peer_min active peers -> skipped
+    rows = _base_rows(user="solo")  # eng baseline, empty target
     rows.append({"timestamp": "2026-03-11T10:00:00", "user": "solo",
                  "bytes_transferred": "1000000000", "group": "eng",
                  "file": "dump", "action": "upload"})
@@ -214,7 +214,7 @@ def test_bad_rows_counted_not_silent(tmp_path):
                  "file": "x", "action": "upload"})
     p = _csv(tmp_path, rows)
     p.write_text(p.read_text(encoding="utf-8")
-                 + "bukan,baris,valid\n", encoding="utf-8")
+                 + "not,a,valid,row\n", encoding="utf-8")
     rc, out, _ = _run("--log", str(p))
     assert out["meta"]["bad_rows_count"] >= 1
     assert any("NOT analysed" in n for n in out["notes"])
@@ -239,7 +239,7 @@ def test_deterministic_output_order(tmp_path):
 
 def test_out_file_written(tmp_path):
     p = _csv(tmp_path, _base_rows())
-    outp = tmp_path / "triase.json"
+    outp = tmp_path / "triage.json"
     rc, _, _ = _run("--log", str(p), "--out", str(outp))
     assert rc == 0 and outp.is_file()
     data = json.loads(outp.read_text(encoding="utf-8"))

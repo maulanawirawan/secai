@@ -1,13 +1,13 @@
-"""Test F68 — backfill NVD historis + SBOM + config/alias dependensi.
+"""Test F68 — historical NVD backfill + SBOM + dependency config/alias.
 
 ZERO network (fetch mocked). Locked in:
-  - backfill: chunk <=120 hari, merge, state resumable, manifest;
+  - backfill: chunks <=120 days, merge, resumable state, manifest;
   - purl: pypi / npm scoped (%40) / golang / invalid;
   - SBOM: CycloneDX components, SPDX packages+externalRefs purl;
-  - detect_format: ekstensi + JSON sniffing;
-  - config: default lokal-first (OSV off) + override;
-  - alias: mapping terverifikasi membuka pencocokan tanpa klaim baru;
-  - OSV: ekosistem tak didukung dilewati (bukan error).
+  - detect_format: extension + JSON sniffing;
+  - config: local-first default (OSV off) + override;
+  - alias: a verified mapping enables matching without new claims;
+  - OSV: unsupported ecosystems are skipped (not an error).
 """
 from __future__ import annotations
 
@@ -104,7 +104,7 @@ class BackfillTest(unittest.TestCase):
 
         def flaky_fetch(url, timeout=60.0, headers=None):
             calls["n"] += 1
-            if calls["n"] == 3:  # chunk ke-2, request pertama
+            if calls["n"] == 3:  # 2nd chunk, first request
                 raise TimeoutError("read timed out")
             return json.dumps(NVD_DOC).encode()
 
@@ -169,7 +169,7 @@ class PurlTest(unittest.TestCase):
             ("golang", "gin", "v1.9.1"))
 
     def test_invalid(self):
-        self.assertIsNone(dc.parse_purl("bukan-purl"))
+        self.assertIsNone(dc.parse_purl("not-a-purl"))
 
 
 class SbomParseTest(unittest.TestCase):
@@ -238,7 +238,7 @@ class ConfigAliasTest(unittest.TestCase):
             p.write_text(json.dumps({"entries": [
                 {"ecosystem": "pypi", "package": "beautiful-soup",
                  "product": "beautifulsoup"},
-                {"rusak": True},
+                {"broken": True},
             ]}), encoding="utf-8")
             al = dc.load_aliases(p)
             self.assertEqual(al[("pypi", "beautiful soup")],
@@ -277,7 +277,7 @@ class ConfigAliasTest(unittest.TestCase):
 
 
 class ReconcileTest(unittest.TestCase):
-    """Lapis verifikasi dependensi: cross-confirm / eliminasi / L1."""
+    """Dependency verification layer: cross-confirm / elimination / L1."""
 
     INDEX = {"lodash": [{
         "cve": "CVE-2026-11111", "vendor": "lodash",

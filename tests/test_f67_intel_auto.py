@@ -1,14 +1,14 @@
-"""Test F67 — mesin auto-update intel + audit dependensi.
+"""Test F67 — intel auto-update engine + dependency audit.
 
 ZERO network (fetch/urlopen mocked). Locked in:
-  - parser NVD cpeMatch: range start/end + exact; wildcard murni dilewati;
+  - NVD cpeMatch parser: range start/end + exact; pure wildcards are skipped;
   - sync_nvd_ranges: bootstrap vs delta, merge, manifest, TTL skip;
   - verify_counts nvd-ranges: mismatch -> exit 2;
-  - dependency: parser requirements/package-lock + in/out-of-range,
-    exact, unmapped, versi tak terurai dilewati;
+  - dependency: requirements/package-lock parser + in/out-of-range,
+    exact, unmapped, unparsable versions are skipped;
   - OSV: interval introduced/fixed/last_affected, cache, fail-closed;
-  - auto_update: satu komponen gagal tidak menggagalkan yang lain;
-  - freshness: nvd-ranges termasuk komponen TTL.
+  - auto_update: one failing component does not fail the others;
+  - freshness: nvd-ranges is one of the TTL components.
 """
 from __future__ import annotations
 
@@ -81,13 +81,13 @@ class _FakeResp:
         return self._b if n is None or n < 0 else self._b[:n]
 
 
-def _ok_row(title="Tidak ada match"):
+def _ok_row(title="No match"):
     return make_finding(tool="detection-freshness", title=title,
                         severity="info", description="x",
                         evidence_kind="file-manifest",
                         finding_class="posture", confidence=1.0,
                         status="confirmed", verdict=0,
-                        extra={"category": "AMAN"})
+                        extra={"category": "CLEAR"})
 
 
 class NvdParseTest(unittest.TestCase):

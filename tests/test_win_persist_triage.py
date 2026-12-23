@@ -1,10 +1,10 @@
-"""test_win_persist_triage — triase lokasi persistensi Windows
+"""test_win_persist_triage — triage of Windows persistence locations
 (#0551 #0554 #0555 #0556 #0559 #0561), zero network.
 
-Fixture = ekspor XML sintetis: Sysmon EID 1/11/12/13 (Run key,
+Fixture = synthetic XML export: Sysmon EID 1/11/12/13 (Run key,
 Winlogon, IFEO, AppInit, COM InprocServer32, Startup folder) + Security
-4697/4698/4702 (service install, task create/update). Pembagian ranah
-diuji eksplisit: EID 20 (WMI) = sysmon_triage B16; 7045 = win_auth_triage
+4697/4698/4702 (service install, task create/update). The domain split
+is tested explicitly: EID 20 (WMI) = sysmon_triage B16; 7045 = win_auth_triage
 B15; schtasks /create cmdline = lolbin_scan B15.
 """
 from __future__ import annotations
@@ -32,7 +32,7 @@ TASK_XML = (
 
 
 def _task(content: str) -> str:
-    """Isi TaskContent pada event asli berupa XML ter-escape."""
+    """TaskContent in a real event is escaped XML."""
     return _xesc(content)
 
 
@@ -253,16 +253,16 @@ def test_service_delete_counted_only(tmp_path):
 
 # ------------------------------------------------------- other domains
 def test_wmi_subscription_delegated_to_sysmon_triage(tmp_path):
-    # EID 19/20/21 = ranah sysmon_triage (B16) — tidak diduplikasi
+    # EID 19/20/21 = sysmon_triage domain (B16) — not duplicated
     ev = _ev(20, EventType="CommandLineEventConsumer",
              TargetInstance="cmd.exe /c calc")
     rc, out, err = _run("--log", str(_file(tmp_path, ev)), "--json")
     assert rc == 0 and out["findings"] == []
-    assert out["stats"]["events_total"] == 0  # EID 20 di luar WATCHED
+    assert out["stats"]["events_total"] == 0  # EID 20 is outside WATCHED
 
 
 def test_7045_not_watched_here(tmp_path):
-    # 7045 = ranah win_auth_triage (B15); 4697 (Security) di sini
+    # 7045 = win_auth_triage domain (B15); 4697 (Security) is handled here
     ev = _ev(7045, ServiceName="x", ImagePath="C:\\Temp\\x.exe")
     rc, out, err = _run("--log", str(_file(tmp_path, ev)), "--json")
     assert rc == 0 and out["findings"] == []

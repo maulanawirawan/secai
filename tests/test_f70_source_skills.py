@@ -1,8 +1,8 @@
 """F70 — skill source-review: repo-secret-scan + infra-config-audit.
 
-Semua uji tanpa jaringan (0 request): fixture tmp dir dengan konten
-positif/negatif. Fokus: presisi (zero-FP) — placeholder TIDAK boleh
-menjadi temuan; nilai selalu disensor; gating needs=source via registry.
+Every test runs without a network (0 requests): tmp dir fixtures with
+positive/negative content. Focus: precision (zero-FP) — placeholders must NOT
+become findings; values are always masked; needs=source gating via the registry.
 """
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ class RepoSecretScanTest(unittest.TestCase):
         })
         self.assertEqual(len(rows), 1)
         self.assertIn("aws-access-key", rows[0]["title"])
-        # masking: nilai penuh TIDAK boleh muncul di finding
+        # masking: full values must NOT appear in a finding
         blob = json.dumps(rows)
         self.assertNotIn(_AWS_AK, blob)
         self.assertEqual(rows[0]["status"], "unconfirmed")
@@ -53,13 +53,13 @@ class RepoSecretScanTest(unittest.TestCase):
             ),
         })
         self.assertEqual(rows, [],
-                         f"placeholder tidak boleh jadi temuan: {rows}")
+                         f"a placeholder must not become a finding: {rows}")
 
     def test_low_entropy_suppressed(self):
         rows, _ = self._scan({
             "app/config.py": 'password = "passwordpassword"\n',
         })
-        # "passwordpassword" = satu token diulang -> entropi rendah -> no hit
+        # "passwordpassword" = one repeated token -> low entropy -> no hit
         self.assertEqual([r for r in rows if "generic" in r["title"]], [])
 
     def test_private_key_block_flagged(self):
@@ -77,7 +77,7 @@ class RepoSecretScanTest(unittest.TestCase):
         self.assertEqual(meta["files_scanned"], 0)
 
     def test_missing_path_fail_closed(self):
-        rows, meta = rss.audit(r"D:\TIDAK\ADA\path")
+        rows, meta = rss.audit(r"D:\MISSING\NONE\path")
         self.assertFalse(meta["ok"])
 
 
@@ -106,7 +106,7 @@ class InfraConfigAuditTest(unittest.TestCase):
         })
         self.assertEqual(len(rows), 1)
         self.assertIn("5432:5432", rows[0]["title"])
-        # port terikat localhost TIDAK boleh menjadi temuan (zero-FP)
+        # a localhost-bound port must NOT become a finding (zero-FP)
         self.assertNotIn("127.0.0.1:8080:80", rows[0]["title"])
 
     def test_hardcoded_db_password_flagged_env_ref_clean(self):
@@ -123,7 +123,7 @@ class InfraConfigAuditTest(unittest.TestCase):
                 "      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}\n"
             ),
         })
-        self.assertEqual(len(rows), 1)  # hanya yang hardcoded
+        self.assertEqual(len(rows), 1)  # only the hardcoded ones
         self.assertIn("written directly", rows[0]["title"])
 
     def test_privileged_and_host_network_flagged(self):
@@ -150,8 +150,8 @@ class InfraConfigAuditTest(unittest.TestCase):
         })
         titles = " ".join(r["title"] for r in rows)
         self.assertIn("Outdated TLS", titles)
-        self.assertIn("Strict-Transport-Security", titles)  # header hilang
-        self.assertNotIn("X-Content-Type-Options tidak diatur", titles)
+        self.assertIn("Strict-Transport-Security", titles)  # missing headers
+        self.assertNotIn("X-Content-Type-Options not set", titles)
 
     def test_real_secret_in_env_example_flagged_placeholder_clean(self):
         rows, _ = self._audit({
@@ -185,7 +185,7 @@ class InfraConfigAuditTest(unittest.TestCase):
             ),
         })
         self.assertEqual(rows, [],
-                         f"konfigurasi bersih tidak boleh bertemuan: {rows}")
+                         f"a clean configuration must have no findings: {rows}")
 
 
 class RegistryGateTest(unittest.TestCase):

@@ -1,4 +1,4 @@
-"""F73 — typosquat-watch: permutasi deterministik + drift CT (mock)."""
+"""F73 — typosquat-watch: deterministic permutations + CT drift (mock)."""
 from __future__ import annotations
 
 import json
@@ -25,13 +25,13 @@ class PermutationTest(unittest.TestCase):
     def test_omission_and_transposition_present(self):
         perms = set(tw.permutations("brandku.com"))
         self.assertIn("brndku.com", perms)      # omission 'a'
-        self.assertIn("rbandku.com", perms)     # transposisi br -> rb
+        self.assertIn("rbandku.com", perms)     # transposition br -> rb
         self.assertIn("brandk-u.com", perms)    # hyphenasi
 
     def test_digit_swap_and_original_excluded(self):
         perms = set(tw.permutations("brandku.com"))
         self.assertIn("br4ndku.com", perms)   # digit-swap a->4
-        self.assertNotIn("brandku.com", perms)   # asli bukan kandidat
+        self.assertNotIn("brandku.com", perms)   # the original is not a candidate
 
     def test_scoped_to_first_label(self):
         perms = set(tw.permutations("seed.brandku.co.id"))
@@ -65,7 +65,7 @@ class DriftTest(unittest.TestCase):
         rows, meta = tw.audit("example.id")
         self.assertEqual(len(rows), 1)
         self.assertIn("pay.example.id", rows[0]["title"])
-        self.assertEqual(rows[0]["verdict"], 1)  # L1 lead, bukan klaim phishing
+        self.assertEqual(rows[0]["verdict"], 1)  # an L1 lead, not a phishing claim
 
     def test_same_names_again_no_finding(self):
         self._mock(["app.example.id"])
@@ -93,9 +93,9 @@ class DriftTest(unittest.TestCase):
         self.assertEqual(rows, [])
 
     def test_error_row_unconfirmed_not_crash(self):
-        # pelajaran nightrun 2026-11-01: kegagalan sumber eksternal
-        # (502 crt.sh) = baris unconfirmed, BUKAN exit 1 yang membunuh
-        # seluruh scan program
+        # lesson from nightrun 2026-11-01: an external source failure
+        # (502 crt.sh) = an unconfirmed row, NOT an exit 1 that kills
+        # the program's whole scan
         from findings import validate_finding
         row = tw.error_row("example.id", {"ok": False, "error":
                                          "HTTPError: 502 Bad Gateway"})

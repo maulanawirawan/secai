@@ -1,16 +1,16 @@
 {
  "ok": true,
  "data": {
-  "run": "fixture-sintetis",
+  "run": "synthetic-fixture",
   "sources": [],
   "requests": 0
  },
  "findings": [
   {
    "tool": "banner-posture",
-   "title": "Server header terekspos on example.com",
+   "title": "Server header exposed on example.com",
    "severity": "low",
-   "description": "Observasi sintetis: Server header terekspos.",
+   "description": "Synthetic observation: Server header exposed.",
    "target_url": "example.com",
    "evidence_kind": "dns",
    "finding_class": "posture",
@@ -24,9 +24,9 @@
   },
   {
    "tool": "banner-posture",
-   "title": "X-Powered-By hadir on example.com",
+   "title": "X-Powered-By present on example.com",
    "severity": "low",
-   "description": "Observasi sintetis: X-Powered-By hadir.",
+   "description": "Synthetic observation: X-Powered-By present.",
    "target_url": "example.com",
    "evidence_kind": "dns",
    "finding_class": "posture",
@@ -40,9 +40,9 @@
   },
   {
    "tool": "banner-posture",
-   "title": "Header CORS wildcard on example.com",
+   "title": "Wildcard CORS header on example.com",
    "severity": "low",
-   "description": "Observasi sintetis: Header CORS wildcard.",
+   "description": "Synthetic observation: Wildcard CORS header.",
    "target_url": "example.com",
    "evidence_kind": "dns",
    "finding_class": "posture",
@@ -56,9 +56,9 @@
   },
   {
    "tool": "banner-posture",
-   "title": "Cookie tanpa Secure on example.com",
+   "title": "Cookie without Secure on example.com",
    "severity": "low",
-   "description": "Observasi sintetis: Cookie tanpa Secure.",
+   "description": "Synthetic observation: Cookie without Secure.",
    "target_url": "example.com",
    "evidence_kind": "dns",
    "finding_class": "posture",
@@ -72,9 +72,9 @@
   },
   {
    "tool": "banner-posture",
-   "title": "Referrer-Policy kosong on example.com",
+   "title": "Referrer-Policy empty on example.com",
    "severity": "low",
-   "description": "Observasi sintetis: Referrer-Policy kosong.",
+   "description": "Synthetic observation: Referrer-Policy empty.",
    "target_url": "example.com",
    "evidence_kind": "dns",
    "finding_class": "posture",
@@ -88,9 +88,9 @@
   },
   {
    "tool": "banner-posture",
-   "title": "Permissions-Policy kosong on example.com",
+   "title": "Permissions-Policy empty on example.com",
    "severity": "low",
-   "description": "Observasi sintetis: Permissions-Policy kosong.",
+   "description": "Synthetic observation: Permissions-Policy empty.",
    "target_url": "example.com",
    "evidence_kind": "dns",
    "finding_class": "posture",
@@ -104,9 +104,9 @@
   },
   {
    "tool": "ct-inventory",
-   "title": "Subdomain terobservasi on example.com",
+   "title": "Subdomain observed on example.com",
    "severity": "info",
-   "description": "Observasi sintetis: Subdomain terobservasi.",
+   "description": "Synthetic observation: Subdomain observed.",
    "target_url": "example.com",
    "evidence_kind": "dns",
    "finding_class": "posture",
@@ -120,9 +120,9 @@
   },
   {
    "tool": "ct-inventory",
-   "title": "CT log memuat host staging on example.com",
+   "title": "CT log contains a staging host on example.com",
    "severity": "info",
-   "description": "Observasi sintetis: CT log memuat host staging.",
+   "description": "Synthetic observation: CT log contains a staging host.",
    "target_url": "example.com",
    "evidence_kind": "dns",
    "finding_class": "posture",
@@ -136,9 +136,9 @@
   },
   {
    "tool": "ct-inventory",
-   "title": "Host legacy di CT on example.com",
+   "title": "Legacy host in CT on example.com",
    "severity": "info",
-   "description": "Observasi sintetis: Host legacy di CT.",
+   "description": "Synthetic observation: Legacy host in CT.",
    "target_url": "example.com",
    "evidence_kind": "dns",
    "finding_class": "posture",
@@ -152,9 +152,9 @@
   },
   {
    "tool": "ct-inventory",
-   "title": "Sertifikat wildcard terobservasi on example.com",
+   "title": "Wildcard certificate observed on example.com",
    "severity": "info",
-   "description": "Observasi sintetis: Sertifikat wildcard terobservasi.",
+   "description": "Synthetic observation: Wildcard certificate observed.",
    "target_url": "example.com",
    "evidence_kind": "dns",
    "finding_class": "posture",
@@ -170,7 +170,7 @@
    "tool": "email-sender-surface",
    "title": "SPF soft-fail (~all) on example.com",
    "severity": "info",
-   "description": "Observasi sintetis: SPF soft-fail (~all).",
+   "description": "Synthetic observation: SPF soft-fail (~all).",
    "target_url": "example.com",
    "evidence_kind": "dns",
    "finding_class": "posture",
@@ -180,13 +180,13 @@
    "verdict_tag": "L0 OBSERVED - LEAD",
    "id": "8309ed32088d3f5a",
    "reportable": false,
-   "category": "AMAN"
+   "category": "CLEAR"
   },
   {
    "tool": "email-sender-surface",
    "title": "DMARC p=none on example.com",
    "severity": "info",
-   "description": "Observasi sintetis: DMARC p=none.",
+   "description": "Synthetic observation: DMARC p=none.",
    "target_url": "example.com",
    "evidence_kind": "dns",
    "finding_class": "posture",
@@ -196,13 +196,13 @@
    "verdict_tag": "L0 OBSERVED - LEAD",
    "id": "f9ca0c6c2d422eb7",
    "reportable": false,
-   "category": "AMAN"
+   "category": "CLEAR"
   },
   {
    "tool": "email-sender-surface",
-   "title": "MX ke host bersama on example.com",
+   "title": "MX to a shared host on example.com",
    "severity": "info",
-   "description": "Observasi sintetis: MX ke host bersama.",
+   "description": "Synthetic observation: MX to a shared host.",
    "target_url": "example.com",
    "evidence_kind": "dns",
    "finding_class": "posture",
@@ -212,13 +212,13 @@
    "verdict_tag": "L0 OBSERVED - LEAD",
    "id": "92dc863786096cd9",
    "reportable": false,
-   "category": "AMAN"
+   "category": "CLEAR"
   },
   {
    "tool": "email-sender-surface",
-   "title": "SPF tanpa -all on example.com",
+   "title": "SPF without -all on example.com",
    "severity": "info",
-   "description": "Observasi sintetis: SPF tanpa -all.",
+   "description": "Synthetic observation: SPF without -all.",
    "target_url": "example.com",
    "evidence_kind": "dns",
    "finding_class": "posture",
@@ -228,13 +228,13 @@
    "verdict_tag": "L0 OBSERVED - LEAD",
    "id": "74ad30eda8c2ab81",
    "reportable": false,
-   "category": "AMAN"
+   "category": "CLEAR"
   },
   {
    "tool": "email-sender-surface",
-   "title": "DMARC tanpa rua on example.com",
+   "title": "DMARC without rua on example.com",
    "severity": "info",
-   "description": "Observasi sintetis: DMARC tanpa rua.",
+   "description": "Synthetic observation: DMARC without rua.",
    "target_url": "example.com",
    "evidence_kind": "dns",
    "finding_class": "posture",
@@ -244,13 +244,13 @@
    "verdict_tag": "L0 OBSERVED - LEAD",
    "id": "62ac86c591d8fd71",
    "reportable": false,
-   "category": "AMAN"
+   "category": "CLEAR"
   },
   {
    "tool": "email-sender-surface",
-   "title": "MTA-STS tidak ada on example.com",
+   "title": "MTA-STS missing on example.com",
    "severity": "info",
-   "description": "Observasi sintetis: MTA-STS tidak ada.",
+   "description": "Synthetic observation: MTA-STS missing.",
    "target_url": "example.com",
    "evidence_kind": "dns",
    "finding_class": "posture",
@@ -260,16 +260,16 @@
    "verdict_tag": "L0 OBSERVED - LEAD",
    "id": "1b3650b36002210e",
    "reportable": false,
-   "category": "AMAN"
+   "category": "CLEAR"
   },
   {
    "tool": "idor-orders",
-   "title": "Order pemilik lain terbaca tanpa otorisasi (bukti L3)",
+   "title": "Another owner's order readable without authorisation (L3 evidence)",
    "severity": "high",
    "verdict": 4,
    "verdict_tag": "L4 IMPACT VERIFIED",
-   "description": "Objek order milik akun lain terbaca lengkap dengan sesi akun uji; PoC reprodusibel.",
-   "recommendation": "Terapkan cek kepemilikan objek di server.",
+   "description": "The order object of another account is fully readable with the test account's session; reproducible PoC.",
+   "recommendation": "Enforce an object ownership check on the server.",
    "cwe": "CWE-639",
    "target_url": "http://lab.local/api/orders/1002",
    "confidence": 1.0,

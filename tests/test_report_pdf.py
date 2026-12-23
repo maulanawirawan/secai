@@ -1,9 +1,9 @@
-"""Test suite F3 — generator laporan PDF via Typst.
+"""F3 test suite — PDF report generator via Typst.
 
-Meliputi: metrik presisi per tool, retest delta (by id deterministik),
-pemetaan compliance, render PDF end-to-end dari fixture findings.json,
-ketahanan terhadap karakter spesial (injection-safe via data.json),
-dan determinisme render.
+Covers: precision metrics per tool, retest delta (by deterministic id),
+compliance mapping, end-to-end PDF render from the findings.json fixture,
+resilience to special characters (injection-safe via data.json),
+and render determinism.
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 import report_pdf as rp  # noqa: E402
 
-# render end-to-end butuh typst (env SECAI_TYPST / vendored / PATH)
+# the end-to-end render needs typst (env SECAI_TYPST / vendored / PATH)
 TYPST_OK = bool(os.environ.get("SECAI_TYPST")
                 or (ROOT / "tools/bin/typst-x86_64-pc-windows-msvc/typst.exe"
                     ).exists()
@@ -41,7 +41,7 @@ class PrecisionTest(unittest.TestCase):
         self.assertEqual(m["a"]["reportable"], 1)
         self.assertEqual(m["a"]["leads"], 1)
         self.assertEqual(m["a"]["rejected"], 1)
-        # ratio dihitung dari total - rejected
+        # the ratio is computed from total - rejected
         self.assertEqual(m["a"]["ratio"], "50%")
         self.assertEqual(m["b"]["leads"], 1)
         self.assertEqual(m["b"]["reportable"], 0)
@@ -52,14 +52,14 @@ class DeltaTest(unittest.TestCase):
         return {i: {"id": i, "title": t} for i, t in ids_titles.items()}
 
     def test_fixed_new_persist(self):
-        old = self._mk({"1": "lama ada", "2": "diperbaiki"})
-        new = self._mk({"1": "lama ada", "3": "baru muncul"})
+        old = self._mk({"1": "still there", "2": "fixed one"})
+        new = self._mk({"1": "still there", "3": "new one"})
         d = rp.retest_delta(old, new)
         self.assertEqual(d["persist"], 1)
         self.assertEqual(d["fixed"], 1)
         self.assertEqual(d["new"], 1)
-        self.assertEqual(d["fixed_items"], ["diperbaiki"])
-        self.assertEqual(d["new_items"], ["baru muncul"])
+        self.assertEqual(d["fixed_items"], ["fixed one"])
+        self.assertEqual(d["new_items"], ["new one"])
 
     def test_empty(self):
         d = rp.retest_delta({}, {})
@@ -69,15 +69,15 @@ class DeltaTest(unittest.TestCase):
 class BuildDataTest(unittest.TestCase):
     def test_from_fixture(self):
         doc = rp.load_doc(ROOT / "tests/fixtures/report-fixture.json")
-        data = rp.build_data([doc], None, "Judul Uji", "Sub")
-        # 17 = 16 baris lama + 1 baris L3 reportable (F42: bucket TERBUKTI)
+        data = rp.build_data([doc], None, "Test Title", "Sub")
+        # 17 = 16 old rows + 1 reportable L3 row (F42: PROVEN bucket)
         self.assertEqual(data["total_findings"], 17)
         self.assertEqual(data["reportable_count"], 1)
         self.assertEqual(data["by_severity"], [0, 1, 0, 6, 10])
-        # kategori (dari baris confirmed): AMAN, MISC, SURFACE ada
+        # categories (from confirmed rows): CLEAR, MISC, SURFACE present
         names = {c["name"] for c in data["categories"]}
-        self.assertTrue({"AMAN", "MISC", "SURFACE"} <= names)
-        # baris unconfirmed keluar dari kategori -> section tersendiri
+        self.assertTrue({"CLEAR", "MISC", "SURFACE"} <= names)
+        # unconfirmed rows leave the categories -> their own section
         self.assertEqual(len(data["unconfirmed"]), 2)
         self.assertTrue(all(u["title"] not in
                             {f["title"] for c in data["categories"]
@@ -98,7 +98,7 @@ class BuildDataTest(unittest.TestCase):
 
 
 class DensityTest(unittest.TestCase):
-    """F18 — metrik kepadatan run (temuan/detik/request)."""
+    """F18 — run density metrics (findings/second/request)."""
 
     def test_density_computed(self):
         rows = [{"verdict": 3}, {"verdict": 1}, {"verdict": 0}]
@@ -123,7 +123,7 @@ class DensityTest(unittest.TestCase):
         out = rp.precision_per_tool(rows, {"t": 2})
         self.assertEqual(out[0]["requests"], 2)
         self.assertEqual(out[0]["findings_per_request"], "1.00")
-        # tanpa data request -> em-dash, tidak crash
+        # without request data -> em dash, no crash
         out2 = rp.precision_per_tool(rows, {})
         self.assertEqual(out2[0]["requests"], "—")
 
@@ -137,7 +137,7 @@ class DensityTest(unittest.TestCase):
                              "severity": "low", "verdict": 1,
                              "verdict_tag": "L1 SUSPECTED - LEAD",
                              "id": "x"}]}
-        data = rp.build_data([doc], None, "Judul", "Sub")
+        data = rp.build_data([doc], None, "Title", "Sub")
         self.assertEqual(data["density"]["requests"], 3)
         self.assertEqual(data["density"]["elapsed_s"], 1.5)
         self.assertAlmostEqual(data["density"]["findings_per_request"], 0.33)
@@ -150,23 +150,23 @@ class DensityTest(unittest.TestCase):
                              "severity": "low", "verdict": 1,
                              "verdict_tag": "L1 SUSPECTED - LEAD",
                              "id": "fq", "family_quorum": 3}]}
-        data = rp.build_data([doc], None, "Judul", "Sub")
+        data = rp.build_data([doc], None, "Title", "Sub")
         self.assertIn("FAO family quorum", data["executive_summary"])
         self.assertIn("1 findings are confirmed across 3 header-family tools",
                       data["executive_summary"])
-        # tanpa family quorum -> kalimat tidak muncul
+        # without a family quorum -> the sentence does not appear
         doc2 = {"ok": True, "data": {"run": "x"}, "requests": 0,
                 "findings": [{"tool": "t", "title": "x", "severity": "low",
                               "verdict": 0, "verdict_tag": "L0 OBSERVED - LEAD",
                               "id": "y"}]}
-        data2 = rp.build_data([doc2], None, "Judul", "Sub")
+        data2 = rp.build_data([doc2], None, "Title", "Sub")
         self.assertNotIn("family quorum", data2["executive_summary"])
 
 
 class PlainLanguageTest(unittest.TestCase):
-    """F42 — lapisan bahasa awam: bucket DIPETAKAN deterministik dari
-    ladder/status (tanpa penilaian di luar bukti). Pembaca awam langsung
-    tahu mana yang valid, mana yang masih petunjuk, mana yang gagal dinilai."""
+    """F42 — plain-language layer: buckets are MAPPED deterministically from the
+    ladder/status (no judgement beyond the evidence). Lay readers can tell
+    right away what is valid, what is still a lead, and what could not be assessed."""
 
     def test_mapping_by_verdict_and_status(self):
         self.assertEqual(rp.plain_status({"verdict": 4, "status": "confirmed"}), "proven")
@@ -176,7 +176,7 @@ class PlainLanguageTest(unittest.TestCase):
         self.assertEqual(rp.plain_status({"verdict": 0, "status": "confirmed"}), "clean")
         self.assertEqual(rp.plain_status({"verdict": 0, "status": "unconfirmed"}), "unassessed")
         self.assertEqual(rp.plain_status({"verdict": -1, "status": "false-positive"}), "filtered")
-        # L-x menang di atas status apa pun
+        # L-x wins over any status
         self.assertEqual(rp.plain_status({"verdict": -1, "status": "confirmed"}), "filtered")
 
     def test_build_data_counts_sum_and_fields(self):
@@ -197,12 +197,12 @@ class PlainLanguageTest(unittest.TestCase):
                           pc["unassessed"]), (1, 1, 1, 1))
         self.assertIn("1 PROVEN", data["bottom_line"])
         self.assertIn("Only PROVEN status", data["bottom_line"])
-        # panduan membawa angka + makna; urutan stabil
+        # the guide carries counts + meaning; stable order
         self.assertEqual([g["key"] for g in data["plain_guide"]],
                          ["proven", "check", "clean", "unassessed", "filtered"])
         self.assertTrue(all("meaning" in g and "label" in g
                             for g in data["plain_guide"]))
-        # tiap temuan kategori membawa label + kalimat artinya
+        # every category finding carries a label + a meaning sentence
         f0 = data["categories"][0]["findings"][0]
         self.assertEqual(f0["plain_label"], "PROVEN")
         self.assertIn("repeatable evidence", f0["plain_why"])
@@ -219,16 +219,16 @@ class PlainLanguageTest(unittest.TestCase):
 @unittest.skipUnless(
     TYPST_OK, "typst not available (SECAI_TYPST / tools/bin / PATH)")
 class RenderTest(unittest.TestCase):
-    """Render end-to-end via typst — butuh fixture findings.json."""
+    """End-to-end render via typst — needs the findings.json fixture."""
 
-    def _render(self, docs, compare=None, title="Judul Uji #1 $x [y]"):
+    def _render(self, docs, compare=None, title="Test Title #1 $x [y]"):
         with tempfile.TemporaryDirectory() as td:
             out = Path(td) / "r.pdf"
             args = ["--findings", str(docs[0]), "--out", str(out),
                     "--title", title]
             if compare:
                 args += ["--compare", str(compare)]
-            # panggil main() via subprocess-free path: pakai sys.argv trick
+            # call main() on a subprocess-free path: use the sys.argv trick
             old_argv = sys.argv
             sys.argv = ["report_pdf.py"] + args
             try:
@@ -246,11 +246,11 @@ class RenderTest(unittest.TestCase):
         self.assertGreater(len(pdf), 10_000)
 
     def test_render_plain_language_layer(self):
-        """F42: kotak 'Cara membaca' + status awam + kalimat artinya
-        benar-benar muncul di PDF."""
+        """F42: the 'How to read' box + plain status + meaning sentences
+        really appear in the PDF."""
         import fitz
         f = ROOT / "tests/fixtures/report-fixture.json"
-        pdf = self._render([f], title="Lapisan Awam Uji")
+        pdf = self._render([f], title="Plain Layer Test")
         d = fitz.open(stream=pdf, filetype="pdf")
         txt = chr(10).join(d[i].get_text() for i in range(d.page_count))
         d.close()
@@ -258,22 +258,22 @@ class RenderTest(unittest.TestCase):
         for label in ("PROVEN", "NEEDS CHECKING", "CLEAN",
                       "CANNOT BE ASSESSED", "FILTERED"):
             self.assertIn(label, txt)
-        self.assertIn("Baris bawah:", txt)
-        self.assertIn("Artinya:", txt)
+        self.assertIn("Bottom line:", txt)
+        self.assertIn("Meaning:", txt)
 
     def test_render_includes_density_section(self):
         import fitz
         f = ROOT / "tests/fixtures/report-fixture.json"
-        pdf = self._render([f], title="Kepadatan Uji")
+        pdf = self._render([f], title="Density Test")
         d = fitz.open(stream=pdf, filetype="pdf")
         txt = "\n".join(d[i].get_text() for i in range(d.page_count))
         d.close()
-        self.assertIn("Metrik Kepadatan Run", txt)
-        self.assertIn("Temuan / request", txt)
-        self.assertIn("Temuan / detik", txt)
+        self.assertIn("Run Density Metrics", txt)
+        self.assertIn("Findings / request", txt)
+        self.assertIn("Findings / second", txt)
 
     def test_render_with_nasty_strings(self):
-        # karakter markup typst di judul/deskripsi tidak boleh merusak render
+        # typst markup characters in the title/description must not break the render
         nasty = "#*$[]<>\\~\"'"
         with tempfile.TemporaryDirectory() as td:
             p = Path(td) / "n.json"
@@ -289,7 +289,7 @@ class RenderTest(unittest.TestCase):
                  "family_quorum": 3,
                  "family_sources": ["a", "b", "c"]},
             ]}), encoding="utf-8")
-            self._render([p], title=f"Uji {nasty}")
+            self._render([p], title=f"Test {nasty}")
 
     def test_render_family_quorum_badge(self):
         import fitz
@@ -309,7 +309,7 @@ class RenderTest(unittest.TestCase):
                                     "csp-analyzer",
                                     "http-security-headers"]},
             ]}), encoding="utf-8")
-            pdf = self._render([p], title="Family Quorum Uji")
+            pdf = self._render([p], title="Family Quorum Test")
             d = fitz.open(stream=pdf, filetype="pdf")
             txt = "\n".join(d[i].get_text() for i in range(d.page_count))
             d.close()
@@ -318,14 +318,14 @@ class RenderTest(unittest.TestCase):
             self.assertIn("banner-posture", txt)
 
     def test_threat_model_render(self):
-        """F74: --threat-model opsional — konteks pemilik muncul di PDF;
-        tanpa flag → tidak ada blok (dan file hilang = peringatan, bukan
+        """F74: optional --threat-model — the owner context appears in the PDF;
+        without the flag → no block (and a missing file = a warning, not an
         error)."""
         import fitz
         with tempfile.TemporaryDirectory() as td:
             tmf = Path(td) / "threat_model.md"
             tmf.write_text(
-                "# Threat model: Lab Uji\n\n"
+                "# Threat model: Test Lab\n\n"
                 "## Where untrusted input enters\nHTTP API.\n\n"
                 "## How you rate severity\nDoS medium.\n",
                 encoding="utf-8")
@@ -335,27 +335,27 @@ class RenderTest(unittest.TestCase):
             try:
                 out = Path(td) / "r.pdf"
                 sys.argv = ["report_pdf.py", "--findings", str(f),
-                            "--out", str(out), "--title", "TM Uji",
+                            "--out", str(out), "--title", "TM Test",
                             "--threat-model", str(tmf)]
                 self.assertEqual(rp.main(), 0)
                 doc = fitz.open(str(out))
                 full = " ".join("".join(pg.get_text() for pg in doc).split())
                 doc.close()
-                # teks PDF dibungkus typst — bandingkan setelah normalisasi
-                self.assertIn("Threat model program", full)
-                self.assertIn("Threat model: Lab Uji", full)
+                # PDF text is wrapped by typst — compare after normalisation
+                self.assertIn("Program threat model", full)
+                self.assertIn("Threat model: Test Lab", full)
                 self.assertIn("How you rate severity", full)
-                self.assertIn("tidak mengubah klasifikasi", full)
+                self.assertIn("does not change the classification", full)
 
-                # tanpa flag → blok tidak dirender
+                # without the flag → the block is not rendered
                 out2 = Path(td) / "r2.pdf"
                 sys.argv = ["report_pdf.py", "--findings", str(f),
-                            "--out", str(out2), "--title", "TM Tanpa"]
+                            "--out", str(out2), "--title", "TM Without"]
                 self.assertEqual(rp.main(), 0)
                 doc2 = fitz.open(str(out2))
                 full2 = " ".join("".join(pg.get_text() for pg in doc2).split())
                 doc2.close()
-                self.assertNotIn("Threat model program", full2)
+                self.assertNotIn("Program threat model", full2)
             finally:
                 sys.argv = old_argv
 
@@ -374,16 +374,16 @@ class RenderTest(unittest.TestCase):
                      "category": "MISC", "safety_class": "read-only"}
                     for i, t in ids]}), encoding="utf-8")
                 return p
-            old = mkdoc("old.json", [("a", "lama1"), ("b", "lama2")])
-            new = mkdoc("new.json", [("a", "lama1"), ("c", "baru3")])
-            pdf = self._render([new], compare=old, title="Delta Uji")
+            old = mkdoc("old.json", [("a", "old1"), ("b", "old2")])
+            new = mkdoc("new.json", [("a", "old1"), ("c", "new3")])
+            pdf = self._render([new], compare=old, title="Delta Test")
             import fitz
             d = fitz.open(stream=pdf, filetype="pdf")
             txt = "\n".join(d[i].get_text() for i in range(d.page_count))
             d.close()
             self.assertIn("Retest Delta", txt)
-            self.assertIn("Terbukti diperbaiki", txt)
-            self.assertIn("Baru muncul", txt)
+            self.assertIn("Proven fixed", txt)
+            self.assertIn("Newly appeared", txt)
 
     def test_determinism_same_page_count_and_hash(self):
         f = ROOT / "tests/fixtures/report-fixture.json"
@@ -399,19 +399,19 @@ class RenderTest(unittest.TestCase):
 @unittest.skipUnless(
     TYPST_OK, "typst not available (SECAI_TYPST / tools/bin / PATH)")
 class ExposureRenderTest(RenderTest):
-    """F54 — temuan bundle-exposure ter-render jadi PDF client dgn
-    lapisan bahasa awam (alur docs/EXPOSURE-AUDIT.md)."""
+    """F54 — bundle-exposure findings are rendered into a client PDF with
+    the plain-language layer (the docs/EXPOSURE-AUDIT.md flow)."""
 
     def test_render_exposure_findings(self):
         import fitz
         f = ROOT / "scratch" / "exposure-client-demo.json"
         if not f.exists():
-            self.skipTest("fixture exposure demo tidak ada")
-        pdf = self._render([f], title="Exposure Uji Render")
+            self.skipTest("demo exposure fixture not present")
+        pdf = self._render([f], title="Exposure Render Test")
         d = fitz.open(stream=pdf, filetype="pdf")
         txt = chr(10).join(d[i].get_text() for i in range(d.page_count))
         d.close()
-        self.assertIn("Baris bawah", txt)
+        self.assertIn("Bottom line", txt)
         self.assertIn("How to read this report", txt)
         self.assertIn("bundle-exposure", txt)
 

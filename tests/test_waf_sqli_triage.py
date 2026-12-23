@@ -1,8 +1,8 @@
-"""test_waf_sqli_triage — triase OFFLINE log WAF utk kampanye SQLi
+"""test_waf_sqli_triage — OFFLINE triage of WAF logs for SQLi campaigns
 (#0461), zero network.
 
-Fixture = audit log ModSecurity sintetis + JSONL generik dari
-spesifikasi internal (UNION SELECT, OR 1=1, SLEEP/BENCHMARK).
+Fixture = synthetic ModSecurity audit log + generic JSONL from the
+internal specification (UNION SELECT, OR 1=1, SLEEP/BENCHMARK).
 """
 from __future__ import annotations
 
@@ -138,7 +138,7 @@ def test_blocked_403_no_bypass(tmp_path):
     assert "waf-bypass-possible" not in _checks(out)
 
 
-# ------------------------------------------------------- kampanye
+# ------------------------------------------------------- campaigns
 def test_campaign_threshold(tmp_path):
     text = "".join(
         _tx(f"bb{i:02d}", "10.0.0.13",
@@ -196,20 +196,20 @@ def test_json_waf_aws_shape(tmp_path):
 
 # ------------------------------------------------------- fail-closed
 def test_missing_file_exit2():
-    rc, out, err = _run("--log", "TIDAK-ADA.log")
+    rc, out, err = _run("--log", "MISSING.log")
     assert rc == 2 and out is None
 
 
 def test_unknown_format_exit2(tmp_path):
     p = tmp_path / "waf.log"
-    p.write_text("baris biasa bukan log\n" * 3, encoding="utf-8")
+    p.write_text("ordinary line, not a log\n" * 3, encoding="utf-8")
     rc, out, err = _run("--log", str(p))
     assert rc == 2 and "zero WAF JSON events" in err
 
 
 def test_unparsed_recorded(tmp_path):
     text = _tx("dd1", "10.0.0.15", "/x") \
-        + "--zz9-B--\nbaris aneh tanpa transaksi aktif\n"
+        + "--zz9-B--\nstray line without an active transaction\n"
     f = _file(tmp_path, text)
     _, out, _ = _run("--log", str(f))
     assert isinstance(out["meta"]["unparsed"], list)

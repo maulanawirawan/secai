@@ -1,18 +1,18 @@
-"""Test F75d — canary differensial soft-404 (robots/sitemap/well-known).
+"""Test F75d — differential soft-404 canary (robots/sitemap/well-known).
 
-Strategi A (differensial kontrol): 1 canary GET path sengaja-tak-ada
-HANYA bila resource menjawab 200. Yang dikunci (pola sama utk 3 skill):
-  - canary 200 + body identik = wildcard-200 TERBUKTI:
-      * resource HTML -> tetap unconfirmed (bukti deterministik di desc);
-      * resource non-HTML -> lead DITOLAK L-x (status false-positive,
-        verdict -1, kategori FP-ELIMINATED) — kontrak validate lolos;
-  - canary 4xx -> lead dipertahankan + catatan "SPECIFIC";
-  - canary 4xx pada HTML -> tetap unconfirmed + catatan spesifik;
-  - canary gagal jaringan / beda konten -> tanpa kesimpulan;
-  - tanpa canary (result tanpa kunci) -> perilaku lama utuh
+Strategy A (differential control): 1 canary GET to a deliberately missing path
+ONLY when the resource answers 200. Locked in (same pattern for the 3 skills):
+  - canary 200 + identical body = wildcard-200 PROVEN:
+      * HTML resource -> stays unconfirmed (deterministic evidence in desc);
+      * non-HTML resource -> lead REJECTED L-x (status false-positive,
+        verdict -1, category FP-ELIMINATED) — the validate contract passes;
+  - canary 4xx -> lead kept + "SPECIFIC" note;
+  - canary 4xx on HTML -> stays unconfirmed + a specific note;
+  - canary network failure / different content -> no conclusion;
+  - no canary (result without the key) -> old behaviour unchanged
     (backward compat, meta.requests = 1);
-  - meta.requests = 2 saat canary jalan;
-  - canary path beda per skill (kontrol independen, tanpa cache bentrok).
+  - meta.requests = 2 when the canary runs;
+  - a different canary path per skill (independent control, no cache clashes).
 """
 from __future__ import annotations
 
@@ -29,8 +29,8 @@ import sitemap_disclosure_checker as smc  # noqa: E402
 import well_known_exposure_checker as wkc  # noqa: E402
 from findings import validate_finding  # noqa: E402
 
-URL = "https://contoh.example/robots.txt"
-HTML = "<!doctype html><html><body>halaman</body></html>"
+URL = "https://sample.example/robots.txt"
+HTML = "<!doctype html><html><body>page</body></html>"
 ROBOTS = "User-agent: *\nDisallow: /admin/\n"
 
 
@@ -65,10 +65,10 @@ class CanaryRobotsTest(unittest.TestCase):
         self.assertEqual(f["category"], "FP-ELIMINATED")
         self.assertIn("IDENTICAL body", f["description"])
         self.assertEqual(meta["canary"], "wildcard-proven")
-        # tidak ada lead yang tersisa dari skill ini
+        # no leads remain from this skill
         self.assertIsNone(one(rows, "exposes resource: 1 GET"))
 
-    def test_nonhtml_plus_canary_404_lead_diperkuat(self):
+    def test_nonhtml_plus_canary_404_strengthens_lead(self):
         res = {"status": 200, "headers": {"content-type": "text/plain"},
                "body": ROBOTS, "canary": {"status": 404, "body": ""}}
         rows, meta = rbt.audit(URL, res)
@@ -99,7 +99,7 @@ class CanaryRobotsTest(unittest.TestCase):
     def test_canary_different_content_inconclusive(self):
         res = {"status": 200, "headers": {"content-type": "text/plain"},
                "body": ROBOTS, "canary": {"status": 200,
-                                          "body": "<html>beda</html>"}}
+                                          "body": "<html>different</html>"}}
         rows, meta = rbt.audit(URL, res)
         f = one(rows, "exposes resource: 1 GET")
         self.assertEqual(f["verdict"], 1)
@@ -123,7 +123,7 @@ class CanaryRobotsTest(unittest.TestCase):
 
 
 class CanaryFamilyTest(unittest.TestCase):
-    """Pola sama di sitemap + well-known; canary path beda per skill."""
+    """Same pattern in sitemap + well-known; a different canary path per skill."""
 
     def _skills(self):
         return ((smc, "sitemap"), (wkc, "wellknown"))
@@ -134,7 +134,7 @@ class CanaryFamilyTest(unittest.TestCase):
                    "headers": {"content-type": "text/plain"},
                    "body": "data", "canary": {"status": 200,
                                               "body": "data"}}
-            rows, meta = mod.audit(f"https://contoh.example/{tag}", res)
+            rows, meta = mod.audit(f"https://sample.example/{tag}", res)
             f = one(rows, "REJECTED")
             self.assertIsNotNone(f, tag)
             self.assertEqual(f["verdict"], -1, tag)
@@ -145,14 +145,14 @@ class CanaryFamilyTest(unittest.TestCase):
     def test_canary_path_unique_per_skill(self):
         paths = {rbt.CANARY_PATH, smc.CANARY_PATH, wkc.CANARY_PATH}
         self.assertEqual(len(paths), 3,
-                         "canary path wajib unik per skill (kontrol "
-                         "independen)")
+                         "canary paths must be unique per skill (independent "
+                         "control)")
         for pth in paths:
             self.assertTrue(pth.startswith("/.cx-canary-"))
             self.assertTrue(pth.endswith(".txt"))
 
     def test_safety_class_bounded(self):
-        # kelas = kontrak registry (bukan meta audit — itu diisi main())
+        # class = registry contract (not the audit meta — main() fills that in)
         import json
         reg = json.loads((ROOT / "skills" / "registry.json")
                          .read_text(encoding="utf-8"))

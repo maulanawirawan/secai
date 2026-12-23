@@ -1,7 +1,7 @@
 """Test spring_actuator_surface — ZERO network, probe mocked.
 
-Kontrak: /actuator 200 + _links -> medium; env 200 + propertySources ->
-high; heapdump 200 + octet-stream -> high; 401 = terlindungi clean;
+Contract: /actuator 200 + _links -> medium; env 200 + propertySources ->
+high; heapdump 200 + octet-stream -> high; 401 = protected, clean;
 network fail -> fail-closed.
 """
 from __future__ import annotations
@@ -58,7 +58,7 @@ class SpringActuatorSurfaceTest(unittest.TestCase):
         self.assertTrue(all(r["verdict"] == 0 for r in rows))
 
     def test_wrong_body_zero_fp(self):
-        # 200 tapi tanpa marker _links -> tidak diklaim
+        # 200 but without the _links marker -> not claimed
         rows, meta = sa.audit("https://t.example", [
             res("/actuator", 200, "<html>some page</html>"),
             res("/actuator/env", 200, "{}"),

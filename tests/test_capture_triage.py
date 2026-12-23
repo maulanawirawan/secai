@@ -1,10 +1,10 @@
 """Test capture_triage — ZERO network, HAR mocked in-memory.
 
 Contracts locked in:
-  - rantai redirect >= 3 hop = sinyal;
-  - POST lintas domain + kredensial di URL = high;
-  - zero-FP: capture satu halaman same-host https = clean;
-  - fail-closed: bukan HAR -> error (exit 2 via main).
+  - redirect chains >= 3 hops = signal;
+  - cross-domain POST + credentials in the URL = high;
+  - zero-FP: a same-host https single-page capture = clean;
+  - fail-closed: not a HAR -> error (exit 2 via main).
 """
 from __future__ import annotations
 
@@ -32,19 +32,19 @@ def _entry(url: str, method: str = "GET", status: int = 200,
 
 HAR_CLEAN = {
     "log": {"entries": [
-        _entry("https://toko.example.id/"),
-        _entry("https://toko.example.id/app.js", mime="application/javascript"),
-        _entry("https://toko.example.id/api/cart"),
+        _entry("https://shop.example.id/"),
+        _entry("https://shop.example.id/app.js", mime="application/javascript"),
+        _entry("https://shop.example.id/api/cart"),
     ]}
 }
 
 HAR_RISKY = {
     "log": {"entries": [
-        _entry("http://iklan.example.net/ad",
+        _entry("http://ads.example.net/ad",
                redirect="https://bit.ly/next"),
-        _entry("https://bit.ly/next", redirect="https://login.toko.example.id/x"),
-        _entry("https://login.toko.example.id/x",
-               redirect="https://toko.example.id/"),
+        _entry("https://bit.ly/next", redirect="https://login.shop.example.id/x"),
+        _entry("https://login.shop.example.id/x",
+               redirect="https://shop.example.id/"),
         _entry("http://phish.example.org/collect?email=a@b.c&password=x",
                method="POST"),
         _entry("https://tracker.example.com/px.gif", mime="image/gif", size=44),
@@ -69,7 +69,7 @@ class ScoringTest(unittest.TestCase):
         res = ct.triage_har(HAR_CLEAN, "clean.har")
         self.assertEqual(res["severity"], "info")
         self.assertTrue(res["clean"])
-        self.assertEqual(res["first_party"], "toko.example.id")
+        self.assertEqual(res["first_party"], "shop.example.id")
 
     def test_risky_capture_flags_all_expected_signals(self):
         res = ct.triage_har(HAR_RISKY, "risk.har")

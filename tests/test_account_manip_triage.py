@@ -1,9 +1,9 @@
-"""test_account_manip_triage — triase manipulasi akun Windows Security
+"""test_account_manip_triage — triage of Windows Security account manipulation
 (#0562, T1098), zero network.
 
-Fixture = ekspor XML sintetis 4720/4724/4728/4732/4756/4738/4765/4766/
-5136. Pembagian ranah diuji: 4624/4625 (win_logon_triage/win_auth_triage)
-dan 4662 (dcsync_triage, blok ini) tidak diduplikasi.
+Fixture = synthetic XML exports of 4720/4724/4728/4732/4756/4738/4765/4766/
+5136. The scope split is tested: 4624/4625 (win_logon_triage/win_auth_triage)
+and 4662 (dcsync_triage, this batch) are not duplicated.
 """
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ def _findings(out, check):
     return [x for x in out["findings"] if x["check"] == check]
 
 
-# ------------------------------------------------------- grup ber-hak
+# ------------------------------------------------------- privileged groups
 def test_group_priv_add(tmp_path):
     ev = _ev(4728, SubjectUserName="CORP\\admin",
              MemberName="CN=jdoe,CN=Users,DC=corp,DC=local",
@@ -92,7 +92,7 @@ def test_allow_group_and_member_anti_fp(tmp_path):
     assert rc2 == 0 and out2["findings"] == []
 
 
-# ------------------------------------------------------- korelasi
+# ------------------------------------------------------- correlation
 def test_created_then_privileged(tmp_path):
     evs = (_ev(4720, time="2026-03-18T01:00:00.000Z",
                SubjectUserName="CORP\\admin", TargetUserName="bdoor"),
@@ -114,7 +114,7 @@ def test_created_then_priv_window_excluded(tmp_path):
     rc, out, err = _run("--log", str(_file(tmp_path, *evs)), "--json",
                         "--correlate-minutes", "60")
     assert _findings(out, "created-then-priv") == []
-    assert len(_findings(out, "group-priv-add")) == 1  # tetap LEAD
+    assert len(_findings(out, "group-priv-add")) == 1  # still a LEAD
 
 
 # ------------------------------------------------------- SID history
@@ -126,7 +126,7 @@ def test_sid_history_add(tmp_path):
     assert len(f) == 2 and all(x["severity"] == "high" for x in f)
 
 
-# ------------------------------------------------------- atribut/reset
+# ------------------------------------------------------- attributes/reset
 def test_account_attr_suspicious(tmp_path):
     ev = _ev(4738, SubjectUserName="CORP\\a", TargetUserName="bob",
              ChangedAttributes=(
@@ -160,7 +160,7 @@ def test_5136_adminsdholder(tmp_path):
                         "--fail-on", "medium", "--json")
     f = _findings(out, "ds-adminsdholder-mod")
     assert len(f) == 1 and f[0]["severity"] == "medium"
-    # objek DS lain tidak ditandai
+    # other DS objects are not flagged
     ev2 = _ev(5136, SubjectUserName="CORP\\a",
               ObjectDN="CN=SomeApp,CN=Users,DC=corp,DC=local",
               AttributeLDAPDisplayName="description")

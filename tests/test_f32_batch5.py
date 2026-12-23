@@ -3,11 +3,11 @@
 
 ZERO external network (lab 127.0.0.1 + mock). Locked in:
   - rce-marker: fake-shell lab — `127.0.0.1; echo <token>` -> output
-    echo (L3 critical); kontrol safe menolak separator; FP-guard
-    strict/safe-ikut-lolos -> L0;
-  - console-exposure: signature isi; halaman login generik bukan lead;
-  - xmlrpc-surface: methodResponse = L2; 404 = AMAN;
-  - header-reflection: canary + perubahan respons = L2; identik = L0.
+    echo (L3 critical); the safe control rejects separators; FP guard
+    strict/safe-also-passes -> L0;
+  - console-exposure: content signature; a generic login page is not a lead;
+  - xmlrpc-surface: methodResponse = L2; 404 = CLEAR;
+  - header-reflection: canary + response change = L2; identical = L0.
 """
 from __future__ import annotations
 

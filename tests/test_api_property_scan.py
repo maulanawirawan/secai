@@ -1,8 +1,8 @@
-"""test_api_property_scan — audit statis eksposur properti API (#0392),
+"""test_api_property_scan — static audit of API property exposure (#0392),
 zero network.
 
-Fixture = tangkapan respons API sintetis dari spesifikasi taksonomi
-sensitivitas (critical/high/medium/low) + allowlist + kandidat
+Fixture = synthetic API response captures from the sensitivity taxonomy
+specification (critical/high/medium/low) + allowlist + candidate
 mass-assignment.
 """
 from __future__ import annotations
@@ -67,8 +67,8 @@ def test_taxonomy_severity():
 
 
 def test_no_false_positive_on_lookalike_words():
-    # 'role' TIDAK boleh kena 'console'/'enrolled'; 'age' TIDAK kena
-    # 'page'; 'admin' TIDAK kena 'domain'
+    # 'role' must NOT hit 'console'/'enrolled'; 'age' must NOT hit
+    # 'page'; 'admin' must NOT hit 'domain'
     assert aps.classify_property("console") is None
     assert aps.classify_property("enrolled") is None
     assert aps.classify_property("page") is None
@@ -82,7 +82,7 @@ def test_benign_pagination_token_skipped():
     assert aps.classify_property("paginationToken") is None
 
 
-# ------------------------------------------------------- pemindaian
+# ------------------------------------------------------- scanning
 def test_walk_finds_nested_properties():
     result = aps.scan([("/api/v1/users/123", RESP)], {}, None)
     props = {f["property"]: f["severity"]
@@ -92,10 +92,10 @@ def test_walk_finds_nested_properties():
     assert props["profile.ssn"] == "high"
     assert props["payment.creditCardNumber"] == "high"
     assert props["phone"] == "low"
-    # teks biasa tidak dilaporkan
+    # plain text is not reported
     assert "username" not in props
     assert "pagination.next_token" not in props
-    # hasil terurut deterministik
+    # results are sorted deterministically
     keys = [(f["type"], f["path"], f["property"])
             for f in result["findings"]]
     assert keys == sorted(keys)
@@ -106,9 +106,9 @@ def test_allowlist_filters_expected_fields():
     result = aps.scan([("/api/v1/users/123", RESP)], exp, None)
     props = {f["property"] for f in result["findings"]
              if f["type"] == "property-exposure"}
-    # phone ada di allowlist -> tidak dilaporkan
+    # phone is on the allowlist -> not reported
     assert "phone" not in props
-    # ssn di luar allowlist -> dilaporkan
+    # ssn is outside the allowlist -> reported
     assert "profile.ssn" in props
 
 
@@ -131,13 +131,13 @@ def test_jsonl_envelope_and_plain(tmp_path):
         p.read_text(encoding="utf-8"), "cap.jsonl"), {}, None)
     paths = {f["path"] for f in result["findings"]}
     assert "/api/v1/users/123" in paths
-    assert "/api/v1/ping" not in paths  # respons ping bersih
+    assert "/api/v1/ping" not in paths  # clean ping response
 
 
 def test_cli_end_to_end(tmp_path):
     p = tmp_path / "resp.json"
     p.write_text(json.dumps(RESP), encoding="utf-8")
-    out = tmp_path / "temuan.json"
+    out = tmp_path / "findings.json"
     rc, payload = _run("--file", str(p), "--out", str(out))
     assert rc == 0
     assert payload["schema"] == "secai.api-property-scan/1"
@@ -149,8 +149,8 @@ def test_cli_fail_closed(tmp_path):
     rc, _ = _run()
     assert rc == 2
     bad = tmp_path / "bad.json"
-    bad.write_text("{ini not json", encoding="utf-8")
+    bad.write_text("{this is not json", encoding="utf-8")
     rc, _ = _run("--file", str(bad))
     assert rc == 2
-    rc, _ = _run("--file", str(tmp_path / "hilang.json"))
+    rc, _ = _run("--file", str(tmp_path / "missing.json"))
     assert rc == 2

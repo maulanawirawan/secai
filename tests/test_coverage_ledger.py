@@ -1,8 +1,8 @@
 """Test coverage_ledger — ZERO network, scope + findings mocked.
 
-Kontrak: temuan di luar scope -> oos-target-hit high; coverage < ambang
--> coverage-thin; semua in-scope + full coverage -> clean zero-FP;
-wildcard scope *.example; fail-closed scope/targets kosong.
+Contract: findings outside the scope -> oos-target-hit high; coverage < threshold
+-> coverage-thin; everything in scope + full coverage -> clean zero-FP;
+wildcard scope *.example; empty scope/targets fail-closed.
 """
 from __future__ import annotations
 
@@ -64,13 +64,13 @@ class CoverageLedgerTest(unittest.TestCase):
             self.assertIn("oos-target-hit", d["signals"])
             self.assertIn("evil.example.net", d["evidence"]["oos-hosts"])
             self.assertEqual(d["out_of_scope"], ["evil.example.net"])
-            # coverage 3/3 scope host tercover -> tidak thin
+            # coverage 3/3 scope hosts covered -> not thin
             self.assertNotIn("coverage-thin", d["signals"])
-            self.assertEqual(d["severity"], "low")  # 1 sinyal = low
+            self.assertEqual(d["severity"], "low")  # 1 signal = low
 
     def test_oos_plus_thin_high(self):
-        # scope 4 host (1 tak tersentuh) + 1 OOS + min-ratio 0.9 ->
-        # ratio 3/4 = 0.75 < 0.9 -> 2 sinyal = medium
+        # 4 scope hosts (1 untouched) + 1 OOS + min-ratio 0.9 ->
+        # ratio 3/4 = 0.75 < 0.9 -> 2 signals = medium
         scope = "example.com\n*.corp.example\nhttps://api.example.com/v2\nunused.scope.example\n"
         with tempfile.TemporaryDirectory() as td:
             d = self._run(Path(td), FINDINGS_OOS,

@@ -1,9 +1,9 @@
-"""Zero network — test cspm_finding_ingest (ingest temuan CSPM eksternal).
+"""Zero network — test cspm_finding_ingest (ingest of external CSPM findings).
 
-Fixture dibangun inline mengikuti format Prowler flat JSON / Prowler OCSF
-JSONL / struktur laporan ScoutSuite; perilaku normalize-dedup-sort diuji
-terhadap kernel spesifikasi internal (id = sha256(resource|check), FAIL saja,
-urut severity). No network requests.
+Fixtures are built inline in the Prowler flat JSON / Prowler OCSF
+JSONL / ScoutSuite report formats; normalise-dedup-sort behaviour is tested
+against the internal specification kernel (id = sha256(resource|check), FAIL only,
+sorted by severity). No network requests.
 """
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ def _flat(**kw) -> dict:
             "Severity": "high", "Status": "FAIL", "Provider": "aws",
             "AccountId": "111", "Region": "us-east-1",
             "ResourceType": "AwsS3Bucket", "ResourceId": "bucket-x",
-            "StatusExtended": "terbuka"}
+            "StatusExtended": "open"}
     base.update(kw)
     return base
 
@@ -44,7 +44,7 @@ class TestNormalizeStatus(unittest.TestCase):
             self.assertEqual(cfi._norm_status(s), "FAIL")
         for s in ("PASS", "ok", "compliant", "resolved"):
             self.assertEqual(cfi._norm_status(s), "PASS")
-        self.assertEqual(cfi._norm_status("entah"), "UNKNOWN")
+        self.assertEqual(cfi._norm_status("whatever"), "UNKNOWN")
         self.assertEqual(cfi._norm_status(None), "UNKNOWN")
 
 
@@ -72,7 +72,7 @@ class TestFlatIngest(unittest.TestCase):
             f1.unlink()
 
     def test_unrecognised_severity_rejected(self):
-        f1 = _tmpfile(json.dumps([_flat(Severity="TIDAK_ADA")]))
+        f1 = _tmpfile(json.dumps([_flat(Severity="NOT_THERE")]))
         try:
             findings, meta = cfi.ingest([f1])
             self.assertEqual(meta["rejected_severity"], 1)
@@ -145,7 +145,7 @@ class TestOcsfIngest(unittest.TestCase):
 
 
 class TestScoutSuite(unittest.TestCase):
-    def test_node_danger_warning_dikumpulkan(self):
+    def test_node_danger_warning_collected(self):
         report = {"aws": {"s3": {"findings": {
             "bucket_policy_grants_full_access": {
                 "level": "danger", "items": ["bucket-a", "bucket-b"],
@@ -154,7 +154,7 @@ class TestScoutSuite(unittest.TestCase):
             "logging_enabled": {
                 "level": "warning", "items": ["bucket-c"],
                 "description": "Logging not enabled"},
-            "bukan_finding": {"level": "danger", "items": None},
+            "not_a_finding": {"level": "danger", "items": None},
         }}}}
         f1 = _tmpfile(json.dumps(report))
         try:
@@ -179,7 +179,7 @@ class TestFailClosed(unittest.TestCase):
 
     def test_min_severity_invalid(self):
         with self.assertRaises(ValueError):
-            cfi.ingest([], min_severity="bukan")
+            cfi.ingest([], min_severity="not-a-level")
 
     def test_min_severity_filter(self):
         f1 = _tmpfile(json.dumps([_flat(Severity="low")]))
@@ -190,7 +190,7 @@ class TestFailClosed(unittest.TestCase):
             f1.unlink()
 
 
-class TestKontrakFindings(unittest.TestCase):
+class TestFindingsContract(unittest.TestCase):
     def test_finding_passes_validate_finding(self):
         f1 = _tmpfile(json.dumps([_flat()]))
         try:

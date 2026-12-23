@@ -1,9 +1,9 @@
-"""test_k8s_audit_triage — triase audit log kube-apiserver (#0205),
+"""test_k8s_audit_triage — kube-apiserver audit log triage (#0205),
 zero network.
 
-Fixture = event audit sintetis dari format audit kube-apiserver
-(verb, user, objectRef, responseStatus, requestObject) sesuai
-dokumentasi resmi Kubernetes.
+Fixture = synthetic audit events in the kube-apiserver audit format
+(verb, user, objectRef, responseStatus, requestObject) per the
+official Kubernetes documentation.
 """
 from __future__ import annotations
 
@@ -78,7 +78,7 @@ def test_pod_exec_detection(tmp_path):
             user={"username": "suspicious-sa"},
             objectRef={"resource": "pods", "subresource": "attach",
                        "namespace": "prod", "name": "api-7d9"}),
-        # gaya ringkas 'pods/exec'
+        # compact style 'pods/exec'
         _ev(auditID="E3", verb="create",
             user={"username": "other-sa"},
             objectRef={"resource": "pods/exec", "namespace": "dev",
@@ -107,7 +107,7 @@ def test_secret_access_get_vs_bulk(tmp_path):
     ]
     p = _tmp(tmp_path, "sec.jsonl", rows)
     rc, out, _ = _run(p)
-    # get (medium) dan list (high) beda kunci agregasi -> dua temuan
+    # get (medium) and list (high) have different aggregation keys -> two findings
     sa = [f for f in out["findings"] if f["type"] == "secret-access"]
     assert len(sa) == 2
     sevs = sorted(f["severity"] for f in sa)
@@ -236,7 +236,7 @@ def test_unparsed_and_fail_closed(tmp_path):
                  '{"user": {"username": "x"}}\n',
                  encoding="utf-8")
     rc, out, _ = _run(p)
-    # 1 valid + 2 unparsed (not json / tanpa verb)
+    # 1 valid + 2 unparsed (not json / no verb)
     assert rc == 0
     assert out["parsed"] == 1 and out["unparsed_count"] == 2
     assert "not json" in out["unparsed_sample"][0]

@@ -1,4 +1,4 @@
-"""Zero network — test ids_rule_lint (linter aturan Snort/Suricata).
+"""Zero network — test ids_rule_lint (Snort/Suricata rule linter).
 """
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import ids_rule_lint as il  # noqa: E402
 
 CLEAN = r'''
-# komentar header diabaikan
+# header comments are ignored
 
 alert tcp $HOME_NET any -> $EXTERNAL_NET 4444 (msg:"LOCAL Reverse Shell Port 4444"; flow:established,to_server; content:"|2f 62 69 6e 2f|"; sid:9000001; rev:1; classtype:trojan-activity; priority:1;)
 
@@ -31,7 +31,7 @@ def rule(**over) -> str:
 
 
 class TestParse(unittest.TestCase):
-    """Zero network — parser continuation, komentar, fail-closed."""
+    """Zero network — continuation parser, comments, fail-closed."""
 
     def test_clean_no_findings(self):
         fs, meta = il.lint_source(CLEAN, "local.rules")
@@ -53,7 +53,7 @@ class TestParse(unittest.TestCase):
         self.assertEqual(meta["unparsed_rules"], 1)
 
     def test_unclosed_brace_eof_block(self):
-        # continuation tanpa '(' sama sekali -> file-unparsed
+        # a continuation without any '(' -> file-unparsed
         fs, meta = il.lint_source("alert tcp a any -> b 80 \
 ", "x.rules")
         self.assertIn("file-unparsed", checks(fs))
@@ -76,7 +76,7 @@ class TestParse(unittest.TestCase):
 
 
 class TestChecks(unittest.TestCase):
-    """Zero network — cek per rule."""
+    """Zero network — per-rule checks."""
 
     def test_missing_sid(self):
         fs, _ = il.lint_source(
@@ -98,21 +98,21 @@ class TestChecks(unittest.TestCase):
         text = rule().replace("sid:9000010", "sid:42")
         fs, _ = il.lint_source(text, "x.rules")
         self.assertIn("sid-reserved", checks(fs))
-        # sid >= 100 tidak di-flag
+        # sid >= 100 is not flagged
         fs2, _ = il.lint_source(rule(), "x.rules")
         self.assertNotIn("sid-reserved", checks(fs2))
 
     def test_two_column_header_snort3(self):
-        # header protokol layanan Snort 3: alert http ( ... )
+        # Snort 3 service protocol header: alert http ( ... )
         fs, meta = il.lint_source(
             'alert http ( msg:"LOCAL UA"; flow:to_server,established; '
             'http_header:field user-agent; content:"HttpBrowser"; '
             'sid:9000030; rev:1;)', "x.rules")
-        # info nocase boleh ada (content campuran tanpa nocase)
+        # the nocase info may appear (mixed-case content without nocase)
         self.assertFalse([f for f in fs if f["severity"] in ("high", "medium")],
                          msg=str(fs))
         self.assertEqual(meta["rules"], 1)
-        # buffer http. pada proto http sah
+        # the http. buffer is valid on proto http
         fs2, _ = il.lint_source(
             'alert dns ( msg:"LOCAL DNS tunnel"; dns.query; content:"."; '
             'sid:9000031; rev:1;)', "x.rules")
@@ -141,7 +141,7 @@ class TestChecks(unittest.TestCase):
         text = rule().replace('content:"Eternal"; ', "")
         fs, _ = il.lint_source(text, "x.rules")
         self.assertIn("no-match", checks(fs))
-        # ja3.hash (Suricata) dianggap konten sah
+        # ja3.hash (Suricata) counts as valid content
         fs2, _ = il.lint_source(
             'alert tcp $HOME_NET any -> $EXTERNAL_NET any '
             '(msg:"LOCAL JA3"; ja3.hash; content:"72a589da"; sid:9000013; rev:1;)',
@@ -149,25 +149,25 @@ class TestChecks(unittest.TestCase):
         self.assertNotIn("no-match", checks(fs2))
 
     def test_buffer_proto_mismatch(self):
-        # dns.* pada proto icmp -> salah
+        # dns.* on proto icmp -> wrong
         fs, _ = il.lint_source(
             'alert icmp $HOME_NET any -> $EXTERNAL_NET any '
             '(msg:"LOCAL DNSwrong"; dns.query; content:"."; sid:9000014; rev:1;)',
             "x.rules")
         self.assertIn("buffer-proto-mismatch", checks(fs))
-        # dns.* pada udp sah
+        # dns.* on udp is valid
         fs2, _ = il.lint_source(
             'alert udp $HOME_NET any -> $EXTERNAL_NET 53 '
             '(msg:"LOCAL DNSok"; dns.query; content:"."; sid:9000015; rev:1;)',
             "x.rules")
         self.assertNotIn("buffer-proto-mismatch", checks(fs2))
-        # http.* pada udp -> salah
+        # http.* on udp -> wrong
         fs3, _ = il.lint_source(
             'alert udp a any -> b 80 (msg:"LOCAL HTTPwrong"; http.uri; '
             'content:"/x"; sid:9000016; rev:1;)', "x.rules")
         self.assertIn("buffer-proto-mismatch", checks(fs3))
 
-    def test_priority_janggal(self):
+    def test_priority_odd(self):
         text = rule().replace("rev:1;", "rev:1; priority:9;")
         fs, _ = il.lint_source(text, "x.rules")
         self.assertIn("priority-odd", checks(fs))
@@ -186,7 +186,7 @@ class TestChecks(unittest.TestCase):
             'alert tcp a any -> b 22 (msg:"LOCAL brf"; threshold:type both, '
             'track by_src, count 10; sid:9000018; rev:1;)', "x.rules")
         self.assertIn("threshold-broken", checks(fs))
-        # threshold lengkap tidak di-flag
+        # a complete threshold is not flagged
         fs2, _ = il.lint_source(
             'alert tcp a any -> b 22 (msg:"LOCAL brf"; threshold:type both, '
             'track by_src, count 10, seconds 60; sid:9000019; rev:1;)', "x.rules")
@@ -199,16 +199,16 @@ class TestChecks(unittest.TestCase):
         self.assertIn("any-any-open", checks(fs))
 
     def test_content_without_nocase(self):
-        text = rule()  # "ETERNAL" = campuran besar-kecil, tanpa nocase
+        text = rule()  # "ETERNAL" = mixed case, without nocase
         fs, _ = il.lint_source(text, "x.rules")
         self.assertIn("content-without-nocase", checks(fs))
-        # dengan nocase tidak di-flag
+        # with nocase it is not flagged
         fs2, _ = il.lint_source(
             'alert tcp $HOME_NET any -> $EXTERNAL_NET 80 '
             '(msg:"LOCAL ok"; content:"Eternal"; nocase; sid:9000021; rev:1;)',
             "x.rules")
         self.assertNotIn("content-without-nocase", checks(fs2))
-        # content huruf kecil semua -> tidak di-flag
+        # all-lowercase content -> not flagged
         fs3, _ = il.lint_source(
             'alert tcp $HOME_NET any -> $EXTERNAL_NET 80 '
             '(msg:"LOCAL ok"; content:"eternal"; sid:9000022; rev:1;)', "x.rules")
@@ -216,7 +216,7 @@ class TestChecks(unittest.TestCase):
 
 
 class TestCLI(unittest.TestCase):
-    """Zero network — exit codes + direktori + JSON."""
+    """Zero network — exit codes + directory + JSON."""
 
     def _tmp(self, text: str, name: str = "local.rules") -> Path:
         import tempfile
@@ -232,7 +232,7 @@ class TestCLI(unittest.TestCase):
         self.assertEqual(il.main(["--source", str(dirty)]), 1)
 
     def test_exit_input_error(self):
-        self.assertEqual(il.main(["--source", "T:/tidak-ada.rules"]), 2)
+        self.assertEqual(il.main(["--source", "T:/missing.rules"]), 2)
 
     def test_json_out(self):
         import tempfile

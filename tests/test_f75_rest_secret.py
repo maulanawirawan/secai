@@ -1,20 +1,20 @@
 """Test F75f — wordpress-rest-surface verify L3 + js-secret-scanner
-refetch L2 (masking bukti).
+refetch L2 (evidence masking).
 
 wordpress-rest-surface:
-  - URL wp-json dari evidence (absolut) terbaca;
-  - signature eksklusif: "routes" dict + "namespaces" berisi "wp/v2"
-    = L3 (kontrak verdict_tag + reportable sinkron);
-  - bukan shape WP / 401 / 403 / gagal jaringan = tetap L1 + catatan;
-  - zero-retention: daftar PATH route tidak disimpan (hanya jumlah +
+  - the wp-json URL from evidence (absolute) is read;
+  - exclusive signature: "routes" dict + "namespaces" containing "wp/v2"
+    = L3 (verdict_tag + reportable contract in sync);
+  - not the WP shape / 401 / 403 / network failure = stays L1 + a note;
+  - zero retention: the list of route PATHS is not stored (only the count +
     namespaces).
 
 js-secret-scanner-v2:
-  - HIGIENE: nilai kredensial di-mask di bukti (capture-1 DAN
-    capture-2) — format+panjang tetap terbaca;
-  - refetch pola sama = L2 REPRODUCED (kontrak sinkron);
-  - refetch tanpa pola / gagal = tetap L1;
-  - tanpa lead JS (hanya komentar HTML) = verify tidak jalan.
+  - HYGIENE: credential values are masked in the evidence (capture-1 AND
+    capture-2) — format+length stay readable;
+  - refetch with the same pattern = L2 REPRODUCED (contract in sync);
+  - refetch without the pattern / failed = stays L1;
+  - no JS lead (only an HTML comment) = verify does not run.
 """
 from __future__ import annotations
 
@@ -56,22 +56,22 @@ class RestSurfaceTest(unittest.TestCase):
         info = wrs.strict_wpjson(WPJSON)
         self.assertEqual(info["n_routes"], 2)
         self.assertTrue(info["wp_v2_open"])
-        # wp/v2 DIFILTER tetap index WP sah (kasus nyata: plugin
-        # keamanan menyaring namespace) — wp_v2_open=False
+        # with wp/v2 FILTERED it is still a legitimate WP index (real case: a
+        # security plugin filters the namespace) — wp_v2_open=False
         filtered = wrs.strict_wpjson(
             '{"routes": {"/oembed/1.0/embed": {}},'
             ' "namespaces": ["oembed/1.0", "jetpack/v4"]}')
         self.assertIsNotNone(filtered)
         self.assertFalse(filtered["wp_v2_open"])
-        # bukan WP: tanpa routes
+        # not WP: without routes
         self.assertIsNone(wrs.strict_wpjson('{"namespaces": ["wp/v2"]}'))
-        # bukan WP: kunci route tidak berawalan "/"
+        # not WP: the route key does not start with "/"
         self.assertIsNone(wrs.strict_wpjson(
             '{"routes": {"posts": {}}, "namespaces": ["x/v1"]}'))
         self.assertIsNone(wrs.strict_wpjson("<html>soft404</html>"))
 
     def test_verify_wp_v2_filtered_stays_l3_with_note(self):
-        rows, meta = wrs.audit(URL, "<html>wp-json ada</html>")
+        rows, meta = wrs.audit(URL, "<html>wp-json present</html>")
         body = ('{"routes": {"/oembed/1.0/embed": {}, "/jetpack/v4": {}},'
                 ' "namespaces": ["oembed/1.0", "jetpack/v4"]}')
         rows, meta = wrs.apply_verify(
@@ -85,7 +85,7 @@ class RestSurfaceTest(unittest.TestCase):
         self.assertEqual(validate_finding(lead), [])
 
     def test_verify_rises_l3_full_contract(self):
-        rows, meta = wrs.audit(URL, "<html>wp-json ada</html>")
+        rows, meta = wrs.audit(URL, "<html>wp-json present</html>")
         self.assertEqual(rows[0]["verdict"], 1)
         rows, meta = wrs.apply_verify(
             rows, meta, URL + "/wp-json/",
@@ -95,12 +95,12 @@ class RestSurfaceTest(unittest.TestCase):
         self.assertEqual(lead["verdict"], 3)
         self.assertTrue(lead["reportable"])
         self.assertEqual(validate_finding(lead), [])
-        # zero-retention: path route tidak disimpan
+        # zero retention: route paths are not stored
         self.assertNotIn("/wp/v2/posts", lead["response"])
         self.assertIn("n_routes", lead["response"])
 
     def test_verify_protected_stays_l1(self):
-        rows, meta = wrs.audit(URL, "<html>wp-json ada</html>")
+        rows, meta = wrs.audit(URL, "<html>wp-json present</html>")
         rows, meta = wrs.apply_verify(rows, meta, URL + "/wp-json/",
                                       {"status": 401, "body": "denied"})
         self.assertEqual(meta["verify"]["outcome"], "protected")
@@ -108,13 +108,13 @@ class RestSurfaceTest(unittest.TestCase):
         self.assertIn("protected", rows[0]["description"])
 
     def test_verify_not_wp_and_failure_stay_l1(self):
-        rows, meta = wrs.audit(URL, "<html>wp-json ada</html>")
+        rows, meta = wrs.audit(URL, "<html>wp-json present</html>")
         rows, meta = wrs.apply_verify(rows, meta, URL + "/wp-json/",
                                       {"status": 200,
                                        "body": "<html>spa</html>"})
         self.assertEqual(meta["verify"]["outcome"], "not-reproduced")
         self.assertEqual(rows[0]["verdict"], 1)
-        rows2, meta2 = wrs.audit(URL, "<html>wp-json ada</html>")
+        rows2, meta2 = wrs.audit(URL, "<html>wp-json present</html>")
         rows2, meta2 = wrs.apply_verify(
             rows2, meta2, URL + "/wp-json/",
             {"status": None, "body": "", "error": "URLError"})
@@ -122,7 +122,7 @@ class RestSurfaceTest(unittest.TestCase):
         self.assertEqual(rows2[0]["verdict"], 1)
 
     def test_verify_without_lead_noop(self):
-        rows, meta = wrs.audit(URL, "<html>bersih</html>")
+        rows, meta = wrs.audit(URL, "<html>clean</html>")
         rows, meta = wrs.apply_verify(rows, meta, URL + "/wp-json/",
                                       {"status": 200, "body": WPJSON})
         self.assertEqual(meta["verify"]["outcome"], "no-lead")
@@ -134,7 +134,7 @@ class SecretScannerTest(unittest.TestCase):
         rows, meta = jss.audit(URL, SECRET)
         lead = one(rows, "JS secret-like")
         self.assertEqual(lead["verdict"], 1)
-        # nilai TIDAK boleh ikut ke bukti
+        # the value must NOT reach the evidence
         self.assertNotIn("AKIA1234567890abcdef1234",
                          json.dumps(lead))
         self.assertIn("<masked:", lead["response"])
@@ -153,7 +153,7 @@ class SecretScannerTest(unittest.TestCase):
         lead = rows[0]
         self.assertEqual(lead["verdict"], 2)
         self.assertIn("capture2_n", lead["response"])
-        # nilai tetap ter-mask di capture-2
+        # the value stays masked in capture-2
         self.assertNotIn("AKIA1234567890abcdef1234",
                          json.dumps(lead))
         self.assertEqual(validate_finding(lead), [])
@@ -162,7 +162,7 @@ class SecretScannerTest(unittest.TestCase):
         rows, meta = jss.audit(URL, SECRET)
         rows, meta = jss.apply_verify(
             rows, meta, URL, {"status": 200,
-                              "body": "<html>konto berubah</html>"})
+                              "body": "<html>content changed</html>"})
         self.assertEqual(meta["verify"]["outcome"], "not-reproduced")
         self.assertEqual(rows[0]["verdict"], 1)
         self.assertIn("content changed", rows[0]["description"])
@@ -176,8 +176,8 @@ class SecretScannerTest(unittest.TestCase):
         self.assertEqual(rows[0]["verdict"], 1)
 
     def test_no_js_lead_verify_noop(self):
-        # hanya komentar HTML -> verify tidak berlaku (bukan jalur refetch)
-        rows, meta = jss.audit(URL, "<!-- TODO: password lama -->")
+        # HTML comment only -> verify does not apply (not a refetch path)
+        rows, meta = jss.audit(URL, "<!-- TODO: old password -->")
         lead = one(rows, "HTML comment")
         self.assertIsNotNone(lead)
         rows, meta = jss.apply_verify(rows, meta, URL,

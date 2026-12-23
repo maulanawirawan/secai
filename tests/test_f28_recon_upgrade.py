@@ -1,14 +1,14 @@
-"""Test F28 — upgrade ekosistem 2026: 4 skill baru dari riset tools
-terkini (Arjun / waymore-gau / Subzy / smuggler), dibangun clean-room
-lewat pipeline wajib. Mock, ZERO network; locked in:
-  - param-probe: kontrol ganda (baseline+random) — identik = bukan
-    temuan; refleksi L2; perubahan perilaku L1; kontrol gagal = stop;
-  - archive-url: klasifikasi murni string; live-check hanya faktum
-    status; L2 hanya pola sensitif masih 200;
-  - takeover-fingerprint: L2 hanya bila signature persis; 404 generik
-    bukan temuan;
-  - smuggling-clue: CL duplikat/CL+TE/TE aneh = lead; konsisten = L0;
-    NOL request (pasif).
+"""Test F28 — 2026 ecosystem upgrade: 4 new skills from research into current
+tools (Arjun / waymore-gau / Subzy / smuggler), built clean-room
+through the mandatory pipeline. Mock, ZERO network; locked in:
+  - param-probe: double control (baseline+random) — identical = not a
+    finding; reflection L2; behaviour change L1; failed control = stop;
+  - archive-url: purely string classification; live-check is only a status
+    fact; L2 only for sensitive patterns still at 200;
+  - takeover-fingerprint: L2 only on an exact signature; a generic 404 is
+    not a finding;
+  - smuggling-clue: duplicate CL/CL+TE/odd TE = lead; consistent = L0;
+    ZERO requests (passive).
 """
 from __future__ import annotations
 
@@ -59,8 +59,8 @@ class ParamProbeTest(unittest.TestCase):
         base = _r(200, "<html>ok</html>")
         res = {"baseline": base,
                "control": dict(base),
-               "debug": dict(base),          # identik baseline
-               "admin": _r(200, "wildcard-page", length=1)}  # identik ctrl panjang? buat eksplisit
+               "debug": dict(base),          # identical to the baseline
+               "admin": _r(200, "wildcard-page", length=1)}  # identical to a long ctrl? make it explicit
         res["admin"] = {"status": 200, "len": base["len"],
                         "body": "wildcard-same-length"}
         rows, meta = ppc.audit(URL, res, MARKER)
@@ -74,7 +74,7 @@ class ParamProbeTest(unittest.TestCase):
                "admin": _r(200, f"<html>ok {MARKER}</html>")}
         rows, meta = ppc.audit(URL, res, MARKER)
         self.assertIsNone(one(rows, "accepted+reflected"),
-                          "wildcard: klaim per-param harus batal")
+                          "wildcard: per-param claims must be cancelled")
         self.assertIsNone(one(rows, "changes behavior"))
         w = one(rows, "Wildcard query reflection")
         self.assertIsNotNone(w)
@@ -116,7 +116,7 @@ class ArchiveUrlTest(unittest.TestCase):
         c = auc.classify(self.CDX["urls"])
         self.assertTrue(any("/api/" in u for u in c["api-surface"]))
         self.assertEqual(len(c["config-secret"]), 1)
-        self.assertEqual(len(c["backup-dump"]), 2)  # .env.bak masuk dua kelas
+        self.assertEqual(len(c["backup-dump"]), 2)  # .env.bak falls into two classes
         self.assertNotIn("https://lab.local/normal/page",
                          [u for v in c.values() for u in v])
 
@@ -199,8 +199,8 @@ class RateLimitCliTest(unittest.TestCase):
 
 
 class RdapTransferLockFpTest(unittest.TestCase):
-    """FP regression 2026-10-18: PIR menulis status dengan spasi —
-    skill pernah salah klaim 'NOT locked' untuk domain TERKUNCI."""
+    """FP regression 2026-10-18: PIR writes the status with spaces —
+    the skill once wrongly claimed 'NOT locked' for a LOCKED domain."""
 
     def test_pir_space_style_is_locked_clear(self):
         import rdap_whois as rw

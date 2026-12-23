@@ -150,8 +150,8 @@ class K8sPodsecAuditTest(unittest.TestCase):
             self.assertIn("host-path-volume", checks)
 
     def test_cronjob_pod_spec_reached(self):
-        # CronJob tanpa securityContext = banyak pelanggaran Restricted
-        # (allow-priv-esc tak diset, seccomp tak diset, dst).
+        # A CronJob without a securityContext = many Restricted violations
+        # (allow-priv-esc unset, seccomp unset, etc.).
         with tempfile.TemporaryDirectory() as td:
             p = Path(td) / "c.yaml"
             p.write_text(CRONJOB_UNSET, encoding="utf-8")
@@ -177,7 +177,7 @@ class K8sPodsecAuditTest(unittest.TestCase):
             self.assertEqual(rep["findings"], [])
 
     def test_baseline_profile_satisfied_by_default_caps(self):
-        # cap NET_RAW + NET_BIND_SERVICE sah di Baseline, tak sah di
+        # caps NET_RAW + NET_BIND_SERVICE are valid in Baseline, not valid in
         # Restricted.
         body = """\
 apiVersion: v1
@@ -235,8 +235,8 @@ spec:
                           {f["check"] for f in rep["findings"]})
 
     def test_restricted_unset_run_as_non_root_medium(self):
-        # Container dgn semua cek eksplisit KECUALI runAsNonRoot ->
-        # medium (bukan high) karena pod-level juga tidak menetapkan.
+        # A container with every check explicit EXCEPT runAsNonRoot ->
+        # medium (not high) because the pod level does not set it either.
         body = """\
 apiVersion: v1
 kind: Pod
@@ -396,8 +396,8 @@ spec:
         self.assertEqual(code, 2)
 
     def test_unparsed_reported_not_clean(self):
-        # File dgn YAML rusak di samping workload valid -> tercatat di
-        # unparsed + note fail-closed.
+        # A file with broken YAML next to a valid workload -> recorded in
+        # unparsed + a fail-closed note.
         with tempfile.TemporaryDirectory() as td:
             (Path(td) / "broken.yaml").write_text(
                 "kind: Pod\n  spec: [unclosed\n", encoding="utf-8")

@@ -1,11 +1,11 @@
-"""Test doc_beacon_triage — ZERO network, dokumen mocked in-memory.
+"""Test doc_beacon_triage — ZERO network, documents mocked in memory.
 
 Contracts locked in:
-  - OOXML external rel callback dinilai kualitasnya (ip/punycode/
-    shortener/lure/protocol-handler), bukan sekadar keberadaan;
-  - RTF \\objdata + token protokol = critical (kelas Follina);
-  - dokumen web normal (1 rel https brand) = clean, zero-FP;
-  - fail-closed: bukan OOXML/RTF -> error (exit 2 via main).
+  - the quality of an OOXML external rel callback is assessed (ip/punycode/
+    shortener/lure/protocol-handler), not just its presence;
+  - RTF \\objdata + protocol token = critical (Follina class);
+  - a normal web document (1 https brand rel) = clean, zero-FP;
+  - fail-closed: not OOXML/RTF -> error (exit 2 via main).
 """
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ def _docx(rels_xml: str) -> bytes:
 
 NORMAL_RELS = """<?xml version="1.0"?>
 <Relationships>
-<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://contoh.co.id/artikel" TargetMode="External"/>
+<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://sample.co.id/article" TargetMode="External"/>
 </Relationships>
 """
 
@@ -49,7 +49,7 @@ FOLLINA_RELS = """<?xml version="1.0"?>
 </Relationships>
 """
 
-RTF_CLEAN = (b"{\\rtf1\\ansi hello document tanpa object}")
+RTF_CLEAN = (b"{\\rtf1\\ansi hello document without object}")
 RTF_FOLLINA = (b"{\\rtf1\\ansi {\\object\\objclass Word.Document.12}"
                b"{\\objdata ms-msdt:PCWPLOGBEACON}}")
 

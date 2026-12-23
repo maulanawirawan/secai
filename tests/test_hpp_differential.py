@@ -1,8 +1,8 @@
-"""Zero network — test hpp_differential (diagnostik HPP fail-closed).
+"""Zero network — test hpp_differential (fail-closed HPP diagnostics).
 
-Klasifikasi murni dites dengan objek Resp sintetis; fail-closed URL
-dites tanpa request jaringan. Kasus live-verify nyata terhadap lab
-(dijalankan manual, bukan di sini): python tools/lab_target.py.
+The pure classification is tested with synthetic Resp objects; fail-closed URLs
+are tested without network requests. The real live-verify cases against the lab
+(run manually, not here): python tools/lab_target.py.
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ def R(status: int, body: str) -> hp.Resp:
 
 
 class TestValidateUrl(unittest.TestCase):
-    """Zero network — validasi URL fail-closed."""
+    """Zero network — fail-closed URL validation."""
 
     def test_valid(self):
         self.assertEqual(hp.validate_url("http://127.0.0.1:8000/api/products"),
@@ -34,34 +34,34 @@ class TestValidateUrl(unittest.TestCase):
                 hp.validate_url(bad)
 
     def test_query_rejected(self):
-        # query dikelola alat; URL dengan query ditolak agar urutan duplikat
-        # terkendali (integritas pengukuran)
+        # the tool manages the query; a URL with a query is rejected so the order of
+        # duplicates stays under control (measurement integrity)
         with self.assertRaises(ValueError):
             hp.validate_url("http://127.0.0.1/api?q=1")
 
 
 class TestClassify(unittest.TestCase):
-    """Zero network — matriks klasifikasi refleksi (anti-FP)."""
+    """Zero network — reflection classification matrix (anti-FP)."""
 
     A, B = "cafe" + "a" * 12, "beef" + "b" * 12
 
     def test_first(self):
-        # server (mis. qs.get(p)[0]) hanya melihat nilai pertama
-        v = hp.classify(R(200, f"hasil {self.A}"), R(200, f"hasil {self.B}"),
-                        R(200, f"hasil {self.A}"), R(200, "ok"),
+        # the server (e.g. qs.get(p)[0]) only sees the first value
+        v = hp.classify(R(200, f"result {self.A}"), R(200, f"result {self.B}"),
+                        R(200, f"result {self.A}"), R(200, "ok"),
                         self.A, self.B)
         self.assertEqual(v["winner"], "FIRST")
         self.assertFalse(v["generic"])
 
     def test_last(self):
-        v = hp.classify(R(200, f"hasil {self.A}"), R(200, f"hasil {self.B}"),
-                        R(200, f"hasil {self.B}"), R(200, "ok"),
+        v = hp.classify(R(200, f"result {self.A}"), R(200, f"result {self.B}"),
+                        R(200, f"result {self.B}"), R(200, "ok"),
                         self.A, self.B)
         self.assertEqual(v["winner"], "LAST")
 
     def test_both(self):
-        body = f"hasil {self.A} dan {self.B}"
-        v = hp.classify(R(200, f"hasil {self.A}"), R(200, f"hasil {self.B}"),
+        body = f"result {self.A} and {self.B}"
+        v = hp.classify(R(200, f"result {self.A}"), R(200, f"result {self.B}"),
                         R(200, body), R(200, "ok"), self.A, self.B)
         self.assertEqual(v["winner"], "BOTH")
 
@@ -71,16 +71,16 @@ class TestClassify(unittest.TestCase):
         self.assertEqual(v["winner"], "INDIFFERENT")
 
     def test_generic_is_not_a_claim(self):
-        # semua respons sama persis -> tidak ada sinyal, BUKAN FIRST/LAST
-        same = "selamat datang"
+        # every response is exactly the same -> no signal, NOT FIRST/LAST
+        same = "welcome"
         v = hp.classify(R(200, same), R(200, same), R(200, same),
                         R(200, same), self.A, self.B)
         self.assertEqual(v["winner"], "GENERIC")
         self.assertTrue(v["generic"])
 
     def test_control_canary_catches_mirror(self):
-        # kontrol (tanpa A/B) ternyata memantulkan nama-param canary —
-        # tanda server menyalin query mentah -> refleksi tak bisa dipercaya
+        # the control (without A/B) turns out to reflect the canary param name —
+        # a sign that the server copies the raw query -> the reflection cannot be trusted
         v = hp.classify(R(200, f"x {self.A}"), R(200, f"x {self.B}"),
                         R(200, f"x {self.A}{self.B}"),
                         R(200, "echo hppc-dead=0123 & hppd-dead=4567"),
@@ -90,7 +90,7 @@ class TestClassify(unittest.TestCase):
 
 
 class TestFailClosedCli(unittest.TestCase):
-    """Zero network — exit code CLI tanpa menyentuh jaringan."""
+    """Zero network — CLI exit codes without touching the network."""
 
     def test_url_invalid_exit2(self):
         self.assertEqual(hp.main(["--url", "notaurl"]), 2)
@@ -101,31 +101,31 @@ class TestFailClosedCli(unittest.TestCase):
 
     def test_values_invalid_exit2(self):
         self.assertEqual(
-            hp.main(["--url", "http://127.0.0.1/x", "--values", "hanya1"]), 2)
+            hp.main(["--url", "http://127.0.0.1/x", "--values", "only1"]), 2)
 
     def test_probe_network_failure_exit3(self):
-        # port yang pasti tidak ada di 127.0.0.1 (RFC: reserved, bukan jaringan
-        # eksternal) -> URLError -> exit 3 tanpa klaim
+        # a port that certainly does not exist on 127.0.0.1 (RFC: reserved, not an external
+        # network) -> URLError -> exit 3 without a claim
         rc = hp.main(["--url", "http://127.0.0.1:1/x", "--timeout", "2"])
         self.assertEqual(rc, 3)
 
 
 class TestOutput(unittest.TestCase):
-    """Zero network — struktur hasil JSON."""
+    """Zero network — JSON result structure."""
 
     def test_probe_bounded_metadata(self):
-        # probe() tak dipanggil (jaringan); hanya cek konstanta & schema
+        # probe() is not called (network); only check the constants & schema
         self.assertEqual(hp.MAX_REQUESTS, 5)
         self.assertEqual(hp.SCHEMA, "secai.hpp-differential/1")
 
     def test_result_json_serializable(self):
-        # simulate hasil classify penuh seperti probe() kembalikan
+        # simulate the full classify result the way probe() returns it
         A, B = "aa11", "bb22"
         v = hp.classify(R(200, f"r {A}"), R(200, f"r {B}"), R(200, f"r {A}"),
                         R(200, "ok"), A, B)
         result = {"schema": hp.SCHEMA, "winner": v["winner"],
                   "detail": v}
-        json.dumps(result)  # tidak boleh raise
+        json.dumps(result)  # must not raise
         self.assertEqual(result["winner"], "FIRST")
 
 

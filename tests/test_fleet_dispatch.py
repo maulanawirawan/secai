@@ -16,7 +16,7 @@ PY = sys.executable or "python"
 
 
 class TestLoadJobs(unittest.TestCase):
-    """Zero network — validasi job file."""
+    """Zero network — job file validation."""
 
     def _write(self, data) -> str:
         fd, path = tempfile.mkstemp(suffix=".json")
@@ -54,11 +54,11 @@ class TestLoadJobs(unittest.TestCase):
 
     def test_missing_file(self):
         with self.assertRaises(FileNotFoundError):
-            fd.load_jobs("Z:/tidak/ada.json")
+            fd.load_jobs("Z:/missing/none.json")
 
 
 class TestDispatch(unittest.TestCase):
-    """Zero network — eksekusi paralel dengan perintah lokal."""
+    """Zero network — parallel execution with local commands."""
 
     def test_all_ok(self):
         tmp = Path(tempfile.mkdtemp())
@@ -80,22 +80,22 @@ class TestDispatch(unittest.TestCase):
         tmp = Path(tempfile.mkdtemp())
         out = tmp / "ok.json"
         jobs = {"workers": 2, "jobs": [
-            {"id": "gagal", "cmd": [PY, "-c", "import sys; sys.exit(3)"]},
-            {"id": "lulus", "cmd": [PY, "-c",
+            {"id": "failing", "cmd": [PY, "-c", "import sys; sys.exit(3)"]},
+            {"id": "passing", "cmd": [PY, "-c",
                                     f"open(r'{out}', 'w').write('x')"],
              "outputs": [str(out)]}]}
         res = fd.dispatch(jobs, tmp / "fleet")
         by_id = {e["id"]: e for e in res["ledger"]}
-        self.assertEqual(by_id["gagal"]["status"], "FAIL")
-        self.assertEqual(by_id["lulus"]["status"], "OK")
+        self.assertEqual(by_id["failing"]["status"], "FAIL")
+        self.assertEqual(by_id["passing"]["status"], "OK")
         self.assertEqual(res["ok"], 1)
         self.assertEqual(res["failed"], 1)
 
     def test_missing_output_fails(self):
         tmp = Path(tempfile.mkdtemp())
         jobs = {"workers": 1, "jobs": [
-            {"id": "j", "cmd": [PY, "-c", "pass"],  # sukses tapi tanpa output
-             "outputs": [str(tmp / "hilang.json")]}]}
+            {"id": "j", "cmd": [PY, "-c", "pass"],  # succeeds but without output
+             "outputs": [str(tmp / "missing.json")]}]}
         res = fd.dispatch(jobs, tmp / "fleet")
         self.assertEqual(res["ledger"][0]["status"], "FAIL")
         self.assertIn("output missing", res["ledger"][0]["reason"])
@@ -103,7 +103,7 @@ class TestDispatch(unittest.TestCase):
     def test_timeout_fail(self):
         tmp = Path(tempfile.mkdtemp())
         jobs = {"workers": 1, "jobs": [
-            {"id": "lama", "cmd": [PY, "-c", "import time; time.sleep(5)"],
+            {"id": "slow", "cmd": [PY, "-c", "import time; time.sleep(5)"],
              "timeout_sec": 0.5}]}
         res = fd.dispatch(jobs, tmp / "fleet")
         self.assertEqual(res["ledger"][0]["status"], "FAIL")
@@ -112,7 +112,7 @@ class TestDispatch(unittest.TestCase):
     def test_log_per_job_stored(self):
         tmp = Path(tempfile.mkdtemp())
         jobs = {"workers": 1, "jobs": [
-            {"id": "dgn-log", "cmd": [PY, "-c", "print('hello-fleet')"]}]}
+            {"id": "with-log", "cmd": [PY, "-c", "print('hello-fleet')"]}]}
         res = fd.dispatch(jobs, tmp / "fleet")
         log = Path(res["ledger"][0]["log"])
         self.assertTrue(log.is_file())

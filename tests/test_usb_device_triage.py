@@ -1,12 +1,12 @@
-"""Test usb_device_triage — ZERO network, artefak USB mocked.
+"""Test usb_device_triage — ZERO network, mocked USB artifacts.
 
 Contracts locked in:
-  - .reg USBSTOR 3 device + setupapi install minggu ini -> usbstor-entry
+  - .reg USBSTOR 3 device + setupapi install this week -> usbstor-entry
     + usb-friendlyname + setupapi-usb-install + usb-install-recent =
-    high; serial ter-inventaris;
-  - zero-FP: dump registry tanpa USB -> exit 2 (fail-closed), host
-    tanpa riwayat USB tidak dilaporkan "bersih palsu";
-  - --days/--many/--now eksplisit (deterministik);
+    high; the serial is inventoried;
+  - zero-FP: registry dump without USB -> exit 2 (fail-closed), a host
+    without USB history is not reported as "falsely clean";
+  - explicit --days/--many/--now (deterministic);
   - setupapi VID/PID parse; serial >= --many -> usb-serial-many;
   - missing file -> 2.
 """
@@ -83,7 +83,7 @@ class UsbDeviceTriageTest(unittest.TestCase):
                           d["evidence"]["friendly-names"])
 
     def test_reg_only_medium(self):
-        # 2 sinyal inventori (entry + friendlyname) = medium
+        # 2 inventory signals (entry + friendlyname) = medium
         with tempfile.TemporaryDirectory() as td:
             d = self._run(Path(td), USB_REG)
             for sig in ("usbstor-entry", "usb-friendlyname"):
@@ -94,7 +94,7 @@ class UsbDeviceTriageTest(unittest.TestCase):
     def test_recent_days_threshold(self):
         with tempfile.TemporaryDirectory() as td:
             d = self._run(Path(td, ), SETUPAPI, extra=["--days", "7"])
-            # install 15 Nov (3 hari lalu) -> recent; 10 Nov (8 hari) tidak
+            # install 15 Nov (3 days ago) -> recent; 10 Nov (8 days) is not
             self.assertIn("usb-install-recent", d["signals"])
         with tempfile.TemporaryDirectory() as td:
             d = self._run(Path(td), SETUPAPI, extra=["--days", "2"])

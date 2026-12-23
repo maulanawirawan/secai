@@ -1,6 +1,6 @@
-"""Zero network — test pe_mitigation_scan (verifikasi mitigasi PE).
+"""Zero network — test pe_mitigation_scan (PE mitigation verification).
 
-Biner PE sintetis dibangun di memori dari layout spesifikasi PE/COFF:
+Synthetic PE binaries are built in memory from the PE/COFF specification layout:
 MZ -> e_lfanew -> PE\\0\\0 -> COFF (20B) -> optional header.
 """
 from __future__ import annotations
@@ -20,8 +20,8 @@ import pe_mitigation_scan as pms  # noqa: E402
 
 def build_pe(dll_chars: int, pe32plus: bool = False,
              load_config: "int | None" = None) -> bytes:
-    """PE minimal: optional header 72B (tanpa dd) atau 224B (dd 16
-    entri); load_config = None -> dd index 10 nol, int -> RVA/size."""
+    """Minimal PE: optional header of 72B (without dd) or 224B (16 dd
+    entries); load_config = None -> dd index 10 is zero, int -> RVA/size."""
     machine = 0x8664 if pe32plus else 0x014C
     magic = 0x20B if pe32plus else 0x10B
     with_dd = load_config is not None
@@ -48,7 +48,7 @@ DEP_ASLR = pms.BIT_DEP | pms.BIT_ASLR
 
 
 class TestAssess(unittest.TestCase):
-    """Zero network — semantik verdict fail-closed."""
+    """Zero network — fail-closed verdict semantics."""
 
     def test_all_mitigations_mitigated(self):
         pe = pms.parse_dll_characteristics(build_pe(DEP_ASLR_HEVA_CFG,
@@ -94,11 +94,11 @@ class TestAssess(unittest.TestCase):
 
 
 class TestParseFailClosed(unittest.TestCase):
-    """Zero network — input rusak TIDAK boleh jadi verdict aman."""
+    """Zero network — broken input must NOT become a safe verdict."""
 
     def test_not_pe(self):
         with self.assertRaises(pms.PEFail):
-            pms.parse_dll_characteristics(b"ini bukan binary MZ" * 4)
+            pms.parse_dll_characteristics(b"this is not an MZ binary" * 4)
 
     def test_optional_header_truncated(self):
         data = build_pe(DEP_ASLR)[:0x40 + 4 + 20 + 30]
@@ -113,7 +113,7 @@ class TestParseFailClosed(unittest.TestCase):
             pms.parse_dll_characteristics(bytes(data))
 
     def test_scan_missing_file_inconclusive(self):
-        r = pms.scan_file(Path("Z:/tidak/ada/biner.exe"))
+        r = pms.scan_file(Path("Z:/missing/none/binary.exe"))
         self.assertEqual(r["verdict"], "INCONCLUSIVE")
         self.assertIn("cannot be read", r["reason"])
 
@@ -157,7 +157,7 @@ class TestMain(unittest.TestCase):
     def test_inconclusive_exit2(self):
         with tempfile.TemporaryDirectory() as td:
             d = Path(td)
-            exe = self._write(d, "bad.exe", b"bukan pe sama sekali")
+            exe = self._write(d, "bad.exe", b"not a pe at all")
             rc = pms.main([str(exe)])
             self.assertEqual(rc, 2)
 
@@ -176,7 +176,7 @@ class TestMain(unittest.TestCase):
                                         load_config=0x2000))
             bad = self._write(d, "bad.exe", b"ZZ")
             rc = pms.main([str(good), str(bad)])
-            self.assertEqual(rc, 2)  # fail-closed: satu tak terurai = 2
+            self.assertEqual(rc, 2)  # fail-closed: one unparsed file = 2
 
 
 if __name__ == "__main__":

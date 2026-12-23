@@ -120,7 +120,7 @@ def _name(machine: int) -> str:
 
 
 def _vaddr_to_off(segments: list[dict], vaddr: int) -> int | None:
-    """Translasi vaddr -> offset file via PT_LOAD (bound p_filesz)."""
+    """Translate vaddr -> file offset via PT_LOAD (bound p_filesz)."""
     for seg in segments:
         if seg["type"] != PT_LOAD:
             continue

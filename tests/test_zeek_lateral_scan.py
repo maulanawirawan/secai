@@ -1,4 +1,4 @@
-"""test_zeek_lateral_scan — triase log Zeek TSV/JSONL utk lateral
+"""test_zeek_lateral_scan — triage of Zeek TSV/JSONL logs for lateral
 movement: admin share, SMB spread, DCE-RPC service/WMI, NTLM spray
 (#0427), zero network.
 """
@@ -51,7 +51,7 @@ def test_tsv_and_json_mixed(tmp_path):
 
 
 def test_unknown_dir_fails_closed(tmp_path):
-    d = tmp_path / "kosong"
+    d = tmp_path / "empty"
     d.mkdir()
     rc, out, err = _run("--dir", str(d))
     assert rc == 2 and "no recognised Zeek logs" in err
@@ -67,7 +67,7 @@ def test_missing_logs_noted(tmp_path):
                for n in out["notes"])
 
 
-# ------------------------------------------------------- cek SMB
+# ------------------------------------------------------- SMB checks
 def test_admin_share_access(tmp_path):
     d = _dir(tmp_path)
     rows = [["1", "10.0.0.9", f"10.0.0.{i}", f"\\\\{(chr(67))}$"]
@@ -94,7 +94,7 @@ def test_admin_share_below_threshold(tmp_path):
 def test_smb_spread(tmp_path):
     d = _dir(tmp_path)
     rows = [["1", "10.0.0.9", f"10.0.0.{i}", "445"] for i in range(15)]
-    rows.append(["1", "10.0.0.9", "10.0.0.99", "80"])  # bukan 445
+    rows.append(["1", "10.0.0.9", "10.0.0.99", "80"])  # not 445
     _tsv(d / "conn.log", ["ts", "id.orig_h", "id.resp_h", "id.resp_p"],
          rows)
     rc, out, _ = _run("--dir", str(d))
@@ -102,7 +102,7 @@ def test_smb_spread(tmp_path):
     assert len(hits) == 1 and hits[0]["unique_hosts"] == 15
 
 
-# ------------------------------------------------------- cek DCE-RPC
+# ------------------------------------------------------- DCE-RPC checks
 def test_dce_remote_service_and_wmi(tmp_path):
     d = _dir(tmp_path)
     _tsv(d / "dce_rpc.log",
@@ -117,10 +117,10 @@ def test_dce_remote_service_and_wmi(tmp_path):
     assert "dce-wmi" in checks  # 2 host wbem >= 2
     svc = [f for f in out["findings"]
            if f["check"] == "dce-remote-service"]
-    assert len(svc) == 2  # (src,dst) 2 pasangan svcctl+atsvc
+    assert len(svc) == 2  # (src,dst) 2 svcctl+atsvc pairs
 
 
-# ------------------------------------------------------- cek NTLM
+# ------------------------------------------------------- NTLM checks
 def test_ntlm_spray(tmp_path):
     d = _dir(tmp_path)
     rows = [["1", "10.0.0.9", f"10.0.0.{i}", "svc-backup", "T"]
@@ -142,7 +142,7 @@ def test_ntlm_fail_burst(tmp_path):
     assert len(hits) == 1 and hits[0]["src"] == "10.0.0.9"
 
 
-# ------------------------------------------------------- cek smb_files
+# ------------------------------------------------------- smb_files checks
 def test_smb_file_write_admin_share(tmp_path):
     d = _dir(tmp_path)
     _tsv(d / "smb_files.log",
@@ -157,7 +157,7 @@ def test_smb_file_write_admin_share(tmp_path):
     assert "implant.exe" in hits[0]["detail"]
 
 
-# ------------------------------------------------------- umum
+# ------------------------------------------------------- general
 def test_clean_verdict_and_determinism(tmp_path):
     d = _dir(tmp_path)
     for name, fields, rows in [

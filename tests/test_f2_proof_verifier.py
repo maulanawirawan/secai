@@ -1,7 +1,7 @@
-"""F2 — proof verifier: verifikasi substantif bukti L3+ (kritik A).
+"""F2 — proof verifier: substantive verification of L3+ evidence (critique A).
 
-Positif: bukti yang benar-benar membuktikan lolos.
-Negatif: bukti ADA tapi tidak membuktikan klaim -> ditolak/diturunkan.
+Positive: evidence that really proves the claim passes.
+Negative: evidence EXISTS but does not prove the claim -> rejected/downgraded.
 """
 from __future__ import annotations
 
@@ -19,11 +19,11 @@ _AK2 = "AKIA" + "IOSFODNN7SAMPLE0"
 
 def l3(**over):
     base = dict(
-        tool="t", title="Refleksi parameter di /cari", severity="high",
-        description="Refleksi marker di response (probe echo).",
-        target_url="http://x/cari?q=MARKER123abc",
-        request="GET /cari?q=MARKER123abc HTTP/1.1",
-        response='HTTP/1.1 200 OK ... hasil untuk "MARKER123abc" ...',
+        tool="t", title="Parameter reflection in /search", severity="high",
+        description="Marker reflection in the response (probe echo).",
+        target_url="http://x/search?q=MARKER123abc",
+        request="GET /search?q=MARKER123abc HTTP/1.1",
+        response='HTTP/1.1 200 OK ... results for "MARKER123abc" ...',
         evidence_kind="request-response", confidence=0.9,
         status="confirmed", verdict=3,
     )
@@ -37,14 +37,14 @@ class ProofVerifierTest(unittest.TestCase):
         self.assertTrue(ok, reason)
 
     def test_rv1_reflection_without_marker_rejected(self):
-        # bukti ADA (response 200) tapi marker TIDAK terpantul = bukan bukti
-        f = l3(response='HTTP/1.1 200 OK ... hasil pencarian kosong ...')
+        # evidence EXISTS (response 200) but the marker is NOT reflected = not proof
+        f = l3(response='HTTP/1.1 200 OK ... empty search results ...')
         ok, reason = verify(f)
         self.assertFalse(ok)
         self.assertIn("RV-1", reason)
 
     def test_rv1_identical_echo_rejected(self):
-        f = l3(response="GET /cari?q=MARKER123abc HTTP/1.1")
+        f = l3(response="GET /search?q=MARKER123abc HTTP/1.1")
         ok, reason = verify(f)
         self.assertFalse(ok)
         self.assertIn("RV-4", reason)
@@ -76,7 +76,7 @@ class ProofVerifierTest(unittest.TestCase):
         f = make_finding(
             tool="t", title="Hardcoded secret found",
             severity="high", description="Secret hardcoded in the source.",
-            target_url="file:x.py#1", request=None, response="nilai ada di file",
+            target_url="file:x.py#1", request=None, response="value is in the file",
             evidence_kind="file-manifest", confidence=0.9,
             status="confirmed", verdict=3,
             extra={"category": "SECRET-EXPOSURE"})
@@ -104,14 +104,14 @@ class ProofVerifierTest(unittest.TestCase):
         self.assertIn("does not apply", reason)
 
     def test_downgrade_yields_valid_l1(self):
-        f = l3(response="hasil kosong")
+        f = l3(response="empty result")
         ok, reason = verify(f)
         self.assertFalse(ok)
         down = downgrade(f, reason)
         self.assertEqual(down["verdict"], 1)
         self.assertFalse(down["reportable"])
         self.assertIn("PROOF-VERIFY", down["description"])
-        self.assertEqual(validate_finding(down), [])  # hasil turunan tetap sah
+        self.assertEqual(validate_finding(down), [])  # the downgraded result stays valid
 
 
 if __name__ == "__main__":

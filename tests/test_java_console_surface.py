@@ -1,7 +1,7 @@
 """Test java_console_surface — ZERO network, probe mocked.
 
-Kontrak: marker konsol (Tomcat/JBoss/WebLogic) 200 -> high per konsol;
-401 = terlindungi clean; body tanpa signature -> clean zero-FP;
+Contract: console marker (Tomcat/JBoss/WebLogic) 200 -> high per console;
+401 = protected, clean; body without a signature -> clean zero-FP;
 network fail -> fail-closed.
 """
 from __future__ import annotations
@@ -59,7 +59,7 @@ class JavaConsoleSurfaceTest(unittest.TestCase):
         self.assertTrue(all(r["verdict"] == 0 for r in rows))
 
     def test_generic_page_zero_fp(self):
-        # 200 dengan body generik tanpa signature -> tidak diklaim
+        # 200 with a generic body without a signature -> no claim
         rows, meta = jc.audit("https://t.example", [
             res("/manager/html", 200, "<html>Dashboard</html>"),
             res("/jmx-console/", 200, "<html>Index</html>"),

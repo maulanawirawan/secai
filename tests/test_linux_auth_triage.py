@@ -1,9 +1,9 @@
-"""test_linux_auth_triage — triase log autentikasi Linux offline (#0844),
-zero network, tanpa host nyata.
+"""test_linux_auth_triage — offline triage of Linux authentication logs (#0844),
+zero network, without a real host.
 
-Fixture = baris log sintetis mengikuti format publik syslog/sshd/pam
-(Debian auth.log + gaya jurnal ISO-8601); bukan salinan kode alat sumber
-dan bukan dump host nyata.
+Fixture = synthetic log lines in the public syslog/sshd/pam format
+(Debian auth.log + ISO-8601 journal style); not a copy of the source tool's
+code and not a dump of a real host.
 """
 from __future__ import annotations
 
@@ -81,7 +81,7 @@ def test_missing_file_exit2(tmp_path):
 
 
 def test_not_a_log_exit2(tmp_path):
-    p = _write(tmp_path, "rand.txt", "hallo dunia\nbaris kedua\n")
+    p = _write(tmp_path, "rand.txt", "hello world\nsecond line\n")
     rc, out, err = _run("--log", str(p))
     assert rc == 2 and out is None and "fail-closed" in err
 
@@ -122,7 +122,7 @@ def test_pam_session_noise_ignored(tmp_path):
     assert out["stats"]["lines_other_proc"] == 0
 
 
-# ------------------------------------------------------- temuan
+# ------------------------------------------------------- findings
 def test_bruteforce_source(tmp_path):
     p = _write(tmp_path, "auth.log", AUTH_LOG)
     _, out, _ = _run("--log", str(p), "--min-fail", "5")
@@ -130,7 +130,7 @@ def test_bruteforce_source(tmp_path):
           if f["check"] == "bruteforce-source"
           and f.get("source_ip") == "203.0.113.50"]
     assert len(bf) == 1
-    # 6 gagal (< 2x ambang 5), 3 user unik (< 5) -> medium
+    # 6 failures (< 2x the threshold of 5), 3 unique users (< 5) -> medium
     assert bf[0]["severity"] == "medium"
 
 
@@ -205,7 +205,7 @@ def test_allow_ip_filters(tmp_path):
 
 
 def test_single_fail_then_success_no_beacon_finding(tmp_path):
-    # 1 kegagalan (typo) lalu sukses = NORMAL, bukan bruteforce-success
+    # 1 failure (typo) then success = NORMAL, not bruteforce-success
     p = _write(tmp_path, "ok.log",
                "Nov  8 09:00:00 lab sshd[1]: Failed password for alice "
                "from 10.1.1.5 port 40000 ssh2\n"
@@ -237,7 +237,7 @@ def test_fail_on_high(tmp_path):
     p = _write(tmp_path, "auth.log", AUTH_LOG)
     rc, out, _ = _run("--log", str(p), "--fail-on", "high")
     assert rc == 1
-    # laporan memuat SEMUA temuan; exit diatur ambang — high ada di antaranya
+    # the report contains EVERY finding; the exit code follows the threshold — high is among them
     highs = [f for f in out["findings"]
              if lat.SEV_ORDER[f["severity"]]
              >= lat.SEV_ORDER["high"]]
@@ -251,7 +251,7 @@ def test_multiple_logs_merged(tmp_path):
                "root from 198.51.100.9 port 55001 ssh2\n")
     rc, out, _ = _run("--log", str(a), "--log", str(b),
                       "--fail-on", "info")
-    assert rc == 1  # publickey-root-login (info) masuk saat fail-on info
+    assert rc == 1  # publickey-root-login (info) counts with fail-on info
     assert out["stats"]["events"]["accepted"] == 2
 
 

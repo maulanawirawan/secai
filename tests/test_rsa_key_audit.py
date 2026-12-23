@@ -1,8 +1,8 @@
-"""Zero network — test rsa_key_audit (audit kunci RSA dari PEM/SSH).
+"""Zero network — test rsa_key_audit (RSA key audit from PEM/SSH).
 
-Fixture DER dibangun inline (tanpa lib kripto): PKCS#1 publik/privat,
-PKCS#8, SPKI, OpenSSH privat cipher=none, wire kunci publik SSH —
-semua struktur ditulis manual sesuai spesifikasi, bukan kunci asli.
+DER fixtures are built inline (no crypto library): PKCS#1 public/private,
+PKCS#8, SPKI, OpenSSH private cipher=none, SSH public key wire format —
+every structure is written by hand from the specification, not a real key.
 No network requests.
 """
 from __future__ import annotations
@@ -96,7 +96,7 @@ def openssh_priv(n: int, e: int, cipher: str = "none") -> bytes:
     body = b"openssh-key-v1\x00"
     body += struct.pack(">I", len(cipher)) + cipher.encode()
     body += struct.pack(">I", len("none")) + b"none"
-    body += struct.pack(">I", 0)  # kdf options kosong
+    body += struct.pack(">I", 0)  # empty kdf options
     body += struct.pack(">I", 1) + struct.pack(">I", len(pub)) + pub
     body += struct.pack(">I", 42) + b"\x00" * 42  # encrypted section dummy
     return body
@@ -245,7 +245,7 @@ class TestAuditFindings(unittest.TestCase):
         self.assertIn("CERTIFICATE", note["detail"])
 
     def test_garbage_skipped(self):
-        f = _tmpfile("ini bukan kunci sama sekali\n", ".txt")
+        f = _tmpfile("this is not a key at all\n", ".txt")
         findings, note = self._audit(f)
         self.assertEqual(findings, [])
         self.assertEqual(note["status"], "skipped")
@@ -282,7 +282,7 @@ class TestMain(unittest.TestCase):
         self.assertEqual(rc, 2)
 
     def test_missing_file_exit2(self):
-        rc, _ = self._run(["--key", "tidak-ada.pem"])
+        rc, _ = self._run(["--key", "missing.pem"])
         self.assertEqual(rc, 2)
 
     def test_no_input_exit2(self):
@@ -293,7 +293,7 @@ class TestMain(unittest.TestCase):
         d = Path(tempfile.mkdtemp())
         (d / "a.pub").write_text(ssh_rsa_line(N1024, E65537),
                                  encoding="utf-8")
-        (d / "readme.txt").write_text("bukan kunci", encoding="utf-8")
+        (d / "readme.txt").write_text("not a key", encoding="utf-8")
         rc, out = self._run(["--dir", str(d)])
         self.assertEqual(rc, 1)
         doc = __import__("json").loads(

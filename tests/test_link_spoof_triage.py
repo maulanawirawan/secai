@@ -1,17 +1,17 @@
-"""Test link_spoof_triage — ZERO network, artefak HTML/JS mocked.
+"""Test link_spoof_triage — ZERO network, mocked HTML/JS artefacts.
 
 Contracts locked in:
-  - halaman spoof klasik: <a href="https://bank.example"> + handler
+  - a classic spoof page: <a href="https://bank.example"> + handler
     preventDefault() + window.location = "https://phish.example" ->
     preventdefault-redirect + href-target-mismatch (medium);
   - + inline onclick nav + status-bar spoof -> >= 3 (high);
-  - zero-FP SPA: preventDefault utk modal/router dgn navigasi RELATIF
-    ("/dashboard") -> 0 sinyal clean;
-  - zero-FP halaman anchor biasa tanpa handler -> fail-closed exit 2
-    (bukan konteks handler);
-  - window.open absolut + PD -> preventdefault-redirect;
-  - status-bar spoof berdiri sendiri -> low;
-  - file hilang / tanpa konteks -> exit 2.
+  - zero-FP SPA: preventDefault for modals/routers with RELATIVE navigation
+    ("/dashboard") -> 0 signals, clean;
+  - zero-FP ordinary anchor page without a handler -> fail-closed exit 2
+    (no handler context);
+  - absolute window.open + PD -> preventdefault-redirect;
+  - a standalone status-bar spoof -> low;
+  - missing file / no context -> exit 2.
 """
 from __future__ import annotations
 
@@ -61,7 +61,7 @@ SPA_CLEAN = """
 <form id="f"><a href="/docs" id="d">Docs</a></form>
 <script>
 document.getElementById('openModal').addEventListener('click', function(ev) {
-  ev.preventDefault();  // modal UI, tidak ada navigasi absolut
+  ev.preventDefault();  // UI modal, no absolute navigation
   showModal();
 });
 document.getElementById('f').addEventListener('submit', function(ev) {
@@ -136,8 +136,8 @@ class LinkSpoofTriageTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             d = self._run(Path(td), OPEN_ONLY)
             self.assertIn("preventdefault-redirect", d["signals"])
-            # domain nav tidak ada bait berbeda: tracker.example vs
-            # portal.example — mismatch terdeteksi
+            # the nav domain has no different bait: tracker.example vs
+            # portal.example — mismatch detected
             self.assertIn("href-target-mismatch", d["signals"])
             self.assertEqual(d["severity"], "medium")
 

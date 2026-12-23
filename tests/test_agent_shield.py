@@ -1,9 +1,9 @@
-"""Test tools/agent_shield.py — tamper-evidence file panduan agent.
+"""Test tools/agent_shield.py — tamper evidence for agent guidance files.
 
-Zero network. Semua operasi di tmpdir dengan WATCHED_FILES suntik:
-pin -> verify bersih; tamper/missing/unpinned terdeteksi; scan menangkap
-penyelundupan marker override di file panduan (string sintetis, bukan
-kutipan dokumen nyata).
+Zero network. Every operation runs in a tmpdir with injected WATCHED_FILES:
+pin -> verify clean; tamper/missing/unpinned detected; scan catches
+smuggled override markers in guidance files (synthetic strings, not
+quotes from real documents).
 """
 from __future__ import annotations
 
@@ -52,12 +52,12 @@ class ShieldEnv(unittest.TestCase):
     def test_missing_and_unpinned_detected(self):
         shield.cmd_pin(self.lock, self.watched, self.tmp)
         (self.tmp / "GUIDE.md").unlink()
-        (self.tmp / "EXTRA.md").write_text("baru", encoding="utf-8")
+        (self.tmp / "EXTRA.md").write_text("new", encoding="utf-8")
         report = shield.cmd_verify(self.lock, self.watched, self.tmp)
         kinds = {c["kind"] for c in report["changes"]}
         self.assertEqual(report["verdict"], "TAMPERED")
         self.assertIn("MISSING", kinds)
-        # EXTRA.md tidak dipantau → tidak dilaporkan unpinned (scope jelas)
+        # EXTRA.md is not watched → not reported as unpinned (clear scope)
         self.assertNotIn("UNPINNED", kinds)
 
     def test_verify_without_lock_is_fail_closed(self):

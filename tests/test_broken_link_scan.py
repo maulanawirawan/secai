@@ -1,7 +1,7 @@
-"""test_broken_link_scan — inventaris referensi eksternal isi halaman +
-penanda broken link hijacking (#1010), zero network. Semua fixture dibangun
-runtime (tanpa literal secret, tanpa jaringan): resolver DILUCUTI dari tool
-— liveness hanya dari --resolutions milik operator.
+"""test_broken_link_scan — inventory of external references in page content +
+broken link hijacking markers (#1010), zero network. Every fixture is built at
+runtime (no literal secrets, no network): the resolver is STRIPPED from the tool
+— liveness comes only from the operator's own --resolutions.
 """
 from __future__ import annotations
 
@@ -50,12 +50,12 @@ def _scan(tmp: Path, files: dict[str, str], resolutions: dict | None = None,
     return bls.scan(arts, base, resolutions or {})
 
 
-# ------------------------------------------------------- ekstraksi referensi
+# ------------------------------------------------------- reference extraction
 def test_html_extraction_internal_and_external(tmp_path):
     r = _scan(tmp_path, {"page.html": PAGE}, base="targetsite.com")
     hosts = {f["target_url"].split("/")[2] for f in r["findings"]} \
         if r["findings"] else set()
-    # tanpa resolutions: semua host eksternal = info unresolved
+    # without resolutions: every external host = info unresolved
     ext = r["stats"]["external_hosts"]
     assert ext == 4  # thirdparty-example.com, insecure-cdn, fonts, img
     assert r["stats"]["internal_refs"] >= 1  # static.targetsite.com = internal
@@ -79,7 +79,7 @@ def test_line_numbers_are_real(tmp_path):
     r = _scan(tmp_path, {"page.html": PAGE})
     f = [x for x in r["findings"]
          if "insecure-cdn" in (x["target_url"] or "")][0]
-    assert f["line_start"] == 5  # baris ke-5 PAGE
+    assert f["line_start"] == 5  # line 5 of PAGE
 
 
 def test_dedup_same_url_same_line(tmp_path):
@@ -99,20 +99,20 @@ def test_nxdomain_is_high_lead_with_resolution_evidence(tmp_path):
     f = highs[0]
     assert f["finding_class"] in ("weakness", "posture")
     assert f["status"] == "unconfirmed"
-    assert f["verdict"] == 1  # LEAD maksimal
+    assert f["verdict"] == 1  # LEAD at most
     assert f["verdict_tag"].startswith("L1")
     assert "NXDOMAIN" in f["description"]
     assert '"rcode": 3' in (f["response"] or "")
     assert validate_finding(f) == []
 
 
-def test_servfail_is_not_nxdomain_kejujuran(tmp_path):
-    # SERVFAIL (rcode 2) TIDAK boleh jadi "domain mati" — fail-safe
+def test_servfail_is_not_nxdomain_honesty(tmp_path):
+    # SERVFAIL (rcode 2) must NOT become a "dead domain" — fail-safe
     res = {"cdn.thirdparty-example.com": {"Status": 2}}
     r = _scan(tmp_path, {"page.html": PAGE}, resolutions=res)
     assert not [f for f in r["findings"] if f["severity"] == "high"]
     infos = [f for f in r["findings"] if f["severity"] == "info"]
-    assert any("SERVFAIL" in f["description"] or "tak-menentukan"
+    assert any("SERVFAIL" in f["description"] or "inconclusive"
                in f["description"] for f in infos)
 
 
@@ -140,7 +140,7 @@ def test_resolved_clean_not_finding(tmp_path):
         "fonts.example.org", "img.thirdparty-example.com")}
     r = _scan(tmp_path, {"page.html": PAGE}, resolutions=res,
               base="targetsite.com")
-    # insecure-cdn = http:// -> low cleartext; sisanya https OK -> bersih
+    # insecure-cdn = http:// -> low cleartext; the rest https OK -> clean
     assert r["stats"]["findings"] == 1
     assert r["findings"][0]["severity"] == "low"
 
@@ -154,20 +154,20 @@ def test_cleartext_script_low(tmp_path):
 
 def test_without_resolutions_everything_unresolved_info(tmp_path):
     r = _scan(tmp_path, {"page.html": PAGE})
-    # 5 host unresolved (info) + 1 fakta cleartext terpisah utk insecure-cdn
+    # 5 unresolved hosts (info) + 1 separate cleartext fact for insecure-cdn
     assert r["stats"]["findings"] == r["stats"]["external_hosts"] + 1
     infos = [f for f in r["findings"] if f["severity"] == "info"]
     assert len(infos) == r["stats"]["external_hosts"]
 
 
-# ------------------------------------------------------- host yang dilewati
+# ------------------------------------------------------- skipped hosts
 def test_reserved_and_ip_and_single_label_skipped(tmp_path):
     page = ('<img src="https://box.invalid/p.png">'
             '<img src="http://192.168.1.10/x.png">'
             '<img src="https://intranet/x.png">'
             '<img src="https://real.example.com/y.png">')
     r = _scan(tmp_path, {"p.html": page})
-    assert r["stats"]["external_hosts"] == 1  # real.example.com saja
+    assert r["stats"]["external_hosts"] == 1  # only real.example.com
     assert r["skipped_hosts"] == {"box.invalid": "reserved-tld",
                                   "192.168.1.10": "ip-literal",
                                   "intranet": "single-label"}
@@ -186,7 +186,7 @@ def test_bad_base_domain_fail_closed(tmp_path):
         _scan(tmp_path, {"p.html": "<p>x</p>"}, base="box.invalid")
 
 
-# ------------------------------------------------------- skip artefak
+# ------------------------------------------------------- skipped artefacts
 def test_binary_skipped_recorded(tmp_path):
     r = _scan(tmp_path, {"blob.bin": "AB\x00CD", "app.js": JS})
     assert any("binary" in n for n in r["notes"])
@@ -239,7 +239,7 @@ def test_cli_failon_any_exit1_and_high_gate(tmp_path):
     p1 = _cli(tmp_path, "--file", str(f), "--resolutions", str(res),
               "--fail-on", "any")
     assert p1.returncode == 1
-    # hanya info (tanpa high): ambang high = exit 0
+    # info only (no high): high threshold = exit 0
     p2 = _cli(tmp_path, "--file", str(f), "--fail-on", "high")
     assert p2.returncode == 0
 

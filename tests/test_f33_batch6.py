@@ -1,21 +1,21 @@
-"""Test F33 — batch 6 (hasil riset topic GitHub, docs/TOPIC-RESEARCH-
+"""Test F33 — batch 6 (results of the GitHub topic research, docs/TOPIC-RESEARCH-
 2026-10.md): 3 skill registry (error-oracle, dns-axfr-check,
 spf-dmarc-posture) + 2 playbook (sqli-error, register-enum) + helper
 skills/dns_light.py.
 
-ZERO external network (lab 127.0.0.1 + mock DNS TCP/UDP lokal). Yang
-dikunci:
-  - error-oracle: signature ketat db/stack = L2, debug = L1; 404
-    generik = AMAN; 403/429 (challenge/WAF) = tanpa klaim; refleksi
-    canary tanpa signature = AMAN (FP-guard, pelajaran Cloudflare);
-  - dns-axfr-check: transfer valid SOA..SOA = L2; refused = AMAN;
-    NS gagal = unconfirmed; parse pointer kompresi DNS;
-  - spf-dmarc-posture: SPF/DMARC hilang atau p=none = L1; lengkap =
-    AMAN; DNS gagal = unconfirmed;
-  - sqli-error: payload kutip -> signature DB (L3); baseline kotor /
-    kontrol ikut error / tanpa signature -> L0;
-  - register-enum: sinyal eksplisit known + generik unknown = L3;
-    tanpa sinyal eksplisit / kontrol ikut sinyal -> L0.
+ZERO external network (lab 127.0.0.1 + local TCP/UDP DNS mock). Locked
+in:
+  - error-oracle: strict db/stack signature = L2, debug = L1; generic
+    404 = CLEAR; 403/429 (challenge/WAF) = no claim; canary reflection
+    without a signature = CLEAR (FP guard, the Cloudflare lesson);
+  - dns-axfr-check: a valid SOA..SOA transfer = L2; refused = CLEAR;
+    failed NS = unconfirmed; DNS compression pointer parsing;
+  - spf-dmarc-posture: missing SPF/DMARC or p=none = L1; complete =
+    CLEAR; failed DNS = unconfirmed;
+  - sqli-error: quote payload -> DB signature (L3); dirty baseline /
+    control errors too / no signature -> L0;
+  - register-enum: explicit known signal + generic unknown = L3;
+    no explicit signal / control also signals -> L0.
 """
 from __future__ import annotations
 
@@ -53,7 +53,7 @@ def one(rows, needle):
     return hits[0] if hits else None
 
 
-# --- util DNS sintetis -----------------------------------------------------
+# --- synthetic DNS utils ---------------------------------------------------
 
 def _name_bytes(name: str) -> bytes:
     out = b""
@@ -63,7 +63,7 @@ def _name_bytes(name: str) -> bytes:
 
 
 def _dns_msg(ident: int, qname: str, answers: list) -> bytes:
-    """header + question + answers; name answer pakai pointer 0xC00C."""
+    """header + question + answers; answer names use the 0xC00C pointer."""
     q = _name_bytes(qname) + struct.pack(">HH", 16, 1)
     an = b""
     for rtype, val in answers:
@@ -159,8 +159,8 @@ class ErrorOracleTest(unittest.TestCase):
         self.assertIsNone(meta["hit"])
 
     def test_challenge_reflection_not_a_claim(self):
-        # FP-guard (pelajaran Cloudflare): halaman challenge memantulkan
-        # path canary — TANPA signature = tetap AMAN
+        # FP guard (the Cloudflare lesson): the challenge page reflects the
+        # canary path — WITHOUT a signature = still CLEAR
         rows, meta = eo.audit(URL, {"status": 403, "body":
                                     "checking your browser: "
                                     "/secai-err-deadbeef challenge"})
@@ -206,7 +206,7 @@ class DnsLightTest(unittest.TestCase):
         self.assertIn(dns_light.QTYPE_A, types)
 
     def test_axfr_refused_is_none(self):
-        # koneksi ke port yang tidak dilayani = None (fail-closed)
+        # connecting to an unserved port = None (fail-closed)
         s = socket.socket()
         s.bind(("127.0.0.1", 0))
         free_port = s.getsockname()[1]
@@ -239,7 +239,7 @@ class SpfDmarcTest(unittest.TestCase):
         self.assertEqual(meta["spf"], True)
 
     def test_dns_error_unconfirmed(self):
-        rows, meta = spd.audit("lab.example", {"error": "dns-gagal"})
+        rows, meta = spd.audit("lab.example", {"error": "dns-failed"})
         self.assertTrue(meta["error"])
         self.assertEqual(rows[0]["status"], "unconfirmed")
 
@@ -278,11 +278,11 @@ class AxfrCheckTest(unittest.TestCase):
 
     def test_ns_error_unconfirmed(self):
         rows, meta = ax.audit("lab.example", {"ns": None,
-                                              "ns_error": "query-NS-gagal"})
+                                              "ns_error": "query-NS-failed"})
         self.assertTrue(meta.get("error"))
         self.assertEqual(rows[0]["status"], "unconfirmed")
-        # regresi live-target: bentuk meta KONSISTEN di jalur error
-        # (main() membaca meta["leaked"] — KeyError saat NS gagal)
+        # live-target regression: the meta shape is CONSISTENT on the error path
+        # (main() reads meta["leaked"] — KeyError when NS failed)
         self.assertIn("leaked", meta)
         self.assertEqual(meta["leaked"], [])
 

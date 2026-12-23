@@ -1,5 +1,5 @@
-"""test_agent_cred_guard — alat yang membaca login/sesi agent AI lain
-(zero network, fixture sintetis: sumber JS/Python, Procmon CSV, JSONL, strace)."""
+"""test_agent_cred_guard — tools that read other AI agents' logins/sessions
+(zero network, synthetic fixtures: JS/Python source, Procmon CSV, JSONL, strace)."""
 from __future__ import annotations
 
 import json

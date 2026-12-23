@@ -1,15 +1,15 @@
 """Test F64+F65 — vllm-posture, openwebui-posture, supplychain-check.
 
 ZERO network (urlopen mocked; blocklist via tmp). Locked in:
-  - vllm-posture: metrik 'vllm:*' di /metrics = L1 + fakta versi;
-    shape generik OpenAI /v1/models SAJA = BUKAN marker (anti-FP
-    antar-gateway); tanpa marker = AMAN; gagal jaringan = tanpa klaim;
-  - openwebui-posture: token 'open-webui' = L1 + fakta; shape version
-    generik SAJA = bukan marker; tanpa marker = AMAN;
-  - supplychain-check: (ecosystem,package,version) kena blocklist =
-    lead HIGH; tanpa-pin = LOW; pin tanpa hash = LOW; baris komentar
-    dilewati; blocklist entri cacat ditolak; blocklist hilang =
-    fail-closed (dilewati, bukan klaim bersih); parser npm scoped.
+  - vllm-posture: 'vllm:*' metrics in /metrics = L1 + version fact;
+    the generic OpenAI shape /v1/models ALONE = NOT a marker (anti-FP
+    across gateways); no marker = CLEAR; network failure = no claim;
+  - openwebui-posture: 'open-webui' token = L1 + fact; the generic version
+    shape ALONE = not a marker; no marker = CLEAR;
+  - supplychain-check: (ecosystem,package,version) on the blocklist =
+    HIGH lead; unpinned = LOW; pinned without a hash = LOW; comment lines
+    are skipped; broken blocklist entries are rejected; missing blocklist =
+    fail-closed (skipped, not a clean claim); scoped npm parser.
 """
 from __future__ import annotations
 
@@ -142,14 +142,14 @@ class OpenwebuiPostureTest(unittest.TestCase):
 BLOCKLIST = {"entries": [
     {"ecosystem": "pypi", "package": "litellm",
      "versions": ["1.82.8", "1.107.0"], "campaign": "test-campaign",
-     "note": "rilis beracun", "source_url": "https://example.com/x",
+     "note": "poisoned release", "source_url": "https://example.com/x",
      "added": "2026-10-26"},
     {"ecosystem": "npm", "package": "@tensorlake/tensorlake",
      "versions": ["0.5.144"], "campaign": "worm",
      "note": "self-spreading", "source_url": "https://example.com/y",
      "added": "2026-10-26"},
-    {"ecosystem": "pypi", "package": "cacat",
-     "note": "tanpa versions/source_url"},  # ditolak fail-closed
+    {"ecosystem": "pypi", "package": "broken",
+     "note": "without versions/source_url"},  # rejected fail-closed
 ]}
 
 REQ_PYPI = """# requirements
@@ -185,7 +185,7 @@ class SupplychainTest(unittest.TestCase):
         rows, meta = sc.check(REQ_PYPI, "pypi", blocklist)
         self.assertEqual(meta["poisoned"], 1)
         self.assertEqual(meta["unpinned"], 1)
-        self.assertEqual(meta["no_hash"], 1)  # requests; litellm ber-hash
+        self.assertEqual(meta["no_hash"], 1)  # requests; litellm has a hash
         high = [r for r in rows if r["severity"] == "high"]
         self.assertEqual(len(high), 1)
         self.assertIn("litellm==1.82.8", high[0]["title"])
@@ -200,13 +200,13 @@ class SupplychainTest(unittest.TestCase):
         self.assertEqual(meta["unpinned"], 1)  # left-pad
 
     def test_missing_blocklist_is_fail_closed(self):
-        sc.BLOCKLIST_PATH = self.tmp / "tidak-ada.json"
+        sc.BLOCKLIST_PATH = self.tmp / "missing.json"
         blocklist, rejected = sc.load_blocklist()
         self.assertEqual(blocklist, [])
         self.assertTrue(rejected)
         rows, meta = sc.check("requests==2.31.0\n", "pypi", [])
-        self.assertEqual(meta["poisoned"], 0)  # tanpa blocklist = tidak
-        # diklaim bersih — poisoned_hits nol karena memang dilewati
+        self.assertEqual(meta["poisoned"], 0)  # no blocklist = not
+        # claimed clean — poisoned_hits is zero because the check was skipped
         self.assertEqual(meta["blocklist_entries"], 0)
 
     def test_parse_line_variants(self):

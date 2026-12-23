@@ -1,7 +1,7 @@
 """Test sharepoint_posture — ZERO network, probe mocked.
 
-Kontrak: token SharePoint eksplisit -> lead medium + versi fakta;
-frasa generik -> zero-FP; /_api/web 200 SP -> lead; 401 tanpa token ->
+Contract: explicit SharePoint token -> medium lead + version fact;
+generic phrase -> zero-FP; /_api/web 200 SP -> lead; 401 without a token ->
 clean; network fail -> fail-closed.
 """
 from __future__ import annotations

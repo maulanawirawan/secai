@@ -1,8 +1,8 @@
-"""Test patch_proof — pembuktian tiga-lengan perbaikan bug.
+"""Test patch_proof — three-arm proof of a bug fix.
 
-ZERO network: semua skenario memakai repositori git lokal sementara
-(tmp_path) dan harness Python sintetis yang mematuhi/melanggar kontrak
-PATCH_CASE/PATCH_REACHED sesuai kebutuhan kasus.
+ZERO network: every scenario uses a temporary local git repository
+(tmp_path) and a synthetic Python harness that obeys/violates the
+PATCH_CASE/PATCH_REACHED contract as the case requires.
 """
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ import patch_proof as pp  # noqa: E402
 BUGGY = "def clamp(x):\n    return x\n"
 FIXED = "def clamp(x):\n    return max(0, min(x, 10))\n"
 
-# Harness standar: representative = clamp benar, control selalu lulus.
+# Standard harness: representative = correct clamp, control always passes.
 HARNESS_OK = """\
 import json, sys
 sys.path.insert(0, ".")
@@ -49,7 +49,7 @@ def _git(*args: str, cwd: Path) -> str:
 
 def make_repo(tmp_path: Path, buggy: str = BUGGY, fixed: str = FIXED,
               name: str = "tgt") -> tuple[Path, str, str]:
-    """Repo git dua commit: baseline (buggy) -> patched (fixed)."""
+    """Git repo with two commits: baseline (buggy) -> patched (fixed)."""
     repo = tmp_path / name
     repo.mkdir()
     _git("init", "-q", cwd=repo)
@@ -90,7 +90,7 @@ def test_proved_full_protocol(tmp_path):
     roles = {(c["id"], c["role"]) for c in proof["patched"]["cases"]}
     assert ("rep-clamp", "representative") in roles
     assert proof["baseline"]["patch_reached"] and proof["patched"]["patch_reached"]
-    # worktree dibersihkan — tidak ada sisa worktree di repo target
+    # the worktree is cleaned up — no leftover worktree in the target repo
     out = subprocess.run(["git", "-C", str(repo), "worktree", "list"],
                          capture_output=True, text=True).stdout
     assert len([ln for ln in out.splitlines() if ln.strip()]) == 1
@@ -111,7 +111,7 @@ def test_proved_via_cli_exit0_and_out_file(tmp_path):
 # ------------------------------------------------------------ NOT_PROVED
 
 def test_not_proved_rep_passes_on_baseline(tmp_path):
-    # representative dianggap lulus di mana pun -> bug tak ter-reproduksi
+    # representative counts as passing everywhere -> the bug is not reproduced
     harness = write_harness(tmp_path, """\
 import json, sys
 def emit(cid, role, ok):
@@ -128,7 +128,7 @@ sys.exit(0)
 
 
 def test_not_proved_rep_still_fails_on_patched(tmp_path):
-    # bug tidak pernah diperbaiki: representative gagal di kedua lengan
+    # the bug was never fixed: representative fails in both arms
     harness = write_harness(tmp_path, """\
 import json, sys
 def emit(cid, role, ok):
@@ -145,7 +145,7 @@ sys.exit(1)
 
 
 def test_not_proved_control_fails_on_baseline(tmp_path):
-    # representative diferensial benar, tapi control gagal di baseline
+    # the representative differential is right, but control fails on the baseline
     harness = write_harness(tmp_path, """\
 import json, sys
 sys.path.insert(0, ".")
@@ -177,7 +177,7 @@ sys.exit(0)
 
 
 def test_not_proved_case_set_mismatch(tmp_path):
-    # harness menambah satu kasus hanya saat file extra.py ada (baseline saja)
+    # the harness adds one case only when the file extra.py exists (baseline only)
     harness = write_harness(tmp_path, """\
 import json, os, sys
 sys.path.insert(0, ".")
@@ -203,7 +203,7 @@ sys.exit(0 if ok else 1)
 
 
 def test_not_proved_exit_contract_violation(tmp_path):
-    # baseline: representative gagal tapi harness exit 0 — vonis tak konsisten
+    # baseline: representative fails but the harness exits 0 — inconsistent verdict
     harness = write_harness(tmp_path, """\
 import json, sys
 sys.path.insert(0, ".")
@@ -237,7 +237,7 @@ sys.exit(0)
 
 def test_inconclusive_malformed_case(tmp_path):
     harness = write_harness(tmp_path, """\
-print("PATCH_CASE bukan-json")
+print("PATCH_CASE not-json")
 print("PATCH_REACHED")
 sys.exit(0)
 """)
@@ -271,7 +271,7 @@ def test_parse_cases_ok_and_reached():
 
 def test_parse_cases_role_and_pass_rejected():
     _, reached, problems = pp.parse_cases(
-        'PATCH_CASE {"id": "a", "role": "juri", "pass": true}\n'
+        'PATCH_CASE {"id": "a", "role": "referee", "pass": true}\n'
         'PATCH_CASE {"id": "b", "role": "control", "pass": "yes"}\n'
         "PATCH_REACHED\n")
     assert reached and len(problems) == 2
@@ -298,10 +298,10 @@ def test_input_error_bad_ref(tmp_path):
     repo, base, patched = make_repo(tmp_path)
     harness = write_harness(tmp_path)
     with pytest.raises(pp.InputError, match="does not resolve"):
-        pp.run_proof(repo, "bukan-sha-valid", patched, harness, 60)
+        pp.run_proof(repo, "not-a-valid-sha", patched, harness, 60)
 
 
 def test_input_error_missing_harness(tmp_path):
     repo, base, patched = make_repo(tmp_path)
     with pytest.raises(pp.InputError, match="harness not found"):
-        pp.run_proof(repo, base, patched, tmp_path / "hilang.py", 60)
+        pp.run_proof(repo, base, patched, tmp_path / "missing.py", 60)

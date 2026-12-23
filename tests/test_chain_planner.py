@@ -47,7 +47,7 @@ class TestClassification(unittest.TestCase):
         self.assertEqual(rep["summary"]["unmapped"], 0)
 
     def test_by_cwe_fallback(self):
-        rc, rep = _run([_f("tool_lain_sama_sekali", "cek-aneh",
+        rc, rep = _run([_f("some_other_tool_entirely", "odd-check",
                            cwe="CWE-918")], self.tmp)
         self.assertEqual(rc, 1)
         self.assertEqual(rep["chains"][0]["chain_id"],
@@ -94,7 +94,7 @@ class TestClassification(unittest.TestCase):
         ], self.tmp)
         states = [c["state"] for c in rep["chains"]]
         self.assertEqual(states[0], "ready-to-combine")
-        # redirect chain ready (B ada), takeover candidate
+        # redirect chain ready (B present), takeover candidate
         by_id = {c["chain_id"]: c for c in rep["chains"]}
         self.assertEqual(by_id["redirect-oauth-code-theft"]["state"],
                          "ready-to-combine")
@@ -115,11 +115,11 @@ class TestToolsDirCheck(unittest.TestCase):
         self.assertEqual(rep["chains"][0]["notes"], [])
 
     def test_missing_tool_noted(self):
-        # baris tabel palsu dgn tool B yang tidak ada di repo
+        # fake table row whose tool B does not exist in the repo
         cp.CHAINS.append(dict(
             chain_id="fake-chain", a_tools=("zzz_tool",),
             a_checks=(r"fakepat",), a_cwes=(), b_checks=(r"never",),
-            b_step="x", b_tool="tool_tidak_ada_zz", b_probe="x",
+            b_step="x", b_tool="tool_missing_zz", b_probe="x",
             combined="high", uplift_note="x"))
         try:
             rc, rep = _run([_f("zzz_tool", "fakepat-x")],
@@ -151,12 +151,12 @@ class TestFailClosed(unittest.TestCase):
 
     def test_bad_json_exit2(self):
         p = Path(self.tmp.name) / "f.json"
-        p.write_text("{rusak", encoding="utf-8")
+        p.write_text("{broken", encoding="utf-8")
         self.assertEqual(cp.main(["--findings", str(p)]), 2)
 
     def test_non_list_exit2(self):
         p = Path(self.tmp.name) / "f.json"
-        p.write_text('{"lain": 1}', encoding="utf-8")
+        p.write_text('{"other": 1}', encoding="utf-8")
         self.assertEqual(cp.main(["--findings", str(p)]), 2)
 
     def test_plain_array_accepted(self):

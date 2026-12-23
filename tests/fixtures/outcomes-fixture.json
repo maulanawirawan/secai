@@ -1,5 +1,5 @@
 {
-  "program": "contoh VDP sintetis (outcomes@example.com)",
+  "program": "synthetic VDP example (outcomes@example.com)",
   "recorded_at_epoch": 1791324000,
   "outcomes": [
     {
@@ -8,8 +8,8 @@
       "target": "app.example.com",
       "finding_class": "debug-page-exposure",
       "outcome": "ACCEPTED_FIXING",
-      "reason": "diterima: In Review -> Fixing",
-      "lesson": "kelas misconfig/behavioral dengan bukti langsung = diterima"
+      "reason": "accepted: In Review -> Fixing",
+      "lesson": "misconfig/behavioral class with direct evidence = accepted"
     },
     {
       "report_id": "SYNTH-0002",
@@ -17,8 +17,8 @@
       "target": "app.example.com",
       "finding_class": "rate-limit-missing",
       "outcome": "ACCEPTED_FIXING",
-      "reason": "diterima: In Review -> Fixing",
-      "lesson": "behavioral + terukur = diterima; kelas ini layak jadi skill resmi"
+      "reason": "accepted: In Review -> Fixing",
+      "lesson": "behavioral + measurable = accepted; this class deserves an official skill"
     },
     {
       "report_id": "SYNTH-0003",
@@ -26,8 +26,8 @@
       "target": "example.com",
       "finding_class": "email-posture",
       "outcome": "REJECTED_DUPLICATE",
-      "reason": "duplikat laporan sebelumnya (SPF/DMARC policies domain ini)",
-      "lesson": "temuan email-posture di org besar = RISIKO DUPLIKAT TINGGI; wajib novelty-check sebelum lapor"
+      "reason": "duplicate of an earlier report (this domain's SPF/DMARC policies)",
+      "lesson": "email-posture findings at large orgs = HIGH DUPLICATE RISK; a novelty check is mandatory before reporting"
     },
     {
       "report_id": "SYNTH-0004",
@@ -35,8 +35,8 @@
       "target": "finance.example.com",
       "finding_class": "wp-user-enumeration",
       "outcome": "REJECTED_DUPLICATE",
-      "reason": "sudah dilaporkan sebelumnya (duplikat)",
-      "lesson": "kelas enumeration populer di domain besar juga rawan duplikat"
+      "reason": "already reported before (duplicate)",
+      "lesson": "popular enumeration classes on large domains are prone to duplicates too"
     },
     {
       "report_id": "SYNTH-0005",
@@ -44,8 +44,8 @@
       "target": "event.example.com",
       "finding_class": "ssrf-amplification",
       "outcome": "REJECTED_IMPACT",
-      "reason": "dampak tidak jelas; program minta skenario eksploitasi high-impact yang jelas",
-      "lesson": "SSRF/amplification TANPA bukti dampak terukur (internal reachability, faktor amplifikasi, metadata) = ditolak; impact narrative WAJIB"
+      "reason": "unclear impact; the program asks for a clear high-impact exploitation scenario",
+      "lesson": "SSRF/amplification WITHOUT evidence of measurable impact (internal reachability, amplification factor, metadata) = rejected; an impact narrative is MANDATORY"
     }
   ],
   "score": {

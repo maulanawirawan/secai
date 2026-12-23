@@ -1,9 +1,9 @@
-"""test_oauth_grant_audit — audit inventaris OAuth grant offline
+"""test_oauth_grant_audit — offline audit of the OAuth grant inventory
 (#0860), zero network.
 
-Fixture = JSON inventaris sintetis mengikuti bentuk publik Graph API
-oauth2PermissionGrants/servicePrincipals + array generik; bukan salinan
-kode alat sumber dan bukan dump tenant nyata.
+Fixture = synthetic inventory JSON following the public Graph API shape
+oauth2PermissionGrants/servicePrincipals + generic array; not a copy of
+the source tool's code and not a real tenant dump.
 """
 from __future__ import annotations
 
@@ -124,14 +124,14 @@ def test_unknown_scope_flagged(tmp_path):
     assert out["stats"]["unknown"] == 1
 
 
-# ------------------------------------------------------- temuan
+# ------------------------------------------------------- findings
 def test_admin_consent_critical(tmp_path):
     p = _write(tmp_path, "g.json", GRAPH_GRANTS)
     _, out, _ = _run("--grants", str(p), "--principals",
                      str(_write(tmp_path, "sp.json", PRINCIPALS)))
     ac = [f for f in out["findings"]
           if f["check"] == "admin-consent-critical"]
-    # Directory.Read.All = high (bukan critical) -> hanya ShadyMailSync
+    # Directory.Read.All = high (not critical) -> only ShadyMailSync
     apps = {f["app"] for f in ac}
     assert apps == {"ShadyMailSync"}
     assert out["apps"][0]["app"] == "ShadyMailSync"
@@ -145,12 +145,12 @@ def test_unapproved_and_excessive(tmp_path):
     _, out, _ = _run("--grants", str(p), "--principals", str(sp),
                      "--catalog", str(c))
     ch = _checks(out)
-    assert "unapproved-app" in ch  # ShadyMailSync tak di katalog
+    assert "unapproved-app" in ch  # ShadyMailSync is not in the catalogue
     un = [f for f in out["findings"] if f["check"] == "unapproved-app"]
     assert {f["app"] for f in un} == {"ShadyMailSync"}
     ex = [f for f in out["findings"]
           if f["check"] == "excessive-scope" and f["app"] == "AuditorApp"]
-    assert len(ex) == 1  # Directory.Read.All di luar approved
+    assert len(ex) == 1  # Directory.Read.All is outside approved
     lv = [f for f in out["findings"]
           if f["check"] == "excessive-scope" and f["app"] == "LegitViewer"]
     assert lv == []
@@ -167,8 +167,8 @@ def test_over_broad_downgrade(tmp_path):
                      "--fail-on", "info")
     ob = [f for f in out["findings"]
           if f["check"] == "over-broad-scope"]
-    # Mail.ReadWrite belum ada di approved -> excessive dulu;
-    # downgrade pair hanya relevan bila ReadWrite itu sendiri approved
+    # Mail.ReadWrite is not in approved yet -> excessive first;
+    # the downgrade pair only matters when ReadWrite itself is approved
     assert not ob
     ex = [f for f in out["findings"] if f["check"] == "excessive-scope"]
     assert len(ex) == 1
@@ -212,7 +212,7 @@ def test_stats_and_notes(tmp_path):
     assert st["grants"] == 3 and st["apps"] == 3
     assert st["critical"] >= 2 and st["low"] >= 2
     assert any("STALE" in n for n in out["notes"])
-    assert any("tidak diport" in n or "LIVE" in n for n in out["notes"])
+    assert any("not ported" in n or "LIVE" in n for n in out["notes"])
 
 
 def test_schema_sorted(tmp_path):
@@ -232,4 +232,4 @@ def test_fail_on_high(tmp_path):
         {"clientId": "low", "scope": "User.Read openid",
          "consentType": "Principal"}]})
     rc, out, _ = _run("--grants", str(p))
-    assert rc == 0  # hanya low, tanpa temuan >= medium
+    assert rc == 0  # low only, no findings >= medium

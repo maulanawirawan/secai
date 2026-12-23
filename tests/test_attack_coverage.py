@@ -1,4 +1,4 @@
-"""Zero network — test attack_coverage (matriks cakupan ATT&CK)."""
+"""Zero network — test attack_coverage (ATT&CK coverage matrix)."""
 from __future__ import annotations
 
 import json
@@ -56,7 +56,7 @@ class AttackCoverageTest(unittest.TestCase):
 
     def test_no_data_ready_field_is_partial(self):
         rules = [{"name": "r1", "techniques": ["T1110"],
-                  "status": "active"}]  # tanpa field data_ready
+                  "status": "active"}]  # without the data_ready field
         uni = {"T1110": {"name": "Brute Force", "tactic":
                          "credential-access"}}
         res = ac.compute_coverage(rules, uni)
@@ -66,7 +66,7 @@ class AttackCoverageTest(unittest.TestCase):
 
     def test_universe_defaults_to_union(self):
         res = ac.compute_coverage([dict(r) for r in RULES_MIXED], None)
-        # tanpa universe: tak ada gap — semua teknik terlihat
+        # without a universe: no gaps — every technique is visible
         self.assertEqual(res["summary"]["gap"], 0)
         self.assertEqual(res["summary"]["universe_size"],
                          res["summary"]["techniques_unique"])
@@ -77,7 +77,7 @@ class AttackCoverageTest(unittest.TestCase):
         res = ac.compute_coverage([dict(r) for r in RULES_MIXED],
                                   dict(UNIVERSE))
         # disabled 1 (dns-tunnel) + data_ready False 1 (dcsync);
-        # no-mapping aktif dgn data_ready=true = functional
+        # no-mapping active with data_ready=true = functional
         self.assertEqual(res["summary"]["non_functional_rules"], 2)
 
     def test_unmapped_rules_counted(self):
@@ -110,7 +110,7 @@ class AttackCoverageTest(unittest.TestCase):
 
     def test_regex_extraction_from_prose(self):
         rules = [{"name": "prose-rule",
-                  "techniques": "covers T1078 and sub-teknik T1078.004",
+                  "techniques": "covers T1078 and sub-technique T1078.004",
                   "status": "active", "data_ready": True}]
         res = ac.compute_coverage(rules, {"T1078": {"tactic": None},
                                           "T1078.004": {"tactic": None}})
@@ -129,12 +129,12 @@ class AttackCoverageTest(unittest.TestCase):
     def test_universe_text_file(self):
         with tempfile.TemporaryDirectory() as td:
             p = _w(Path(td), "u.txt",
-                   "# priority list\ncarberasting invalid\n"
+                   "# priority list\nnotatechnique invalid\n"
                    "T1486 data encrypted\nT1059.001 powershell\n")
             uni = ac.load_universe(p)
             self.assertIn("T1486", uni)
             self.assertIn("T1059.001", uni)
-            self.assertNotIn("CARBERASTING", uni)
+            self.assertNotIn("NOTATECHNIQUE", uni)
 
     def test_main_exit_gap_and_clean(self):
         with tempfile.TemporaryDirectory() as td:
@@ -150,7 +150,7 @@ class AttackCoverageTest(unittest.TestCase):
                                 str(uj)])
             finally:
                 sys.stdout = old
-            self.assertEqual(code, 1)  # ada gap
+            self.assertEqual(code, 1)  # there are gaps
 
             full = [{"name": "ok1", "techniques": ["T1486"],
                      "status": "active", "data_ready": True},

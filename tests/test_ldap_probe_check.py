@@ -1,7 +1,7 @@
 """Test ldap_probe_check — ZERO network, GET mocked.
 
-Kontrak: wildcard -> status diff / body-ratio / ldap-error -> lead;
-identik -> clean zero-FP; tanpa --lab -> exit 3; network fail ->
+Contract: wildcard -> status diff / body-ratio / ldap-error -> lead;
+identical -> clean zero-FP; without --lab -> exit 3; network fail ->
 fail-closed.
 """
 from __future__ import annotations

@@ -1,10 +1,10 @@
 """Test F53 — CRX (Chrome extension) + ELF section awareness.
 
 ZERO network. Locked in:
-  - CRX3: magic Cr24 + offset ZIP dari header_len -> entri di-scan;
-    magic salah / offset ZIP tidak valid = error meta fail-closed;
-  - ELF: URL di .rodata membawa provenance section; file non-ELF
-    tetap jalan (tanpa sections).
+  - CRX3: Cr24 magic + ZIP offset from header_len -> entries are scanned;
+    wrong magic / invalid ZIP offset = error meta, fail-closed;
+  - ELF: a URL in .rodata carries its section provenance; non-ELF files
+    still work (without sections).
 """
 from __future__ import annotations
 
@@ -31,14 +31,14 @@ def _build_crx(entries: dict[str, bytes], version: int = 3) -> bytes:
     with zipfile.ZipFile(buf, "w") as zf:
         for name, blob in entries.items():
             zf.writestr(name, blob)
-    header = b"\x00" * 16  # dummy protobuf header (tidak diurai)
+    header = b"\x00" * 16  # dummy protobuf header (not parsed)
     return (b"Cr24" + version.to_bytes(4, "little")
             + len(header).to_bytes(4, "little") + header + buf.getvalue())
 
 
 def _build_elf64_rodata(payload: bytes) -> bytes:
     """ELF64 minimal: 3 section header (NULL, .shstrtab, .rodata).
-    Payload URL diletakkan tepat di dalam .rodata."""
+    The URL payload is placed exactly inside .rodata."""
     ehsize = 64
     shentsize = 64
     shstrtab = (b"\x00.shstrtab\x00.rodata\x00")
@@ -47,7 +47,7 @@ def _build_elf64_rodata(payload: bytes) -> bytes:
     shstr_off = rodata_off + len(payload)
     shoff = shstr_off + len(shstrtab)
     shstrtab = (b"\x00" + b".shstrtab\x00" + b".rodata\x00")
-    n_shstr = 1          # offset nama ".shstrtab" di shstrtab
+    n_shstr = 1          # offset of the name ".shstrtab" in shstrtab
     n_rodata = 11        # 1 + len(".shstrtab\x00")
     ehdr = bytearray(64)
     ehdr[0:4] = b"\x7fELF"

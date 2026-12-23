@@ -1,18 +1,18 @@
-"""Test F26 batch 3 — konsolidasi katalog (docs/CATALOG-CONSOLIDATION.md).
+"""Test F26 batch 3 — catalogue consolidation (docs/CATALOG-CONSOLIDATION.md).
 
-4 playbook tier-1 proof baru dari katalog legacy:
+4 new tier-1 proof playbooks from the legacy catalogue:
   - proto-pollution (CWE-1321, critical) — unsafe merge __proto__, gadget
-    /api/config membocorkan canary SETELAH merge (baseline wajib bersih);
+    /api/config leaks the canary AFTER the merge (the baseline must be clean);
   - jndi-oob (CWE-917, critical) — resolver ${jndi:...}, OOB callback
-    host-lock (pola ssrf/xxe);
-  - cache-deception (CWE-444, high) — dua-langkah tervalidasi lapangan:
-    anonim 401 -> auth 200 privat + cache publik -> anonim 200 dari cache;
-  - host-header-poison (CWE-444, critical) — link reset dari header Host
-    dengan token VALID (diverifikasi), kontrol endpoint safe.
+    host-lock (ssrf/xxe pattern);
+  - cache-deception (CWE-444, high) — two field-validated steps:
+    anonymous 401 -> auth 200 private + public cache -> anonymous 200 from cache;
+  - host-header-poison (CWE-444, critical) — a reset link from the Host header
+    with a VALID token (verified), safe control endpoint.
 
-FP-guard: gadget salah / marker bukan-milik / safe-path ikut terpoison /
-URL sudah publik -> L0 "not proven", bukan temuan. ZERO network
-eksternal — lawan uji lab_target 127.0.0.1.
+FP guards: wrong gadget / someone else's marker / safe path also poisoned /
+URL already public -> L0 "not proven", not a finding. ZERO external
+network — the test opponent is lab_target on 127.0.0.1.
 """
 from __future__ import annotations
 
@@ -97,7 +97,7 @@ class RegistryTest(unittest.TestCase):
             self.assertIn(name, ep.PLAYBOOKS)
             pb = ep.PLAYBOOKS[name]
             self.assertFalse(pb.techniques & ep.NEVER_LIST)
-            self.assertEqual(pb.tier, 1, "batch 3 semua tier-1 (proof)")
+            self.assertEqual(pb.tier, 1, "batch 3 is all tier-1 (proof)")
         self.assertEqual(len(ep.PLAYBOOKS), 42)
 
 
@@ -120,18 +120,18 @@ class LabEndpointTest(LabTestCase):
                             "/api/log4j?msg=plain%20text")
         self.assertEqual(st, 200)
         self.assertIn('"resolved": false', body)
-        # jndi menunjuk port mati -> resolved false (tanpa crash)
+        # jndi pointing at a dead port -> resolved false (no crash)
         st, _, body = _http(self.base_url, "GET", "/api/log4j?msg="
                             + urllib.parse.quote(
                                 "${jndi:ldap://127.0.0.1:1/x}", safe=""))
         self.assertIn('"resolved": false', body)
 
     def test_cache_deception_three_steps(self):
-        # step-1: anonim -> 401
+        # step-1: anonymous -> 401
         st, _, body = _http(self.base_url, "GET",
                             "/cacheable/canary-a1.css")
         self.assertEqual(st, 401)
-        # step-2: auth -> 200 privat + cache publik
+        # step-2: auth -> 200 private + public cache
         st, hdr, body = _http(self.base_url, "POST", "/login",
                               body=b"username=alice&password=alicepass",
                               headers={"Content-Type":
@@ -144,12 +144,12 @@ class LabEndpointTest(LabTestCase):
         self.assertEqual(st, 200)
         self.assertIn(lab_target.CACHE_DECEPTION_MARKER, body)
         self.assertIn("public", hdr.get("Cache-Control", ""))
-        # step-3: anonim LAGI -> 200 dari cache (esensi deception)
+        # step-3: anonymous AGAIN -> 200 from cache (the essence of deception)
         st, _, body = _http(self.base_url, "GET",
                             "/cacheable/canary-a1.css")
         self.assertEqual(st, 200)
         self.assertIn(lab_target.CACHE_DECEPTION_MARKER, body)
-        # kontrol: safe endpoint no-store -> step-3 tetap 401
+        # control: no-store safe endpoint -> step-3 stays 401
         st, _, _ = _http(self.base_url, "GET", "/cache-safe/canary-b2.css")
         self.assertEqual(st, 401)
         st, hdr, _ = _http(self.base_url, "GET",
@@ -175,7 +175,7 @@ class LabEndpointTest(LabTestCase):
                             f"/api/reset-check?token={token}")
         self.assertEqual(st, 200)
         self.assertIn("alice@example.com", body)
-        # kontrol: forgot-safe mengabaikan header Host
+        # control: forgot-safe ignores the Host header
         st, _, body = _http(self.base_url, "POST", "/api/forgot-safe",
                             body=json.dumps({"email": "alice@example.com"})
                             .encode(),

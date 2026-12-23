@@ -1,6 +1,6 @@
-"""Zero network — test elf_checksec (enumerasi mitigasi ELF: NX/PIE/
-RELRO/canary; fail-closed). ELF uji dibangun byte-per-byte dari
-spesifikasi (tanpa compiler, tanpa jaringan)."""
+"""Zero network — test elf_checksec (ELF mitigation enumeration: NX/PIE/
+RELRO/canary; fail-closed). Test ELFs are built byte by byte from the
+specification (no compiler, no network)."""
 from __future__ import annotations
 
 import io
@@ -34,7 +34,7 @@ def build_elf(*, is64: bool = True, little: bool = True, etype: int = 3,
               no_dynamic: bool = False, has_rpath: bool = False,
               machine: int | None = None, extra_payload: bytes = b""
               ) -> bytes:
-    """Bangun binary ELF minimal tapi sah (layout identitas vaddr)."""
+    """Build a minimal but valid ELF binary (identity vaddr layout)."""
     prefix = "<" if little else ">"
     ei_class = 2 if is64 else 1
     ei_data = 1 if little else 2
@@ -57,7 +57,7 @@ def build_elf(*, is64: bool = True, little: bool = True, etype: int = 3,
         else:
             symtab += struct.pack(prefix + "IIIBBH", offs[i], 0x1000, 0,
                                   0x12, 0, 0)
-    symcount = len(names) + 1  # + simbol nol
+    symcount = len(names) + 1  # + null symbol
 
     hash_blob = b""
     if use_gnu_hash:
@@ -97,7 +97,7 @@ def build_elf(*, is64: bool = True, little: bool = True, etype: int = 3,
     if not no_dynamic:
         dyn_entries = [(DT_STRTAB, strtab_off), (DT_SYMTAB, symtab_off)]
         if omit_hash:
-            pass  # tanpa DT_HASH/DT_GNU_HASH -> dynsym tak terenumerate
+            pass  # without DT_HASH/DT_GNU_HASH -> dynsym is not enumerated
         elif use_gnu_hash:
             dyn_entries.append((DT_GNU_HASH, hash_off))
         else:
@@ -240,7 +240,7 @@ class ElfChecksec(unittest.TestCase):
         self.assertEqual(r["verdict"], "PARTIAL")
 
     def test_dso_inconclusive(self) -> None:
-        # INCONCLUSIVE -> exit 2 (pola pe_mitigation_scan)
+        # INCONCLUSIVE -> exit 2 (pe_mitigation_scan pattern)
         with tempfile.NamedTemporaryFile(delete=False) as fh:
             fh.write(build_elf(**{**FULL, "has_interp": False}))
             path = fh.name
@@ -251,7 +251,7 @@ class ElfChecksec(unittest.TestCase):
         self.assertEqual(r["verdict"], "INCONCLUSIVE")
         assert r["reason"] is not None
         self.assertIn("shared object", r["reason"])
-        # fakta mitigasi tetap dilaporkan
+        # mitigation facts are still reported
         self.assertTrue(r["mitigations"]["NX"])
         self.assertTrue(r["mitigations"]["CANARY"])
 
@@ -278,8 +278,8 @@ class ElfChecksec(unittest.TestCase):
         self.assertEqual(r["verdict"], "PARTIAL")
 
     def test_canary_unresolvable_inconclusive(self) -> None:
-        # dynsym ada tapi tanpa tabel hash -> fail-closed (None),
-        # BUKAN "canary absen"
+        # dynsym present but without a hash table -> fail-closed (None),
+        # NOT "canary absent"
         with tempfile.NamedTemporaryFile(delete=False) as fh:
             fh.write(build_elf(omit_hash=True))
             path = fh.name
@@ -312,7 +312,7 @@ class ElfChecksec(unittest.TestCase):
                       has_rpath=True)
         self.assertTrue(r["fortify_hint"])
         self.assertTrue(any("DT_RPATH" in n for n in r["notes"]))
-        # fortify/rpath tidak memengaruhi verdict
+        # fortify/rpath do not affect the verdict
         self.assertEqual(r["verdict"], "MITIGATED")
 
     def test_non_elf_and_truncated_exit_2(self) -> None:
@@ -324,7 +324,7 @@ class ElfChecksec(unittest.TestCase):
         assert out is not None
         self.assertEqual(out["files"][0]["verdict"], "INCONCLUSIVE")
         self.assertIn("not an ELF file", out["files"][0]["reason"])
-        # header terpangkas
+        # truncated header
         short = self._write(build_elf()[:30])
         code, out, _ = _run_cli([short])
         self.assertEqual(code, 2)

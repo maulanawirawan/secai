@@ -1,8 +1,8 @@
-"""test_dns_log_triage — triase log DNS utk eksfiltrasi (#0197),
+"""test_dns_log_triage — DNS log triage for exfiltration (#0197),
 zero network.
 
-Fixture = log Zeek dns.log TSV / BIND query log / format sederhana
-sintetis dari spesifikasi heuristik (panjang subdomain, entropi
+Fixture = synthetic Zeek dns.log TSV / BIND query log / simple format
+from the heuristic specification (subdomain length, Shannon
 Shannon, volume TXT, interval beacon).
 """
 from __future__ import annotations
@@ -95,12 +95,12 @@ def test_bind_and_simple_mixed(tmp_path):
 
 def test_unparsed_lines_recorded(tmp_path):
     text = ZEEK_HDR + _zeek(1700000000.0, "10.0.0.5", "a.com")
-    text += "baris rusak bukan log\nini juga bukan\n"
+    text += "broken line not a log\nnor is this one\n"
     p = _tmp(tmp_path, "mixed.log", text)
     rc, out = _run(p)
     assert rc == 0
     assert out["parsed"] == 1 and out["unparsed_count"] == 2
-    assert out["unparsed_sample"][0].startswith("baris rusak")
+    assert out["unparsed_sample"][0].startswith("broken line")
 
 
 def test_empty_and_unparseable_exit_2(tmp_path):
@@ -121,14 +121,14 @@ def test_zeek_missing_fields_exit_2(tmp_path):
 
 
 def test_simple_requires_ip_token(tmp_path):
-    # token pertama bukan IP -> baris tetap unparsed (tanggal BIND
-    # tanpa match regex tidak boleh jadi 'sumber')
+    # the first token is not an IP -> the line stays unparsed (a BIND date
+    # without a regex match must not become the 'source')
     p = _tmp(tmp_path, "s.log", "14-Mar-2024 10:15:32 a.com\n")
     rc, out = _run(p)
-    assert rc == 2  # nol baris ter-parse
+    assert rc == 2  # zero lines parsed
 
 
-# ---------- heuristik ----------
+# ---------- heuristics ----------
 
 def test_tunnel_candidate_with_est_bytes(tmp_path):
     lines = ZEEK_HDR
@@ -186,20 +186,20 @@ def test_txt_abuse_severity_tiers():
 
 
 def test_dga_char_class_threshold():
-    # 10 domain unik SLD 14-char tanpa vokal (DGA = domain itu sendiri)
+    # 10 unique 14-char SLDs without vowels (DGA = the domain itself)
     rows = [("10.0.0.7", f"xqjkwpvhrtnmz{i}.com", "A", None, "zeek")
             for i in range(10)]
     f = dlt.analyze(rows, 50, 20, 100, 10, 12, 5)
     dga = [x for x in f if x["type"] == "dga-candidate"]
     assert len(dga) == 1 and dga[0]["evidence"]["unique_domains"] == 10
-    # 9 domain -> tidak memicu
+    # 9 domains -> does not trigger
     f9 = dlt.analyze(rows[:9], 50, 20, 100, 10, 12, 5)
     assert not [x for x in f9 if x["type"] == "dga-candidate"]
 
 
 def test_dga_entropy_route_only():
-    # SLD 12 char: kelas-karakter butuh len > 12, jadi hanya entropi
-    # (12 char unik -> entropi 3.58) yang memicu; 10 rotasi = 10 domain
+    # 12-char SLD: the character-class rule needs len > 12, so only entropy
+    # (12 unique chars -> entropy 3.58) triggers; 10 rotations = 10 domains
     base = "x7a2k9qz4v6b"
     rows = [("10.0.0.8", f"{base[i:] + base[:i]}.com", "A", None,
              "zeek") for i in range(10)]
@@ -268,7 +268,7 @@ def test_cli_out_file_and_schema(tmp_path):
 
 def test_cli_custom_threshold(tmp_path):
     lines = ZEEK_HDR
-    for i in range(10):  # di bawah default 20
+    for i in range(10):  # below the default 20
         lines += _zeek(1700000000.0 + i, "10.0.0.5", f"{'y' * 60}.a.com")
     p = _tmp(tmp_path, "thr.log", lines)
     rc, out = _run(p, "--tunnel-queries", "5")

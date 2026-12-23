@@ -266,7 +266,7 @@ class QuickstartTruthTest(unittest.TestCase):
         import secai
         sys.path.insert(0, str(ROOT / "core"))
         from findings import make_finding, write_findings
-        row = make_finding(tool="t", title="uji", severity="low",
+        row = make_finding(tool="t", title="test", severity="low",
                            description="d", target_url="http://lab.invalid",
                            evidence_kind="header", status="confirmed",
                            verdict=1, confidence=1.0)
@@ -282,7 +282,7 @@ class QuickstartTruthTest(unittest.TestCase):
 
             bad = Path(td) / "bad.json"
             bad.write_text(json.dumps({"ok": True, "findings": [
-                row, {"title": "rusak"}]}), encoding="utf-8")
+                row, {"title": "broken"}]}), encoding="utf-8")
             with redirect_stdout(io.StringIO()), \
                     redirect_stderr(io.StringIO()):
                 code = secai.validate_python_fallback([str(bad)])

@@ -1,8 +1,8 @@
 """Test vcenter_posture — ZERO network, probe mocked.
 
-Kontrak: token vmware/vcenter eksplisit -> lead medium + versi fakta;
-frasa generik -> zero-FP; 401 tanpa token -> clean; network fail ->
-fail-closed (pola beyondtrust_posture).
+Contract: explicit vmware/vcenter token -> medium lead + version fact;
+generic phrase -> zero-FP; 401 without a token -> clean; network fail ->
+fail-closed (same pattern as beyondtrust_posture).
 """
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ class VcenterPostureTest(unittest.TestCase):
         self.assertEqual(lead[0]["severity"], "medium")
 
     def test_generic_phrase_zero_fp(self):
-        # frasa generik "virtual infrastructure" BUKAN marker
+        # the generic phrase "virtual infrastructure" is NOT a marker
         rows, meta = vc.audit("https://t.example", [
             res("/ui", 404, GENERIC),
             res("/sdk", 404, GENERIC),

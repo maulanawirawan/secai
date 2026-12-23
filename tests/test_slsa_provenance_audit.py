@@ -1,6 +1,6 @@
-"""Zero network — test slsa_provenance_audit (struktur in-toto/DSSE,
-ikatan digest subjek vs artefak, kebijakan builder/sumber; fail-closed
-tanpa klaim verifikasi signature)."""
+"""Zero network — test slsa_provenance_audit (in-toto/DSSE structure,
+subject digest binding to the artifact, builder/source policy; fail-closed
+without claiming signature verification)."""
 from __future__ import annotations
 
 import base64
@@ -86,11 +86,11 @@ class Normalize(unittest.TestCase):
             "git://github.com/org/repo"), "github.com/org/repo")
         self.assertEqual(spa.normalize_source_uri(
             "github.com/org/repo"), "github.com/org/repo")
-        # pola configSource v0.2 nyata slsa-github-generator
+        # real slsa-github-generator v0.2 configSource pattern
         self.assertEqual(spa.normalize_source_uri(
             "git+https://github.com/org/repo@refs/tags/v2.6.0"),
             "github.com/org/repo")
-        # user-info ssh:// tidak disentuh marker @refs/
+        # ssh:// user-info is not touched by the @refs/ marker
         self.assertEqual(spa.normalize_source_uri(
             "ssh://git@host/org/repo"), "git@host/org/repo")
         self.assertEqual(spa.normalize_source_uri(""), "")
@@ -117,7 +117,7 @@ class Policy(unittest.TestCase):
     def test_parse_policy_fail_closed(self) -> None:
         for bad in ({}, {"unknown_field": "x"},
                     {"source_uri": ""}, {"builder_id": 123},
-                    "bukan-dict"):
+                    "not-a-dict"):
             with self.assertRaises(ValueError, msg=str(bad)):
                 spa.parse_policy(bad)
 
@@ -140,7 +140,7 @@ class Policy(unittest.TestCase):
         policy = {"builder_id": BUILDER}
         checks = spa.check_policy(policy, None, None)
         self.assertEqual(checks[0]["result"], "unresolvable")
-        # fail-closed: field kebijakan ada, dokumen kosong = bukan lolos
+        # fail-closed: policy field present, empty document = not a pass
         checks = spa.check_policy({"source_uri": "github.com/a/b"},
                                   None, None)
         self.assertEqual(checks[0]["result"], "unresolvable")
@@ -211,7 +211,7 @@ class ParseDocuments(unittest.TestCase):
     def test_fail_closed(self) -> None:
         with tempfile.TemporaryDirectory() as d:
             for bad in ("", "\n\n",
-                        "bukan-json\n",
+                        "not-json\n",
                         '[]\n',
                         json.dumps({"payload": "!!!"}) + "\n"):
                 p = self._write(d, bad)
@@ -273,8 +273,8 @@ class AuditStatement(unittest.TestCase):
              {}, []),
             ({k: v for k, v in good.items() if k != "subject"}, {}, []),
             ({**good, "subject": [{"name": "x", "digest": {}}]}, {}, []),
-            ({**good, "predicate": "bukan-dict"}, {}, []),
-            ("bukan-dict", {}, []),
+            ({**good, "predicate": "not-a-dict"}, {}, []),
+            ("not-a-dict", {}, []),
         ]
         for stmt, digests, names in cases:
             with self.assertRaises(ValueError):
@@ -329,7 +329,7 @@ class Assess(unittest.TestCase):
                  "statement": mk_statement_v1("a" * 64)},
                 {"line": 2, "envelope": False, "signatures": 0,
                  "payload_type": None,
-                 "statement": {"_type": "salah", "subject": [],
+                 "statement": {"_type": "wrong", "subject": [],
                                "predicateType": "x", "predicate": {}}}]
         docs.append({"line": 3, "envelope": False, "signatures": 0,
                      "payload_type": None, "statement": {}})
@@ -408,7 +408,7 @@ class Cli(unittest.TestCase):
             art = Path(d) / "artifact.bin"
             art.write_bytes(b"x")
             prov = Path(d) / "prov.intoto.jsonl"
-            prov.write_text("{payload rusak\n", encoding="utf-8")
+            prov.write_text("{broken payload\n", encoding="utf-8")
             rc = spa.main(["--provenance", str(prov),
                            "--artifact", str(art)])
             self.assertEqual(rc, 2)

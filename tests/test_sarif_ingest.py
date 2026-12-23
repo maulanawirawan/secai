@@ -1,8 +1,8 @@
 """Zero network — test sarif_ingest (SARIF 2.1.0 -> findings.json).
 
-Fixture dibangun inline mengikuti struktur SARIF 2.1.0 (OASIS); perilaku
-resolusi level diuji terhadap contoh spesifikasi (result.level opsional,
-CodeQL menaruh severity di rule). No network requests.
+Fixtures are built inline following the SARIF 2.1.0 (OASIS) structure; the
+level resolution is tested against the specification's examples (result.level is
+optional, CodeQL puts the severity on the rule). No network requests.
 """
 from __future__ import annotations
 
@@ -34,13 +34,13 @@ def _doc(runs: list[dict]) -> dict:
 
 
 def _res(rule_id: str = "py/audit", **kw) -> dict:
-    r: dict = {"ruleId": rule_id, "message": {"text": "temuan uji"}}
+    r: dict = {"ruleId": rule_id, "message": {"text": "test finding"}}
     r.update(kw)
     return r
 
 
 class TestResolveLevel(unittest.TestCase):
-    """Resolusi severity — SARIF 2.1.0 §3.27.10."""
+    """Severity resolution — SARIF 2.1.0 §3.27.10."""
 
     def test_kind_pass_is_none(self):
         self.assertEqual(si.resolve_level(_res(kind="pass"), _run([])), "none")
@@ -50,7 +50,7 @@ class TestResolveLevel(unittest.TestCase):
             si.resolve_level(_res(level="error"), _run([])), "error")
 
     def test_codeql_style_severity_in_rule_via_ruleindex(self):
-        """Result TANPA level + rule defaultConfiguration.level=error."""
+        """Result WITHOUT a level + rule defaultConfiguration.level=error."""
         run = _run([_res(ruleIndex=0)],
                    rules=[{"id": "py/audit",
                            "defaultConfiguration": {"level": "error"}}])
@@ -71,7 +71,7 @@ class TestNormalizePath(unittest.TestCase):
         self.assertEqual(si.normalize_path("file:///src/a%20b.py"),
                          "/src/a b.py")
 
-    def test_base_relasikan(self):
+    def test_base_made_relative(self):
         self.assertEqual(si.normalize_path("/src/pkg/mod.py", base="/src"),
                          "pkg/mod.py")
 
@@ -82,13 +82,13 @@ class TestNormalizePath(unittest.TestCase):
 
 
 class TestFingerprint(unittest.TestCase):
-    def test_fp_tool_diutamakan(self):
+    def test_tool_fingerprint_preferred(self):
         r = _res(fingerprints={"a/1": "xyz"})
         self.assertEqual(si.compute_fingerprint(r, "p.py", 3),
                          "fingerprints:a/1=xyz")
 
     def test_fallback_hash_path_whole(self):
-        """Rule+line sama di dua file berbeda-bedapath = fingerprint beda."""
+        """Same rule+line in two files with different paths = different fingerprint."""
         a = si.compute_fingerprint(_res(), "auth/login.py", 10)
         b = si.compute_fingerprint(_res(), "admin/login.py", 10)
         self.assertNotEqual(a, b)
@@ -97,7 +97,7 @@ class TestFingerprint(unittest.TestCase):
 
 class TestIngest(unittest.TestCase):
     def test_ingest_codeql_style_end_to_end(self):
-        """Run CodeQL-gaya (severity di rule) -> findings.json sah kontrak."""
+        """CodeQL-style run (severity on the rule) -> findings.json valid for the contract."""
         run = _run([_res(ruleIndex=0,
                          locations=[{"physicalLocation": {
                              "artifactLocation": {"uri": "file:///src/app.py"},
@@ -112,14 +112,14 @@ class TestIngest(unittest.TestCase):
             self.assertEqual(meta["rejected_level"], 0)
             f = findings[0]
             self.assertEqual(f["severity"], "high")          # error -> high
-            self.assertEqual(f["verdict"], 0)                # statis = lead
+            self.assertEqual(f["verdict"], 0)                # static = lead
             self.assertEqual(f["verdict_tag"], "L0 OBSERVED - LEAD")
             self.assertEqual(f["file_path"], "/src/app.py")
             self.assertEqual(f["line_start"], 42)
             self.assertEqual(validate_finding(f), [])
 
     def test_dedup_across_runs_fp_tool(self):
-        """Dua run, fingerprint sama -> satu temuan; severity tertinggi menang."""
+        """Two runs, same fingerprint -> one finding; the highest severity wins."""
         fp = {"fingerprints": {"x/1": "ABC"}}
         run_a = _run([_res(level="note", **fp)])
         run_b = _run([_res(level="error", **fp)], driver="Semgrep")
@@ -152,7 +152,7 @@ class TestIngest(unittest.TestCase):
             self.assertEqual(meta["skipped_not_fail"], 2)
 
     def test_invalid_explicit_level_rejected(self):
-        """Level di luar enum SARIF -> result ditolak, BUKAN diam-diam lolos."""
+        """A level outside the SARIF enum -> result rejected, NOT silently passed."""
         run = _run([_res(level="fatal")])
         with tempfile.TemporaryDirectory() as td:
             src = Path(td) / "a.sarif"
@@ -163,7 +163,7 @@ class TestIngest(unittest.TestCase):
 
     def test_all_files_failed_fail_closed(self):
         with self.assertRaises(ValueError):
-            si.ingest([str(ROOT / "tests" / "TIDAK-ADA.sarif")])
+            si.ingest([str(ROOT / "tests" / "MISSING.sarif")])
 
     def test_version_not_2x_rejected(self):
         with tempfile.TemporaryDirectory() as td:
@@ -195,7 +195,7 @@ class TestCLI(unittest.TestCase):
             self.assertEqual(validate_finding(doc["findings"][0]), [])
             self.assertEqual(doc["data"]["emitted"], 1)
 
-    def test_main_input_hancur_exit_2(self):
+    def test_main_corrupt_input_exit_2(self):
         with tempfile.TemporaryDirectory() as td:
             src = Path(td) / "bad.sarif"
             src.write_text("not json {{{", encoding="utf-8")

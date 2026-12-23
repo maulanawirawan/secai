@@ -1,12 +1,12 @@
-"""Test dom_sink_scan — ZERO network, artefak JS mocked.
+"""Test dom_sink_scan — ZERO network, mocked JS artefacts.
 
 Contracts locked in:
-  - handler message tanpa origin check + event.data -> innerHTML ->
-    postmessage-no-origin (medium/dengan url-flow = high);
-  - origin check ketat (===) -> 0 sinyal clean (zero-FP);
+  - message handler without an origin check + event.data -> innerHTML ->
+    postmessage-no-origin (medium/with url-flow = high);
+  - strict origin check (===) -> 0 signals, clean (zero-FP);
   - origin check bypassable (indexOf) -> postmessage-origin-weak;
-  - location.hash -> innerHTML dalam satu blok -> url-source-to-sink;
-  - fail-closed: JS tanpa sink/handler -> exit 2; missing file -> 2.
+  - location.hash -> innerHTML in one block -> url-source-to-sink;
+  - fail-closed: JS without a sink/handler -> exit 2; missing file -> 2.
 """
 from __future__ import annotations
 
@@ -82,7 +82,7 @@ class DomSinkScanTest(unittest.TestCase):
             self.assertNotIn("postmessage-no-origin", d["signals"])
 
     def test_safe_handler_zero_fp(self):
-        # origin === literal + textContent (bukan sink) -> clean
+        # origin === literal + textContent (not a sink) -> clean
         with tempfile.TemporaryDirectory() as td:
             d = self._run(Path(td), SAFE_POSTMESSAGE)
             self.assertEqual(d["score"], 0)
@@ -96,7 +96,7 @@ class DomSinkScanTest(unittest.TestCase):
             self.assertEqual(d["severity"], "low")
 
     def test_combo_high(self):
-        # 2 sinyal independen = medium
+        # 2 independent signals = medium
         with tempfile.TemporaryDirectory() as td:
             d = self._run(Path(td), URL_FLOW + "\n" + VULN_POSTMESSAGE)
             self.assertGreaterEqual(d["score"], 2)

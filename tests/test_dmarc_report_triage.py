@@ -1,8 +1,8 @@
-"""test_dmarc_report_triage — triase laporan agregat DMARC, zero network.
+"""test_dmarc_report_triage — DMARC aggregate report triage, zero network.
 
-Fixture = XML feedback DMARC sintetis (spesifikasi RFC 7489 aggregate
-report) + kontrol false-positive (pengirim alignment penuh tidak boleh
-memicu spoof-candidate).
+Fixture = synthetic DMARC feedback XML (RFC 7489 aggregate report
+specification) + false-positive controls (a fully aligned sender must not
+trigger spoof-candidate).
 """
 from __future__ import annotations
 
@@ -124,7 +124,7 @@ def test_gzip_container(tmp_path):
 
 
 def test_false_positive_control_full_pass(tmp_path):
-    # Pengirim alignment penuh (SPF+DKIM pass) TIDAK boleh spoof-candidate
+    # A fully aligned sender (SPF+DKIM pass) must NOT be a spoof-candidate
     xml = _xml(records=_row(ip="198.51.100.9", count=100, dkim="pass",
                             spf="pass"))
     p = _tmp(tmp_path, "clean.xml", xml.encode())
@@ -148,7 +148,7 @@ def test_new_source_known_ips(tmp_path):
     code, out = _run(p, known_ips=k)
     assert code == 0
     assert all(f["type"] != "new-source" for f in out["findings"])
-    code2, out2 = _run(p, known_ips=tmp_path / "known2.json" if False else k)  # jalur sama
+    code2, out2 = _run(p, known_ips=tmp_path / "known2.json" if False else k)  # same path
     assert code2 == 0
 
 

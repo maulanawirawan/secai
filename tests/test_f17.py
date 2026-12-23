@@ -1,5 +1,5 @@
 """Test F17 — novelty/duplicate-risk, debug-page, rate-limit, impact
-narrative, outcome ingest. Semua mocked (zero network)."""
+narrative, outcome ingest. All mocked (zero network)."""
 from __future__ import annotations
 
 import json
@@ -21,7 +21,7 @@ import impact_narrative as inp  # noqa: E402
 
 class NoveltyTest(unittest.TestCase):
     def test_email_posture_is_high_duplicate_risk(self):
-        # pelajaran triage: DMARC p=none ditolak DUPLIKAT
+        # triage lesson: DMARC p=none was rejected as a DUPLICATE
         flag = nc.classify("DMARC policy p=none on example.id", "posture")
         self.assertEqual(flag["duplicate_risk"], "HIGH")
         self.assertIn("known list", flag["advice"])
@@ -37,14 +37,14 @@ class NoveltyTest(unittest.TestCase):
         self.assertEqual(flag["duplicate_risk"], "MEDIUM")
 
     def test_chain_finding_is_low(self):
-        flag = nc.classify("IDOR via order id 1337 di endpoint spesifik",
+        flag = nc.classify("IDOR via order id 1337 in a specific endpoint",
                            "idor-specific")
         self.assertEqual(flag["duplicate_risk"], "LOW")
 
     def test_stamp_ranks_low_risk_first(self):
         rows = [
             {"title": "DMARC policy p=none on x", "finding_class": "posture"},
-            {"title": "IDOR spesifik", "finding_class": "idor-specific"},
+            {"title": "Specific IDOR", "finding_class": "idor-specific"},
         ]
         stamped = nc.stamp_report_findings(rows)
         self.assertEqual(stamped[0]["finding_class"], "idor-specific")
@@ -57,7 +57,7 @@ class DebugPageTest(unittest.TestCase):
         rows, meta = dpd.audit("https://apps.x/", html)
         hit = [r for r in rows if "Laravel Whoops" in r["title"]]
         self.assertEqual(len(hit), 1)
-        self.assertEqual(hit[0]["verdict"], 3)  # deterministik, reportable
+        self.assertEqual(hit[0]["verdict"], 3)  # deterministic, reportable
         self.assertEqual(hit[0]["cwe"], "CWE-489")
 
     def test_env_secret_is_high(self):
@@ -68,7 +68,7 @@ class DebugPageTest(unittest.TestCase):
         self.assertEqual(env[0]["cwe"], "CWE-798")
 
     def test_no_markers_fail_closed(self):
-        rows, _ = dpd.audit("https://x/", "<html>halaman biasa</html>")
+        rows, _ = dpd.audit("https://x/", "<html>ordinary page</html>")
         self.assertEqual(rows[0]["category"], "CLEAR")
         self.assertEqual(rows[0]["verdict"], 0)
 
@@ -87,9 +87,9 @@ class RateLimitTest(unittest.TestCase):
         res = [{"status": 200, "elapsed_s": 0.1}] * 5 + \
               [{"status": 429, "elapsed_s": 0.1}] * 5
         rows, _ = rlv.audit("https://x/login", ["u", "p"], res)
-        aman = [r for r in rows if "ACTIVE" in r["title"]]
-        self.assertEqual(len(aman), 1)
-        self.assertEqual(aman[0]["category"], "CLEAR")
+        active = [r for r in rows if "ACTIVE" in r["title"]]
+        self.assertEqual(len(active), 1)
+        self.assertEqual(active[0]["category"], "CLEAR")
 
     def test_delay_grows_clear(self):
         res = [{"status": 200, "elapsed_s": 0.1}] * 3 + \
@@ -108,23 +108,23 @@ class ImpactNarrativeTest(unittest.TestCase):
         self.assertIn("doS".lower(), blob)
 
     def test_unknown_class_fails_closed(self):
-        self.assertFalse(inp.build("kelas-ngawur", "x")["ok"])
+        self.assertFalse(inp.build("nonsense-class", "x")["ok"])
 
     def test_email_posture_flags_duplicate_risk(self):
         d = inp.build("email-posture", "example.id")
         self.assertIn("DUPLICATE", " ".join(d["required_evidence"]).upper())
 
     def test_new_classes_available_with_measurable_evidence(self):
-        # kelas baru: semuanya build ok + checklist bukti tidak kosong
+        # new classes: all build ok + a non-empty evidence checklist
         for cls in ("open-redirect", "subdomain-takeover",
                     "cors-misconfig", "secret-leakage"):
             d = inp.build(cls, "lab.local")
-            self.assertTrue(d["ok"], f"kelas {cls} harus tersedia")
-            self.assertTrue(d["required_evidence"], f"{cls}: checklist kosong")
-            self.assertTrue(d["acceptance_hint"], f"{cls}: hint kosong")
+            self.assertTrue(d["ok"], f"class {cls} must be available")
+            self.assertTrue(d["required_evidence"], f"{cls}: empty checklist")
+            self.assertTrue(d["acceptance_hint"], f"{cls}: empty hint")
 
     def test_takeover_requires_fingerprint_not_guess(self):
-        # zero-FP: takeover tanpa fingerprint layanan = LEAD, bukan klaim
+        # zero-FP: takeover without a service fingerprint = LEAD, not a claim
         d = inp.build("subdomain-takeover", "lab.local")
         blob = " ".join(d["required_evidence"]).lower()
         self.assertIn("fingerprint", blob)
@@ -132,7 +132,7 @@ class ImpactNarrativeTest(unittest.TestCase):
         self.assertIn("fail-closed", blob)
 
     def test_cors_wildcard_is_not_a_finding(self):
-        # zero-FP: ACAO * tanpa kredensial tidak boleh dilaporkan
+        # zero-FP: ACAO * without credentials must not be reported
         d = inp.build("cors-misconfig", "lab.local")
         blob = " ".join(d["required_evidence"]).lower()
         self.assertIn("acao: *", blob)

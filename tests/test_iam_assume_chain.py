@@ -1,5 +1,5 @@
-"""test_iam_assume_chain — zero network. jalur 2-hop ke admin->L2, tanpa jalur
-->L0 (anti-FP), validasi, CLI, determinisme.
+"""test_iam_assume_chain — zero network. 2-hop path to admin->L2, no path
+->L0 (anti-FP), validation, CLI, determinism.
 """
 from __future__ import annotations
 
@@ -79,7 +79,7 @@ def test_no_path_is_L0_no_false_positive():
 
 
 def test_trust_required_no_edge_without_trust():
-    # alice policy allows assuming R1, tapi trust R1 TIDAK mengizinkan alice
+    # alice's policy allows assuming R1, but R1's trust does NOT allow alice
     alice, r1, r2 = _arn("user", "alice"), _arn("role", "R1"), _arn("role", "R2")
     auth = {
         "UserDetailList": [{"UserName": "alice", "Arn": alice,

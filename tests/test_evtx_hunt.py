@@ -1,11 +1,11 @@
 """Test evtx_hunt — ZERO network, EVTX-like binary mocked in-memory.
 
 Contracts locked in:
-  - magic `ElfFile\\x00` wajib; bukan EVTX -> error (exit 2 via main);
-  - string UTF-16LE di chunk ter-carve dan indikator terdeteksi per
-    kategori (tooling/persistence/lateral);
-  - EVTX-like tanpa indikator = clean, zero-FP;
-  - output = indicator lead (bukan klaim event forensik utuh).
+  - the `ElfFile\\x00` magic is required; not EVTX -> error (exit 2 via main);
+  - UTF-16LE strings in chunks are carved and indicators are detected per
+    category (tooling/persistence/lateral);
+  - EVTX-like without indicators = clean, zero-FP;
+  - output = indicator lead (not a claim of a complete forensic event).
 """
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ def _evtx(chunks: list[bytes]) -> bytes:
 
 
 CHUNK_CLEAN = b"\x00" * 128 + _u16("Microsoft-Windows-Security-Auditing")
-CHUNK_MIMI = b"\x00" * 16 + _u16("mimikatz.exe # seksek privilege::debug")
+CHUNK_MIMI = b"\x00" * 16 + _u16("mimikatz.exe # check privilege::debug")
 CHUNK_PERSIST = b"\x00" * 16 + _u16("schtasks /create /tn Update /sc onlogon")
 CHUNK_LATERAL = b"\x00" * 16 + _u16("copy payload.dll \\\\host\\IPC$")
 
@@ -79,7 +79,7 @@ class FailClosedTest(unittest.TestCase):
         import tempfile
         with tempfile.TemporaryDirectory() as td:
             p = Path(td) / "x.evtx"
-            p.write_bytes(b"PK\x03\x04 bukan evtx")
+            p.write_bytes(b"PK\x03\x04 not evtx")
             with self.assertRaises(ValueError):
                 eh.hunt_file(p)
 

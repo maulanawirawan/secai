@@ -1,9 +1,9 @@
-"""test_aide_change_triage — triase laporan 'aide --check' offline
-(#0626), zero network, tanpa menjalankan AIDE.
+"""test_aide_change_triage — offline triage of 'aide --check' reports
+(#0626), zero network, without running AIDE.
 
-Fixture = laporan AIDE sintetis (format klasik 0.15/0.16 + gaya ringkas
-baru) yang ditulis dari struktur output publik; bukan salinan kode alat
-sumber dan bukan hasil dari host nyata.
+Fixture = synthetic AIDE reports (classic 0.15/0.16 format + the new compact
+style) written from the public output structure; not a copy of the source
+tool's code and not output from a real host.
 """
 from __future__ import annotations
 
@@ -86,7 +86,7 @@ def test_missing_file_exit2(tmp_path):
 
 
 def test_not_aide_output_exit2(tmp_path):
-    p = _write(tmp_path, "rand.txt", "hallo dunia\nbaris kedua\n")
+    p = _write(tmp_path, "rand.txt", "hello world\nsecond line\n")
     rc, out, _ = _run("--report", str(p))
     assert rc == 2 and out is None
 
@@ -112,9 +112,9 @@ def test_classic_report_full(tmp_path):
     assert "removed-binary-path" in checks        # /boot/vmlinuz-backup
     assert "changed-content-hash" in checks       # whoami + /etc/passwd
     assert checks.count("changed-content-hash") == 2
-    assert "changed-etc-path" in checks           # /etc mtime (tanpa hash)
+    assert "changed-etc-path" in checks           # /etc mtime (no hash)
     assert "changed-metadata" in checks           # audit.log mtime
-    assert rc == 1  # temuan high ada
+    assert rc == 1  # there are high findings
 
 
 def test_severity_assignment(tmp_path):
@@ -150,7 +150,7 @@ def test_removed_etc_medium(tmp_path):
 
 
 def test_new_style_summary(tmp_path):
-    """Format ringkas AIDE 0.17: 'added: 1' dst."""
+    """Compact AIDE 0.17 format: 'added: 1' etc."""
     p = _write(tmp_path, "new.txt", """AIDE 0.17.3 found differences between database and filesystem!!
 added:   1
 removed: 0
@@ -182,7 +182,7 @@ def test_summary_mismatch_medium(tmp_path):
 
 def test_unparsed_entry_high(tmp_path):
     rep = CLASSIC.replace("f  /etc/chrony.conf.new",
-                          "bukan-entry-absolut")
+                          "not-an-absolute-entry")
     p = _write(tmp_path, "unp.txt", rep)
     rc, out, _ = _run("--report", str(p))
     assert "entry-unparsed" in _checks(out) and rc == 1
@@ -213,7 +213,7 @@ def test_allow_path_filters_and_records(tmp_path):
     assert "added-binary-path" not in remaining
     assert "changed-etc-path" not in remaining
     assert "changed-metadata" not in remaining
-    # /usr/bin/whoami (hash) & /boot tetap
+    # /usr/bin/whoami (hash) & /boot stay
     assert "changed-content-hash" in remaining
     assert "removed-binary-path" in remaining
     assert out["stats"]["allowed_filtered"] == 5
@@ -227,7 +227,7 @@ def test_parse_entry_line_unit():
     assert got[1] == {"md5", "sha256", "size"}
     got2 = act._parse_entry_line("d  /etc  mtime")
     assert got2 is not None and got2[0] == "/etc"
-    assert act._parse_entry_line("bukan-entry") is None
+    assert act._parse_entry_line("not-an-entry") is None
 
 
 def test_classify_kind_unit():

@@ -1,7 +1,7 @@
 """Test ntlm_exposure_check — ZERO network, probe mocked.
 
-Kontrak: WWW-Authenticate NTLM pada http:// -> high lead; NTLM pada
-https -> inventori verdict 0; Negotiate saja -> postur baik; tanpa
+Contract: WWW-Authenticate NTLM over http:// -> high lead; NTLM over
+https -> inventory, verdict 0; Negotiate only -> good posture; without
 header -> clean; network fail -> fail-closed.
 """
 from __future__ import annotations

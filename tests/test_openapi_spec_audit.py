@@ -1,8 +1,8 @@
-"""Zero network — test openapi_spec_audit (audit anti-pola OpenAPI 3.x).
+"""Zero network — test openapi_spec_audit (OpenAPI 3.x anti-pattern audit).
 
-Fixture dibangun inline mengikuti struktur OpenAPI 3.x JSON; perilaku cek
-diuji terhadap tabel anti-pola sumber (additionalProperties/maxLength/
-pattern/enum/password-TLS/error-schema/readOnly) + fail-closed wadah.
+Fixtures are built inline from the OpenAPI 3.x JSON structure; check behaviour
+is tested against the source's anti-pattern table (additionalProperties/maxLength/
+pattern/enum/password-TLS/error-schema/readOnly) + a fail-closed container.
 No network requests.
 """
 from __future__ import annotations
@@ -24,7 +24,7 @@ TOOL = ROOT / "tools" / "openapi_spec_audit.py"
 
 
 def _spec(**over: object) -> dict:
-    """Spec minimal yang 'baik': https, auth dideklarasikan, skema rapat."""
+    """A minimal 'good' spec: https, auth declared, tight schemas."""
     base: dict = {
         "openapi": "3.1.0",
         "info": {"title": "t", "version": "1.0"},
@@ -61,7 +61,7 @@ def _spec(**over: object) -> dict:
 
 
 class TestFailClosed(unittest.TestCase):
-    """Wadah tidak valid -> ValueError / exit 2, bukan 'bersih'."""
+    """Invalid container -> ValueError / exit 2, not 'clean'."""
 
     def test_openapi_v2_rejected(self):
         with self.assertRaises(ValueError):
@@ -85,7 +85,7 @@ class TestFailClosed(unittest.TestCase):
 
     def test_missing_file_exit_2(self):
         r = subprocess.run(
-            [sys.executable, str(TOOL), "--spec", "TIDAK-ADA-xyz.json"],
+            [sys.executable, str(TOOL), "--spec", "MISSING-xyz.json"],
             capture_output=True, text=True)
         self.assertEqual(r.returncode, 2)
 
@@ -107,7 +107,7 @@ class TestAuthChecks(unittest.TestCase):
 
     def test_scheme_present_but_operation_without_security(self):
         spec = _spec()
-        spec["security"] = []  # global kosong eksplisit
+        spec["security"] = []  # explicitly empty global
         findings, _, _ = osa.audit_spec(spec)
         self.assertEqual([f["check"] for f in findings],
                          ["op-no-security"])
@@ -165,7 +165,7 @@ class TestRequestBodyChecks(unittest.TestCase):
             "type": "object", "properties": {"b": {"type": "string",
                                                    "maxLength": 4}}}}}
         findings, _, _ = osa.audit_spec(self._body(sch))
-        # nested object tanpa additionalProperties TIDAK diberi temuan deflt
+        # a nested object without additionalProperties does NOT get the default finding
         self.assertEqual([f["check"] for f in findings],
                          ["req-additional-deflt", "req-string-nopattern"])
 
@@ -182,7 +182,7 @@ class TestRequestBodyChecks(unittest.TestCase):
             "d": {"type": "string", "format": "date-time"},
             "e": {"type": "string", "enum": ["x"]}}}
         findings, _, _ = osa.audit_spec(self._body(sch))
-        # format/enum disaring; top-level object tetap kena cek deflt
+        # format/enum filtered; the top-level object still gets the default check
         self.assertEqual([f["check"] for f in findings],
                          ["req-additional-deflt"])
 
@@ -280,12 +280,12 @@ class TestCli(unittest.TestCase):
             r = subprocess.run([sys.executable, str(TOOL), "--spec",
                                 str(fp), "--fail-on", "medium"],
                                capture_output=True, text=True)
-            # hanya temuan info (nopattern) -> tidak memicu exit 1
+            # info findings only (nopattern) -> does not trigger exit 1
             self.assertEqual(r.returncode, 0)
 
     def test_json_output_stored(self):
         with tempfile.TemporaryDirectory() as td:
-            out = Path(td) / "laporan.json"
+            out = Path(td) / "report.json"
             fp = Path(td) / "spec.json"
             fp.write_text(json.dumps(_spec()), encoding="utf-8")
             r = subprocess.run([sys.executable, str(TOOL), "--spec",

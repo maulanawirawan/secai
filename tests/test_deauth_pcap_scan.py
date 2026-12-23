@@ -1,9 +1,9 @@
 """Zero network — test deauth_pcap_scan (DFIR deauth 802.11 read-only).
 
-Pcap sintetis dibangun in-memory (radiotap + 802.11 management frame
-asli-format) — tidak ada packet yang dikirim, tidak ada jaringan.
-Format frame mengikuti IEEE 802.11 (frame control / address field /
-reason code) dan format pcap classic.
+Synthetic pcaps are built in memory (radiotap + 802.11 management frames
+in the real format) — no packets are sent, there is no network.
+The frame format follows IEEE 802.11 (frame control / address field /
+reason code) and the classic pcap format.
 """
 from __future__ import annotations
 
@@ -59,7 +59,7 @@ def wrap(pkt: bytes, ts: float) -> "tuple[float, bytes]":
 
 
 class TestScan(unittest.TestCase):
-    """Zero network — pipeline scan pcap sintetis."""
+    """Zero network — scan pipeline over synthetic pcaps."""
 
     def test_clean_beacon_only(self):
         data = pcap_bytes([wrap(mgmt_frame(8, BCAST, AP, AP), 1.0)] * 5)
@@ -94,7 +94,7 @@ class TestScan(unittest.TestCase):
         self.assertEqual(r["alerts"][0]["kind"], "deauth-storm")
 
     def test_disassoc_and_linktype_105(self):
-        # linktype 105 = 802.11 tanpa radiotap
+        # linktype 105 = 802.11 without radiotap
         pkts = [(1.0, mgmt_frame(0xA, STA, AP, AP, reason=8)),
                 (1.5, mgmt_frame(0xA, STA, AP, AP, reason=8)),
                 (2.0, mgmt_frame(0xA, STA, AP, AP, reason=8))]
@@ -104,18 +104,18 @@ class TestScan(unittest.TestCase):
 
     def test_truncated_fail_marked(self):
         full = pcap_bytes([wrap(mgmt_frame(0xC, STA, ATTACKER, AP, 7), 1.0)])
-        r = dp.scan(full[:-6])  # potong di tengah frame terakhir
+        r = dp.scan(full[:-6])  # cut in the middle of the last frame
         self.assertTrue(r["truncated"])
 
     def test_foreign_linktype_ignored(self):
-        pkts = [(1.0, b"\x00" * 60)]  # ethernet-ish, bukan 802.11
+        pkts = [(1.0, b"\x00" * 60)]  # ethernet-ish, not 802.11
         r = dp.scan(pcap_bytes(pkts, linktype=1))
         self.assertEqual(r["deauth_count"], 0)
         self.assertEqual(r["linktypes"].get("1"), 1)
 
 
 class TestFailClosed(unittest.TestCase):
-    """Zero network — parser menolak input tidak valid."""
+    """Zero network — the parser rejects invalid input."""
 
     def test_foreign_magic_rejected(self):
         with self.assertRaises(ValueError):
@@ -127,17 +127,17 @@ class TestFailClosed(unittest.TestCase):
 
     def test_cli_file_missing_exit2(self):
         self.assertEqual(
-            dp.main(["--pcap", "TIDAK-ADA-12345.pcap"]), 2)
+            dp.main(["--pcap", "MISSING-12345.pcap"]), 2)
 
     def test_cli_file_not_pcap_exit2(self):
         with tempfile.TemporaryDirectory() as td:
             p = Path(td) / "x.pcap"
-            p.write_bytes(b"ini bukan pcap sama sekali, hanya teks panjang")
+            p.write_bytes(b"this is not a pcap at all, only a long text")
             self.assertEqual(dp.main(["--pcap", str(p)]), 2)
 
 
 class TestLiveVerifyHelper(unittest.TestCase):
-    """Zero network — builder pcap sintetis konsisten dgn parser."""
+    """Zero network — the synthetic pcap builder agrees with the parser."""
 
     def test_pcap_builder_roundtrip(self):
         data = pcap_bytes([wrap(mgmt_frame(0xC, STA, ATTACKER, AP, 7), 5.5)])

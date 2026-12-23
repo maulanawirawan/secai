@@ -1,8 +1,8 @@
 """Test laravel_surface — ZERO network, probe mocked.
 
-Kontrak: /.env dgn APP_KEY= -> critical; ignition health-check ->
-high; telescope/horizon 200 + token -> medium; halaman SPA 404-style
-200 tanpa marker -> clean zero-FP; network fail -> fail-closed.
+Contract: /.env with APP_KEY= -> critical; ignition health-check ->
+high; telescope/horizon 200 + token -> medium; a 404-style SPA page
+200 without a marker -> clean zero-FP; network fail -> fail-closed.
 """
 from __future__ import annotations
 
@@ -61,7 +61,7 @@ class LaravelSurfaceTest(unittest.TestCase):
         self.assertEqual(sevs, ["medium", "medium"])
 
     def test_spa_page_zero_fp(self):
-        # 200 halaman SPA tanpa marker env -> tidak diklaim
+        # 200 SPA page without an env marker -> no claim
         rows, meta = ls.audit("https://t.example", [
             res("/.env", 200, SPA),
             res("/_ignition/health-check", 200, SPA),

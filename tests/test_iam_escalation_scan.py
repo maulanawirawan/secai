@@ -1,8 +1,8 @@
-"""Zero network — test iam_escalation_scan (analisis artefak IAM offline).
+"""Zero network — test iam_escalation_scan (offline IAM artefact analysis).
 
-Artefak 'get-account-authorization-details' sintetis dibangun di memori
-(format struktur mengikuti dokumentasi AWS publik). Tidak ada panggilan
-AWS, tidak ada jaringan.
+A synthetic 'get-account-authorization-details' artefact is built in memory
+(the structure follows the public AWS documentation). There are no AWS
+calls and no network.
 """
 from __future__ import annotations
 
@@ -52,7 +52,7 @@ def checks(fnds):
 
 
 class TestEvaluateDocument(unittest.TestCase):
-    """Zero network — evaluasi satu policy document."""
+    """Zero network — evaluation of a single policy document."""
 
     def test_admin_wildcard(self):
         v = iam.evaluate_document({"Statement": [stmt(actions=("*",))]})
@@ -79,7 +79,7 @@ class TestEvaluateDocument(unittest.TestCase):
         v2 = iam.evaluate_document({"Statement": [
             stmt(actions=("iam:PassRole", "ec2:RunInstances"))]})
         self.assertIn("passrole-combo", checks(v2))
-        # PassRole sendirian bukan combo
+        # PassRole alone is not a combo
         v3 = iam.evaluate_document({"Statement": [
             stmt(actions=("iam:PassRole",))]})
         self.assertNotIn("passrole-combo", checks(v3))
@@ -98,7 +98,7 @@ class TestEvaluateDocument(unittest.TestCase):
                  resource="*")]})
         self.assertIn("wildcard-sensitive", checks(v))
         self.assertEqual(v[0]["severity"], "medium")
-        # resource spesifik bukan temuan
+        # a specific resource is not a finding
         v2 = iam.evaluate_document({"Statement": [
             stmt(actions=("secretsmanager:GetSecretValue",),
                  resource=f"arn:aws:secretsmanager:us-east-1:{ACC}:secret/x")]})
@@ -113,11 +113,11 @@ class TestEvaluateDocument(unittest.TestCase):
 
 
 class TestScan(unittest.TestCase):
-    """Zero network — pipeline artefak penuh."""
+    """Zero network — full artefact pipeline."""
 
     def test_risky_artifact(self):
         art = auth(
-            users=[{"UserName": "admin-asal",
+            users=[{"UserName": "admin-origin",
                     "AttachedManagedPolicies": [attach("Administrator")],
                     "UserPolicyList": []}],
             roles=[{"RoleName": "ci-runner",
@@ -168,7 +168,7 @@ class TestScan(unittest.TestCase):
         art = auth(users=[{"UserName": "u2",
                            "AttachedManagedPolicies": [],
                            "UserPolicyList": [
-                               {"PolicyName": "inline-buruk",
+                               {"PolicyName": "inline-bad",
                                 "PolicyDocument": {"Statement": [
                                     stmt(actions=("sts:AssumeRole",))]}}]}])
         r = iam.scan(art)
@@ -176,7 +176,7 @@ class TestScan(unittest.TestCase):
         f = next(f for f in r["findings"]
                  if f["check"] == "assume-role-broad")
         self.assertEqual(f["principal"], "user/u2")
-        self.assertEqual(f["policy"], "inline-buruk")
+        self.assertEqual(f["policy"], "inline-bad")
 
 
 class TestCLI(unittest.TestCase):
@@ -189,42 +189,42 @@ class TestCLI(unittest.TestCase):
 
     def test_exit_1_0_2(self):
         with tempfile.TemporaryDirectory() as td:
-            buruk = Path(td) / "buruk.json"
+            bad = Path(td) / "bad.json"
             art_bad = auth(
-                users=[{"UserName": "admin-asal",
+                users=[{"UserName": "admin-origin",
                         "AttachedManagedPolicies": [attach("Admin")],
                         "UserPolicyList": []}],
                 policies=[pol("Admin", [stmt(actions=("*",))])])
-            buruk.write_text(json.dumps(art_bad), encoding="utf-8")
-            r1 = self._run("--auth", str(buruk), "--json")
+            bad.write_text(json.dumps(art_bad), encoding="utf-8")
+            r1 = self._run("--auth", str(bad), "--json")
             self.assertEqual(r1.returncode, 1)
             out = json.loads(r1.stdout)
             self.assertEqual(out["schema"], "secai.iam-escalation-scan/1")
             self.assertIn("admin-wildcard", checks(out["findings"]))
 
-            bersih = Path(td) / "bersih.json"
+            clean = Path(td) / "clean.json"
             art_ok = auth(users=[{"UserName": "u",
                                   "AttachedManagedPolicies": [],
                                   "UserPolicyList": []}])
-            bersih.write_text(json.dumps(art_ok), encoding="utf-8")
-            r0 = self._run("--auth", str(bersih))
+            clean.write_text(json.dumps(art_ok), encoding="utf-8")
+            r0 = self._run("--auth", str(clean))
             self.assertEqual(r0.returncode, 0)
             self.assertIn("CLEAN_NO_KNOWN_VECTOR", r0.stdout)
 
-            r2a = self._run("--auth", str(Path(td) / "tak-ada.json"))
+            r2a = self._run("--auth", str(Path(td) / "missing.json"))
             self.assertEqual(r2a.returncode, 2)
 
-            rusak = Path(td) / "rusak.json"
-            rusak.write_text("{json rusak", encoding="utf-8")
-            r2b = self._run("--auth", str(rusak))
+            broken = Path(td) / "broken.json"
+            broken.write_text("{json broken", encoding="utf-8")
+            r2b = self._run("--auth", str(broken))
             self.assertEqual(r2b.returncode, 2)
 
-            kosong = Path(td) / "kosong.json"
-            kosong.write_text(json.dumps({"UserDetailList": [],
+            empty = Path(td) / "empty.json"
+            empty.write_text(json.dumps({"UserDetailList": [],
                                           "RoleDetailList": [],
                                           "GroupDetailList": []}),
                               encoding="utf-8")
-            r2c = self._run("--auth", str(kosong))
+            r2c = self._run("--auth", str(empty))
             self.assertEqual(r2c.returncode, 2)
 
     def test_fail_on_medium(self):

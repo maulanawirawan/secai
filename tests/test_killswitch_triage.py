@@ -1,9 +1,9 @@
-"""Zero network — test killswitch_triage (triase kill-switch ransomware).
+"""Zero network — test killswitch_triage (ransomware kill-switch triage).
 
-Fixture dibangun inline: ekspor XML Windows ala Sysmon (EID 17/18/1/4104)
-+ log DNS teks + DB indikator JSON. Perilaku pencocokan exact/substring
-ekstotik diuji, termasuk anti-FP (domain umum TIDAK dicocokkan; event
-tidak terkait TIDAK menyala). No network requests.
+Fixtures are built inline: Sysmon-style Windows XML exports (EID 17/18/1/4104)
++ DNS text logs + JSON indicator DBs. Exact/substring matching behaviour on
+exotic values is tested, including anti-FP (common domains are NOT matched;
+unrelated events do NOT fire). No network requests.
 """
 from __future__ import annotations
 
@@ -61,7 +61,7 @@ class TestDb(unittest.TestCase):
         self.assertIn("WannaCry", fams)
         self.assertEqual(meta["seed_families"], 4)
         self.assertEqual(meta["extra_families"], 0)
-        # seed minimal punya channel untuk semua entri
+        # the minimal seed has a channel for every entry
         self.assertTrue(all(e["type"] in kt.CHANNEL_TYPES for e in entries))
 
     def test_extra_replaces_family_and_appends(self):
@@ -69,13 +69,13 @@ class TestDb(unittest.TestCase):
             {"family": "WannaCry", "indicators": [
                 {"type": "mutex", "value": "Global\\XTESTNEW"}]},
             {"family": "Bad", "indicators": [{"type": "nope", "value": "x"}]},
-            {"family": "Bad2", "indicators": "bukan-list"},
+            {"family": "Bad2", "indicators": "not-a-list"},
         ]}), ".json")
         entries, meta = kt.load_db(str(dbf))
         wc = [e for e in entries if e["family"] == "WannaCry"]
         self.assertEqual([e["value"] for e in wc], ["Global\\XTESTNEW"])
-        # famili dict valid dengan indikator disaring tetap dihitung;
-        # "Bad2" (indicators bukan list) = invalid
+        # a valid dict family with filtered indicators is still counted;
+        # "Bad2" (indicators not a list) = invalid
         self.assertEqual(meta["extra_families"], 2)
         self.assertEqual(meta["extra_invalid"], 1)
 
@@ -85,7 +85,7 @@ class TestDb(unittest.TestCase):
             kt.load_db(str(dbf))
 
     def test_dup_dropped(self):
-        # nilai SAMA pada famili BERBEDA = dup (famili sama = replace)
+        # the SAME value in DIFFERENT families = dup (same family = replace)
         dbf = _tmpfile(json.dumps({"families": [
             {"family": "Other", "indicators": [
                 {"type": "mutex", "value": WANNACRY_MTX}]}]}), ".json")
@@ -149,7 +149,7 @@ class TestMatch(unittest.TestCase):
                 "command_line": "powershell -c CreateMutex(\""
                                 + WANNACRY_MTX + "\")"}]
         m, _ = kt.match(evs, [], self._entries())
-        # hanya mutexA yang cocok; mutexB/keluarga lain tidak
+        # only mutexA matches; mutexB/other families do not
         self.assertEqual(len(m), 1)
         self.assertEqual(m[0]["family"], "WannaCry")
         self.assertEqual(m[0]["mode"], "cmd-substring")
@@ -211,7 +211,7 @@ class TestMainAndContract(unittest.TestCase):
         self.assertEqual(rc, 2)
 
     def test_bad_events_exit2(self):
-        evf = _tmpfile("bukan xml", ".xml")
+        evf = _tmpfile("not xml", ".xml")
         rc, _ = self._run(["--events", str(evf)])
         self.assertEqual(rc, 2)
 

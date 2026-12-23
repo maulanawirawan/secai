@@ -1,5 +1,5 @@
 """Zero network — test kubebench_ingest (ingest output kube-bench
-teks & JSON). Fixture dibangun inline sesuai bentuk output nyata.
+text & JSON). Fixtures are built inline in the shape of the real output.
 No network requests.
 """
 from __future__ import annotations
@@ -85,7 +85,7 @@ class KubebenchIngestTest(unittest.TestCase):
         self.assertEqual(doc["data"]["summary"]["FAIL"], 2)
         self.assertEqual(doc["data"]["summary"]["WARN"], 1)
         highs = [f for f in doc["findings"] if f["severity"] == "high"]
-        # 1.2.2 (rbac) & 2.1.1 (client-cert-auth) = kontrol kritis
+        # 1.2.2 (rbac) & 2.1.1 (client-cert-auth) = critical controls
         self.assertEqual(len(highs), 2)
         for f in doc["findings"]:
             self.assertEqual(validate_finding(f), [])
@@ -107,7 +107,7 @@ class KubebenchIngestTest(unittest.TestCase):
         p = self._write(TEXT_REPORT, "kb2.txt")
         out = self.tmp / "fm.json"
         rc = kbi.main(["--report", str(p), "--out", str(out), "--managed"])
-        self.assertEqual(rc, 1)  # FAIL tetap menggerakkan exit
+        self.assertEqual(rc, 1)  # FAIL still drives the exit code
         doc = json.loads(out.read_text(encoding="utf-8"))
         managed = [f for f in doc["findings"]
                    if f.get("label") == "managed-cluster-exception"]
@@ -137,11 +137,11 @@ class KubebenchIngestTest(unittest.TestCase):
         empty = self._write("", "empty.txt")
         self.assertEqual(kbi.main(["--report", str(empty),
                                    "--out", str(out)]), 2)
-        noise = self._write("baris acak tanpa format sama sekali\n"
-                            "dan lagi\n", "noise.txt")
+        noise = self._write("random line without any format at all\n"
+                            "and again\n", "noise.txt")
         self.assertEqual(kbi.main(["--report", str(noise),
                                    "--out", str(out)]), 2)
-        badjson = self._write("{rusak", "bad.json")
+        badjson = self._write("{broken", "bad.json")
         self.assertEqual(kbi.main(["--report", str(badjson),
                                    "--out", str(out)]), 2)
         self.assertFalse(out.exists())

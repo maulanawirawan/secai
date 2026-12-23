@@ -1,20 +1,20 @@
-"""Test F36 — batch 9 (penutup sisa antrian yang bisa dikerjakan):
+"""Test F36 — batch 9 (the rest of the queue that could be done):
 2 playbook (api-version-auth, session-invalidation tier-2) + skill
 favicon-fingerprint (mmh3 stdlib clean-room).
 
 ZERO external network (lab 127.0.0.1 + mock). Locked in:
-  - mmh3_x86_32: vektor TERVERIFIKASI terhadap referensi resmi
-    (mmh3 5.3.1, sesi riset — kosong=0, hello=613153351, seed 42,
-    tail 11/12 byte) + properti (deterministik, seed-sensitif);
-  - favicon-fingerprint: 200 = L1 inventaris hash; 404 = AMAN;
-    gagal jaringan = unconfirmed;
-  - api-version-auth: versi lama terbuka + versi baru menolak + marker
-    owner = L3 (CWE-284); semua terbuka -> L0 (bukan regresi antar
-    versi); semua menolak -> L0 (auth ditegakkan); path <2 / >bounded
-    -> fail-closed; marker tidak muncul -> L0;
-  - session-invalidation (tier-2): sid lama tetap hidup setelah logout
-    = L3 (CWE-613); kontrol secure mematikan sesi; kontrol ikut
-    meninggalkan sesi -> L0; logout yang mengakhiri sesi -> L0.
+  - mmh3_x86_32: vectors VERIFIED against the official reference
+    (mmh3 5.3.1, research session — empty=0, hello=613153351, seed 42,
+    11/12-byte tails) + properties (deterministic, seed-sensitive);
+  - favicon-fingerprint: 200 = L1 hash inventory; 404 = CLEAR;
+    network failure = unconfirmed;
+  - api-version-auth: old version open + new version refuses + owner
+    marker = L3 (CWE-284); all open -> L0 (not a regression between
+    versions); all refuse -> L0 (auth enforced); paths <2 / >bounded
+    -> fail-closed; marker not shown -> L0;
+  - session-invalidation (tier-2): the old sid stays alive after logout
+    = L3 (CWE-613); the secure control ends the session; control also
+    leaves the session -> L0; logout that ends the session -> L0.
 """
 from __future__ import annotations
 
@@ -62,9 +62,9 @@ class RegistryTest(unittest.TestCase):
 
 
 class Mmh3Test(unittest.TestCase):
-    """Vektor terverifikasi terhadap referensi resmi (pip mmh3 5.3.1
-    dipakai SEKALI di sesi riset untuk mencatat nilai; kode produk
-    stdlib murni, tanpa dependensi)."""
+    """Vectors verified against the official reference (pip mmh3 5.3.1
+    was used ONCE in a research session to record the values; the product
+    code is pure stdlib, without dependencies)."""
 
     def test_reference_vectors(self):
         self.assertEqual(ff.mmh3_x86_32(b""), 0)
@@ -197,7 +197,7 @@ class Batch9E2E(LabTestCase):
                              {"api-version-auth": {
                                  "paths": ["/api/v1/orders/1002",
                                            "/api/v2/orders/1002"],
-                                 "marker": "bukan-marker-apa-pun"}})
+                                 "marker": "no-such-marker-at-all"}})
             self.assertEqual(rows[0]["verdict"], 0)
             self.assertIn("does not match the assumptions", rows[0]["title"])
 

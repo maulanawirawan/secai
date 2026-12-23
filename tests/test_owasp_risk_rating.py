@@ -1,5 +1,5 @@
 """Zero network — test owasp_risk_rating (OWASP Risk Rating
-Methodology: 16 faktor -> L x I -> matriks band; fail-closed)."""
+Methodology: 16 factors -> L x I -> band matrix; fail-closed)."""
 from __future__ import annotations
 
 import json
@@ -31,16 +31,16 @@ class BandMatrix(unittest.TestCase):
     def test_matrix_monotonic(self) -> None:
         order = {"note": 0, "low": 1, "medium": 2, "high": 3,
                  "critical": 4}
-        # baris = band L DARI high ke low (urutan deklarasi): naik
-        # impact di likelihood tetap tak pernah turun level
+        # row = L band FROM high to low (declaration order): raising the
+        # impact at a fixed likelihood never lowers the level
         for row in orr.RISK_MATRIX:
             vals = [order[v] for v in row]
-            self.assertEqual(vals, sorted(vals), f"baris {row}")
-        # kolom: likelihood NAIK (low->high = indeks 2->0) pada impact
-        # tetap tak pernah turun level
+            self.assertEqual(vals, sorted(vals), f"row {row}")
+        # column: likelihood RISES (low->high = index 2->0) at a fixed
+        # impact never lowers the level
         for j in range(3):
             col = [order[orr.RISK_MATRIX[i][j]] for i in (2, 1, 0)]
-            self.assertEqual(col, sorted(col), f"kolom {j}")
+            self.assertEqual(col, sorted(col), f"column {j}")
 
 
 class ParseCwe(unittest.TestCase):
@@ -150,21 +150,21 @@ class Rate(unittest.TestCase):
                           ["owasp_top10"])
 
     def test_passthrough_fields(self) -> None:
-        row = orr.rate({"id": "p", "title": "XSS refleksi",
+        row = orr.rate({"id": "p", "title": "Reflected XSS",
                         "url": "/q", "source": "zap"}, {})
-        self.assertEqual(row["title"], "XSS refleksi")
+        self.assertEqual(row["title"], "Reflected XSS")
         self.assertEqual(row["url"], "/q")
         self.assertEqual(row["source"], "zap")
 
     def test_error_cases(self) -> None:
         for finding in (
-            {"id": ""},                                   # tanpa id
-            {"id": "x", "factors": {"motive": 10}},       # di luar skala
-            {"id": "x", "factors": {"motive": -1}},       # negatif
-            {"id": "x", "factors": {"motive": "abc"}},    # bukan angka
+            {"id": ""},                                   # without id
+            {"id": "x", "factors": {"motive": 10}},       # out of range
+            {"id": "x", "factors": {"motive": -1}},       # negative
+            {"id": "x", "factors": {"motive": "abc"}},    # not a number
             {"id": "x", "factors": {"motive": True}},     # bool
-            {"id": "x", "factors": {"motiv": 3}},         # nama salah
-            {"id": "x", "factors": [1, 2]},               # bukan objek
+            {"id": "x", "factors": {"motivez": 3}},         # wrong name
+            {"id": "x", "factors": [1, 2]},               # not an object
             {"id": "x", "authenticated": "ya"},           # flag non-bool
         ):
             with self.assertRaises(ValueError, msg=str(finding)):
@@ -175,7 +175,7 @@ class Rate(unittest.TestCase):
             ctx = {"waf": True}
             unknown = set(ctx) - set(orr.CONTEXT_FLAGS)
             if unknown:
-                raise ValueError("flag konteks tak dikenal")
+                raise ValueError("unknown context flag")
 
 
 class Assess(unittest.TestCase):
@@ -206,7 +206,7 @@ class MainExitCodes(unittest.TestCase):
         return str(p)
 
     def tearDown(self) -> None:
-        for name in ("f.json", "ctx.json", "out.json", "rusak.json"):
+        for name in ("f.json", "ctx.json", "out.json", "broken.json"):
             (Path(tempfile.gettempdir()) / name).unlink(missing_ok=True)
 
     def test_exit0_and_json_out(self) -> None:
@@ -238,7 +238,7 @@ class MainExitCodes(unittest.TestCase):
                                    "--fail-on", "critical"]), 0)
 
     def test_exit2_broken_json(self) -> None:
-        p = Path(tempfile.gettempdir()) / "rusak.json"
+        p = Path(tempfile.gettempdir()) / "broken.json"
         p.write_text("{not json", encoding="utf-8")
         self.assertEqual(orr.main(["--source", str(p)]), 2)
 
@@ -255,7 +255,7 @@ class MainExitCodes(unittest.TestCase):
         src = self._write([{"id": "a", "factors": {"motive": 99}},
                            {"id": "b", "cwe": 79}], "f.json")
         rc = orr.main(["--source", src])
-        self.assertEqual(rc, 0)  # error item dilaporkan, exit tetap 0
+        self.assertEqual(rc, 0)  # item errors are reported, the exit code stays 0
 
 
 if __name__ == "__main__":

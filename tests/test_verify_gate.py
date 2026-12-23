@@ -1,4 +1,4 @@
-"""Zero network — test verify_gate (klaim butuh bukti fresh, fail-closed)."""
+"""Zero network — test verify_gate (claims need fresh evidence, fail-closed)."""
 from __future__ import annotations
 
 import json
@@ -18,7 +18,7 @@ PY = sys.executable or "python"
 
 
 class TestAsArgv(unittest.TestCase):
-    """Zero network — normalisasi cmd ke argv."""
+    """Zero network — normalise cmd to argv."""
 
     def test_list_accepted(self):
         self.assertEqual(verify_gate._as_argv(["python", "-q"]), ["python", "-q"])
@@ -37,7 +37,7 @@ class TestAsArgv(unittest.TestCase):
 
 
 class TestLoadGate(unittest.TestCase):
-    """Zero network — validasi gate file (fail-closed)."""
+    """Zero network — gate file validation (fail-closed)."""
 
     def _write(self, data) -> str:
         fd, path = tempfile.mkstemp(suffix=".json")
@@ -47,10 +47,10 @@ class TestLoadGate(unittest.TestCase):
         return path
 
     def test_gate_valid(self):
-        p = self._write({"claim": "x hijau", "checks": [
+        p = self._write({"claim": "x is green", "checks": [
             {"name": "c1", "cmd": f'"{PY}" -c "pass"'}]})
         gate = verify_gate.load_gate(p)
-        self.assertEqual(gate["claim"], "x hijau")
+        self.assertEqual(gate["claim"], "x is green")
         self.assertEqual(len(gate["checks"]), 1)
 
     def test_without_checks_rejected(self):
@@ -83,7 +83,7 @@ class TestLoadGate(unittest.TestCase):
 
     def test_missing_file(self):
         with self.assertRaises(FileNotFoundError):
-            verify_gate.load_gate("Z:/pastinya/tidak/ada.json")
+            verify_gate.load_gate("Z:/surely/not/there.json")
 
     def test_invalid_regex_rejected(self):
         p = self._write({"claim": "x", "checks": [
@@ -99,10 +99,10 @@ class TestLoadGate(unittest.TestCase):
 
 
 class TestRunGate(unittest.TestCase):
-    """Zero network — eksekusi gate dengan perintah lokal, tanpa jaringan."""
+    """Zero network — run the gate with local commands, no network."""
 
     def test_verified(self):
-        gate = {"claim": "python lulus", "checks": [
+        gate = {"claim": "python passes", "checks": [
             {"name": "sanity", "cmd": [PY, "-c", "print('OK 5 passed')"],
              "expect_regex": r"\d+ passed"}]}
         ev = verify_gate.run_gate(gate)
@@ -111,21 +111,21 @@ class TestRunGate(unittest.TestCase):
 
     def test_fail_exit_code(self):
         gate = {"claim": "x", "checks": [
-            {"name": "gagal", "cmd": [PY, "-c", "import sys; sys.exit(3)"]}]}
+            {"name": "fails", "cmd": [PY, "-c", "import sys; sys.exit(3)"]}]}
         ev = verify_gate.run_gate(gate)
         self.assertEqual(ev["verdict"], verify_gate.VERDICT_BLOCKED)
         self.assertIn("exit_code 3", ev["blocked_by"][0]["failures"][0])
 
     def test_fail_regex(self):
         gate = {"claim": "x", "checks": [
-            {"name": "reg", "cmd": [PY, "-c", "print('tanpa marker')"],
-             "expect_regex": "MARKER-WAJIB"}]}
+            {"name": "reg", "cmd": [PY, "-c", "print('nothing here')"],
+             "expect_regex": "REQUIRED-MARKER"}]}
         ev = verify_gate.run_gate(gate)
         self.assertEqual(ev["verdict"], verify_gate.VERDICT_BLOCKED)
 
     def test_fail_timeout(self):
         gate = {"claim": "x", "checks": [
-            {"name": "lama", "cmd": [PY, "-c", "import time; time.sleep(3)"],
+            {"name": "slow", "cmd": [PY, "-c", "import time; time.sleep(3)"],
              "timeout_sec": 0.5}]}
         ev = verify_gate.run_gate(gate)
         self.assertEqual(ev["verdict"], verify_gate.VERDICT_BLOCKED)
@@ -133,11 +133,11 @@ class TestRunGate(unittest.TestCase):
 
     def test_missing_command_fails(self):
         gate = {"claim": "x", "checks": [
-            {"name": "hilang",
+            {"name": "missing",
              "cmd": [PY, "-c", "import sys; sys.exit(0)"],
              "timeout_sec": 5}]}
-        # executable tak ada: pakai nama yang pasti gagal di semua OS
-        gate["checks"][0]["cmd"] = ["secai-tidak-ada-exec-xyz"]
+        # executable does not exist: use a name that is sure to fail on every OS
+        gate["checks"][0]["cmd"] = ["secai-no-such-exec-xyz"]
         ev = verify_gate.run_gate(gate)
         self.assertEqual(ev["verdict"], verify_gate.VERDICT_BLOCKED)
 
@@ -148,18 +148,18 @@ class TestRunGate(unittest.TestCase):
 
     def test_one_of_two_fails(self):
         gate = {"claim": "x", "checks": [
-            {"name": "lulus", "cmd": [PY, "-c", "pass"]},
-            {"name": "gagal", "cmd": [PY, "-c", "import sys; sys.exit(1)"]}]}
+            {"name": "passes", "cmd": [PY, "-c", "pass"]},
+            {"name": "fails", "cmd": [PY, "-c", "import sys; sys.exit(1)"]}]}
         ev = verify_gate.run_gate(gate)
         self.assertEqual(ev["verdict"], verify_gate.VERDICT_BLOCKED)
         self.assertEqual(ev["checks_passed"], 1)
 
     def test_every_check_runs_without_short_circuit(self):
-        # cek pertama gagal; cek kedua TETAP dijalankan (bukti utuh).
+        # the first check fails; the second one is STILL run (complete evidence).
         calls = []
         gate = {"claim": "x", "checks": [
-            {"name": "gagal", "cmd": [PY, "-c", "import sys; sys.exit(9)"]},
-            {"name": "lulus", "cmd": [PY, "-c", "pass"]}]}
+            {"name": "fails", "cmd": [PY, "-c", "import sys; sys.exit(9)"]},
+            {"name": "passes", "cmd": [PY, "-c", "pass"]}]}
         ev = verify_gate.run_gate(gate)
         for r in ev["results"]:
             calls.append(r["status"])
@@ -167,7 +167,7 @@ class TestRunGate(unittest.TestCase):
 
 
 class TestArtifacts(unittest.TestCase):
-    """Zero network — bukti artefak harus fresh (mtime >= mulai run)."""
+    """Zero network — artifact evidence must be fresh (mtime >= run start)."""
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
@@ -175,15 +175,15 @@ class TestArtifacts(unittest.TestCase):
             lambda: __import__("shutil").rmtree(self.tmp, ignore_errors=True))
 
     def test_artifact_fresh_passes(self):
-        art = Path(self.tmp) / "bukti.txt"
+        art = Path(self.tmp) / "evidence.txt"
         art.write_text("evidence", encoding="utf-8")
-        start = time.time() - 60  # run "dimulai" 60 detik lalu
+        start = time.time() - 60  # the run "started" 60 seconds ago
         ok, bad = verify_gate._check_artifacts([str(art)], start, Path.cwd())
         self.assertEqual(bad, [])
 
     def test_stale_artifact_fails(self):
-        art = Path(self.tmp) / "lama.txt"
-        art.write_text("lama", encoding="utf-8")
+        art = Path(self.tmp) / "old.txt"
+        art.write_text("old", encoding="utf-8")
         past = time.time() - 3600
         os.utime(art, (past, past))
         ok, bad = verify_gate._check_artifacts([str(art)], time.time() - 60,
@@ -192,26 +192,26 @@ class TestArtifacts(unittest.TestCase):
 
     def test_missing_artifact_fails(self):
         ok, bad = verify_gate._check_artifacts(
-            [str(Path(self.tmp) / "tidak-ada.txt")], time.time(), Path.cwd())
+            [str(Path(self.tmp) / "missing.txt")], time.time(), Path.cwd())
         self.assertTrue(any("not found" in b for b in bad))
 
     def test_artifact_inside_gate(self):
-        # artefak WAJIB ditulis oleh cek di dalam run yang sama — file yang
-        # dibuat sebelum run = bukti basi (by design, lihat test_stale).
+        # the artifact MUST be written by a check inside the same run — a file
+        # made before the run = stale evidence (by design, see test_stale).
         art = Path(self.tmp) / "gate-art.txt"
         gate = {"claim": "x", "checks": [
-            {"name": "tulis bukti",
+            {"name": "write evidence",
              "cmd": [PY, "-c",
                      f"open(r'{art}', 'w', encoding='utf-8').write('fresh')"],
              "timeout_sec": 30},
-            {"name": "verifikasi bukti", "cmd": [PY, "-c", "pass"],
+            {"name": "verify evidence", "cmd": [PY, "-c", "pass"],
              "artifacts": [str(art)]}]}
         ev = verify_gate.run_gate(gate)
         self.assertEqual(ev["verdict"], verify_gate.VERDICT_VERIFIED)
 
 
 class TestCli(unittest.TestCase):
-    """Zero network — CLI mode cepat dan gate file."""
+    """Zero network — CLI quick mode and gate file."""
 
     def test_quick_mode_verified_exit0(self):
         rc = verify_gate.main(["--claim", "sanity", "--cmd",
@@ -220,19 +220,19 @@ class TestCli(unittest.TestCase):
         self.assertEqual(rc, 0)
 
     def test_quick_mode_blocked_exit1(self):
-        rc = verify_gate.main(["--claim", "gagal", "--cmd",
+        rc = verify_gate.main(["--claim", "fails", "--cmd",
                                f'"{PY}" -c "import sys; sys.exit(1)"'])
         self.assertEqual(rc, 1)
 
     def test_claim_without_cmd_exit2(self):
-        rc = verify_gate.main(["--claim", "tanpa perintah"])
+        rc = verify_gate.main(["--claim", "no command"])
         self.assertEqual(rc, 2)
 
     def test_gate_writes_out(self):
         fd, out = tempfile.mkstemp(suffix=".json")
         os.close(fd)
         self.addCleanup(Path(out).unlink, missing_ok=True)
-        rc = verify_gate.main(["--claim", "tulis", "--cmd",
+        rc = verify_gate.main(["--claim", "write", "--cmd",
                                f'"{PY}" -c "pass"', "--out", out])
         self.assertEqual(rc, 0)
         data = json.loads(Path(out).read_text(encoding="utf-8"))

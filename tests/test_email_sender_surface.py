@@ -1,12 +1,12 @@
 """Test suite skill email-sender-surface v2 — DoH mocked, ZERO network.
 
-Regresi utama (FP-class):
-  - F1: "No DMARC pada subdomain" TIDAK boleh medium bila org domain
-    menetapkan sp=reject/p=reject (warisan RFC 7489) — kasus live
-    apex (p=reject;sp=reject) vs subdomainnya
-    (contoh multi-label: mail.example.go.id vs example.go.id).
-Kontrak: findings.json satu pintu (core/findings.py) — shape, verdict
-ladder, id deterministik, reportable hanya verdict >= 3.
+Main regressions (FP class):
+  - F1: "No DMARC on a subdomain" must NOT be medium when the org domain
+    sets sp=reject/p=reject (RFC 7489 inheritance) — live case
+    apex (p=reject;sp=reject) vs its subdomain
+    (multi-label example: mail.example.go.id vs example.go.id).
+Contract: single-door findings.json (core/findings.py) — shape, verdict
+ladder, deterministic ids, reportable only for verdict >= 3.
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ import email_sender_surface as ess  # noqa: E402
 
 
 def mock_doh(map_by_name):
-    """Buat patcher doh() dari dict {name: [(type, data), ...]}."""
+    """Build a doh() patcher from a dict {name: [(type, data), ...]}."""
     def _doh(name, rtype="TXT", timeout=20.0):
         return list(map_by_name.get(name, []))
     return _doh
@@ -78,7 +78,7 @@ class AuditApexTest(unittest.TestCase):
 
 
 class SubdomainInheritanceTest(unittest.TestCase):
-    """F1 regresi: subdomain tanpa record tapi org domain p=reject."""
+    """F1 regression: subdomain without a record but org domain p=reject."""
 
     def test_no_dmarc_subdomain_covered_by_org(self):
         with patch.object(ess, "doh", mock_doh({
@@ -90,7 +90,7 @@ class SubdomainInheritanceTest(unittest.TestCase):
         dmarc = [r for r in rows if r["title"].startswith("No DMARC")]
         self.assertEqual(len(dmarc), 1)
         r = dmarc[0]
-        self.assertEqual(r["severity"], "info")     # bukan medium (F1)
+        self.assertEqual(r["severity"], "info")     # not medium (F1)
         self.assertEqual(r["verdict"], 0)
         self.assertEqual(r["category"], "CLEAR")
         self.assertIn("sp=reject", r["title"])
@@ -105,7 +105,7 @@ class SubdomainInheritanceTest(unittest.TestCase):
             rows, _gets = ess.audit(SUB, mta_sts=False)
         dmarc = [r for r in rows if r["title"].startswith("No DMARC")]
         self.assertEqual(len(dmarc), 1)
-        self.assertEqual(dmarc[0]["severity"], "medium")  # tetap risiko
+        self.assertEqual(dmarc[0]["severity"], "medium")  # still a risk
         self.assertEqual(dmarc[0]["verdict"], 1)
 
     def test_no_spf_subdomain_annotated_and_downgraded(self):
@@ -117,7 +117,7 @@ class SubdomainInheritanceTest(unittest.TestCase):
             rows, _gets = ess.audit(SUB, mta_sts=False)
         spf = [r for r in rows if r["title"].startswith("No SPF")]
         self.assertEqual(len(spf), 1)
-        self.assertEqual(spf[0]["severity"], "low")  # dimitigasi sp=reject
+        self.assertEqual(spf[0]["severity"], "low")  # mitigated by sp=reject
         self.assertIn("mitigated", spf[0]["description"])
 
     def test_no_spf_subdomain_medium_without_org_reject(self):
@@ -160,16 +160,16 @@ class DkimTest(unittest.TestCase):
 
 class DoHFailureTest(unittest.TestCase):
     def test_doh_error_not_silent(self):
-        # doh() produksi tidak pernah raise (fail-closed dengan marker) —
-        # mock meniru kontrak itu: semua lookup gagal => marker error.
+        # production doh() never raises (fail-closed with a marker) —
+        # the mock follows that contract: every lookup fails => error marker.
         def boom(name, rtype="TXT", timeout=20.0):
             return [(0, "__doh_error__ OSError: network down")]
         with patch.object(ess, "doh", boom), \
                 patch.object(ess, "doh_doc", lambda *a, **k: None):
             rows, _gets = ess.audit(APEX, mta_sts=False)
-        # semua lookup gagal -> dua lead fail-closed (SPF + DMARC) tetap
-        # dilaporkan, bukan "aman" palsu; sub-check CAA/DNSSEC inconclusive
-        # (info unconfirmed), dan TIDAK ADA temuan AMAN palsu
+        # every lookup fails -> two fail-closed leads (SPF + DMARC) are still
+        # reported, not a false "safe"; the CAA/DNSSEC sub-checks are inconclusive
+        # (unconfirmed info), and there are NO false CLEAR findings
         titles = " ".join(r["title"] for r in rows)
         self.assertIn("No SPF", titles)
         self.assertIn("No DMARC", titles)
@@ -178,7 +178,7 @@ class DoHFailureTest(unittest.TestCase):
 
 
 class MtaStsSubcheckTest(unittest.TestCase):
-    """F18 — sub-check MTA-STS (dulu mta-sts-checker): 1 GET per domain."""
+    """F18 — MTA-STS sub-check (formerly mta-sts-checker): 1 GET per domain."""
 
     def test_golden_valid_policy_is_clear(self):
         body = "version: STSv1\nmode: enforce\nmx: mail.example.go.id\n"
@@ -191,7 +191,7 @@ class MtaStsSubcheckTest(unittest.TestCase):
         self.assertEqual(len(valid), 1)
         self.assertEqual(valid[0]["category"], "CLEAR")
         self.assertEqual(valid[0]["verdict"], 0)
-        self.assertEqual(gets, 1, "satu GET ke target per domain")
+        self.assertEqual(gets, 1, "one GET to the target per domain")
 
     def test_fail_closed_no_policy_is_lead(self):
         with patch.object(ess, "doh", mock_doh({})), \
@@ -205,10 +205,10 @@ class MtaStsSubcheckTest(unittest.TestCase):
         self.assertFalse(f[0]["reportable"])
 
     def test_wildcard_txt_is_not_mta_sts(self):
-        # regresi live-target 2026-10-20 (FP ditemukan saat verifikasi
-        # manual): wildcard DNS (contoh nyata: apple.com) menjawab TXT
-        # untuk SEMUA subdomain — record yang BUKAN skema MTA-STS tidak
-        # boleh menjadi lead "TXT exists"
+        # live-target regression 2026-10-20 (FP found during manual
+        # verification): wildcard DNS (real example: apple.com) answers TXT
+        # for EVERY subdomain — a record that is NOT the MTA-STS scheme must
+        # not become a "TXT exists" lead
         with patch.object(ess, "doh", mock_doh({
                 f"_mta-sts.{APEX}": [
                     (16, '"v=spf1 redirect=_spf.apex.example"')],
@@ -217,14 +217,14 @@ class MtaStsSubcheckTest(unittest.TestCase):
                                         "error": "refused"}):
             rows, _ = ess.audit(APEX, mta_sts=True)
         self.assertFalse([r for r in rows if "TXT exists" in r["title"]],
-                         "wildcard TXT tidak boleh jadi lead MTA-STS")
+                         "wildcard TXT must not become an MTA-STS lead")
         w = [r for r in rows if "wildcard DNS" in r["title"]]
         self.assertEqual(len(w), 1)
         self.assertEqual(w[0]["status"], "unconfirmed")
 
     def test_real_stsv1_txt_but_fetch_failed_is_lead(self):
-        # pembanding: record skema MTA-STS RESMI (v=STSv1) + fetch gagal
-        # = lead sah (kebijakan ada tapi tidak terambil)
+        # comparison: an OFFICIAL MTA-STS scheme record (v=STSv1) + failed fetch
+        # = a legitimate lead (the policy exists but cannot be fetched)
         with patch.object(ess, "doh", mock_doh({
                 f"_mta-sts.{APEX}": [
                     (16, '"v=STSv1; id=20260101T000000;"')],
@@ -291,7 +291,7 @@ class ContractTest(unittest.TestCase):
         f2 = ess.make_finding(tool="t", title="x", severity="low",
                               description="d", target_url=APEX,
                               evidence_kind="dns", verdict=1)
-        self.assertEqual(f1["id"], f2["id"])  # id deterministik
+        self.assertEqual(f1["id"], f2["id"])  # deterministic ids
         self.assertEqual(len(f1["id"]), 16)
         self.assertFalse(f1["reportable"])
         with tempfile.TemporaryDirectory() as td:
@@ -313,8 +313,8 @@ class ContractTest(unittest.TestCase):
         self.assertEqual(verdict_tag(0), "L0 OBSERVED - LEAD")
         self.assertEqual(verdict_tag(1), "L1 SUSPECTED - LEAD")
         self.assertEqual(verdict_tag(3), "L3 DETERMINISTICALLY VERIFIED")
-        # gerbang bukti: status default "unconfirmed" maksimal L1 walau
-        # evidence_kind kuat — L3 butuh status confirmed + bukti nyata
+        # evidence gate: the default status "unconfirmed" is at most L1 even with
+        # a strong evidence_kind — L3 needs status confirmed + real evidence
         f = make_finding(tool="t", title="x", severity="info", description="d",
                          evidence_kind="request-response")
         self.assertEqual(f["verdict"], 1)

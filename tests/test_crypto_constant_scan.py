@@ -1,8 +1,8 @@
-"""Zero network — test crypto_constant_scan (#0941/#0940, konstanta kripto
-tertanam + API import PE + artefak terenkripsi).
+"""Zero network — test crypto_constant_scan (#0941/#0940, embedded crypto
+constants + PE import APIs + encrypted artefacts).
 
-Fixtures = blob/PE sintetis dibangun byte-per-byte (konstanta dari
-spesifikasi publik algoritma; PE dari spesifikasi PE/COFF Microsoft).
+Fixtures = synthetic blobs/PEs built byte by byte (constants from the
+public algorithm specifications; PE from Microsoft's PE/COFF specification).
 """
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ def _blob(*parts: bytes) -> bytes:
 
 
 # ---------------------------------------------------------------------------
-# Builder PE sintetis (2 section: .text berisi payload, .idata berisi import)
+# Synthetic PE builder (2 sections: .text holds the payload, .idata the imports)
 # ---------------------------------------------------------------------------
 
 IMAGE_BASE = 0x400000
@@ -39,9 +39,9 @@ IMAGE_BASE = 0x400000
 
 def _mk_pe(text_payload: bytes = b"",
            imports: list[tuple[str, list[str]]] | None = None) -> bytes:
-    """PE32 sintetis: .text (payload) + .idata (tabel import lengkap).
+    """Synthetic PE32: .text (payload) + .idata (complete import table).
 
-    Tata letak file: [0x000 DOS/PE/opt][0x200 .text raw][0x400 .idata raw].
+    File layout: [0x000 DOS/PE/opt][0x200 .text raw][0x400 .idata raw].
     .idata vaddr = 0x2000, rawptr = 0x400 -> RVA = 0x2000 + (off - 0x400).
     """
     opt_size = 224
@@ -64,7 +64,7 @@ def _mk_pe(text_payload: bytes = b"",
     idata = bytearray()
     if imports:
         desc_size = 20 * (len(imports) + 1)        # + zero terminator
-        thunk_off0 = desc_size                     # offset relatif dlm body
+        thunk_off0 = desc_size                     # relative offset within the body
         thunk_total = sum(4 * (len(fns) + 1) for _d, fns in imports)
         names_off0 = thunk_off0 + thunk_total
 
@@ -107,14 +107,14 @@ def _mk_pe(text_payload: bytes = b"",
 
     out = bytearray()
     out += dos + pe + opt
-    # section table (40 byte per entri: nama8 + 4 int + 12 kosong + chars)
+    # section table (40 bytes per entry: name8 + 4 ints + 12 empty + chars)
     out += b".text\x00\x00\x00" + struct.pack(
         "<IIII", 0x200, 0x1000, 0x200, 0x200) + b"\x00" * 12 + \
         struct.pack("<I", 0x60000020)
     out += b".idata\x00\x00" + struct.pack(
         "<IIII", 0x600, 0x2000, 0x600, 0x400) + b"\x00" * 12 + \
         struct.pack("<I", 0xC0000040)
-    # raw section pertama dijanjikan di rawptr 0x200 -> pad ke 0x200
+    # the first raw section is promised at rawptr 0x200 -> pad to 0x200
     out += b"\x00" * (0x200 - len(out))
     out += text_raw
     out += idata
@@ -149,14 +149,14 @@ class TestConstants(unittest.TestCase):
             self.assertEqual(r["verdict"], "NONE-KNOWN-FOUND")
             ids = {f["id"] for f in r["findings"]}
             self.assertIn("meta.no-known-primitive", ids)
-            # tidak ada temuan selain catatan meta
+            # no findings other than the meta note
             self.assertTrue(all(i.startswith("meta.") for i in ids))
         finally:
             p.unlink()
 
     def test_incomplete_constant_not_matched(self):
-        # anti-FP: konstanta terpotong tidak boleh dicocokkan — S-box
-        # yang dipotong TANPA 16-byte prefix-nya tetap tak dikenali
+        # anti-FP: truncated constants must not match — an S-box
+        # cut WITHOUT its 16-byte prefix stays unrecognised
         blob = _blob(b"expand 32-byt", b"\x00" * 64,
                      AES_SBOX[16:-1], b"\x00" * 32)
         with tempfile.NamedTemporaryFile(delete=False) as fh:
@@ -200,7 +200,7 @@ class TestPemDer(unittest.TestCase):
             p.unlink()
 
     def test_der_rsa_lead(self):
-        # bentuk RSAPublicKey: SEQUENCE(len) langsung modulus
+        # RSAPublicKey form: SEQUENCE(len) directly followed by the modulus
         der = b"\x30\x82\x01\x0a\x02\x82\x01\x00" + b"\xc4" * 256
         blob = _blob(b"\x00" * 64, der, b"\x00" * 32)
         with tempfile.NamedTemporaryFile(delete=False) as fh:
@@ -214,7 +214,7 @@ class TestPemDer(unittest.TestCase):
             p.unlink()
 
     def test_der_rsa_private_form(self):
-        # bentuk RSAPrivateKey: SEQUENCE, versi 02 01 00, lalu modulus
+        # RSAPrivateKey form: SEQUENCE, version 02 01 00, then the modulus
         der = b"\x30\x82\x01\x20\x02\x01\x00\x02\x82\x01\x00" + b"\x9a" * 256
         blob = _blob(der)
         with tempfile.NamedTemporaryFile(delete=False) as fh:
@@ -336,7 +336,7 @@ class TestCli(unittest.TestCase):
             p.unlink()
 
     def test_exit_gate(self):
-        # threshold: exit 1 bila verdict >= fail-on
+        # threshold: exit 1 when verdict >= fail-on
         blob = _blob(b"\x00" * 64, CHACHA)
         with tempfile.NamedTemporaryFile(delete=False) as fh:
             fh.write(blob)

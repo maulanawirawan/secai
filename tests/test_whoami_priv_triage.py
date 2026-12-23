@@ -1,14 +1,14 @@
 """Test whoami_priv_triage — ZERO network, output whoami mocked.
 
 Contracts locked in:
-  - tabel /priv dengan SeImpersonate+SeDebug Enabled + SeBackup
+  - /priv table with SeImpersonate+SeDebug Enabled + SeBackup
     Disabled -> priv-dangerous-enabled + priv-dangerous-disabled;
-  - /groups dengan BUILTIN\\Administrators "Enabled group" ->
-    group-admin-enabled (kombinasi = high);
-  - zero-FP: user standar (SeChangeNotify/SeUndock/SeShutdown disabled)
-    -> 0 sinyal clean; daftar privilege tetap ter-inventaris;
-  - format csv (/fo csv) ter-parse;
-  - fail-closed: teks tanpa konteks whoami -> exit 2; missing file -> 2.
+  - /groups with BUILTIN\\Administrators "Enabled group" ->
+    group-admin-enabled (the combination = high);
+  - zero-FP: a standard user (SeChangeNotify/SeUndock/SeShutdown disabled)
+    -> 0 signals clean; the privilege list is still inventoried;
+  - the csv format (/fo csv) is parsed;
+  - fail-closed: text without whoami context -> exit 2; missing file -> 2.
 """
 from __future__ import annotations
 
@@ -109,7 +109,7 @@ class WhoamiPrivTriageTest(unittest.TestCase):
             self.assertEqual(d["score"], 0)
             self.assertEqual(d["severity"], "info")
             self.assertEqual(d["clean_count"], 1)
-            # inventaris tetap lengkap
+            # the inventory is still complete
             self.assertEqual(len(d["privileges"]), 4)
 
     def test_csv_format_parsed(self):

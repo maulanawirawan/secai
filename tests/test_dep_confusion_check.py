@@ -1,6 +1,6 @@
-"""Zero network — test dep_confusion_check (risiko dependency
-confusion). Jaringan di-patch: http_get_status diganti stub; tidak ada
-request nyata."""
+"""Zero network — test dep_confusion_check (dependency confusion
+risk). The network is patched: http_get_status is replaced by a stub; there are
+no real requests."""
 from __future__ import annotations
 
 import json
@@ -59,7 +59,7 @@ class TestNpm(Base):
         self.assertTrue(any(l["severity"] == "HIGH" and
                             l["package"] == "corp-utils" for l in ls))
 
-    def test_lockfile_mixed_maju_medium(self):
+    def test_lockfile_mixed_sources_medium(self):
         lock = self.write("package-lock.json", json.dumps({
             "packages": {
                 "node_modules/lodash": {
@@ -183,7 +183,7 @@ class TestFailClosed(unittest.TestCase):
 
 
 class TestVerifyRegistry(Base):
-    """Stub jaringan — tidak ada request nyata."""
+    """Network stub — there are no real requests."""
 
     def test_unclaimed_rises_high_with_detail(self):
         pkg = self.write("package.json", json.dumps({
@@ -217,7 +217,7 @@ class TestVerifyRegistry(Base):
     def test_url_builder_npm_and_pypi(self):
         self.assertIn("registry.npmjs.org/corp-utils",
                       "https://registry.npmjs.org/corp-utils")
-        # via verify_registry_claim dengan stub
+        # via verify_registry_claim with a stub
         orig = dcc.http_get_status
         seen = {}
         def fake(url, timeout=10):
@@ -231,7 +231,7 @@ class TestVerifyRegistry(Base):
                 "https://pypi.org/pypi/x/"))
         finally:
             dcc.http_get_status = orig
-        # ekosistem tak dikenal -> unverified (fail-closed)
+        # unknown ecosystem -> unverified (fail-closed)
         self.assertEqual(dcc.verify_registry_claim("x", "maven"),
                          "unverified")
 
@@ -250,7 +250,7 @@ class TestMainGate(Base):
     def test_gate_high_exit1_and_none_exit0(self):
         pkg = self.write("package.json", json.dumps({
             "dependencies": {"@corp/u": "^1"}}))
-        # .npmrc ada tapi mapping scope hilang -> HIGH -> exit 1
+        # .npmrc exists but the scope mapping is missing -> HIGH -> exit 1
         rc = self.write(".npmrc", "registry=https://registry.npmjs.org/\n")
         self.assertEqual(dcc.main(["--file", str(pkg),
                                    "--file", str(rc)]), 1)

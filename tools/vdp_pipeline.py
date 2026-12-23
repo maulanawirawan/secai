@@ -1,8 +1,8 @@
 """[F27] VDP pipeline — a classic recon pipeline (Kali-style subfinder/httpx/katana/dalfox)
 inside SecAI's discipline: policy-gated, bounded, zero-FP.
 
-Tahapan per program (programs/index.json):
-  enum   — subdomain-enum-surface + ct-inventory (read-only, data
+Stages per program (programs/index.json):
+  enum   — subdomain-enum-surface + ct-inventory (read-only,
            public data via DoH/CT) -> candidate hosts, split later
   alive  — ONE GET per candidate (max --max-hosts, default 25):
            live/dead classification (httpx counterpart) + banner posture

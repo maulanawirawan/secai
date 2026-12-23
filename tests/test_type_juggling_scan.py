@@ -105,8 +105,8 @@ class TestChecks(unittest.TestCase):
 
     def test_comments_skipped(self):
         _write_php(self.tmp, "i.php",
-                   "<?php\n// md5($x) == $y contoh komentar\n"
-                   "/* *\n * sha1($a) == $b juga komentar\n */\n$ok = 1;\n")
+                   "<?php\n// md5($x) == $y example comment\n"
+                   "/* *\n * sha1($a) == $b is a comment too\n */\n$ok = 1;\n")
         rc, rep = self._run()
         self.assertEqual(rc, 0)
         self.assertEqual(rep["summary"]["findings"], 0)
@@ -115,8 +115,8 @@ class TestChecks(unittest.TestCase):
         _write_php(self.tmp, "j.php",
                    "<?php\nif (md5($_POST['p']) == $h) login();\n")
         rc, rep = self._run()
-        # dua check boleh menyala di baris sama (hash + superglobal),
-        # tapi TIDAK ada duplikat (check,file,line) identik
+        # two checks may fire on the same line (hash + superglobal),
+        # but there is NO identical (check,file,line) duplicate
         keys = [(f["check"], f["file"], f["line"]) for f in rep["findings"]]
         self.assertEqual(len(keys), len(set(keys)))
         self.assertGreaterEqual(len(keys), 2)
@@ -156,13 +156,13 @@ class TestModes(unittest.TestCase):
     def test_verify_hash_magic_table(self):
         rc = tjs.main(["--verify-hash",
                        "0e462097431906509019562988736854,plain-text"])
-        self.assertEqual(rc, 0)  # mode verify selalu 0, output di stdout
+        self.assertEqual(rc, 0)  # verify mode is always 0, output on stdout
 
     def test_verify_table_preimages_are_magic(self):
         rows = tjs.verify_hashes(["0e1"])
         tail = rows[-1]
         self.assertTrue(tail["magic"])
-        # deterministik: md5("240610708") memang 0e...
+        # deterministic: md5("240610708") really is 0e...
         d = next(r for r in rows if r["input"] == 'md5("240610708")')
         self.assertTrue(d["magic"])
         self.assertEqual(d["digest"], "0e462097431906509019562988736854")

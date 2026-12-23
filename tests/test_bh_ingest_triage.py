@@ -1,4 +1,4 @@
-"""Triase OFFLINE (stdlib-only, ZERO network).
+"""OFFLINE triage (stdlib-only, ZERO network).
 """
 from __future__ import annotations
 
@@ -130,7 +130,7 @@ def test_fail_closed(tmp_path):
 
 
 def test_list_format_legacy(tmp_path):
-    # format lama: JSON list langsung
+    # old format: a plain JSON list
     d = tmp_path / "legacy"
     d.mkdir()
     (d / "users.json").write_text(

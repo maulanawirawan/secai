@@ -1,16 +1,16 @@
-"""Test F75c — LANGKAH N: langkah verifikasi manual di laporan PDF.
+"""Test F75c — STEP N: manual verification steps in the PDF report.
 
 Locked in:
-  - SETIAP lead (PERLU DICEK) dapat 3 langkah; proven/clean/unassessed
-    tidak (bukan tempatnya);
-  - kelas terkurasi memuat URL/setting persis + kriteria Lulus/Gagal
-    (header absen, SPF/DMARC/MTA-STS/CAA, security.txt, XML-RPC,
-    wp-login, throttling, determinisme);
-  - kelas tak terkurasi = fallback generik dari rekomendasi (tetap 3
-    langkah, tetap ada Lulus/Gagal);
-  - bottom line menyebut 3 langkah verifikasi;
-  - render PDF membawa blok "Cara verifikasi manual" (typst guard).
-TIDAK mengubah verdict — ini kualitas laporan, bukan upgrade bukti.
+  - EVERY lead (NEEDS CHECKING) gets 3 steps; proven/clean/unassessed
+    do not (not the place for them);
+  - curated classes contain the exact URL/setting + Pass/Fail criteria
+    (absent header, SPF/DMARC/MTA-STS/CAA, security.txt, XML-RPC,
+    wp-login, throttling, determinism);
+  - an uncurated class = generic fallback from the recommendation (still 3
+    steps, still with Pass/Fail);
+  - the bottom line mentions the 3 verification steps;
+  - the PDF render carries the "How to verify manually" block (typst guard).
+This does NOT change verdicts — it is report quality, not an evidence upgrade.
 """
 from __future__ import annotations
 
@@ -30,12 +30,12 @@ import test_report_pdf as trp  # noqa: E402
 TYPST_OK = trp.TYPST_OK
 
 
-def lead(title, tool="t", verdict=1, target="https://contoh.example"):
+def lead(title, tool="t", verdict=1, target="https://sample.example"):
     return {"tool": tool, "title": title, "verdict": verdict,
             "status": "confirmed", "severity": "low",
             "target_url": target,
-            "recommendation": "Terapkan perbaikan.",
-            "description": "Deskripsi temuan."}
+            "recommendation": "Apply the fix.",
+            "description": "Finding description."}
 
 
 class ManualVerificationTest(unittest.TestCase):
@@ -49,7 +49,7 @@ class ManualVerificationTest(unittest.TestCase):
 
     def test_missing_header_banner_posture(self):
         steps = rp.manual_verification(lead(
-            "Security header absent on https://contoh.example/: HSTS",
+            "Security header absent on https://sample.example/: HSTS",
             tool="banner-posture"))
         self.assertEqual(len(steps), 3)
         joined = "\n".join(steps)
@@ -62,7 +62,7 @@ class ManualVerificationTest(unittest.TestCase):
         for h in ("X-Frame-Options", "X-Content-Type-Options",
                   "Content-Security-Policy"):
             steps = rp.manual_verification(lead(
-                f"Security header absent on https://contoh.example/: {h}"))
+                f"Security header absent on https://sample.example/: {h}"))
             self.assertEqual(len(steps), 3, h)
             self.assertIn("Pass:", "\n".join(steps), h)
 
@@ -72,14 +72,14 @@ class ManualVerificationTest(unittest.TestCase):
                            ("No MTA-STS", "mta-sts"),
                            ("No CAA", "CAA")):
             steps = rp.manual_verification(lead(
-                f"{kw} on contoh.example", tool="email-sender-surface"))
+                f"{kw} on sample.example", tool="email-sender-surface"))
             self.assertEqual(len(steps), 3, kw)
             self.assertIn(needle, "\n".join(steps), kw)
             self.assertIn("Pass:", "\n".join(steps), kw)
 
     def test_security_txt(self):
         steps = rp.manual_verification(lead(
-            "No security.txt on contoh.example", tool="security-txt"))
+            "No security.txt on sample.example", tool="security-txt"))
         joined = "\n".join(steps)
         self.assertIn(".well-known/security.txt", joined)
         self.assertIn("Contact:", joined)
@@ -87,13 +87,13 @@ class ManualVerificationTest(unittest.TestCase):
 
     def test_xmlrpc_wp_login(self):
         steps = rp.manual_verification(lead(
-            "XML-RPC WordPress aktif di https://contoh.example",
+            "WordPress XML-RPC active at https://sample.example",
             tool="wp-posture"))
         joined = "\n".join(steps)
         self.assertIn("/xmlrpc.php", joined)
         self.assertIn("405", joined)
         steps2 = rp.manual_verification(lead(
-            "Halaman login WordPress terbuka di https://contoh.example",
+            "WordPress login page open at https://sample.example",
             tool="wp-posture"))
         joined2 = "\n".join(steps2)
         self.assertIn("/wp-login.php", joined2)
@@ -102,21 +102,21 @@ class ManualVerificationTest(unittest.TestCase):
     def test_throttling_and_determinism_antibot(self):
         steps = rp.manual_verification(lead(
             "No throttling across 5 sequential GETs on "
-            "https://contoh.example", tool="antibot-posture", verdict=2))
+            "https://sample.example", tool="antibot-posture", verdict=2))
         joined = "\n".join(steps)
         self.assertIn("10 quick sequential GETs", joined)
         self.assertIn("429", joined)
         steps2 = rp.manual_verification(lead(
             "Responses deterministic across repeated GETs on "
-            "https://contoh.example", tool="antibot-posture"))
+            "https://sample.example", tool="antibot-posture"))
         self.assertIn("twice", "\n".join(steps2))
 
     def test_generic_fallback_still_3_steps(self):
         steps = rp.manual_verification(lead(
-            "Kelas tak terkurasi apa pun", tool="tool-unknown"))
+            "Some uncurated class", tool="tool-unknown"))
         self.assertEqual(len(steps), 3)
         self.assertIn("Pass:", "\n".join(steps))
-        self.assertIn("Terapkan perbaikan", "\n".join(steps))
+        self.assertIn("Apply the fix", "\n".join(steps))
 
     def test_build_data_carries_steps_only_for_check(self):
         doc = {"ok": True, "data": {"run": "x"}, "requests": 0,
@@ -125,7 +125,7 @@ class ManualVerificationTest(unittest.TestCase):
                     "title": "Security header absent on https://x/: HSTS",
                     "verdict": 1, "verdict_tag": "L1", "id": "1",
                     "status": "confirmed"},
-                   {"tool": "t", "severity": "info", "title": "bersih",
+                   {"tool": "t", "severity": "info", "title": "clean",
                     "verdict": 0, "verdict_tag": "L0", "id": "2",
                     "status": "confirmed"},
                    {"tool": "t", "severity": "high", "title": "proven",
@@ -136,7 +136,7 @@ class ManualVerificationTest(unittest.TestCase):
         all_f = [f for c in data["categories"] for f in c["findings"]]
         by_title = {f["title"]: f for f in all_f}
         self.assertEqual(len(by_title["proven"]["manual_steps"]), 0)
-        self.assertEqual(len(by_title["bersih"]["manual_steps"]), 0)
+        self.assertEqual(len(by_title["clean"]["manual_steps"]), 0)
         steps = by_title["Security header absent on https://x/: HSTS"][
             "manual_steps"]
         self.assertEqual(len(steps), 3)
@@ -153,20 +153,20 @@ class ManualVerificationTest(unittest.TestCase):
 @unittest.skipUnless(
     TYPST_OK, "typst not available (SECAI_TYPST / tools/bin / PATH)")
 class ManualVerificationRenderTest(trp.RenderTest):
-    """Render end-to-end: blok 'Cara verifikasi manual' muncul di PDF
-    (asersi dgn normalisasi whitespace — pelajaran F74: typst memotong
-    frasa di tengah saat wrap)."""
+    """End-to-end render: the 'How to verify manually' block appears in the PDF
+    (assertion with whitespace normalisation — the F74 lesson: typst breaks
+    phrases in the middle when wrapping)."""
 
     def test_render_manual_verification_block(self):
         import fitz
         f = ROOT / "tests/fixtures/report-fixture.json"
-        pdf = self._render([f], title="Langkah Verifikasi Uji")
+        pdf = self._render([f], title="Verification Steps Test")
         d = fitz.open(stream=pdf, filetype="pdf")
         txt = " ".join(("\n".join(d[i].get_text()
                                   for i in range(d.page_count))).split())
         d.close()
-        self.assertIn("Cara verifikasi manual", txt)
-        self.assertIn("3 langkah:", txt)
+        self.assertIn("How to verify manually", txt)
+        self.assertIn("3 steps:", txt)
         self.assertIn("Pass:", txt)
 
 

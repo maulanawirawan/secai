@@ -1,8 +1,8 @@
 """test_jwt_crypto_attack — offline JWT crypto engine, zero network.
-Semua token DIBANGUN runtime (hmac/base64) — tidak ada literal secret/token
-di file ini (disiplin fixture repo). Mencakup: crack HS256 -> L3 arithmetic,
-secret kuat -> L0 (kontrol anti-FP), alg:none -> L1 LEAD, konfusi RS->HS ->
-L3, redaksi rahasia, validasi kontrak per-finding, exit-code CLI, determinisme.
+Every token is BUILT at runtime (hmac/base64) — there are no literal secrets/tokens
+in this file (repo fixture discipline). Covers: HS256 crack -> L3 arithmetic,
+strong secret -> L0 (anti-FP control), alg:none -> L1 LEAD, RS->HS confusion ->
+L3, secret redaction, per-finding contract validation, CLI exit codes, determinism.
 """
 from __future__ import annotations
 
@@ -45,7 +45,7 @@ def _mint_unsigned(payload: dict, alg: str = "none") -> str:
 
 # ----------------------------------------------------------- crack -> L3
 def test_weak_builtin_secret_cracked_is_L3_arithmetic():
-    tok = _mint(b"secret", {"user": "bob", "admin": False})  # "secret" = bawaan
+    tok = _mint(b"secret", {"user": "bob", "admin": False})  # "secret" = built in
     r = J.analyze([tok])
     f = r["findings"][0]
     assert f["status"] == "confirmed"
@@ -64,20 +64,20 @@ def test_crack_redacts_the_secret_value():
     r = J.analyze([tok], wordlist=[distinct.decode()])
     f = r["findings"][0]
     assert f["verdict"] == 3
-    # nilai rahasia TIDAK pernah muncul cleartext di output
+    # the secret value NEVER appears in cleartext in the output
     assert distinct.decode() not in json.dumps(r)
     assert "sha256:" in f["extra_secret_marker"] if "extra_secret_marker" in f \
         else "sha256:" in f.get("secret_marker", "")
     assert validate_finding(f) == []
 
 
-# ----------------------------------------------------------- kontrol anti-FP
+# ----------------------------------------------------------- anti-FP control
 def test_strong_secret_not_cracked_is_L0_no_false_positive():
     strong = b"R7!" + hashlib.sha512(b"high-entropy-demo-key").digest()
     tok = _mint(strong, {"user": "bob"})
-    r = J.analyze([tok])  # wordlist bawaan saja, tak memuat `strong`
+    r = J.analyze([tok])  # built-in wordlist only, does not contain `strong`
     f = r["findings"][0]
-    assert f["verdict"] == 0           # OBSERVED — diperiksa, tidak lemah
+    assert f["verdict"] == 0           # OBSERVED — checked, not weak
     assert f["severity"] == "info"
     assert f["reportable"] is False
     assert f["status"] == "confirmed"
@@ -98,10 +98,10 @@ def test_alg_none_is_L1_lab_only_lead():
     assert validate_finding(f) == []
 
 
-# ----------------------------------------------------------- konfusi RS->HS
+# ----------------------------------------------------------- RS->HS confusion
 def test_hs_verified_with_pubkey_is_L3_confusion():
     pub = b"-----BEGIN PUBLIC KEY-----\nMFkwdemoDEMOkeybytes0123456789\n-----END PUBLIC KEY-----"
-    tok = _mint(pub, {"user": "bob"})          # HS256 ditandatangani pakai pubkey
+    tok = _mint(pub, {"user": "bob"})          # HS256 signed with the pubkey
     r = J.analyze([tok], pubkey=pub)
     f = r["findings"][0]
     assert f["verdict"] == 3
@@ -111,7 +111,7 @@ def test_hs_verified_with_pubkey_is_L3_confusion():
 
 
 def test_asymmetric_without_pubkey_is_L0():
-    # token beralg RS256 dgn signature acak: tak bisa di-crack, tanpa pubkey -> L0
+    # an RS256 token with a random signature: cannot be cracked, no pubkey -> L0
     tok = _mint(b"irrelevant", {"user": "x"}).rsplit(".", 1)[0] + "." + _b64(b"notarealrssig")
     tok = tok.split(".")
     import json as _j
@@ -124,7 +124,7 @@ def test_asymmetric_without_pubkey_is_L0():
     assert validate_finding(f) == []
 
 
-# ----------------------------------------------------------- selalu >=1 finding
+# ----------------------------------------------------------- always >=1 finding
 def test_every_token_yields_a_finding():
     toks = [_mint(b"secret", {"a": 1}),
             _mint(b"R7!" + hashlib.sha256(b"z").digest(), {"b": 2})]
@@ -139,7 +139,7 @@ def test_malformed_token_noted_not_crash():
     assert any("broken" in n for n in r["notes"])
 
 
-# ----------------------------------------------------------- determinisme
+# ----------------------------------------------------------- determinism
 def test_deterministic_output():
     tok = _mint(b"secret", {"user": "bob"})
     a = json.dumps(J.analyze([tok]), sort_keys=True)

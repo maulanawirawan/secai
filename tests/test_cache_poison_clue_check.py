@@ -1,7 +1,7 @@
 """Test cache_poison_clue_check — ZERO network, fetch mocked.
 
-Kontrak: cacheable + refleksi canary -> lead; replay HIT + canary ->
-high clue; tidak cacheable / tanpa refleksi -> clean zero-FP; network
+Contract: cacheable + canary reflection -> lead; replay HIT + canary ->
+high clue; not cacheable / no reflection -> clean zero-FP; network
 fail -> fail-closed.
 """
 from __future__ import annotations
@@ -51,7 +51,7 @@ class CachePoisonClueTest(unittest.TestCase):
         self.assertEqual(rows[0]["severity"], "medium")
 
     def test_not_cacheable_zero_fp(self):
-        # canary reflected tapi respons no-store -> tidak diklaim
+        # canary reflected but the response is no-store -> no claim
         rows, meta = cp.audit(
             "https://t.example",
             res(200, PLAIN, {"Cache-Control": "no-store"}),

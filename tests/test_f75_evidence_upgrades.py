@@ -1,13 +1,13 @@
-"""Test F75b — api-docs-surface signature ketat + verify reproduced.
+"""Test F75b — api-docs-surface strict signature + verify reproduced.
 
 ZERO network (res verify mocked). Locked in:
   - openapi JSON / swagger JSON / swagger-ui DOM+bundle = strict;
-  - teks "/openapi.json" biasa TANPA dokumen nyata = TIDAK strict;
-  - DOM #swagger-ui tanpa bundle = belum strict (anti-FP);
-  - verify reproduced -> L3 dgn bukti capture-1/capture-2 tersimpan;
-  - verify gagal jaringan / tidak cocok / tanpa lead = tetap L1/L0
+  - plain "/openapi.json" text WITHOUT a real document = NOT strict;
+  - #swagger-ui DOM without the bundle = not strict yet (anti-FP);
+  - verify reproduced -> L3 with stored capture-1/capture-2 evidence;
+  - verify network failure / no match / no lead = stays L1/L0
     (fail-closed);
-  - kontrak validate_finding lolos di semua baris.
+  - the validate_finding contract passes on every row.
 """
 from __future__ import annotations
 
@@ -55,12 +55,12 @@ class StrictDocsTest(unittest.TestCase):
         self.assertIsNone(ads.strict_docs(html))
 
     def test_plain_text_not_strict(self):
-        html = ('<html><body><p>Lihat spec di '
+        html = ('<html><body><p>See the spec at '
                 '<a href="/openapi.json">/openapi.json</a></p></body>'
                 '</html>')
         self.assertIsNone(ads.strict_docs(html))
         rows, meta = ads.audit(URL, html)
-        self.assertEqual(meta["matched"], True)   # tetap lead L1
+        self.assertEqual(meta["matched"], True)   # still an L1 lead
         self.assertIsNone(meta["strict"])
         self.assertEqual(rows[0]["verdict"], 1)
 
@@ -103,7 +103,7 @@ class VerifyTest(unittest.TestCase):
         self.assertEqual(rows[0]["verdict"], 1)
 
     def test_without_lead_noop(self):
-        rows, meta = ads.audit(URL, "<html>halaman biasa</html>")
+        rows, meta = ads.audit(URL, "<html>ordinary page</html>")
         rows, meta = ads.apply_verify(rows, meta, URL,
                                       {"status": 200,
                                        "body": OPENAPI_JSON})

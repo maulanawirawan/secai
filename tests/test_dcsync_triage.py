@@ -1,11 +1,11 @@
-"""test_dcsync_triage — triase log Windows Security XML utk DCSync
+"""test_dcsync_triage — triage of Windows Security XML logs for DCSync
 (#0541), zero network.
 
-Fixture = ekspor Windows Security XML sintetis (4662) sesuai spesifikasi
-spesifikasi internal: GUID replikasi DS-Replication-Get-Changes[-All] +
-AccessMask 0x100 dari akun non-DC, saringan akun mesin, allowlist
-principal replikasi sah, korelasi IP DC. Ranah 4768/4769 (Kerberos)
-sengaja TIDAK disentuh (kerberos_log_triage B14) — diuji sebagai
+Fixture = synthetic Windows Security XML exports (4662) per the
+internal specification: DS-Replication-Get-Changes[-All] replication GUIDs +
+AccessMask 0x100 from non-DC accounts, machine-account filter, allowlist of
+legitimate replication principals, DC IP correlation. The 4768/4769 (Kerberos)
+territory is deliberately NOT touched (kerberos_log_triage B14) — tested as a
 domain split.
 """
 from __future__ import annotations
@@ -143,8 +143,8 @@ def test_bad_xml_fails_closed(tmp_path):
 
 
 def test_4662_without_guid_not_dark_not_flagged(tmp_path):
-    # 4662 ada di log (tanpa GUID replikasi) -> bukan kegelapan, bukan
-    # temuan; note kegelapan hanya utk 4662 absen total
+    # 4662 is in the log (without a replication GUID) -> not darkness, not a
+    # finding; the darkness note is only for a total absence of 4662
     p = _file(tmp_path, _ev(4662, SubjectUserName="x",
                             ObjectType="CN=some,object",
                             AccessMask="0x1", IpAddress="10.0.0.9"))
@@ -169,7 +169,7 @@ def test_zero_events_fails_closed(tmp_path):
 
 
 def test_kerberos_events_delegated_to_other_tool(tmp_path):
-    # 4768/4769 = ranah kerberos_log_triage (B14) — di sini hanya stats
+    # 4768/4769 = territory of kerberos_log_triage (B14) — only stats here
     p = _file(tmp_path, _ev(4768, TargetUserName="u"),
               _ev(4769, TargetUserName="u", ServiceName="cifs"))
     rc, out, err = _run("--log", str(p), "--json")

@@ -1,9 +1,9 @@
-"""test_linux_persist_scan — audit lokasi persistensi Linux offline
-(#0849), zero network, tanpa host nyata.
+"""test_linux_persist_scan — offline audit of Linux persistence locations
+(#0849), zero network, without a real host.
 
-Fixture = tree rootfs sintetis di tmp_path mengikuti format publik
-crontab/systemd/authorized_keys/pam.d; bukan salinan kode alat sumber
-dan bukan artefak host nyata.
+Fixture = synthetic rootfs tree in tmp_path following the public
+crontab/systemd/authorized_keys/pam.d formats; not a copy of the source
+tool's code and not artefacts of a real host.
 """
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ def _checks(out: dict) -> "list[str]":
 def _benign_root(root: Path) -> None:
     _mk(root, "etc/crontab",
         "SHELL=/bin/bash\n"
-        "# komentar\n"
+        "# comment\n"
         "17 *  * * *   root    cd / && run-parts --report /etc/cron.hourly\n")
     _mk(root, "etc/systemd/system/sshd.service",
         "[Unit]\nDescription=OpenSSH server\n"
@@ -176,7 +176,7 @@ def test_authkey_forced_command_and_weak_type(tmp_path):
 
 def test_authkey_unparsed_fail_closed(tmp_path):
     _mk(tmp_path, "home/alice/.ssh/authorized_keys",
-        "ini-bukan-baris-kunci\n")
+        "this-is-not-a-key-line\n")
     rc, out, _ = _run("--root", str(tmp_path))
     f = [x for x in out["findings"] if x["check"] == "authkey-unparsed"]
     assert len(f) == 1 and f[0]["severity"] == "high"
@@ -191,10 +191,10 @@ def test_ld_preload_entry(tmp_path):
 
 
 def test_ld_preload_empty_clean(tmp_path):
-    _mk(tmp_path, "etc/ld.so.preload", "# kosong\n")
+    _mk(tmp_path, "etc/ld.so.preload", "# empty\n")
     rc, out, _ = _run("--root", str(tmp_path))
     assert "ld-preload-entry" not in _checks(out)
-    assert rc == 0 or _checks(out)  # lokasi lain boleh ada temuan
+    assert rc == 0 or _checks(out)  # other locations may have findings
 
 
 def test_pam_exec_hook(tmp_path):
@@ -212,7 +212,7 @@ def test_module_load_entry_info(tmp_path):
     assert len(f) == 1 and f[0]["severity"] == "info"
 
 
-# ------------------------------------------------------- fail-closed & kontrak
+# ------------------------------------------------------- fail-closed & contract
 def test_benign_root_clean(tmp_path):
     _benign_root(tmp_path)
     rc, out, _ = _run("--root", str(tmp_path))
@@ -238,8 +238,8 @@ def test_unreadable_file_finding(tmp_path):
     try:
         rc, out, _ = _run("--root", str(tmp_path))
         checks = _checks(out)
-        # Windows chmod mungkin tetap bisa baca — dua-duanya valid;
-        # yang diuji: alat TIDAK meledak dan hasilnya deterministik
+        # Windows chmod may still allow reading — both are valid;
+        # what is tested: the tool does NOT blow up and the result is deterministic
         assert rc in (0, 1)
     finally:
         p.chmod(0o644)

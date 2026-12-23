@@ -1,13 +1,13 @@
-"""Test F27 — VDP pipeline + xss-reflect-check (jalur lapor resmi).
+"""Test F27 — VDP pipeline + xss-reflect-check (official reporting path).
 
-Pipa recon klasik (subfinder/httpx/katana/dalfox) versi SecAI:
-policy-gated, bounded, zero-FP. Yang dikunci (mock, ZERO network):
-  - xss-reflect-check: marker mentah di HTML = L2 lead; escaped /
-    konteks non-HTML / error = bukan temuan; --scope-ack wajib;
-  - alive inventory: host hidup tanpa header proteksi = lead postur,
-    host mati tercatat (padanan split mati/hidup);
-  - pipa: fail-closed tanpa program; stage xss DITOLAK tanpa
-    --scope-ack dan untuk program belum accepted.
+The classic recon pipe (subfinder/httpx/katana/dalfox), SecAI version:
+policy-gated, bounded, zero-FP. Locked in (mock, ZERO network):
+  - xss-reflect-check: raw marker in HTML = L2 lead; escaped /
+    non-HTML context / error = not a finding; --scope-ack is mandatory;
+  - alive inventory: a live host without protection headers = posture lead,
+    dead hosts are recorded (the equivalent of the dead/alive split);
+  - pipe: fail-closed without a program; the xss stage is DENIED without
+    --scope-ack and for programs not yet accepted.
 """
 from __future__ import annotations
 
@@ -40,18 +40,18 @@ def _res(status=200, ctype="text/html; charset=utf-8", body="x"):
 
 class XssReflectCheckTest(unittest.TestCase):
     def test_raw_reflection_in_html_is_l2_lead(self):
-        res = {"q": _res(body=f"<p>hasil: <{MARKER}></p>")}
+        res = {"q": _res(body=f"<p>result: <{MARKER}></p>")}
         rows, meta = xrc.audit(URL, res, MARKER)
         f = one(rows, "Raw HTML reflection")
         self.assertIsNotNone(f)
         self.assertEqual(f["verdict"], 2)
         self.assertEqual(f["cwe"], "CWE-79")
-        self.assertFalse(f["reportable"], "L2 lead = belum reportable")
+        self.assertFalse(f["reportable"], "L2 lead = not reportable yet")
         self.assertEqual(meta["reflected"], ["q"])
         self.assertEqual(meta["requests"], 1)
 
     def test_escaped_or_non_html_is_not_lead(self):
-        res = {"q": _res(body=f"<p>hasil: &lt;{MARKER}&gt;</p>"),
+        res = {"q": _res(body=f"<p>result: &lt;{MARKER}&gt;</p>"),
                "page": _res(ctype="application/json",
                             body=f'{{"q": "<{MARKER}>"}}'),
                "f": _res(status=404, body="")}
@@ -83,7 +83,7 @@ class XssReflectCheckTest(unittest.TestCase):
         s = next(x for x in REG["skills"]
                  if x["name"] == "xss-reflect-check")
         self.assertEqual(s["safety_class"], "active-probe")
-        self.assertTrue(s.get("lab_only"), "tier0 tidak boleh menjalankan")
+        self.assertTrue(s.get("lab_only"), "tier0 must not run it")
         self.assertIn("--scope-ack", s["cmd"])
         self.assertTrue((ROOT / s["cmd"][1]).exists())
 
@@ -132,7 +132,7 @@ class PipelineGateTest(unittest.TestCase):
         import subprocess
         r = subprocess.run(
             [sys.executable, str(ROOT / "tools" / "vdp_pipeline.py"),
-             "--program", "tidak-ada"],
+             "--program", "missing"],
             capture_output=True, text=True, timeout=60, cwd=str(ROOT))
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("fail-closed", (r.stdout + r.stderr))

@@ -1,6 +1,6 @@
-"""test_ios_backup_triage — triase backup iPhone sintetis, zero network.
-Fixture: Manifest.db + file ber-hash (Safari History.db, sms.db,
-DataUsage.sqlite, stub profil konfigurasi), Info.plist, Manifest.plist."""
+"""test_ios_backup_triage — triage of synthetic iPhone backups, zero network.
+Fixture: Manifest.db + hashed files (Safari History.db, sms.db,
+DataUsage.sqlite, configuration profile stub), Info.plist, Manifest.plist."""
 from __future__ import annotations
 
 import hashlib

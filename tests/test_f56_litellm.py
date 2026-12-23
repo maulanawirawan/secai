@@ -1,12 +1,12 @@
-"""Test F56 — litellm-posture + rantai cve-matcher (KB operator + KEV).
+"""Test F56 — litellm-posture + cve-matcher chain (operator KB + KEV).
 
 ZERO network (urlopen mocked). Locked in:
-  - marker eksplisit 'litellm' / shape /version (status+version) =
-    L1 lead + fakta versi; tanpa marker = AMAN (3 GET);
-  - rantai: baris litellm-posture -> cve-matcher: KEV BerriAI::
+  - explicit 'litellm' marker / /version shape (status+version) =
+    L1 lead + version fact; no marker = CLEAR (3 GETs);
+  - chain: litellm-posture row -> cve-matcher: KEV BerriAI::
     LiteLLM (product-level) + KB operator CVE-2026-42208
-    (1.81.16 <= v < 1.83.7) versi-in-range = lead terikat versi;
-  - versi di luar rentang = tanpa klaim KB (zero-FP).
+    (1.81.16 <= v < 1.83.7) version in range = version-bound lead;
+  - version outside the range = no KB claim (zero-FP).
 """
 from __future__ import annotations
 
@@ -68,8 +68,8 @@ class UrlOpenTest(unittest.TestCase):
         lead = rows[0]
         self.assertEqual(lead["verdict"], 1)
         self.assertEqual(lead["category"], "AI")
-        # baris fakta (rows[1]) membawa 'litellm <versi>' bersebelahan
-        # utk cve-matcher (version_near_token)
+        # the fact row (rows[1]) carries 'litellm <version>' side by side
+        # for cve-matcher (version_near_token)
         self.assertIn("litellm 1.82.3", rows[1]["title"].lower())
         self.assertTrue(all(validate_finding(r) == [] for r in rows))
 
@@ -101,7 +101,7 @@ KEV_LITELLM = [
 class MatcherChainTest(unittest.TestCase):
     def _rows(self, version):
         return [{"tool": "litellm-posture",
-                 "title": f"litellm {version} proxy terdeteksi di t",
+                 "title": f"litellm {version} proxy detected at t",
                  "response": "", "status": "confirmed",
                  "target_url": "http://t.local", "extra": {}}]
 
@@ -133,7 +133,7 @@ class MatcherChainTest(unittest.TestCase):
                                    valid)
         self.assertEqual(
             [r for r in rows if r.get("via") == "operator-kb"], [])
-        # KEV product-level lead tetap muncul (fakta, bukan klaim rentang)
+        # the KEV product-level lead still appears (a fact, not a range claim)
         self.assertTrue(any(r.get("cve") == "CVE-2026-42271"
                             for r in rows))
 

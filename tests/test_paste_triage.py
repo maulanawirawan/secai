@@ -1,9 +1,9 @@
-"""test_paste_triage — triase isi paste/dump tersimpan offline (#0868),
+"""test_paste_triage — offline triage of stored paste/dump content (#0868),
 zero network.
 
-Fixture = isi paste sintetis dgn kredensial PALSU (nilai dummy jelas
-bukan kredensial nyata); pola mengikuti konsep publik, bukan salinan
-regex/kode alat sumber.
+Fixture = synthetic paste content with FAKE credentials (dummy values, clearly
+not real credentials); the patterns follow public concepts, not a copy of
+the source tool's regexes/code.
 """
 from __future__ import annotations
 
@@ -17,9 +17,9 @@ sys.path.insert(0, str(TOOLS))
 
 import paste_triage as pti  # noqa: E402
 
-_GH_TOKEN = "ghp_" + "A" * 36  # ghp_ + tepat 36 char
-# token Slack palsu dibangun runtime (konket) supaya source tidak
-# memuat string ber-bentuk-token — GitHub Push Protection lolos
+_GH_TOKEN = "ghp_" + "A" * 36  # ghp_ + exactly 36 chars
+# the fake Slack token is built at runtime (concatenated) so the source does
+# not contain a token-shaped string — passes GitHub Push Protection
 _SLACK_TOKEN = "xox" + "b-" + "123456789012-" + "abcdefghij" + "klmnop"
 
 DUMP_ORG = ("""internal dump corp.example.id project-apollo
@@ -73,7 +73,7 @@ def test_missing_file_exit2(tmp_path):
     assert rc == 2 and out is None and "not found" in err
 
 
-# ------------------------------------------------------- deteksi pola
+# ------------------------------------------------------- pattern detection
 def test_all_credential_types_detected(tmp_path):
     p = _write(tmp_path, "dump.txt", DUMP_ORG)
     rc, out, _ = _run("--paste", str(p), "--keyword",
@@ -132,7 +132,7 @@ def test_plain_paste_clean(tmp_path):
 
 
 def test_bare_40char_no_context_not_flagged(tmp_path):
-    # 40-char acak TANPA konteks assignment = bukan aws-secret
+    # 40 random chars WITHOUT an assignment context = not an aws-secret
     p = _write(tmp_path, "dump.txt",
                "random string " + "aB3" * 13 + "x" + " end")
     rc, out, _ = _run("--paste", str(p))
@@ -140,14 +140,14 @@ def test_bare_40char_no_context_not_flagged(tmp_path):
 
 
 def test_email_no_separator_not_flagged(tmp_path):
-    # email diikuti spasi (bukan tanda baca) = bukan email:password
+    # an e-mail followed by a space (not punctuation) = not email:password
     p = _write(tmp_path, "dump.txt",
                "contact john.doe@example.com for details please")
     rc, out, _ = _run("--paste", str(p))
     assert "email-password" not in _types(out)
 
 
-# ------------------------------------------------------- redaksi
+# ------------------------------------------------------- redaction
 def test_redaction_no_full_secret(tmp_path):
     p = _write(tmp_path, "dump.txt", DUMP_ORG)
     _, out, _ = _run("--paste", str(p), "--keyword", "corp.example.id")
@@ -157,7 +157,7 @@ def test_redaction_no_full_secret(tmp_path):
                    _SLACK_TOKEN,
                    "Passw0rd Dummy!", "svcPass99",
                    "AbCdEfGhIjKlMnOpQrStUv01"):
-        assert secret not in blob, f"bocor: {secret}"
+        assert secret not in blob, f"leaked: {secret}"
     leak = [f for f in out["findings"]
             if f["check"] == "credential-leak"]
     assert all("REDACTED" in f["message"] for f in leak)
@@ -207,4 +207,4 @@ def test_fail_on_info(tmp_path):
                "notes about corp.example.id roadmap")
     rc, out, _ = _run("--paste", str(p), "--keyword", "corp.example.id",
                       "--fail-on", "info")
-    assert rc == 1  # org-keyword-hit info -> exit 1 saat fail-on info
+    assert rc == 1  # org-keyword-hit info -> exit 1 with fail-on info

@@ -58,7 +58,7 @@ def one(rows, needle):
 
 
 # ---------------------------------------------------------------------------
-# Keluarga header — evidence headers (audit(url, headers))
+# Header family — evidence headers (audit(url, headers))
 # ---------------------------------------------------------------------------
 
 class ClickjackingTest(unittest.TestCase):
@@ -291,7 +291,7 @@ class DirectoryListingTest(unittest.TestCase):
         self.assertEqual(f["cwe"], "CWE-548")
 
     def test_fail_closed_clean_is_clear(self):
-        rows, _ = dld.audit(URL, "<html>halaman biasa</html>")
+        rows, _ = dld.audit(URL, "<html>ordinary page</html>")
         self.assertEqual(one(rows, "No directory listing")["verdict"], 0)
 
 
@@ -304,7 +304,7 @@ class DirectoryListingStrictTest(unittest.TestCase):
               '<li><a href="a.sql">a.sql</a></li></ul></body></html>')
 
     def test_strict_listing_labels(self):
-        # label pertama sesuai urutan _STRICT_TEXTS (title duluan)
+        # first label in _STRICT_TEXTS order (title first)
         self.assertEqual(dld.strict_listing(self.APACHE),
                          "title-index-of")
         # apache without an index-of title: parent-directory label
@@ -359,7 +359,7 @@ class DirectoryListingStrictTest(unittest.TestCase):
         self.assertEqual(rows[0]["verdict"], 1)
 
     def test_verify_without_lead_is_noop(self):
-        rows, meta = dld.audit(URL, "<html>bersih</html>")
+        rows, meta = dld.audit(URL, "<html>clean</html>")
         res = {"status": 200, "body": self.APACHE}
         rows, meta = dld.apply_verify(rows, meta, URL, res)
         self.assertEqual(meta["verify"]["outcome"], "no-lead")
@@ -374,7 +374,7 @@ class FormCsrfTest(unittest.TestCase):
         self.assertEqual(f["verdict"], 1)
 
     def test_fail_closed_no_form_is_info(self):
-        rows, _ = fcsrf.audit(URL, "<html>teks saja</html>")
+        rows, _ = fcsrf.audit(URL, "<html>text only</html>")
         f = one(rows, "No form")
         self.assertEqual(f["verdict"], 0)
 
@@ -411,10 +411,10 @@ class GraphQLSurfaceTest(unittest.TestCase):
     def test_golden_graphql_endpoint_is_lead(self):
         rows, _ = gql.audit(URL, 'fetch("/graphql", {query: "{__schema}"})')
         f = one(rows, "GraphQL surface found")
-        self.assertEqual(f["verdict"], 1)  # endpoint GraphQL terekspos = lead
+        self.assertEqual(f["verdict"], 1)  # exposed GraphQL endpoint = lead
 
     def test_fail_closed_clean_is_no_surface(self):
-        rows, _ = gql.audit(URL, "<html>halaman</html>")
+        rows, _ = gql.audit(URL, "<html>page</html>")
         self.assertEqual(one(rows, "No GraphQL surface")["verdict"], 0)
 
 
@@ -426,7 +426,7 @@ class OpenRedirectSurfaceTest(unittest.TestCase):
         self.assertEqual(f["verdict"], 1)
 
     def test_fail_closed_clean_is_clear(self):
-        rows, _ = ored.audit(URL, '<a href="/about">tentang</a>')
+        rows, _ = ored.audit(URL, '<a href="/about">about</a>')
         self.assertEqual(one(rows, "No open-redirect surface")["verdict"], 0)
 
 
@@ -533,7 +533,7 @@ class SecurityTxtTest(unittest.TestCase):
         f = one(rows, "security.txt found")
         self.assertEqual(f["verdict"], 0)
         self.assertTrue(meta["found"])
-        self.assertEqual(meta["requests"], 1)  # path pertama langsung kena -> break
+        self.assertEqual(meta["requests"], 1)  # the first path hits right away -> break
 
     def test_fail_closed_no_contact_is_lead(self):
         body = "Expires: 2027-01-01T00:00:00Z\n"

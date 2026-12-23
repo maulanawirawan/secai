@@ -1,10 +1,10 @@
-"""Test F40 — detection freshness (jangan sampai jadul).
+"""Test F40 — detection freshness (never go stale).
 
-ZERO network (manifest dummy, waktu dibekukan). Locked in:
-  - komponen segar (<= TTL) + count cocok = AMAN L0;
-  - stale (> TTL) = L1 dengan saran perintah refresh;
-  - komponen hilang dari manifest = lead "has never been synced";
-  - drift jumlah nyata vs manifest = lead tersendiri.
+ZERO network (dummy manifest, frozen time). Locked in:
+  - fresh component (<= TTL) + matching count = CLEAR L0;
+  - stale (> TTL) = L1 with a suggested refresh command;
+  - component missing from the manifest = "has never been synced" lead;
+  - drift between the real count and the manifest = a separate lead.
 """
 from __future__ import annotations
 
@@ -33,8 +33,8 @@ def manifest_with(**ages) -> dict:
 
 
 class FreshnessTest(unittest.TestCase):
-    """verify_counts di-patch: jumlah nyata TIDAK boleh memengaruhi test
-    yang menguji logika umur (di export, folder intel tidak dibawa)."""
+    """verify_counts is patched: real counts must NOT affect the tests
+    that check the age logic (in an export, the intel folder is not included)."""
 
     def setUp(self):
         p0 = patch.object(intel_sync, "verify_counts", return_value=0)
@@ -64,7 +64,7 @@ class FreshnessTest(unittest.TestCase):
         m = {"components": {"nuclei-templates": {"synced_at": NOW - H}}}
         rows, meta = df.freshness_report(m, now_epoch=NOW)
         f = [r for r in rows if "has never been synced" in r["title"]]
-        # komponen hilang: kev + cwe + watchlist + nvd-ranges
+        # missing components: kev + cwe + watchlist + nvd-ranges
         self.assertEqual(len(f), 4)
         self.assertIn("kev", meta["stale"])
         self.assertIn("cwe", meta["stale"])

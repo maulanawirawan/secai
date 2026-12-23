@@ -1,4 +1,4 @@
-"""Zero network — test vuln_sla_aging (mesin SLA/aging, fail-closed)."""
+"""Zero network — test vuln_sla_aging (SLA/aging engine, fail-closed)."""
 from __future__ import annotations
 
 import json
@@ -40,12 +40,12 @@ class VulnSlaAgingUnit(unittest.TestCase):
                                            False, False, 0.5, 2), 14)
         self.assertEqual(vsa.effective_sla("low", BASE_POLICY,
                                            False, False, 0.5, 2), 90)
-        # internet-facing memotong 50% (ceil, min 1)
+        # internet-facing cuts 50% (ceil, min 1)
         self.assertEqual(vsa.effective_sla("high", BASE_POLICY,
                                            True, False, 0.5, 2), 15)
         self.assertEqual(vsa.effective_sla("low", BASE_POLICY,
                                            True, False, 0.5, 2), 45)
-        # KEV override menang atas facing
+        # the KEV override beats facing
         self.assertEqual(vsa.effective_sla("medium", BASE_POLICY,
                                            True, True, 0.5, 2), 2)
         # info = no SLA
@@ -69,7 +69,7 @@ class VulnSlaAgingUnit(unittest.TestCase):
     def test_open_overdue_and_pct(self) -> None:
         rows = [{
             "id": "V-1", "severity": "high", "discovered": "2026-09-01",
-            # 2026-09-01 -> 2026-11-08 = 68 hari > 30 -> overdue
+            # 2026-09-01 -> 2026-11-08 = 68 days > 30 -> overdue
         }]
         res = vsa.assess(rows, AS_OF_D, BASE_POLICY, 0.5, 2)
         row = res["rows"][0]
@@ -113,7 +113,7 @@ class VulnSlaAgingUnit(unittest.TestCase):
         rows = [
             {"id": "E1", "severity": "catastrophic",
              "discovered": "2026-11-01"},
-            {"id": "E2", "severity": "high", "discovered": "bukan-tanggal"},
+            {"id": "E2", "severity": "high", "discovered": "not-a-date"},
             {"id": "E3", "severity": "high",
              "discovered": "2026-11-08", "resolved": "2026-11-01"},
             {"id": "E4", "severity": "high"},
@@ -160,7 +160,7 @@ class VulnSlaAgingCli(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(data["schema"], "secai.vuln-sla-aging/1")
         self.assertEqual(data["summary"]["total"], 2)
-        # critical internet-facing: SLA ceil(14*0.5)=7, umur 38 -> overdue
+        # critical internet-facing: SLA ceil(14*0.5)=7, age 38 -> overdue
         v1 = next(f for f in data["findings"] if f["id"] == "V-1")
         self.assertEqual(v1["state"], "overdue")
         self.assertEqual(v1["sla_days"], 7)
@@ -197,7 +197,7 @@ class VulnSlaAgingCli(unittest.TestCase):
 
     def test_input_errors_exit2(self) -> None:
         code, _, _ = _run_cli(["--source",
-                               str(self.dir / "tak-ada.json")])
+                               str(self.dir / "missing.json")])
         self.assertEqual(code, 2)
         bad = self._write("bad.json", "{not json")
         code, _, _ = _run_cli(["--source", str(bad)])
@@ -209,7 +209,7 @@ class VulnSlaAgingCli(unittest.TestCase):
                                "--as-of", "31-12-2026"])
         self.assertEqual(code, 2)
         code, _, _ = _run_cli(["--source", str(self.dir / "x.json"),
-                               "--sla", "mustahil=7"])
+                               "--sla", "impossible=7"])
         self.assertEqual(code, 2)
 
     def test_sla_override(self) -> None:

@@ -1,5 +1,5 @@
-"""test_detection_rule_gen — zero network. gen Sigma+YARA dari temuan -> L0,
-string YARA >=4 byte, validasi kontrak, CLI.
+"""test_detection_rule_gen — zero network. gen Sigma+YARA from findings -> L0,
+YARA strings >=4 bytes, contract validation, CLI.
 """
 from __future__ import annotations
 

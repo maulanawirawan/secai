@@ -1,6 +1,6 @@
-"""Zero network — test data_class_scan (klasifikasi data sensitif ala
-custom data identifier Macie). Fixture dibangun inline; Luhn diuji dengan
-nomor uji publik (Stripe/Visa). No network requests.
+"""Zero network — test data_class_scan (sensitive data classification in the
+style of Macie custom data identifiers). Fixtures are built inline; Luhn is tested
+with public test numbers (Stripe/Visa). No network requests.
 """
 from __future__ import annotations
 
@@ -17,8 +17,8 @@ for sub in ("tools",):
 
 import data_class_scan as dcs  # noqa: E402
 
-# kredensial contoh terdokumentasi AWS - dibangun runtime agar tidak
-# menyalakan secret scanning (disiplin fixture B29)
+# AWS's documented sample credential - built at runtime so it does not
+# trigger secret scanning (B29 fixture discipline)
 _AWS_AK = "AKIA" + "IOSFODNN7EXAMPLE"
 _AWS_AS = "ASIA" + "IOSFODNN7EXAMPLE"
 
@@ -48,7 +48,7 @@ class TestDetectors(unittest.TestCase):
         self.assertIn("fin-credit-card", hits)
         self.assertIn("pii-ssn-us", hits)
         self.assertIn("pii-email", hits)
-        # kartu tak valid tidak dilaporkan
+        # invalid cards are not reported
         bad = ("card bad: 4111 1111 1111 1112\n")
         hits_bad, _ = dcs.scan_text(bad, [], None, 50)
         self.assertNotIn("fin-credit-card", hits_bad)
@@ -60,8 +60,8 @@ class TestDetectors(unittest.TestCase):
         self.assertEqual(stats["ssn_format_only"], 1)
 
     def test_ssn_format_identical_to_phone_with_far_context(self):
-        """Konteks keyword hanya menangkap match dalam jarak; match yang
-        jauh dari keyword = format-only."""
+        """The keyword context only catches matches within range; a match
+        far from the keyword = format-only."""
         text = ("ssn identified below\n" + "x" * 200 +
                 "\n123-45-6789 far away")
         hits, stats = dcs.scan_text(text, [], None, 50)
@@ -76,29 +76,29 @@ class TestDetectors(unittest.TestCase):
 class TestCustomIdentifier(unittest.TestCase):
     def test_keyword_within_distance(self):
         cust = dcs.parse_custom("emp=EMP-[0-9]{6}|employee|staff")
-        hits, _ = dcs.scan_text("EMP-123456 milik employee itu", [cust],
+        hits, _ = dcs.scan_text("EMP-123456 belongs to that employee", [cust],
                                 None, 50)
         self.assertEqual(len(hits["custom-emp"]), 1)
 
     def test_no_keyword_within_distance(self):
         cust = dcs.parse_custom("emp=EMP-[0-9]{6}|employee")
-        text = "EMP-123456 " + "z" * 120 + " employee ada jauh"
+        text = "EMP-123456 " + "z" * 120 + " employee is far away"
         hits, _ = dcs.scan_text(text, [cust], None, 50)
         self.assertNotIn("custom-emp", hits)
 
     def test_without_keywords_counted_directly(self):
         cust = dcs.parse_custom("proj=PRJ-[0-9]{4}")
-        hits, _ = dcs.scan_text("ref PRJ-0042 dan PRJ-7777", [cust],
+        hits, _ = dcs.scan_text("ref PRJ-0042 and PRJ-7777", [cust],
                                 None, 50)
         self.assertEqual(len(hits["custom-proj"]), 2)
 
     def test_parse_failed(self):
         with self.assertRaises(ValueError):
-            dcs.parse_custom("tanpa-sama")
+            dcs.parse_custom("no-equals")
         with self.assertRaises(ValueError):
             dcs.parse_custom("bad=[unclosed")
         with self.assertRaises(ValueError):
-            dcs.parse_custom("nama jahat!=x")
+            dcs.parse_custom("bad name!=x")
 
 
 class TestAllowList(unittest.TestCase):
@@ -116,7 +116,7 @@ class TestLadderDanMasking(unittest.TestCase):
         self.assertEqual(dcs._ladder_severity(1, "info"), "info")
         self.assertEqual(dcs._ladder_severity(10, "info"), "medium")
         self.assertEqual(dcs._ladder_severity(50, "info"), "high")
-        # min severity tak bisa diturunkan ladder
+        # the min severity cannot be lowered by the ladder
         self.assertEqual(dcs._ladder_severity(1, "high"), "high")
 
     def test_masking_does_not_leak_value(self):
@@ -162,7 +162,7 @@ class TestScanFiles(unittest.TestCase):
             notes: list[str] = []
             with self.assertRaises(ValueError):
                 dcs.scan_files([f1], [], None, 50, findings, notes)
-            self.assertEqual(len(notes), 1)  # biner dinotasikan
+            self.assertEqual(len(notes), 1)  # binaries are noted
 
     def test_without_text_raise(self):
         findings: list[dict] = []
@@ -187,7 +187,7 @@ class TestCli(unittest.TestCase):
             doc = json.loads(out.read_text(encoding="utf-8"))
             self.assertEqual(doc["kind"], "data-classification-scan")
             text_all = json.dumps(doc)
-            # nilai penuh TIDAK boleh tampil di laporan (masking)
+            # full values must NOT appear in the report (masking)
             self.assertNotIn(_AWS_AK, text_all)
             self.assertNotIn("987-65-4321", text_all)
             checks = {f["check"] for f in doc["findings"]}
@@ -197,7 +197,7 @@ class TestCli(unittest.TestCase):
     def test_fail_on_high_only_aws_key(self):
         with tempfile.TemporaryDirectory() as td:
             f1 = _mk_file(Path(td), "plain.txt",
-                          "contact ops@corp.io untuk detail\n")
+                          "contact ops@corp.io for details\n")
             r = subprocess.run([sys.executable, str(TOOL), "--file",
                                 str(f1), "--fail-on", "high"],
                                capture_output=True, text=True)
@@ -220,9 +220,9 @@ class TestCli(unittest.TestCase):
 
     def test_custom_invalid_exit_2(self):
         with tempfile.TemporaryDirectory() as td:
-            f1 = _mk_file(Path(td), "x.txt", "isi")
+            f1 = _mk_file(Path(td), "x.txt", "content")
             r = subprocess.run([sys.executable, str(TOOL), "--file",
-                                str(f1), "--custom", "rusak"],
+                                str(f1), "--custom", "broken"],
                                capture_output=True, text=True)
             self.assertEqual(r.returncode, 2)
 

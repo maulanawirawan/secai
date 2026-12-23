@@ -1,13 +1,13 @@
-"""Test F45 — lapisan pengetahuan di orkestrator (nightrun/report_pack).
+"""Test F45 — knowledge layer in the orchestrator (nightrun/report_pack).
 
-ZERO network: scan disimulasikan (pola F23); KEV + katalog CWE dari
-FIXTURE (bukan intel nyata — pelajaran F40). Locked in:
-  - enrich_findings_doc: salinan + baris CVE-MATCH, doc asli UTUH
-    (state scan & drift stabil);
+ZERO network: the scan is simulated (F23 pattern); KEV + CWE catalogue from
+FIXTURES (not real intel — the F40 lesson). Locked in:
+  - enrich_findings_doc: a copy + CVE-MATCH rows, the original doc INTACT
+    (scan state & drift stay stable);
   - nightrun: findings-knowledge.json + summary cve_matches; state
-    findings.json tetap scan-only; KEV hilang = 'skipped' fail-closed;
-    --no-knowledge mematikan semuanya;
-  - cwe-check sekali per run -> cwe-check.json (unknown = lead).
+    findings.json stays scan-only; missing KEV = 'skipped' fail-closed;
+    --no-knowledge turns everything off;
+  - cwe-check once per run -> cwe-check.json (unknown = lead).
 """
 from __future__ import annotations
 
@@ -45,7 +45,7 @@ def _finding(i: str, tool: str = "mock", title: str = "t",
 
 
 def _scan_row() -> dict:
-    """Baris server-version-disclosure dgn fakta versi Apache."""
+    """A server-version-disclosure row with the Apache version fact."""
     return {"id": "svd-1", "tool": "server-version-disclosure",
             "title": "Version leak via header",
             "response": "Server: Apache/2.4.49 (Win64)",
@@ -76,7 +76,7 @@ class EnrichTest(unittest.TestCase):
             "vulnerabilities"])
         self.assertEqual(meta["matches"], 1)
         self.assertEqual(len(enriched["findings"]), 2)
-        # doc asli UTUH — state scan tidak tersentuh
+        # the original doc is INTACT — the scan state is untouched
         self.assertEqual(len(doc["findings"]), 1)
         self.assertEqual(enriched["findings"][1]["tool"], "cve-matcher")
         self.assertEqual(enriched["findings"][1]["verdict"], 1)
@@ -90,8 +90,8 @@ class EnrichTest(unittest.TestCase):
 
 
 class KnowledgeOrchestratorTest(unittest.TestCase):
-    """Harness: KEV + katalog CWE dari fixture (intel nyata tidak boleh
-    memengaruhi hasil test — pelajaran F40)."""
+    """Harness: KEV + CWE catalogue from fixtures (real intel must not
+    affect the test results — the F40 lesson)."""
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -134,16 +134,16 @@ class KnowledgeOrchestratorTest(unittest.TestCase):
         out = self._run([{"id": "a", "domain": "a.example", "budget": 10}],
                         [_scan_row()])
         pid_dir = out / "state" / "a"
-        # state findings.json tetap scan-only (drift stabil)
+        # the state findings.json stays scan-only (stable drift)
         state = json.loads((pid_dir / "findings.json").read_text(
             encoding="utf-8"))
         self.assertEqual(len(state["findings"]), 1)
-        # salinan pengetahuan membawa baris cve-matcher
+        # the knowledge copy carries cve-matcher rows
         kn = json.loads((pid_dir / "findings-knowledge.json").read_text(
             encoding="utf-8"))
         self.assertEqual(len(kn["findings"]), 2)
         self.assertEqual(kn["findings"][1]["tool"], "cve-matcher")
-        # summary mencatat hitungan
+        # the summary records the counts
         summary = json.loads((out / "2026-01-01" /
                               "nightrun-summary.json").read_text(
             encoding="utf-8"))
@@ -160,7 +160,7 @@ class KnowledgeOrchestratorTest(unittest.TestCase):
                               "nightrun-summary.json").read_text(
             encoding="utf-8"))
         self.assertIn("skipped", str(summary["programs"][0]["cve_matches"]))
-        # state findings tetap ada (scan berjalan normal)
+        # the state findings still exist (the scan ran normally)
         self.assertTrue((out / "state" / "a" / "findings.json").exists())
         self.assertFalse((out / "state" / "a" /
                           "findings-knowledge.json").exists())

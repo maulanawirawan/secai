@@ -1,11 +1,11 @@
-"""Test F39 — deteksi dini memory-disclosure kelas Heartbleed
-(skills/tls_heartbleed_check.py). ZERO network: server TLS disimulasikan
-dengan byte-stream kaleng lewat fake socket. Locked in:
-  - overread (klaim 1 byte, jawab >1) = VULNERABLE, dan konten bocoran
-    TIDAK pernah masuk bukti (zero data retention);
-  - jawaban sesuai klaim = AMAN L0;
-  - alert saat handshake = unconfirmed;
-  - ClientHello membawa heartbeat extension + SNI host.
+"""Test F39 — early detection of Heartbleed-class memory disclosure
+(skills/tls_heartbleed_check.py). ZERO network: the TLS server is simulated
+with a canned byte stream through a fake socket. Locked in:
+  - overread (claims 1 byte, answers >1) = VULNERABLE, and the leaked content
+    NEVER enters the evidence (zero data retention);
+  - an answer matching the claim = CLEAR L0;
+  - alert during the handshake = unconfirmed;
+  - the ClientHello carries the heartbeat extension + the host SNI.
 """
 from __future__ import annotations
 
@@ -47,7 +47,7 @@ def hb_resp(actual: int) -> bytes:
 
 
 class FakeSock:
-    """recv() mengalirkan bytes yang disiapkan; sendall dicatat."""
+    """recv() streams the prepared bytes; sendall is recorded."""
 
     def __init__(self, stream: bytes):
         self.stream = stream
@@ -109,7 +109,7 @@ class OverreadTest(unittest.TestCase):
         self.assertEqual(f["verdict"], 3)
         self.assertEqual(f["cwe"], "CWE-125")
         self.assertFalse(f["leaked_content_retained"])
-        self.assertNotIn("A" * 50, f["response"])  # isi bocoran tidak ada
+        self.assertNotIn("A" * 50, f["response"])  # the leaked content is absent
 
     def test_exact_claim_not_vulnerable(self):
         res, rows = run_check(handshake_bytes() + hb_resp(1))

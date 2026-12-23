@@ -1,8 +1,8 @@
-"""Zero network — test solidity_static_audit (10 kelas bug statis .sol;
-lead ber-eviden maks L2; keccak/selector; fail-closed).
+"""Zero network — test solidity_static_audit (10 static .sol bug classes;
+evidenced leads up to L2; keccak/selector; fail-closed).
 
-Fixture kontrak ditulis runtime ke tmp (inline di file ini) — tanpa
-kompilasi Solidity, tanpa jaringan, deterministik.
+Contract fixtures are written to tmp at runtime (inline in this file) — no
+Solidity compilation, no network, deterministic.
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT / "core"))
 import solidity_static_audit as ssa  # noqa: E402
 from findings import verdict_tag  # noqa: E402
 
-# ── Fixture: satu kontrak rentan menyentuh 10 kelas ─────────────────────────
+# ── Fixture: one vulnerable contract touching 10 classes ────────────────────
 
 VULN_CONTRACT = """\
 // SPDX-License-Identifier: MIT
@@ -78,7 +78,7 @@ contract VulnVault {
 }
 """
 
-# ── Fixture: versi diperbaiki — harus bersih ────────────────────────────────
+# ── Fixture: the fixed version — must be clean ──────────────────────────────
 
 FIXED_CONTRACT = """\
 // SPDX-License-Identifier: MIT
@@ -157,14 +157,14 @@ class KeccakSelector(unittest.TestCase):
         self.assertEqual(ssa.keccak256(b"abc").hex(), ssa.KECCAK_ABC)
 
     def test_canonical_erc20_selector(self) -> None:
-        # selector ERC20 adalah fakta ABI stabil — jangkar verifikasi
-        kasus = {
+        # ERC20 selectors are stable ABI facts — the verification anchor
+        cases = {
             "transfer(address,uint256)": "a9059cbb",
             "approve(address,uint256)": "095ea7b3",
             "balanceOf(address)": "70a08231",
             "totalSupply()": "18160ddd",
         }
-        for sig, want in kasus.items():
+        for sig, want in cases.items():
             name, args = sig.split("(", 1)
             got = ssa.canonical_signature(name, args[:-1])
             self.assertEqual(got, sig)
@@ -172,31 +172,31 @@ class KeccakSelector(unittest.TestCase):
                              "0x" + want)
 
     def test_complex_type_selector_honestly_null(self) -> None:
-        # struct/tuple/mapping tidak diekspansi ABI offline -> None
-        # (tidak ditebak)
+        # struct/tuple/mapping are not expanded into ABI offline -> None
+        # (not guessed)
         self.assertIsNone(ssa.canonical_signature(
             "pair", "MyStruct a, uint256 b"))
         self.assertIsNone(ssa.canonical_signature(
             "map", "mapping(address => uint256) m"))
-        # alias uint -> uint256 pada signature kanonik
+        # alias uint -> uint256 in the canonical signature
         self.assertEqual(
             ssa.canonical_signature("zap", "uint a, uint[] b"),
             "zap(uint256,uint256[])")
 
     def test_selftest_startup_failed_internal(self) -> None:
-        # vektor resmi dipakai sebagai gerbang: kalau engine rusak -> error
+        # official vectors act as the gate: a broken engine -> error
         self.assertTrue(ssa.KECCAK_EMPTY.startswith("c5d24601"))
 
 
-class Deteksi10Kelas(unittest.TestCase):
+class TenClassDetection(unittest.TestCase):
     def test_all_10_classes_detected(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
             _write(tmp, "VulnVault.sol", VULN_CONTRACT)
             code, res = _run_main(tmp, tmp)
             self.assertEqual(code, 0)
-            kelas = {f["class_id"] for f in res["findings"]}
-            self.assertEqual(kelas, {
+            classes = {f["class_id"] for f in res["findings"]}
+            self.assertEqual(classes, {
                 "REENTRANCY", "TX_ORIGIN_AUTH", "UNCHECKED_CALL_RETURN",
                 "DELEGATECALL_DYNAMIC", "SELFDESTRUCT_PRESENT",
                 "PRAGMA_UNCHECKED_ARITHMETIC", "CRITICAL_UNGUARDED",
@@ -216,7 +216,7 @@ class Deteksi10Kelas(unittest.TestCase):
                 self.assertEqual(f["verdict_tag"], verdict_tag(f["verdict"]))
                 self.assertGreaterEqual(f["line"], 1)
                 self.assertTrue(f["snippet"].strip(),
-                                "lead tanpa bukti snippet")
+                                "lead without snippet evidence")
                 self.assertIn(f["severity"],
                               ("critical", "high", "medium", "low", "info"))
                 self.assertTrue(0.0 <= f["confidence"] <= 1.0)
@@ -231,7 +231,7 @@ class Deteksi10Kelas(unittest.TestCase):
                              json.dumps(res["findings"], indent=1)[:600])
 
     def test_no_reentrancy_on_cei_pattern(self) -> None:
-        # state write SEBELUM call = tidak boleh ada lead reentrancy
+        # a state write BEFORE the call = there must be no reentrancy lead
         cei = """\
 pragma solidity 0.8.24;
 contract Cei {
@@ -256,8 +256,8 @@ contract Cei {
         anti = """\
 pragma solidity 0.8.24;
 contract Anti {
-    // selfdestruct(tx.origin) di komentar TIDAK boleh jadi lead
-    // delegatecall ke parameter juga hanya komentar
+    // selfdestruct(tx.origin) in a comment must NOT become a lead
+    // delegatecall to a parameter is only a comment too
     function ok() external {}
 }
 """
@@ -265,10 +265,10 @@ contract Anti {
             tmp = Path(td)
             _write(tmp, "Anti.sol", anti)
             _, res = _run_main(tmp, tmp)
-            kelas = {f["class_id"] for f in res["findings"]}
-            self.assertNotIn("SELFDESTRUCT_PRESENT", kelas)
-            self.assertNotIn("DELEGATECALL_DYNAMIC", kelas)
-            self.assertNotIn("TX_ORIGIN_AUTH", kelas)
+            classes = {f["class_id"] for f in res["findings"]}
+            self.assertNotIn("SELFDESTRUCT_PRESENT", classes)
+            self.assertNotIn("DELEGATECALL_DYNAMIC", classes)
+            self.assertNotIn("TX_ORIGIN_AUTH", classes)
 
 
 class FailClosed(unittest.TestCase):
@@ -279,7 +279,7 @@ class FailClosed(unittest.TestCase):
     def test_dir_without_sol_exit_2(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
-            (tmp / "readme.txt").write_text("bukan kontrak")
+            (tmp / "readme.txt").write_text("not a contract")
             self.assertEqual(ssa.main([str(tmp)]), 2)
 
     def test_fail_on_medium_exit_1(self) -> None:
@@ -299,7 +299,7 @@ class FailClosed(unittest.TestCase):
                           "any"]), 0)
 
 
-class DeterminismeOutput(unittest.TestCase):
+class DeterministicOutput(unittest.TestCase):
     def test_two_runs_identical(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
@@ -330,7 +330,7 @@ class DeterminismeOutput(unittest.TestCase):
             self.assertEqual(fns["approve"]["selector"], "0x095ea7b3")
             self.assertEqual(fns["balanceOf"]["selector"], "0x70a08231")
             self.assertEqual(fns["totalSupply"]["selector"], "0x18160ddd")
-            # struct param -> selector null + alasan jujur
+            # struct param -> null selector + an honest reason
             self.assertIsNone(fns["pair"]["selector"])
 
 

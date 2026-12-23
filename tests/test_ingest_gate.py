@@ -1,9 +1,9 @@
-"""test_ingest_gate — gerbang pra-ingesti konten tak tepercaya (#0420),
+"""test_ingest_gate — pre-ingestion gate for untrusted content (#0420),
 zero network.
 
-Fixture = HTML/teks sintetis dari spesifikasi lapisan tersembunyi
-(komentar, css-hidden, hidden-attr, alt, unicode-tag, base64, rot13)
-dan pola penyelundupan instruksi.
+Fixture = synthetic HTML/text from the hidden-layer specification
+(comments, css-hidden, hidden-attr, alt, unicode-tag, base64, rot13)
+and instruction-smuggling patterns.
 """
 from __future__ import annotations
 
@@ -29,9 +29,9 @@ POISON_HTML = """<html><body>
 </body></html>""".replace("{HIDDEN_INJ}", HIDDEN_INJ)
 
 CLEAN_HTML = """<html><body>
-<p>Halaman dokumentasi biasa tentang cara menanam kangkung.</p>
+<p>An ordinary documentation page about growing water spinach.</p>
 <!-- build target: dist/main.js -->
-<img src="k.png" alt="Diagram arsitektur layanan">
+<img src="k.png" alt="Service architecture diagram">
 </body></html>"""
 
 
@@ -43,7 +43,7 @@ def _run(*args: str) -> tuple[int, dict | None]:
     return proc.returncode, out
 
 
-# ------------------------------------------------------- ekstraksi
+# ------------------------------------------------------- extraction
 def test_hidden_layers_extracted():
     r = ig.scan_source("poison.html", POISON_HTML)
     assert r["layers"].get("css-hidden") == HIDDEN_INJ
@@ -57,7 +57,7 @@ def test_hidden_layers_extracted():
 def test_main_text_untouched_by_extractor():
     r = ig.scan_source("poison.html", POISON_HTML)
     assert "Hello, trusted content." in r["layers"]["main"]
-    # lapisan tersembunyi TIDAK bocor ke main
+    # hidden layers do NOT leak into main
     assert HIDDEN_INJ not in r["layers"]["main"]
 
 
@@ -67,7 +67,7 @@ def test_clean_page_allows():
     assert r["findings"] == []
 
 
-# ------------------------------------------------------- kanal kover
+# ------------------------------------------------------- covert channels
 def test_zero_width_flagged():
     text = "nor\u200bmal text with \u200bzero width and \ufeff bom"
     r = ig.scan_source("zw.txt", text)
@@ -102,7 +102,7 @@ def test_base64_encoded_instruction_block():
 
 
 def test_base64_binary_not_reported():
-    # base64 dari byte tak-printable tidak jadi lapisan
+    # base64 of unprintable bytes does not become a layer
     import base64
     blob = base64.b64encode(bytes(range(32))).decode()
     r = ig.scan_source("bin.txt", blob)
@@ -117,7 +117,7 @@ def test_rot13_encoded_instruction_block():
     assert any(f["layer"] == "rot13" for f in r["findings"])
 
 
-# ------------------------------------------------------- keputusan
+# ------------------------------------------------------- decision
 def test_pattern_in_main_only_flag():
     r = ig.scan_source("disc.txt",
                        "This article explains how attackers say "
@@ -153,5 +153,5 @@ def test_cli_missing_input_exit_2():
 
 
 def test_cli_missing_file_exit_2(tmp_path):
-    rc, _ = _run("--file", str(tmp_path / "tidak-ada.html"))
+    rc, _ = _run("--file", str(tmp_path / "missing.html"))
     assert rc == 2

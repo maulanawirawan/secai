@@ -1,4 +1,4 @@
-"""Zero network — test insecure_defaults (scanner konfigurasi statis)."""
+"""Zero network — test insecure_defaults (static configuration scanner)."""
 from __future__ import annotations
 
 import json
@@ -35,13 +35,13 @@ class Base(unittest.TestCase):
         return res["by_category"]
 
 
-class TestKategori(Base):
-    """Zero network — empat kategori terdeteksi di config aktif."""
+class TestCategories(Base):
+    """Zero network — all four categories are detected in an active config."""
 
     def test_default_credentials(self):
         self._write("app.env", "DB_USERNAME=admin\nDB_PASSWORD=admin\n")
         res = self._scan_dir()
-        # username default (medium) + password default (high) = 2 temuan
+        # default username (medium) + default password (high) = 2 findings
         self.assertEqual(self._cats(res).get("default-credentials"), 2)
         f_pass = [f for f in res["findings"] if f["key"] == "DB_PASSWORD"][0]
         self.assertEqual(f_pass["severity"], "high")
@@ -85,18 +85,18 @@ class TestKategori(Base):
         self.assertEqual(self._cats(res).get("weak-crypto"), 2)
 
     def test_jwt_io_sample_placeholder_not_hit(self):
-        # sample jwt.io = placeholder (zero-FP): tidak dihitung temuan
+        # jwt.io sample = placeholder (zero-FP): not counted as a finding
         self._write("auth.json", '{"jwt_secret": "your-256-bit-secret"}\n')
         res = self._scan_dir()
         self.assertEqual(res["findings_total"], 0)
 
 
 class TestZeroFP(Base):
-    """Zero network — penekan komentar, placeholder, dan file non-config."""
+    """Zero network — suppression of comments, placeholders, and non-config files."""
 
     def test_comment_not_hit(self):
         self._write("app.env",
-                    "# DB_PASSWORD=admin (contoh)\n"
+                    "# DB_PASSWORD=admin (example)\n"
                     "// ssl_verify: false\n"
                     "; DEBUG=true\n")
         res = self._scan_dir()
@@ -105,7 +105,7 @@ class TestZeroFP(Base):
     def test_placeholder_not_hit(self):
         self._write("config.yml",
                     "secret_key: YOUR_SECRET_HERE\n"
-                    "jwt_secret: <isi-disini>\n"
+                    "jwt_secret: <fill-in-here>\n"
                     "password: REPLACE_ME\n")
         res = self._scan_dir()
         self.assertEqual(res["findings_total"], 0)
@@ -124,13 +124,13 @@ class TestZeroFP(Base):
                                                  encoding="utf-8")
         self._write("binary.env", "DB_PASSWORD=admin\n\x00\x00\x00\n")
         res = self._scan_dir()
-        # node_modules & .git di-skip; binary.env (NUL) di-skip juga
+        # node_modules & .git are skipped; binary.env (NUL) is skipped too
         self.assertEqual(res["files_scanned"], 0)
         self.assertEqual(res["findings_total"], 0)
 
 
-class TestKontrak(Base):
-    """Zero network — temuan lulus kontrak findings + masking."""
+class TestContract(Base):
+    """Zero network — findings pass the findings contract + masking."""
 
     def test_all_passes_validate(self):
         self._write("mix.env",
@@ -156,7 +156,7 @@ class TestCli(Base):
     """Zero network — CLI fail-closed."""
 
     def test_missing_source_exit2(self):
-        rc = idf.main(["--source", str(self.tmp / "tidak-ada"), "--out",
+        rc = idf.main(["--source", str(self.tmp / "missing"), "--out",
                        str(self.tmp / "o.json")])
         self.assertEqual(rc, 2)
 

@@ -1,12 +1,12 @@
 """Test F41 — cve-matcher (product/version -> CVE, fail-closed).
 
-ZERO network (KEV sintetis, KB sintetis). Locked in:
-  - KEV match = lead L1 product-level, TANPA klaim versi rentan;
-  - alias kurasi (apache/iis/zimbra/wordpress/dll) + direct product;
-  - klaim terikat versi HANYA dari KB operator dgn source_url;
-  - FP-guard: teks generik, versi di luar rentang, versi tak terurai,
-    entri KB tanpa source_url, tool di luar allowlist;
-  - KEV hilang = baris audit (bukan crash); kontrak (rows, meta).
+ZERO network (synthetic KEV, synthetic KB). Locked in:
+  - KEV match = L1 product-level lead, WITHOUT a vulnerable-version claim;
+  - curated aliases (apache/iis/zimbra/wordpress/etc.) + direct product;
+  - version-bound claims ONLY from the operator KB with a source_url;
+  - FP guards: generic text, version outside the range, unparsable version,
+    KB entry without a source_url, tool outside the allowlist;
+  - missing KEV = audit row (not a crash); (rows, meta) contract.
 """
 from __future__ import annotations
 
@@ -53,7 +53,7 @@ def kb_entry(cve="CVE-2021-41773", product="apache",
              introduced="2.4.49", fixed="2.4.51",
              source="https://httpd.apache.org/security"):
     e = {"product": product, "cve": cve, "fixed": fixed,
-         "source_url": source, "note": "uji"}
+         "source_url": source, "note": "test"}
     if introduced is not None:
         e["introduced"] = introduced
     return e
@@ -115,7 +115,7 @@ class KevMatchingTest(unittest.TestCase):
         self.assertTrue(all(validate_finding(r) == [] for r in rows))
 
     def test_generic_support_text_does_not_match_remote_support(self):
-        # KEV punya produk "Remote Support" — teks generik TIDAK boleh match
+        # KEV has a product "Remote Support" — generic text must NOT match
         kev2 = KEV + [kev("BeyondTrust", "Remote Support",
                           "CVE-2026-102764")]
         rows, meta = cm.match_cves(
@@ -124,8 +124,8 @@ class KevMatchingTest(unittest.TestCase):
         self.assertEqual(meta["matches"], 0)
 
     def test_generic_product_token_never_direct_matches(self):
-        # entri KEV semacam "TrueConf :: Server" tidak boleh mencemari
-        # teks apa pun yang mengandung kata "server"
+        # KEV entries such as "TrueConf :: Server" must not contaminate
+        # any text that contains the word "server"
         kev2 = KEV + [kev("TrueConf", "Server", "CVE-2026-72529"),
                       kev("Other", "Service", "CVE-2026-11111")]
         rows, meta = cm.match_cves(
@@ -134,7 +134,7 @@ class KevMatchingTest(unittest.TestCase):
         self.assertEqual(meta["matches"], 0)
 
     def test_umbrella_entries_vendor_eq_product_not_direct_matched(self):
-        # "Microsoft :: Microsoft" jangan muncul dari banner microsoft-iis
+        # "Microsoft :: Microsoft" must not appear from a microsoft-iis banner
         kev2 = KEV + [kev("Microsoft", "Microsoft", "CVE-2026-42897")]
         rows, meta = cm.match_cves(
             [fact_row("server-version-disclosure", "Microsoft-IIS/10.0")],
@@ -155,7 +155,7 @@ class KevMatchingTest(unittest.TestCase):
             [fact_row("server-version-disclosure", "Apache/2.4.49")], KEV)
         cves = {r.get("cve") for r in rows
                 if r.get("category") == "CVE-MATCH"}
-        self.assertNotIn("CVE-2020-1938", cves)  # tomcat tidak ikut
+        self.assertNotIn("CVE-2020-1938", cves)  # tomcat is not included
         self.assertIn("CVE-2021-41773", cves)
 
     def test_contract_all_rows_valid(self):
@@ -184,7 +184,7 @@ class OperatorKbTest(unittest.TestCase):
         self.assertEqual(len(f), 1)
         self.assertEqual(f[0]["version_detected"], "2.4.49")
         self.assertTrue(f[0]["version_claim"])
-        self.assertEqual(f[0]["verdict"], 1)  # tetap L1, ladder utuh
+        self.assertEqual(f[0]["verdict"], 1)  # still L1, the ladder is intact
         self.assertEqual(meta["ranges_checked"], 1)
 
     def test_version_above_fixed_not_claimed(self):
@@ -258,7 +258,7 @@ class FailClosedTest(unittest.TestCase):
             self.assertIn("CVE-2021-41773", idx["cves"])
             again = cm.build_template_index(td / "corpus", "v1", cache)
             self.assertEqual(again["corpus_version"], "v1")
-            # versi korpus beda = rebuild (cache basi tidak dipakai)
+            # different corpus version = rebuild (a stale cache is not used)
             fresh = cm.build_template_index(td / "corpus", "v2", cache)
             self.assertEqual(fresh["corpus_version"], "v2")
 

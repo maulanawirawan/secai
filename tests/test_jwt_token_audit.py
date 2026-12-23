@@ -1,8 +1,8 @@
-"""test_jwt_token_audit — audit OFFLINE konten token JWT utk vektor
-header & higiene exp (#0498), zero network.
+"""test_jwt_token_audit — OFFLINE audit of JWT content for header
+vectors & exp hygiene (#0498), zero network.
 
-Fixture = token sintetis (base64url dibangun langsung di test dgn
-formula standar base64url, independen dari dekoder tool).
+Fixture = synthetic tokens (base64url built directly in the test with the
+standard base64url formula, independent of the tool's decoder).
 """
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ sys.path.insert(0, str(TOOLS))
 
 import jwt_token_audit as jta  # noqa: E402
 
-NOW = 1_700_000_000  # unix epoch tetap utk determinisme
+NOW = 1_700_000_000  # fixed unix epoch for determinism
 
 
 def _b64(obj: dict) -> str:
@@ -62,7 +62,7 @@ def test_parse_token_broken_raises():
         except (ValueError, base64.binascii.Error):
             pass
         else:
-            raise AssertionError(f"harusnya error: {bad}")
+            raise AssertionError(f"should have been an error: {bad}")
 
 
 # ------------------------------------------------------- audit
@@ -157,7 +157,7 @@ def test_e2e_medium_gate(tmp_path):
                                   "exp": NOW + 3600}) + "\n",
         encoding="utf-8")
     code, out, _ = _run("--tokens", str(p), "--now", str(NOW))
-    assert code == 0  # hanya medium/RS256 -> di bawah gate high
+    assert code == 0  # only medium/RS256 -> below the high gate
     code2, out2, _ = _run("--tokens", str(p), "--now", str(NOW),
                           "--fail-on", "medium")
     assert code2 == 1
@@ -166,28 +166,28 @@ def test_e2e_medium_gate(tmp_path):
 
 def test_e2e_file_multi_token_and_broken(tmp_path):
     p = tmp_path / "jwt.txt"
-    p.write_text("# komentar\n"
+    p.write_text("# comment\n"
                  + _tok({"alg": "none"}, {"sub": "x"}) + "\n"
-                 + "bukan-jwt-token-rusak\n"
+                 + "not-a-jwt-broken-token\n"
                  + f"{_b64({'alg': 'HS256'})}.!!!\n",
                  encoding="utf-8")
     code, out, _ = _run("--tokens", str(p), "--now", str(NOW))
     assert code == 1
     assert out["stats"]["tokens_parsed"] == 1
     assert len(out["meta"]["broken_samples"]) == 2
-    assert any("komentar" not in b for b in out["meta"]["broken_samples"])
+    assert any("comment" not in b for b in out["meta"]["broken_samples"])
 
 
 def test_e2e_all_broken_exit_2(tmp_path):
     p = tmp_path / "jwt.txt"
-    p.write_text("rusak1\nrusak2\n", encoding="utf-8")
+    p.write_text("broken1\nbroken2\n", encoding="utf-8")
     code, out, err = _run("--tokens", str(p))
     assert code == 2
     assert out is None
 
 
 def test_e2e_missing_file_exit_2(tmp_path):
-    code, out, err = _run("--tokens", str(tmp_path / "tidakada.txt"))
+    code, out, err = _run("--tokens", str(tmp_path / "missing.txt"))
     assert code == 2
 
 

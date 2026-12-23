@@ -1,8 +1,8 @@
-"""test_ps_scriptlog_triage — triase ekspor XML PowerShell 4104/4103
+"""test_ps_scriptlog_triage — triage of PowerShell 4104/4103 XML exports
 (#0534), zero network.
 
-Fixture = ekspor XML sintetis dari spesifikasi event logging PowerShell
-(ScriptBlockId/MessageNumber/ScriptBlockText); bukan salinan kode sumber.
+Fixture = synthetic XML exports from the PowerShell event logging specification
+(ScriptBlockId/MessageNumber/ScriptBlockText); not a copy of the source code.
 """
 from __future__ import annotations
 
@@ -53,12 +53,12 @@ def _checks(out: dict) -> "list[str]":
 # ------------------------------------------------------- parsing
 def test_parse_filters_watched_eids():
     xml = ("<Events>"
-           + _ev(4624)  # bukan ranah tool ini
+           + _ev(4624)  # not this tool's territory
            + _ev(4104, {"ScriptBlockId": "a", "ScriptBlockText": "ls"})
            + _ev(4103, {"ContextInfo": "x"})
            + "</Events>")
     p = Path(xml)
-    # parse_events butuh file — tulis sementara.
+    # parse_events needs a file — write a temporary one.
     import tempfile
     with tempfile.NamedTemporaryFile("w", suffix=".xml", delete=False,
                                      encoding="utf-8") as fh:
@@ -81,7 +81,7 @@ def test_invalid_xml_exit2(tmp_path):
 def test_no_ps_events_exit2(tmp_path):
     p = _file(tmp_path, _ev(4624))
     rc, out, _ = _run("--log", str(p))
-    assert rc == 2  # nol event watched = error input (fail-closed)
+    assert rc == 2  # zero watched events = input error (fail-closed)
 
 
 # ------------------------------------------------------- reassembly
@@ -181,7 +181,7 @@ def test_snippet_truncated_and_flattened(tmp_path):
         "ScriptBlockId": "sb1", "ScriptBlockText": text}))
     rc, out, _ = _run("--log", str(p))
     assert len(out["findings"]) == 0 or True
-    # snippet hanya di findings; uji via fungsi langsung:
+    # the snippet is only in findings; test through the function directly:
     s = pst._snippet("x  " * 100)
     assert s.endswith("...")
     assert "\n" not in s

@@ -1,7 +1,7 @@
 """Test retest_ledger — ZERO network, findings.json mocked.
 
-Kontrak: persisted / persisted-changed / fixed / new-lead / new-info
-akurat; fixed_ratio dari lead lama; fail-closed: file rusak/hilang
+Contract: persisted / persisted-changed / fixed / new-lead / new-info
+are accurate; fixed_ratio is over the old leads; fail-closed: broken/missing file
 -> exit 2.
 """
 from __future__ import annotations
@@ -29,20 +29,20 @@ def row(tool, title, target, severity="medium", verdict=1):
 
 
 OLD = doc([
-    row("wp-posture", "WP terdeteksi", "https://a.example"),
-    row("header-reflection-matrix", "Refleksi XFF", "https://a.example",
+    row("wp-posture", "WP detected", "https://a.example"),
+    row("header-reflection-matrix", "XFF reflection", "https://a.example",
         "high", 2),
-    row("cors-checker", "CORS lebar", "https://b.example"),
-    row("wp-posture", "Info saja", "https://c.example", "info", 0),
+    row("cors-checker", "Wide CORS", "https://b.example"),
+    row("wp-posture", "Info only", "https://c.example", "info", 0),
 ])
 
 NEW = doc([
-    row("wp-posture", "WP terdeteksi", "https://a.example"),
-    row("header-reflection-matrix", "Refleksi XFF", "https://a.example",
-        "medium", 1),  # berubah severity
-    # cors-checker HILANG di run baru -> fixed
-    row("nuclei-runner", "Temuan baru", "https://a.example", "high", 2),
-    row("wp-posture", "Info baru", "https://d.example", "info", 0),
+    row("wp-posture", "WP detected", "https://a.example"),
+    row("header-reflection-matrix", "XFF reflection", "https://a.example",
+        "medium", 1),  # severity changed
+    # cors-checker GONE in the new run -> fixed
+    row("nuclei-runner", "New finding", "https://a.example", "high", 2),
+    row("wp-posture", "New info", "https://d.example", "info", 0),
 ])
 
 
@@ -61,16 +61,16 @@ class RetestLedgerTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             d = self._run(Path(td), OLD, NEW)
             c = d["counts"]
-            self.assertEqual(c["persisted"], 1)          # wp-posture sama
-            self.assertEqual(c["persisted-changed"], 1)  # severity berubah
-            self.assertEqual(c["fixed"], 1)              # cors hilang
+            self.assertEqual(c["persisted"], 1)          # wp-posture unchanged
+            self.assertEqual(c["persisted-changed"], 1)  # severity changed
+            self.assertEqual(c["fixed"], 1)              # cors gone
             self.assertEqual(c["new-lead"], 1)           # nuclei high
             self.assertEqual(c["new-info"], 1)           # info verdict 0
 
     def test_fixed_ratio(self):
         with tempfile.TemporaryDirectory() as td:
             d = self._run(Path(td), OLD, NEW)
-            # lead lama = 3 (verdict>=1); fixed 1 -> 0.33
+            # old leads = 3 (verdict>=1); fixed 1 -> 0.33
             self.assertEqual(d["fixed_ratio"], 0.33)
             self.assertEqual(d["old_count"], 4)
             self.assertEqual(d["new_count"], 4)

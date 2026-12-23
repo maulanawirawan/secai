@@ -1,9 +1,9 @@
-"""Zero network — test pe_import_scan (triase statis PE: IAT capability,
-resource ter-embed, overlay, timestamp; fail-closed).
+"""Zero network — test pe_import_scan (static PE triage: IAT capabilities,
+embedded resources, overlay, timestamp; fail-closed).
 
-Fixture PE dibangun di runtime dari spesifikasi PE/COFF terpublikasi
+The PE fixtures are built at runtime from the published PE/COFF specification
 (minimal PE32: DOS header, COFF, optional header 16 data directory,
-satu section, import table, resource tree 3 tingkat, overlay).
+one section, import table, 3-level resource tree, overlay).
 """
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ def _build_pe32(timestamp: int = 1735630930,
                 imports: "list[tuple[str, list[str]]] | None" = None,
                 resource: "bytes | None" = None,
                 overlay: bytes = b"") -> bytes:
-    """Bangun minimal PE32 i386 sah dari spesifikasi publik."""
+    """Build a minimal valid PE32 i386 from the public specification."""
     body = bytearray(RAW_SIZE)
     alloc = 0
 
@@ -38,7 +38,7 @@ def _build_pe32(timestamp: int = 1735630930,
         nonlocal alloc
         off = alloc + ((-alloc) % align)
         if off + len(blob) > RAW_SIZE:
-            raise ValueError("body penuh")
+            raise ValueError("body is full")
         body[off:off + len(blob)] = blob
         alloc = off + len(blob)
         return off
@@ -69,7 +69,7 @@ def _build_pe32(timestamp: int = 1735630930,
                              rva(thunk_off), 0, 0, rva(dll_off),
                              rva(thunk_off))
 
-    # ---- resource tree 3 tingkat ----
+    # ---- 3-level resource tree ----
     res_root_rva = 0
     if resource is not None:
         root_off = put(b"\x00" * 24, align=8)
@@ -151,7 +151,7 @@ class CleanPE(unittest.TestCase):
         self.assertEqual(res["imports"]["clusters"], [])
 
     def test_common_network_api_not_flagged(self) -> None:
-        # WSAStartup/connect/getaddrinfo TIDAK di tabel sinyal (anti-FP)
+        # WSAStartup/connect/getaddrinfo are NOT in the signal table (anti-FP)
         with tempfile.NamedTemporaryFile(suffix=".exe",
                                          delete=False) as fh:
             fh.write(_build_pe32(imports=[
@@ -194,7 +194,7 @@ class CapabilityClassification(unittest.TestCase):
         self.assertEqual(by_id["iat-capability/crypto"]["level"], "info")
 
     def test_dropper_combo_requires_three_clusters(self) -> None:
-        # 2 klaster saja TIDAK memicu catatan kombinasi (anti-FP)
+        # only 2 clusters do NOT trigger the combination note (anti-FP)
         res = self._scan(_build_pe32(imports=[
             ("kernel32.dll", ["VirtualAllocEx"]),
             ("wininet.dll", ["URLDownloadToFileA", "InternetOpenA"]),
@@ -202,7 +202,7 @@ class CapabilityClassification(unittest.TestCase):
         by_id = {f["id"]: f for f in res["findings"]}
         self.assertNotIn("dropper pattern",
                          by_id["iat-capability/injection"]["note"])
-        # 3 klaster (tambah evasion) -> kombinasi dropper
+        # 3 clusters (adding evasion) -> dropper combination
         res2 = self._scan(_build_pe32(imports=[
             ("kernel32.dll", ["VirtualAllocEx"]),
             ("wininet.dll", ["URLDownloadToFileA"]),
@@ -220,7 +220,7 @@ class CapabilityClassification(unittest.TestCase):
         ]))
         self.assertEqual(res["imports"]["total_imports"], 1)
         hits = res["imports"]["hits"]
-        self.assertEqual(hits, [])  # ordinal tak dikenali nama = tanpa sinyal
+        self.assertEqual(hits, [])  # an ordinal without a known name = no signal
 
 
 class ResourceOverlay(unittest.TestCase):
@@ -253,7 +253,7 @@ class ResourceOverlay(unittest.TestCase):
         self.assertNotIn("resource/embedded-pe", ids)
 
     def test_small_low_entropy_resource_no_finding(self) -> None:
-        res = self._scan(_build_pe32(resource=b"konfigurasi XML" * 8))
+        res = self._scan(_build_pe32(resource=b"XML configuration" * 8))
         ids = [f["id"] for f in res["findings"]
                if f["id"].startswith("resource/")]
         self.assertEqual(ids, [])
@@ -303,7 +303,7 @@ class TimestampAnomaly(unittest.TestCase):
         self.assertEqual(by_id["timestamp/zero"]["level"], "info")
 
     def test_normal_timestamp_no_finding(self) -> None:
-        res = self._scan(1735630930)  # akhir 2024 — rentang wajar
+        res = self._scan(1735630930)  # end of 2024 — a plausible range
         self.assertFalse(any(f["id"].startswith("timestamp/")
                              for f in res["findings"]))
 
@@ -321,7 +321,7 @@ class FailClosed(unittest.TestCase):
                 path.unlink(missing_ok=True)
 
     def test_not_pe(self) -> None:
-        self._must_raise(b"ini teks biasa, bukan PE" * 8)
+        self._must_raise(b"this is plain text, not a PE" * 8)
 
     def test_bad_pe_signature(self) -> None:
         data = bytearray(_build_pe32())
@@ -335,7 +335,7 @@ class FailClosed(unittest.TestCase):
         self._must_raise(bytes(data))
 
     def test_truncated_section_table(self) -> None:
-        # section table span 0x178..0x1A0; potong di tengahnya
+        # the section table spans 0x178..0x1A0; cut in the middle
         data = _build_pe32()[:390]
         self._must_raise(data)
 
@@ -376,12 +376,12 @@ class MainExitCodes(unittest.TestCase):
 
     def test_exit2_non_pe(self) -> None:
         with tempfile.TemporaryDirectory() as td:
-            src = Path(td) / "teks.txt"
-            src.write_bytes(b"bukan PE" * 40)
+            src = Path(td) / "text.txt"
+            src.write_bytes(b"not a PE" * 40)
             self.assertEqual(self._run(["--source", str(src)]), 2)
 
     def test_exit2_missing_source(self) -> None:
-        self.assertEqual(self._run(["--source", "zombie-tidak-ada.exe"]), 2)
+        self.assertEqual(self._run(["--source", "zombie-missing.exe"]), 2)
 
 
 if __name__ == "__main__":

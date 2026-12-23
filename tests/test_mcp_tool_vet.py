@@ -20,7 +20,7 @@ def _wf(dirp: str, name: str, obj: object) -> Path:
 
 
 class TestConfigAudit(unittest.TestCase):
-    """Audit config mcpServers: perintah berbahaya + env secret."""
+    """Audit of mcpServers configs: dangerous commands + secret env."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -54,14 +54,14 @@ class TestConfigAudit(unittest.TestCase):
         self.assertIn("env-secret", [f["code"] for f in findings])
 
     def test_without_mcpServers_recorded(self):
-        p = _wf(self.dirp, "lain.json", {"bespoke": {"x": 1}})
+        p = _wf(self.dirp, "other.json", {"bespoke": {"x": 1}})
         findings, n = mtv.audit_config(p)
         self.assertEqual(n, 0)
         self.assertIn("no-servers", [f["code"] for f in findings])
 
     def test_broken_json_unparsed(self):
         p = Path(self.dirp) / "bad.json"
-        p.write_text("{rusak", encoding="utf-8")
+        p.write_text("{broken", encoding="utf-8")
         findings, n = mtv.audit_config(p)
         self.assertEqual(n, 0)
         self.assertIn("config-unparseable",
@@ -69,7 +69,7 @@ class TestConfigAudit(unittest.TestCase):
 
 
 class TestToolDump(unittest.TestCase):
-    """Audit deskripsi tool: poisoning, zero-width, bentuk dump."""
+    """Audit of tool descriptions: poisoning, zero-width, dump shapes."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -124,14 +124,14 @@ class TestToolDump(unittest.TestCase):
                       [f["code"] for f in findings])
 
     def test_unknown_dump_still_recorded(self):
-        p = _wf(self.dirp, "weird.json", {"halo": "dunia"})
+        p = _wf(self.dirp, "weird.json", {"hello": "world"})
         findings, n = mtv.audit_tool_dump(p)
         self.assertEqual(n, 0)
         self.assertIn("no-tools", [f["code"] for f in findings])
 
 
 class TestShadowingPin(unittest.TestCase):
-    """Shadowing lintas server + rug-pull via pin hash."""
+    """Cross-server shadowing + rug pulls via hash pins."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -148,22 +148,22 @@ class TestShadowingPin(unittest.TestCase):
         self.assertIn("serverB", out[0]["detail"])
 
     def test_rug_pull_detected(self):
-        tools = [("srv", "tool1", "Deskripsi asli")]
+        tools = [("srv", "tool1", "Original description")]
         pin = Path(self.dirp) / "pin.json"
         mtv.write_pin(tools, pin)
-        tools_changed = [("srv", "tool1", "Deskripsi BARU berubah")]
+        tools_changed = [("srv", "tool1", "NEW changed description")]
         out = mtv.pin_findings(tools_changed, pin)
         self.assertEqual(out[0]["code"], "rug-pull-suspected")
         self.assertEqual(out[0]["severity"], "critical")
 
     def test_matching_pin_no_findings(self):
-        tools = [("srv", "tool1", "Deskripsi asli")]
+        tools = [("srv", "tool1", "Original description")]
         pin = Path(self.dirp) / "pin.json"
         mtv.write_pin(tools, pin)
         self.assertEqual(mtv.pin_findings(tools, pin), [])
 
     def test_tool_without_pin_fail_closed(self):
-        tools = [("srv", "tool1", "Deskripsi asli")]
+        tools = [("srv", "tool1", "Original description")]
         pin = Path(self.dirp) / "pin.json"
         pin.write_text(json.dumps({}), encoding="utf-8")
         out = mtv.pin_findings(tools, pin)
@@ -174,7 +174,7 @@ class TestShadowingPin(unittest.TestCase):
         pin = Path(self.dirp) / "pin.json"
         pin.write_text(json.dumps({"srv": {"ghost": "a" * 64}}),
                        encoding="utf-8")
-        tools = [("srv", "tool1", "Deskripsi asli")]
+        tools = [("srv", "tool1", "Original description")]
         out = mtv.pin_findings(tools, pin)
         self.assertIn("pin-missing-tool", [f["code"] for f in out])
 
@@ -198,7 +198,7 @@ class TestCli(unittest.TestCase):
         self.assertEqual(rc, 2)
 
     def test_all_inputs_empty_exit_2(self):
-        p = _wf(self.dirp, "empty.json", {"catatan": "tanpa server"})
+        p = _wf(self.dirp, "empty.json", {"note": "no servers"})
         rc = mtv.main(["--config", str(p)])
         self.assertEqual(rc, 2)
 
@@ -226,7 +226,7 @@ class TestCli(unittest.TestCase):
 
     def test_write_pin_then_pin_match(self):
         dump = _wf(self.dirp, "dump.json", {"server": "s", "tools": [
-            {"name": "t", "description": "Stabil."}]})
+            {"name": "t", "description": "Stable."}]})
         pin = self._path("pin.json")
         self.assertEqual(
             mtv.main(["--tools", str(dump), "--write-pin", str(pin)]), 0)

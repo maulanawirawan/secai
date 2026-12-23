@@ -17,8 +17,8 @@ import psa_ns_audit as pna  # noqa: E402
 
 
 class Helpers(unittest.TestCase):
-    """Jalankan tool lewat capture stdout supaya exit code dan isi
-    report diuji sekaligus."""
+    """Run the tool by capturing stdout so the exit code and the
+    report content are tested together."""
 
     def _main_capture(self, text: str, *extra: str):
         with tempfile.TemporaryDirectory() as td:

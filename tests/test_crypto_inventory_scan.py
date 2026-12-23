@@ -60,7 +60,7 @@ class TestClassification(Base):
         self._write("a.py", "rsa = 1\nrsa = 2\nrsa = 3\n")
         rc, rep = self._run()
         rsa = [x for x in rep["findings"] if x["field"] == "RSA"]
-        self.assertEqual(len(rsa), 1, "dedup per (file, algoritma)")
+        self.assertEqual(len(rsa), 1, "dedup per (file, algorithm)")
         self.assertEqual(rep["summary"]["algorithms"], 1)
 
     def test_jws_alg_names_mapped(self):
@@ -70,7 +70,7 @@ class TestClassification(Base):
         fields = {x["field"] for x in rep["findings"]}
         self.assertIn("JWS RS256 (RSA)", fields)
         self.assertIn("JWS ES256 (EC)", fields)
-        # HS256 = HMAC (symmetric) -> grover-note, bukan temuan
+        # HS256 = HMAC (symmetric) -> grover-note, not a finding
         self.assertNotIn("JWS HS256 (HMAC-SHA256)", fields)
         self.assertIn("JWS HS256 (HMAC-SHA256)", rep["inventory"])
 
@@ -116,13 +116,13 @@ class TestClassification(Base):
         self.assertEqual(rep["findings"], [])
         self.assertEqual(rep["inventory"]["AES-128"]["class"],
                          "grover-note")
-        # sha384 TIDAK boleh salah kemas sbg SHA-3 (digit-boundary)
+        # sha384 must NOT be mislabelled as SHA-3 (digit boundary)
         self.assertNotIn("SHA-3", rep["inventory"])
         self.assertIn("SHA-384", rep["inventory"])
         self.assertIn("AES-256", rep["inventory"])
 
     def test_hybrid_not_mislabelled_x25519(self):
-        # token hybrid utuh dikenali sbg pqc; x25519 telanjang tetap shor
+        # the whole hybrid token is recognised as pqc; bare x25519 stays shor
         self._write("n.conf",
                     "ssl_ecdh_curve X25519MLKEM768:X25519:secp256r1;\n")
         rc, rep = self._run()
@@ -137,12 +137,12 @@ class TestAntiFP(Base):
         self._write("w.py", "rsaparam = 1\necdhx = 2\nsha1hash = 3\n"
                             "md5sum_tool = 4\nbuckets = 5\n")
         rc, rep = self._run()
-        self.assertEqual(rc, 0, "token harus kata-utuh")
+        self.assertEqual(rc, 0, "tokens must be whole words")
 
     def test_generic_variable_not_hit(self):
         self._write("clean.py", "diff = a - b\ncache = {}\n"
                                 "des_list = []\n"
-                                "idea_text = 'gagasan'\n"
+                                "idea_text = 'concept'\n"
                                 "falcon_app = True\nlms_id = 3\n")
         rc, rep = self._run()
         self.assertEqual(rc, 0)
@@ -151,7 +151,7 @@ class TestAntiFP(Base):
     def test_aes_key_size_with_digits(self):
         self._write("c.conf", "cipher = AES256-GCM\n")
         rc, rep = self._run()
-        # "AES256" bukan token tabel (aes-128/aes/aes128) — tak kena
+        # "AES256" is not a table token (aes-128/aes/aes128) — not hit
         self.assertEqual(rep["findings"], [])
 
 

@@ -1,7 +1,7 @@
-"""test_lolbin_scan — triase Sysmon XML EID 1/11 utk LOLBin abuse,
-persistence scheduled task, office-spawn (#0428 #0429 #0431), nol
-jaringan. Ranah EID 8/10/25/dump-cmdline sengaja TIDAK disentuh (tool
-sysmon_triage B16); diuji di sini bahwa EID tsb diabaikan.
+"""test_lolbin_scan — Sysmon XML EID 1/11 triage for LOLBin abuse,
+scheduled task persistence, office-spawn (#0428 #0429 #0431), zero
+network. The EID 8/10/25/dump-cmdline territory is deliberately NOT touched
+(sysmon_triage tool, B16); the tests check that those EIDs are ignored.
 """
 from __future__ import annotations
 
@@ -56,7 +56,7 @@ def test_relevant_and_irrelevant_eids(tmp_path):
     evs = (
         _ev(1, Image="C:" + BS + "Windows" + BS + "notepad.exe",
             CommandLine="notepad.exe"),
-        _ev(8, SourceImage="a.exe", TargetImage="b.exe"),      # B16 ranah
+        _ev(8, SourceImage="a.exe", TargetImage="b.exe"),      # B16 territory
         _ev(10, TargetImage="lsass.exe", GrantedAccess="0x1010"),
         _ev(25, Image="svchost.exe", Type="image changed"),
         _ev(4688, NewProcessName="x.exe"),
@@ -112,7 +112,7 @@ def test_schtasks_payload_and_remote(tmp_path):
         _p1("C:" + BS + "schtasks.exe",
             "schtasks.exe /create /s " + BS + BS + "SRV-02 /tn job "
             "/tr cmd.exe", t="2026-03-18T01:01:00.000Z"),
-        # schtasks sah lokal tanpa payload -> tidak ditandai
+        # legitimate local schtasks without a payload -> not flagged
         _p1("C:" + BS + "schtasks.exe",
             "schtasks.exe /create /tn cleanup /tr clean.bat /sc daily",
             t="2026-03-18T01:02:00.000Z"),
@@ -133,7 +133,7 @@ def test_wmic_remote_exec(tmp_path):
 
 
 def test_legit_cmdline_not_flagged(tmp_path):
-    # LOLBin dipakai sah (argumen normal) -> NOL temuan
+    # LOLBin used legitimately (normal arguments) -> ZERO findings
     evs = (
         _p1("C:" + BS + "certutil.exe",
             "certutil.exe -hashfile report.bin SHA256"),
@@ -236,10 +236,10 @@ def test_allow_path_filters_and_notes(tmp_path):
     assert out["findings"] == []
     assert any("legitimate binary paths" in n for n in out["notes"])
     rc, out, _ = _run("--log", str(p))
-    assert len(out["findings"]) == 1  # tanpa allowlist tetap terdeteksi
+    assert len(out["findings"]) == 1  # still detected without an allowlist
 
 
-# ------------------------------------------------------- umum
+# ------------------------------------------------------- general
 def test_deterministic_output(tmp_path):
     evs = (
         _p1("C:" + BS + "mshta.exe", "mshta.exe http://a/x.hta"),

@@ -1,9 +1,9 @@
 """Zero network — test stego_triage (JPEG/PNG/WAV/BMP steganalysis,
 fail-closed).
 
-Fixture media dibangun di runtime dari spesifikasi format terpublikasi
-(PNG chunk, RIFF/WAVE, BMP DIB, JPEG marker); payload LSB ditanam sesuai
-urutan ekstraksi alat (row-major per kanal) supaya deteksi bisa dipaten.
+Media fixtures are built at runtime from the published format specifications
+(PNG chunk, RIFF/WAVE, BMP DIB, JPEG marker); the LSB payload is planted in
+the tool's extraction order (row-major per channel) so detection can be asserted.
 """
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ PNG_SIG = b"\x89PNG\r\n\x1a\n"
 
 
 def _bits_of(data: bytes) -> "list[int]":
-    """Bit MSB-first (konvensi sama dgn bits_to_bytes alat)."""
+    """Bits MSB-first (same convention as the tool's bits_to_bytes)."""
     return [(b >> (7 - i)) & 1 for b in data for i in range(8)]
 
 
@@ -45,8 +45,8 @@ def _make_png(width: int = 64, height: int = 32,
     channels = 3 if color_type == 2 else 1
     rng = random.Random(42)
     bits = _bits_of(payload) if payload is not None else []
-    # grid base acak dulu; payload LSB ditanam ke STREAM KANAL R
-    # (posisi plane = row*width + col — cocok dgn ekstraksi per-kanal)
+    # random base grid first; the LSB payload is planted in the R CHANNEL STREAM
+    # (plane position = row*width + col — matches the per-channel extraction)
     grid = [[[rng.getrandbits(8) for _ in range(channels)]
              for _ in range(width)] for _ in range(height)]
     for r in range(height):
@@ -91,7 +91,7 @@ def _make_wav(n_samples: int = 256, payload: "bytes | None" = None,
         for i, b in enumerate(pb[:n_samples]):
             samples[i] = (samples[i] & 0xFFFE) | b
     pcm = b"".join(struct.pack("<h", s) for s in samples)
-    # data_short = DEKLARASI lebih besar dari isi (chunk terpotong)
+    # data_short = the DECLARATION is larger than the content (truncated chunk)
     declared = len(pcm) + 4 if data_short else len(pcm)
     fmt = struct.pack("<HHIIHH", audio_fmt, 1, 8000, 16000, 2, bits)
     out = b"RIFF" + struct.pack("<I", 4 + 8 + 16 + 8 + len(pcm)) + b"WAVE"
@@ -107,7 +107,7 @@ def _make_bmp(width: int = 64, height: int = 32,
     stride = ((bpp * width + 31) // 32) * 4
     rng = random.Random(11)
     bits = _bits_of(payload) if payload is not None else []
-    # LSB payload ditanam ke STREAM kanal B (plane pos = row*width+px)
+    # LSB payload planted in the B channel STREAM (plane pos = row*width+px)
     grid = [[[rng.getrandbits(8) for _ in range(channels)]
              for _ in range(width)] for _ in range(height)]
     for r in range(height):
@@ -150,7 +150,7 @@ class PngClean(unittest.TestCase):
         self.assertEqual(res["media"]["format"], "png")
 
     def test_small_image_below_ratio_floor_no_finding(self) -> None:
-        # 16x16x3 = 768 bit < floor 4096 — rasio tak dinilai (anti-FP)
+        # 16x16x3 = 768 bits < floor 4096 — the ratio is not evaluated (anti-FP)
         res = _scan(_make_png(width=16, height=16, fill_lsb=1),
                     "small.png")
         self.assertEqual(res["summary"]["total"], 0)
@@ -209,7 +209,7 @@ class PngFindings(unittest.TestCase):
         self.assertEqual(f["level"], "medium")
 
     def test_all_ones_ratio_info_only(self) -> None:
-        # 128x32x3 = 4096 bit per kanal = tepat di lantai anti-FP
+        # 128x32x3 = 4096 bits per channel = exactly at the anti-FP floor
         res = _scan(_make_png(width=128, height=32, fill_lsb=1),
                     "ones.png")
         leads = [f for f in res["findings"]
@@ -303,10 +303,10 @@ class FailClosed(unittest.TestCase):
             _scan(b"FLIF" + b"\x00" * 100)
 
     def test_magic_extension_mismatch_rejected(self) -> None:
-        # ekstensi .jpg tapi isi PNG -> magic PNG cocok; sebaliknya
-        # ekstensi .png isi JPEG juga diterima berdasarkan MAGIC, bukan
-        # nama file (keputusan sadar-desain, diuji di sini)
-        res = _scan(_make_jpeg(), "bernama.png")
+        # .jpg extension with PNG content -> PNG magic matches; the other way round,
+        # a .png extension with JPEG content is accepted too, based on the MAGIC, not
+        # the file name (a conscious design decision, tested here)
+        res = _scan(_make_jpeg(), "named.png")
         self.assertEqual(res["media"]["format"], "jpeg")
 
     def test_oversized(self) -> None:
@@ -349,8 +349,8 @@ class MainExitCodes(unittest.TestCase):
 
     def test_exit2_non_media(self) -> None:
         with tempfile.TemporaryDirectory() as td:
-            src = Path(td) / "teks.txt"
-            src.write_bytes(b"bukan media" * 30)
+            src = Path(td) / "text.txt"
+            src.write_bytes(b"not media" * 30)
             self.assertEqual(st.main(["--source", str(src)]), 2)
 
     def test_exit2_missing(self) -> None:
@@ -359,7 +359,7 @@ class MainExitCodes(unittest.TestCase):
 
 class MagicProbeDiscipline(unittest.TestCase):
     def test_no_short_magic_probes(self) -> None:
-        # magic 2-b (MZ) sengaja TIDAK di daftar probe (NO-FP)
+        # the 2-byte magic (MZ) is deliberately NOT in the probe list (NO-FP)
         for _name, magic in st.ARCHIVE_MAGIC:
             self.assertGreaterEqual(len(magic), 3)
 

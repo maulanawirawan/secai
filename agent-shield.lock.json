@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "pinned_at": "2026-12-23T04:50:21Z",
+  "pinned_at": "2026-12-23T05:45:42Z",
   "algorithm": "sha256",
   "files": {
     "SKILL.md": "8627886b4e4b74b50736351ef5faa74a1ed14bc6de0b2f815d3448e5cff86a23",
@@ -8,12 +8,12 @@
     ".claude/skills/secai/SKILL.md": "49cda6287465023e9fa3391b46bc0e768879d007b0a30f08f0ec9895e2e0aaa9",
     "docs/AGENT-SAFETY.md": "5c356dc3970e629b676a976fdae3f7663ecdd228ef08098014c1a858c41b45a4",
     "docs/LEGION-METHOD.md": "08fb88115bda6f1445f97b86a46e8e8d872d5efef6554379b196cc7277dc1982",
-    "skills/registry.json": "d99776e31f03afbb5d39bae8111efac1dc4cb0cca9231ebfde343be10c85bfa9",
+    "skills/registry.json": "1883980d4a0037047b0bbad1d6806c0d3f5e90951e74db66a4db9909ae96c1ac",
     "tools/agent_shield.py": "96bad628d65d2d702bfef682298377bdf22db6c3bb04a61d58216263192e3835",
     "core/net_guard.py": "fdd223f7aeaceb42a12f97a8f432143f2a994332b2abdf10d20f72d267f57c0b",
     "core/net_guard_scope.py": "26a7cf177b42e4512366ca288ec4389525cf57a7a7d2e80f0a9479d21197a787",
     "tools/exploit_engine.py": "53516aa08eeeb5c424f19051b22a97cadad0082fb050b946276ab3ea2e36f70f",
-    "tools/exploit_playbooks.py": "0a8bce8ff281e194d6bbf6b5e8279339c76a43b6eda59ffceee60936804fdeaa",
+    "tools/exploit_playbooks.py": "a1a7f13ae1943617bb3de39b679ada4979c522e725697382e3e439d50fe8316d",
     "tools/exploit_ci_gate.py": "58ba1d6e9224a1cb49f7986edb711b224d4e4a7048e2e291ca5dfecd9272df2d",
     "core-rs/src/runner.rs": "f4a3dc7c4adbba2647a5a955b30ea7006913e5e5abccd03d941304637e25163e",
     "core-rs/src/main.rs": "caee5fea3dca620195bf6c9128bfe7952c65fb275e8e7b44f0480138e6a9916b",

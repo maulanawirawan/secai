@@ -1,8 +1,8 @@
-"""test_ssti_engine_id — identifikasi mesin template dari bukti probe
-SSTI offline (#0511), zero network.
+"""test_ssti_engine_id — template engine identification from offline SSTI
+probe evidence (#0511), zero network.
 
-Fixture = bukti probe sintetis dari spesifikasi internal (polyglot
-aritmetika + pembeda mesin publik); bukan salinan kode alat sumber.
+Fixture = synthetic probe evidence from the internal specification (arithmetic
+polyglot + public engine discriminators); not a copy of the source tool's code.
 """
 from __future__ import annotations
 
@@ -65,7 +65,7 @@ def test_empty_file_exit2(tmp_path):
 def test_records_without_required_fields_skipped(tmp_path):
     p = _write(tmp_path, [{"foo": "bar"}, {"payload": "x", "response": 5}])
     rc, _, _ = _run("--probes", str(p))
-    assert rc == 2  # nol probe valid
+    assert rc == 2  # zero valid probes
 
 
 def test_alias_fields_accepted(tmp_path):
@@ -75,12 +75,12 @@ def test_alias_fields_accepted(tmp_path):
     assert out["probes_evaluated"] == 1
 
 
-# ------------------------------------------------------- evaluasi
+# ------------------------------------------------------- evaluation
 def test_eval_confirmed_two_payloads(tmp_path):
     p = _write(tmp_path, [
         {"payload": "{{7*7}}", "response": "<h1>49</h1>"},
         {"payload": "{{8*7}}", "response": "<h1>56</h1>"},
-        {"payload": "{{7*7}}", "response": "halaman 49 umur"},
+        {"payload": "{{7*7}}", "response": "page 49 age"},
     ])
     rc, out, _ = _run("--probes", str(p))
     assert rc == 1 and "ssti-eval-confirmed" in _checks(out)
@@ -88,8 +88,8 @@ def test_eval_confirmed_two_payloads(tmp_path):
 
 def test_echo_rejected_not_evaluation(tmp_path):
     p = _write(tmp_path, [
-        {"payload": "{{7*7}}", "response": "kata {{7*7}} di-escape"},
-        {"payload": "{{8*7}}", "response": "kata {{8*7}} di-escape"},
+        {"payload": "{{7*7}}", "response": "word {{7*7}} escaped"},
+        {"payload": "{{8*7}}", "response": "word {{8*7}} escaped"},
     ])
     rc, out, _ = _run("--probes", str(p))
     assert rc == 0 and "ssti-eval-confirmed" not in _checks(out)
@@ -108,7 +108,7 @@ def test_fail_on_high_medium_lead_not_failing(tmp_path):
     assert rc == 0
 
 
-# ------------------------------------------------------- pembeda mesin
+# ------------------------------------------------------- engine discriminators
 def test_jinja2_discriminator(tmp_path):
     p = _write(tmp_path, [
         {"payload": "{{7*7}}", "response": "49"},
@@ -172,13 +172,13 @@ def test_no_rce_marker_without_exec_token(tmp_path):
 def test_no_rce_marker_without_shell_output(tmp_path):
     p = _write(tmp_path, [
         {"payload": "{{cycler.__init__.__globals__.os.popen('id').read()}}",
-         "response": "halaman biasa"},
+         "response": "ordinary page"},
     ])
     rc, out, _ = _run("--probes", str(p))
     assert "rce-marker" not in _checks(out)
 
 
-# ------------------------------------------------------- laporan & exit
+# ------------------------------------------------------- report & exit
 def test_out_file_written(tmp_path):
     p = _write(tmp_path, [
         {"payload": "{{7*7}}", "response": "49"},
@@ -203,7 +203,7 @@ def test_deterministic_output(tmp_path):
 
 
 def test_clean_report_has_telemetry_note(tmp_path):
-    p = _write(tmp_path, [{"payload": "biasa", "response": "halaman"}])
+    p = _write(tmp_path, [{"payload": "plain", "response": "page"}])
     rc, out, _ = _run("--probes", str(p))
     assert rc == 0
     assert any("offline" in n for n in out["notes"])

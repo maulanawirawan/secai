@@ -1,14 +1,14 @@
-"""Test scom_artifact_triage — ZERO network, artefak SCOM mocked.
+"""Test scom_artifact_triage — ZERO network, mocked SCOM artifacts.
 
 Contracts locked in:
-  - MP XML dgn <SecureData> + <RunAsAccount> + usage SCOMDecrypt ->
-    3 sinyal (high): blob + runas-mp + decrypt-usage;
-  - <Password> plaintext terisi -> scom-plaintext-password (isi TIDAK
-    dicetak ke evidence, hanya panjang);
+  - MP XML with <SecureData> + <RunAsAccount> + SCOMDecrypt usage ->
+    3 signals (high): blob + runas-mp + decrypt-usage;
+  - a filled plaintext <Password> -> scom-plaintext-password (the content is
+    NOT printed in the evidence, only its length);
   - registry RunAs -> scom-runas-registry;
-  - konteks SCOM tanpa artefak kredensial (dok monitoring) -> 0 sinyal
+  - SCOM context without credential artifacts (monitoring docs) -> 0 signals
     clean (zero-FP);
-  - file tanpa konteks SCOM -> exit 2; missing file -> exit 2.
+  - file without SCOM context -> exit 2; missing file -> exit 2.
 """
 from __future__ import annotations
 
@@ -89,7 +89,7 @@ class ScomArtifactTriageTest(unittest.TestCase):
             d = self._run(Path(td), MP_FULL)
             for sig in ("scom-securedata-blob", "scom-runas-mp"):
                 self.assertIn(sig, d["signals"])
-            # MP_FULL tidak memuat command decrypt — pakai gabungan
+            # MP_FULL has no decrypt command — use the combination
             self.assertEqual(d["severity"], "medium")
         with tempfile.TemporaryDirectory() as td:
             d = self._run(Path(td), MP_FULL + "\n" + DECRYPT_CMD)

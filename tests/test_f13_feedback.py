@@ -1,6 +1,6 @@
-"""Test F13 — field feedback loop (korelasi lintas run) + F11 auth file.
+"""Test F13 — field feedback loop (cross-run correlation) + F11 auth file.
 
-Semua pakai fixture temp — zero network, nol subprocess berat.
+Everything uses temp fixtures — zero network, no heavy subprocesses.
 """
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ def run_doc(run_id, rows):
     return {"path": f"run-{run_id}", "findings": rows}
 
 
-def row(fid, title="Temuan X", verdict=3, tool="nuclei"):
+def row(fid, title="Finding X", verdict=3, tool="nuclei"):
     return {"id": fid, "title": title, "verdict": verdict, "tool": tool,
             "severity": "high" if verdict >= 3 else "info"}
 
@@ -73,8 +73,8 @@ class AnalyzeTest(unittest.TestCase):
 
 class AuthFileTest(unittest.TestCase):
     def test_serve_auth_file_via_cli_build(self):
-        # Auth::from_file diuji di sisi Rust (tests serve::tests);
-        # di sini cukup pastikan format file yang kita dokumentasikan valid.
+        # Auth::from_file is tested on the Rust side (tests serve::tests);
+        # here it is enough to make sure the file format we document is valid.
         with tempfile.TemporaryDirectory() as td:
             p = Path(td) / "tokens.json"
             p.write_text(json.dumps({"tokens": [

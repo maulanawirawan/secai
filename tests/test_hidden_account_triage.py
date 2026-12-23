@@ -1,17 +1,17 @@
 """Test hidden_account_triage — ZERO network, dump registry mocked.
 
 Contracts locked in:
-  - .reg dengan dua akun DWORD 0 (satu berpola admin-ish) di bawah
-    [...UserList] -> sinyal userlist-hidden-entry + hidden-admin-name
-    (medium), daftar nama akurat;
-  - hide-action (New-ItemProperty -Value 0 / reg add /d 0) -> sinyal
-    hide-action; gabungan .reg + command -> high;
-  - zero-FP: dump UserList yang SEMUA entrinya dword:1 (akun dibuat
-    terlihat) -> 0 sinyal, clean; DWORD 0 di kunci LAIN tidak dihitung;
-  - path UserList tanpa entri ter-parse -> specialaccounts-key (low);
-  - fail-closed: tanpa konteks UserList/SpecialAccounts -> exit 2;
+  - a .reg with two DWORD 0 accounts (one admin-ish) under
+    [...UserList] -> userlist-hidden-entry + hidden-admin-name signals
+    (medium), accurate name list;
+  - hide-action (New-ItemProperty -Value 0 / reg add /d 0) -> hide-action
+    signal; .reg + command combined -> high;
+  - zero-FP: a UserList dump where EVERY entry is dword:1 (accounts made
+    visible) -> 0 signals, clean; DWORD 0 under OTHER keys is not counted;
+  - UserList path without a parsed entry -> specialaccounts-key (low);
+  - fail-closed: no UserList/SpecialAccounts context -> exit 2;
     missing file -> 2;
-  - format reg query (HKEY_... + REG_DWORD 0x0) juga ter-parse.
+  - the reg query format (HKEY_... + REG_DWORD 0x0) is parsed too.
 """
 from __future__ import annotations
 
@@ -96,7 +96,7 @@ class HiddenAccountTriageTest(unittest.TestCase):
             self.assertEqual(d["finding_count"], 1)
 
     def test_other_section_dword0_not_counted(self):
-        # "SomeUser"=dword:0 ada di kunci lain -> tidak masuk daftar
+        # "SomeUser"=dword:0 is under another key -> not in the list
         with tempfile.TemporaryDirectory() as td:
             d = self._run(Path(td), HIDE_REG)
             self.assertNotIn("SomeUser", d["hidden_accounts"])

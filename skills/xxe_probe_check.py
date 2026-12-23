@@ -84,7 +84,7 @@ def audit(url: str, benign: dict, probe: dict) -> tuple[list[dict], dict]:
                         "exploit-tier path." % (canary_echoed, p_err and not b_err,
                                       benign.get("status"),
                                       probe.get("status")),
-            recommendation="Nonaktifkan external entity (libxml "
+            recommendation="Disable external entities (libxml "
                            "XML_PARSE_NOENT off / setFeature "
                            "disallow-doctype-decl), parse JSON where possible.",
             target_url=base,

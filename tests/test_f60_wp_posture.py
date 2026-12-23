@@ -1,11 +1,11 @@
-"""Test F60 — wp-posture (postur WordPress, bounded 6 GET).
+"""Test F60 — wp-posture (WordPress posture, bounded to 6 GETs).
 
 ZERO network (urlopen mocked). Locked in:
-  - WP + users REST 200 (guest) = L3 reportable dgn daftar slug;
-  - versi generator = L1 + fakta; xmlrpc hidup = L1; wp-login = L1;
-  - debug.log terbaca = L2; wp-config backup = L2;
-  - bukan WP = AMAN; network error = fail-closed;
-  - cve-matcher: versi WP -> KEV product-level (WordPress::Core).
+  - WP + users REST 200 (guest) = L3 reportable with the slug list;
+  - generator version = L1 + fact; live xmlrpc = L1; wp-login = L1;
+  - readable debug.log = L2; wp-config backup = L2;
+  - not WP = CLEAR; network error = fail-closed;
+  - cve-matcher: WP version -> KEV product-level (WordPress::Core).
 """
 from __future__ import annotations
 
@@ -62,7 +62,7 @@ class UrlOpenTest(unittest.TestCase):
 
     def test_vulnerable_wp_all_findings(self):
         users = json.dumps([
-            {"slug": "admbvy5at"}, {"slug": "adminbaik"}])
+            {"slug": "admbvy5at"}, {"slug": "admingood"}])
         routes = {
             "/": (200, HOME_WP),
             "/wp-json/wp/v2/users": (200, users),
@@ -78,12 +78,12 @@ class UrlOpenTest(unittest.TestCase):
                  if r.get("category") == "WP-POSTURE"}
         users_row = next(r for r in rows if r.get("users"))
         self.assertEqual(users_row["verdict"], 3)
-        self.assertEqual(users_row["users"], ["admbvy5at", "adminbaik"])
+        self.assertEqual(users_row["users"], ["admbvy5at", "admingood"])
         self.assertIn("user enumeration", users_row["title"])
         # debug.log L2
         self.assertTrue(any(r.get("cwe") == "CWE-538" and r["verdict"] == 2
                             for r in rows))
-        # versi L1 + xmlrpc L1 + login L1
+        # version L1 + xmlrpc L1 + login L1
         self.assertTrue(any(r.get("version") == "7.1.1" for r in rows))
         self.assertTrue(any("XML-RPC" in r["title"] for r in rows))
         self.assertTrue(all(validate_finding(r) == [] for r in rows))
@@ -104,7 +104,7 @@ class UrlOpenTest(unittest.TestCase):
         with patch.object(wp.urllib.request, "urlopen", boom):
             rows, meta = wp.audit("http://t.local")
         self.assertFalse(meta["is_wp"])
-        # fail-closed: tanpa klaim AMAN atas kegagalan jaringan
+        # fail-closed: no CLEAR claim over a network failure
         self.assertTrue(all(r["verdict"] != 3 for r in rows)
                         or meta.get("is_wp") is False)
 
@@ -117,8 +117,8 @@ class UrlOpenTest(unittest.TestCase):
         }
         with self._patch(routes):
             rows, meta = wp.audit("http://t.local")
-        # hardened: tanpa users, tanpa verdict >= 2 (versi L1 sah tetap
-        # muncul dari meta generator)
+        # hardened: no users, no verdict >= 2 (a legitimate L1 version still
+        # comes from the meta generator)
         self.assertFalse(any(r.get("verdict", 0) >= 2 for r in rows))
         self.assertEqual(meta["users"], [])
 
@@ -129,7 +129,7 @@ class MatcherChainTest(unittest.TestCase):
                 "product": "Core", "vulnerabilityName": "x",
                 "knownRansomwareCampaignUse": "Unknown", "cwes": []}]
         rows = [{"tool": "wp-posture",
-                 "title": "Versi WordPress ter-expose di meta generator "
+                 "title": "WordPress version exposed in the meta generator "
                           "(7.1.1) — wordpress 7.1.1",
                  "response": "", "status": "confirmed",
                  "target_url": "http://t.local", "extra": {}}]

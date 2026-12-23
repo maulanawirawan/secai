@@ -1,7 +1,7 @@
-"""Guard MCP server — allowlist, gerbang tier0, validasi kontrak fail-closed.
+"""MCP server guard — allowlist, tier0 gate, fail-closed contract validation.
 
-Zero network: end-to-end memakai registry sementara dengan skill python
-inline yang menulis findings.json (pola sama dengan test orchestrator).
+Zero network: the end-to-end part uses a temporary registry with inline python
+skills that write findings.json (same pattern as the orchestrator test).
 """
 from __future__ import annotations
 
@@ -17,11 +17,11 @@ sys.path.insert(0, str(ROOT / "core"))
 
 import mcp_server as ms  # noqa: E402
 
-# output run_skill diarahkan ke direktori sementara — repo tetap bersih
+# run_skill output goes to a temporary directory — the repo stays clean
 _ms_tmp = pathlib.Path(tempfile.mkdtemp(prefix="secai_mcp_out_"))
 ms.OUT_DIR = _ms_tmp
 
-# skrip skill inline: tulis findings.json valid (pola sama test Rust)
+# inline skill script: writes a valid findings.json (same pattern as the Rust test)
 GOOD_SCRIPT = r"""import json,sys,hashlib
 h=hashlib.sha256(f"t|ok|lab.local||".encode()).hexdigest()[:16]
 json.dump({"ok":True,"data":{"requests":0},"requests":0,"findings":[
@@ -31,11 +31,11 @@ json.dump({"ok":True,"data":{"requests":0},"requests":0,"findings":[
   "verdict_tag":"L1 SUSPECTED - LEAD","id":h,"reportable":False}]},
   open(sys.argv[1],"w"))
 """
-# varian yang melanggar kontrak (severity ngawur) — harus ditolak server
+# a variant that violates the contract (nonsense severity) — the server must reject it
 BAD_SCRIPT = r"""import json,sys,hashlib
 h=hashlib.sha256(f"t|ok|lab.local||".encode()).hexdigest()[:16]
 json.dump({"ok":True,"data":{"requests":0},"requests":0,"findings":[
- {"tool":"t","title":"ok","severity":"gila","description":"d",
+ {"tool":"t","title":"ok","severity":"insane","description":"d",
   "target_url":"lab.local","evidence_kind":"dns","finding_class":"posture",
   "confidence":1.0,"status":"confirmed","verdict":1,
   "verdict_tag":"L1 SUSPECTED - LEAD","id":h,"reportable":False}]},
@@ -72,8 +72,8 @@ class AllowlistTest(unittest.TestCase):
                        if s.get("safety_class") in ms.TIER0_CLASSES
                        and not s.get("lab_only"))
         self.assertEqual(len(sel), expected,
-                         "selectable = kelas tier0, tanpa lab_only")
-        self.assertGreater(len(sel), 40, "registry utama mayoritas tier0")
+                         "selectable = tier0 classes, without lab_only")
+        self.assertGreater(len(sel), 40, "the main registry is mostly tier0")
         names = {s["name"] for s in sel}
         self.assertIn("banner-posture", names)
 
@@ -89,7 +89,7 @@ class GateTest(unittest.TestCase):
 
     def test_unknown_skill_fails_closed(self):
         with self.assertRaises(LookupError):
-            ms.resolve_skill(self.reg, "perintah-ngawur")
+            ms.resolve_skill(self.reg, "nonsense-command")
 
     def test_lab_class_gate(self):
         s = ms.resolve_skill(self.reg, "fake-probe")
@@ -100,7 +100,7 @@ class GateTest(unittest.TestCase):
         s = ms.resolve_skill(self.reg, "fake-evidence")
         with self.assertRaises(ValueError):
             ms.gate_skill(s, None, None, None)
-        ms.gate_skill(s, None, None, "ev.json")  # lolos bila bukti ada
+        ms.gate_skill(s, None, None, "ev.json")  # passes when evidence is present
 
     def test_needs_target_gate(self):
         s = ms.resolve_skill(self.reg, "fake-needs-target")
@@ -112,9 +112,9 @@ class GateTest(unittest.TestCase):
         s = ms.resolve_skill(self.reg, "fake-read")
         argv = ms.build_argv(s, "https://t.example", None, "ev.json",
                              pathlib.Path("o.json"), python_exe="py.exe")
-        self.assertEqual(argv[0], "py.exe", "python diganti interpreter")
+        self.assertEqual(argv[0], "py.exe", "python is replaced by the interpreter")
         self.assertIn("o.json", argv)
-        # placeholder @EVIDENCE@ diekspansi (spec sintetis ber-placeholder)
+        # the @EVIDENCE@ placeholder is expanded (synthetic spec with a placeholder)
         spec = {"cmd": ["python", "-c", "x", "--evidence", "@EVIDENCE@",
                         "--target", "@TARGET@", "--out", "@OUT@"]}
         argv2 = ms.build_argv(spec, "https://t.example", None, "ev.json",
@@ -139,7 +139,7 @@ class RunSkillTest(unittest.TestCase):
         out = json.loads(ms.run_skill("fake-read", registry_path=rp))
         self.assertFalse(out["ok"])
         self.assertIn("fail-closed", out["error"])
-        self.assertNotIn("findings", out, "baris invalid tidak boleh bocor")
+        self.assertNotIn("findings", out, "invalid rows must not leak")
 
     def test_evidence_gate_blocks_execution(self):
         rp = fake_registry(GOOD_SCRIPT)

@@ -1,8 +1,8 @@
-"""test_cryptojack_log_triage — indikasi cryptojacking di log proxy/DNS,
+"""test_cryptojack_log_triage — signs of cryptojacking in proxy/DNS logs,
 zero network.
 
-Fixture = squid access log / DNS sederhana / format simple sintetis +
-kontrol false-positive (traffic normal tidak boleh memicu pool-domain).
+Fixture = synthetic squid access log / simple DNS / simple format +
+false-positive controls (normal traffic must not trigger pool-domain).
 """
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ def test_pool_hit():
     assert clt._pool_hit("minexmr.example") == "minexmr"
     assert clt._pool_hit("microsoft.com") is None
     assert clt._pool_hit("eu-pool.com") == "generic-pool-suffix"
-    assert clt._pool_hit("mypool.example.com") is None  # label bukan sebelum TLD
+    assert clt._pool_hit("mypool.example.com") is None  # the label is not before the TLD
 
 
 def test_parse_squid_line():
@@ -59,7 +59,7 @@ def test_parse_dns_line():
 
 
 def test_unparsed_counted():
-    rows, unp = clt.parse_log("ini bukan log")
+    rows, unp = clt.parse_log("this is not a log")
     assert rows == [] and len(unp) == 1
 
 
@@ -90,7 +90,7 @@ def test_stratum_and_tokens(tmp_path):
 
 
 def test_long_uniform_beacon(tmp_path):
-    # 12 koneksi tiap 10 detik selama 110 detik ke host yang sama
+    # 12 connections every 10 seconds over 110 seconds to the same host
     lines = []
     for i in range(12):
         lines.append(f"{1700000000 + i * 10}\t192.168.1.60\tGET\t"
@@ -102,7 +102,7 @@ def test_long_uniform_beacon(tmp_path):
 
 
 def test_false_positive_control_normal_traffic(tmp_path):
-    # browsing normal: host umum, satu kali — tidak boleh ada temuan high
+    # normal browsing: common hosts, once each — there must be no high findings
     text = ("192.168.1.77 - - [13/Nov/2026:10:00:00 +0000] "
             '"GET https://www.wikipedia.org/ HTTP/1.1" 200 5000\n'
             "192.168.1.78 www.google.com A\n")

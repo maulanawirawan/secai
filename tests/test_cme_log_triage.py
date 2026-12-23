@@ -1,11 +1,11 @@
-"""Test cme_log_triage — ZERO network, output konsol mocked.
+"""Test cme_log_triage — ZERO network, mocked console output.
 
 Contracts locked in:
-  - output CME sukses + Pwn3d! + Dumped NTLM + SMB signing -> 4 sinyal
-    (high); host sukses >= 3 -> cme-lateral-hosts;
-  - zero-FP: output CME semua kegagalan [-] -> 0 sinyal clean;
-  - fail-closed: teks tanpa konteks CME/nxc -> exit 2; missing file -> 2;
-  - baris [-] tidak pernah menjadi temuan.
+  - successful CME output + Pwn3d! + Dumped NTLM + SMB signing -> 4 signals
+    (high); successful hosts >= 3 -> cme-lateral-hosts;
+  - zero-FP: CME output with only [-] failures -> 0 signals, clean;
+  - fail-closed: text without CME/nxc context -> exit 2; missing file -> 2;
+  - [-] lines never become findings.
 """
 from __future__ import annotations
 
@@ -77,7 +77,7 @@ class CmeLogTriageTest(unittest.TestCase):
             self.assertEqual(d["clean_count"], 1)
 
     def test_nxc_short_form(self):
-        # auth sukses + Pwn3d! + NTDS.dit = 3 sinyal (high)
+        # successful auth + Pwn3d! + NTDS.dit = 3 signals (high)
         with tempfile.TemporaryDirectory() as td:
             d = self._run(Path(td), CME_NXC)
             for sig in ("cme-auth-success", "cme-admin-access",

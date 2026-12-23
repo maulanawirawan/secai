@@ -1,20 +1,20 @@
-"""Test F34 — batch 7 (antrian konsolidasi): 4 playbook (ssrf-chain,
-xxe-file, cache-poison, idor-mass) + perluasan cors-checker
+"""Test F34 — batch 7 (consolidation queue): 4 playbooks (ssrf-chain,
+xxe-file, cache-poison, idor-mass) + the cors-checker
 wildcard-subdomain.
 
 ZERO external network (lab 127.0.0.1 + mock). Locked in:
-  - ssrf-chain: marker unik ter-echo service internal VIA fetch (L3);
-    kontrol fetch-safe menolak internal; kontrol ikut-menjangkau -> L0;
-  - xxe-file: isi canary terbaca in-band via entity file:// (L3);
-    baseline tanpa entity wajib bersih; kontrol parser aman menolak
-    DOCTYPE; safe-ikut-mengembalikan canary -> L0;
-  - cache-poison: header unkeyed direfleksikan lalu dilayani cache ke
-    request tanpa header (L3); cleanup evict terdaftar; kontrol safe
-    invarian header; refleksi tidak tersimpan -> L0;
-  - idor-mass: >=2 endpoint dengan bug ownership sama (L4); 1 endpoint
-    -> L0 (pakai idor-orders); bounded 8 endpoint (fail-closed);
-  - cors-checker: suffix trust + credentials = L2; tanpa refleksi =
-    AMAN; tanpa suffix = perilaku lama utuh (backward compatible).
+  - ssrf-chain: unique marker echoed by an internal service VIA fetch (L3);
+    the fetch-safe control refuses internal hosts; control also reaches them -> L0;
+  - xxe-file: canary content readable in-band via a file:// entity (L3);
+    the baseline without the entity must be clean; the safe parser control rejects
+    DOCTYPE; safe also returns the canary -> L0;
+  - cache-poison: an unkeyed header is reflected and then served from cache to
+    a request without the header (L3); evict cleanup registered; the safe control
+    is invariant to the header; reflection not stored -> L0;
+  - idor-mass: >=2 endpoints with the same ownership bug (L4); 1 endpoint
+    -> L0 (use idor-orders); bounded to 8 endpoints (fail-closed);
+  - cors-checker: suffix trust + credentials = L2; no reflection =
+    CLEAR; no suffix = the old behaviour unchanged (backward compatible).
 """
 from __future__ import annotations
 
@@ -162,7 +162,7 @@ class Batch7E2E(LabTestCase):
             rows = self._run(Path(td), ["xxe-file"],
                              {"xxe-file": {"path": "/api/xml2",
                                            "entity": "file://canary-lfi.txt",
-                                           "canary_content": "bukan-isi"}})
+                                           "canary_content": "not-the-content"}})
             self.assertEqual(rows[0]["verdict"], 0)
 
     # --- cache-poison -----------------------------------------------------

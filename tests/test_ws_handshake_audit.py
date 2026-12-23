@@ -1,8 +1,8 @@
-"""test_ws_handshake_audit — audit bukti handshake WebSocket offline
+"""test_ws_handshake_audit — offline audit of WebSocket handshake evidence
 (#0514), zero network.
 
-Fixture = bukti handshake/halaman sintetis dari spesifikasi RFC 6455 +
-konsep pengujian CSWSH sumber; bukan salinan kode alat sumber.
+Fixture = synthetic handshake/page evidence from the RFC 6455 specification +
+the source's CSWSH testing concept; not a copy of the source tool's code.
 """
 from __future__ import annotations
 

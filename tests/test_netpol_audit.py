@@ -14,8 +14,8 @@ import netpol_audit as npa  # noqa: E402
 
 
 class Helpers(unittest.TestCase):
-    """Jalankan tool lewat capture stdout (bukan --out) supaya exit
-    code dan isi report diuji sekaligus."""
+    """Run the tool by capturing stdout (not --out) so the exit
+    code and the report content are tested together."""
 
     def _main_capture(self, text: str, *extra: str):
         import io
@@ -49,7 +49,7 @@ spec:
         self.assertEqual(rep["summary"]["by_severity"]["high"], 0)
         checks = {f["check"] for f in rep["findings"]}
         self.assertNotIn("deny-all-noop", checks)
-        # baseline deny ada -> tidak ada temuan missing
+        # the deny baseline exists -> no missing finding
         self.assertNotIn("deny-ingress-missing", checks)
         self.assertNotIn("deny-egress-missing", checks)
 
@@ -87,7 +87,7 @@ spec:
         checks = {f["check"] for f in rep["findings"]}
         self.assertIn("deny-egress-missing", checks)
         self.assertIn("deny-ingress-missing", checks)
-        # scoped peer pada policy scoped: bukan allow-all
+        # a scoped peer in a scoped policy: not allow-all
         self.assertNotIn("allow-all-peer", checks)
         self.assertNotIn("allow-all-pods", checks)
 
@@ -196,7 +196,7 @@ spec:
                       {f["check"] for f in rep["findings"]})
 
     def test_quoted_empty_map_artifact_recognized(self):
-        # artefak parser YAML-subset: podSelector: "{}" (string)
+        # artefact of the YAML-subset parser: podSelector: "{}" (string)
         text = self.BASE.format(spec="""\
   podSelector: "{}"
   policyTypes: [Ingress, Egress]
@@ -247,7 +247,7 @@ spec:
         rep, rc = self._main_capture(text)
         self.assertIn("policytypes-missing",
                       {f["check"] for f in rep["findings"]})
-        # inference: Ingress ada -> baseline ingress terpenuhi
+        # inference: Ingress present -> the ingress baseline is satisfied
         self.assertNotIn("deny-ingress-missing",
                          {f["check"] for f in rep["findings"]})
 
@@ -295,7 +295,7 @@ spec:
         rep, rc = self._main_capture(text)
         checks = {f["check"] for f in rep["findings"]}
         self.assertNotIn("metadata-egress-exposed", checks)
-        # ada except -> bukan wide-open penuh
+        # has an except -> not fully wide open
         self.assertNotIn("wide-open-ipblock", checks)
 
     def test_invalid_cidr_flagged(self):
@@ -503,7 +503,7 @@ class TestIoContract(unittest.TestCase):
                 "policyTypes: [Ingress, Egress]}\n",
                 encoding="utf-8")
             (Path(td) / "broken.yaml").write_text(
-                "spec:\n  - tidak [valid\n  :\n", encoding="utf-8")
+                "spec:\n  - not [valid\n  :\n", encoding="utf-8")
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
                 rc = npa.main(["--source", td])

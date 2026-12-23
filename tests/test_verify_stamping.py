@@ -1,7 +1,7 @@
-"""Test F19 — stamping integritas evidence di verify_findings.
+"""Test F19 — evidence integrity stamping in verify_findings.
 
-evidence_hash Python harus replikasi persis fao.rs (empatis terverifikasi
-saat stamping 11 program: 0 HASH_MISMATCH = parity Rust/Python OK).
+The Python evidence_hash must replicate fao.rs exactly (verified empirically
+when stamping 11 programs: 0 HASH_MISMATCH = Rust/Python parity OK).
 ZERO network.
 """
 from __future__ import annotations
@@ -21,7 +21,7 @@ import verify_findings as vf  # noqa: E402
 
 class EvidenceHashTest(unittest.TestCase):
     def test_known_vector_and_normalization(self):
-        row = {"request": "GET  /   HTTP/1.1",  # spasi ganda -> collapse
+        row = {"request": "GET  /   HTTP/1.1",  # double spaces -> collapse
                "response": "HTTP/1.1 200 OK", "poc": ""}
         basis = "GET / HTTP/1.1|HTTP/1.1 200 OK|"
         self.assertEqual(vf.evidence_hash(row),
@@ -71,7 +71,7 @@ class StampEvidenceTest(unittest.TestCase):
     def test_evidence_missing_and_no_data(self):
         stamped, s = vf.stamp_evidence(
             [self._row(), self._row(response="", evidence_hash=None)],
-            str(Path(td_none) / "absen.html") if False else "Z:/tidak/ada.html")
+            str(Path(td_none) / "absent.html") if False else "Z:/not/there.html")
         self.assertEqual(s["evidence_missing"], 1)
         self.assertEqual(s["no_evidence_data"], 1)
 

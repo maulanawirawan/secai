@@ -1,13 +1,13 @@
 """Test rdp_enable_triage — ZERO network, dump mocked.
 
 Contracts locked in:
-  - dump pengaktifan RDP lengkap (enable action + NLA off + firewall
-    3389 + session success) terskor high;
-  - zero-FP: registry dump dengan fDenyTSConnections = 1 (RDP memang
-    mati, port 3389, tanpa log session) -> 0 sinyal, clean;
-  - sinyal deterministik (rdp-allow-state/rdp-enable-action/nla-disabled/
+  - a full RDP enabling dump (enable action + NLA off + firewall
+    3389 + session success) scores high;
+  - zero-FP: a registry dump with fDenyTSConnections = 1 (RDP really
+    off, port 3389, without session logs) -> 0 signals, clean;
+  - deterministic signals (rdp-allow-state/rdp-enable-action/nla-disabled/
     fw-3389-open/rdp-session-success/port-nonstandard);
-  - fail-closed: dump tanpa konteks RDP -> exit 2 via main; file hilang
+  - fail-closed: a dump without RDP context -> exit 2 via main; missing file
     -> 2.
 """
 from __future__ import annotations

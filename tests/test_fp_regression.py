@@ -1,26 +1,26 @@
-"""FP regression suite — setiap false positive yang tertangkap jadi test
-permanen. Mesin makin lama makin bersih; tidak ada FP yang "dibiarkan".
+"""FP regression suite — every false positive caught becomes a permanent
+test. The engine gets cleaner over time; no FP is "left alone".
 
-Fp1  banner: "owa" tidak boleh kena substring "reflowApp" (live 2026-10-06)
-Fp2  email:  "No DMARC subdomain" tidak boleh medium bila org domain
-             menetapkan sp=reject (warisan RFC 7489, live 2026-10-06)
-Fp3  email:  node _dmarc ber-CNAME tidak boleh memicu "No DMARC"
-Fp4  banner: host http:// tidak boleh memicu lead "No HSTS on https host"
-Fp5  nuclei: matcher-status=false tidak boleh jadi temuan
-Fp6  email:  kunci DKIM revoked (p= kosong) bukan "Active DKIM sender"
-             (ditemukan saat review FAO 2026-10-07)
-Fp7  FAO:    tool sama dua baris bukan quorum (tidak boleh naik kelas)
-Fp8  FAO:    L0 inventaris tidak boleh naik jadi kerentanan
-Fp9  intel:  sync yang di-skip (TTL segar) tetap terekam, bukan kosong senyap
-Fp10 FAO:    dedup id identik digabung, tidak dobel di laporan
-Fp11 CORS:   wildcard * tanpa cred bukan high, reflect tanpa cred = low (bukan high)
-Fp12 REDIR:  redirect loop vs truncated 5 hop harus dibedakan
-Fp13 RDAP:   RDAP timeout/__error__ harus info+unconfirmed, bukan medium
-Fp14 AV:     intel_sync --verify delta actual<manifest harus terdeteksi av_deletion
-Fp15 NUCLEI: matcher-status:false kedua varian + empty JSONL bukan finding
-Fp16 PWACC:  autocomplete="current-password" pada form login BUKAN risiko
-             (nilai yang benar menurut HTML spec — dipastikan
-             live pada scan lapangan 2026-10-17)
+Fp1  banner: "owa" must not hit the substring "reflowApp" (live 2026-10-06)
+Fp2  email:  "No DMARC subdomain" must not be medium when the org domain
+             sets sp=reject (RFC 7489 inheritance, live 2026-10-06)
+Fp3  email:  a _dmarc node with a CNAME must not trigger "No DMARC"
+Fp4  banner: an http:// host must not trigger the "No HSTS on https host" lead
+Fp5  nuclei: matcher-status=false must not become a finding
+Fp6  email:  a revoked DKIM key (empty p=) is not an "Active DKIM sender"
+             (found during the FAO review 2026-10-07)
+Fp7  FAO:    two rows from the same tool are not a quorum (must not upgrade)
+Fp8  FAO:    an L0 inventory row must not be raised to a vulnerability
+Fp9  intel:  a skipped sync (fresh TTL) is still recorded, not silently empty
+Fp10 FAO:    identical ids are merged, not duplicated in the report
+Fp11 CORS:   wildcard * without creds is not high, reflect without creds = low (not high)
+Fp12 REDIR:  a redirect loop vs truncated at 5 hops must be distinguished
+Fp13 RDAP:   an RDAP timeout/__error__ must be info+unconfirmed, not medium
+Fp14 AV:     intel_sync --verify delta actual<manifest must be detected as av_deletion
+Fp15 NUCLEI: both matcher-status:false variants + empty JSONL are not findings
+Fp16 PWACC:  autocomplete="current-password" on a login form is NOT a risk
+             (the correct value per the HTML spec — confirmed
+             live in the field scan 2026-10-17)
 """
 from __future__ import annotations
 
@@ -65,7 +65,7 @@ class TestFpBanner(unittest.TestCase):
                            {"status": 200, "headers": {}, "body": "ok"})
         self.assertFalse(
             any(r["title"].startswith("No HSTS on https") for r in rows),
-            "host http tidak boleh kena lead HSTS https")
+            "an http host must not get the https HSTS lead")
 
 
 class TestFpEmail(unittest.TestCase):
@@ -86,7 +86,7 @@ class TestFpEmail(unittest.TestCase):
     def test_fp3_dmarc_cname_node_not_no_dmarc(self):
         with patch.object(ess, "doh", mock_doh({
             self.APEX: [(16, '"v=spf1 -all"')],
-            f"_dmarc.{self.APEX}": [(5, "dmarc.other.example")],  # CNAME saja
+            f"_dmarc.{self.APEX}": [(5, "dmarc.other.example")],  # CNAME only
         }), patch.object(ess, "doh_doc", lambda *a, **k: None)):
             rows, _gets = ess.audit(self.APEX, mta_sts=False)
         dmarc_rows = [r for r in rows if "DMARC" in r["title"]]
@@ -102,7 +102,7 @@ class TestFpEmail(unittest.TestCase):
         }), patch.object(ess, "doh_doc", lambda *a, **k: None)):
             rows, _gets = ess.audit(self.APEX, mta_sts=False)
         active = [r for r in rows if "Active DKIM" in r["title"]]
-        self.assertEqual(len(active), 1, "hanya kunci ber-material")
+        self.assertEqual(len(active), 1, "only the key with material")
         self.assertIn("s1", active[0]["title"])
         self.assertNotIn("k1", active[0]["title"])
 
@@ -115,18 +115,18 @@ class TestFpNuclei(unittest.TestCase):
         self.assertEqual(nr.to_findings(rows), [])
 
     def test_fp15_matcher_false_string_and_empty(self):
-        # Fp15: varian matcher-status sebagai string "false" dan JSONL kosong
+        # Fp15: matcher-status variant as the string "false" and an empty JSONL
         rows, _ = nr.parse_jsonl(
             '{"template-id":"y","info":{"name":"Y","severity":"medium"},'
             '"matcher-status":false}\n'
             '{"template-id":"z","info":{"name":"Z","severity":"low"},'
             '"matched-at":"http://x"}\n')
-        # hanya yang matched-at valid yang lolos, tapi matcher-status:false harus 0
-        # parse_jsonl mengembalikan raw, to_findings yang filter
+        # only the valid matched-at gets through, but matcher-status:false must be 0
+        # parse_jsonl returns raw rows, to_findings does the filtering
         findings = nr.to_findings(rows)
-        # z tanpa matcher-status tapi ada matched-at => bisa jadi finding, tapi y harus tidak
+        # z has no matcher-status but has matched-at => may be a finding, but y must not
         self.assertTrue(all("y" not in f.get("title","").lower() for f in findings))
-        # JSONL kosong => 0 finding
+        # empty JSONL => 0 findings
         self.assertEqual(nr.to_findings(nr.parse_jsonl("")[0]), [])
         self.assertEqual(nr.to_findings(nr.parse_jsonl("\n\n")[0]), [])
 
@@ -137,7 +137,7 @@ class TestFpFao(unittest.TestCase):
         exe_name = "secai.exe" if sys.platform == "win32" else "secai"
         if not (ROOT / "core-rs/target/release" / exe_name).exists():
             raise unittest.SkipTest(
-                "binary core belum dibangun: cargo build --release "
+                "binary core not built yet: cargo build --release "
                 "--manifest-path core-rs/Cargo.toml")
 
     def _scan(self, skills):
@@ -159,7 +159,7 @@ class TestFpFao(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         doc = json.loads((out / "findings.json").read_text(encoding="utf-8"))
         f = doc["findings"][0]
-        self.assertNotIn("quorum", f, "satu tool = bukan sumber independen")
+        self.assertNotIn("quorum", f, "one tool = not independent sources")
         import shutil
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -171,7 +171,7 @@ class TestFpFao(unittest.TestCase):
         r, out, tmp = self._scan(skills)
         self.assertEqual(r.returncode, 0, r.stderr)
         doc = json.loads((out / "findings.json").read_text(encoding="utf-8"))
-        self.assertEqual(len(doc["findings"]), 1, "id identik = satu temuan")
+        self.assertEqual(len(doc["findings"]), 1, "identical id = one finding")
         self.assertEqual(doc["findings"][0]["dup_count"], 2)
         import shutil
         shutil.rmtree(tmp, ignore_errors=True)
@@ -196,12 +196,12 @@ class TestFpIntelSync(unittest.TestCase):
         isl.MANIFEST = isl.INTEL / "manifest.json"
         try:
             fresh = {"version": "abc", "template_count": 100,
-                     "synced_at": time.time()}  # TTL segar
+                     "synced_at": time.time()}  # fresh TTL
             isl.MANIFEST.write_text(json.dumps(
                 {"components": {"nuclei-templates": fresh}, "history": []}),
                 encoding="utf-8")
-            r = isl.sync_nuclei_templates()  # tanpa force
-            self.assertTrue(r.get("skipped"), "TTL segar harus dilewati")
+            r = isl.sync_nuclei_templates()  # without force
+            self.assertTrue(r.get("skipped"), "a fresh TTL must be skipped")
             self.assertEqual(r["prev"]["template_count"], 100)
             out = Path(tmp.name) / "intel.json"
             sys.argv = ["intel_sync.py", "--components", "nuclei-templates",
@@ -226,7 +226,7 @@ class TestFpIntelSync(unittest.TestCase):
         isl.INTEL = Path(tmp.name)
         isl.MANIFEST = isl.INTEL / "manifest.json"
         try:
-            # buat manifest dengan count 10 tapi file 0 => AV delete
+            # write a manifest with count 10 but 0 files => AV delete
             manifest = {
                 "components": {
                     "nuclei-templates": {"version": "abc", "template_count": 10, "synced_at": time.time()},
@@ -235,18 +235,18 @@ class TestFpIntelSync(unittest.TestCase):
                 "history": []
             }
             isl.MANIFEST.write_text(json.dumps(manifest), encoding="utf-8")
-            # buat folder kosong (actual 0)
+            # create an empty folder (actual 0)
             (isl.INTEL / "nuclei-templates").mkdir(parents=True, exist_ok=True)
             (isl.INTEL / "kev.json").write_text(json.dumps({"vulnerabilities": []}), encoding="utf-8")
             rc = isl.verify_counts({"nuclei-templates", "kev"})
-            self.assertEqual(rc, 2, "mismatch harus exit 2")
+            self.assertEqual(rc, 2, "a mismatch must exit 2")
         finally:
             isl.INTEL, isl.MANIFEST = old_intel, old_manifest
             tmp.cleanup()
 
 
 class TestFpCors(unittest.TestCase):
-    """Fp11: CORS wildcard tanpa cred bukan high, reflect tanpa cred = low bukan high."""
+    """Fp11: CORS wildcard without creds is not high, reflect without creds = low, not high."""
 
     def test_fp11_wildcard_not_high(self):
         res = {"status": 200, "headers": {"access-control-allow-origin": "*", "access-control-allow-credentials": "false"}}
@@ -258,7 +258,7 @@ class TestFpCors(unittest.TestCase):
     def test_fp11_reflect_without_cred_is_low_not_high(self):
         res = {"status": 200, "headers": {"access-control-allow-origin": "https://evil-probe.example", "access-control-allow-credentials": "false"}}
         rows, _ = cors.audit("https://lab.id/api", res)
-        # harus low, bukan high
+        # must be low, not high
         target = [r for r in rows if "no credentials" in r["title"]]
         self.assertEqual(len(target), 1)
         self.assertEqual(target[0]["severity"], "low")
@@ -272,7 +272,7 @@ class TestFpCors(unittest.TestCase):
 
 
 class TestFpRedirect(unittest.TestCase):
-    """Fp12: redirect loop vs truncated harus dibedakan."""
+    """Fp12: a redirect loop vs truncated must be distinguished."""
 
     def test_fp12_loop_detected(self):
         res = {"hops": [
@@ -301,7 +301,7 @@ class TestFpRedirect(unittest.TestCase):
 
 
 class TestFpRdap(unittest.TestCase):
-    """Fp13: RDAP timeout/__error__ harus info+unconfirmed verdict 1, bukan medium/high."""
+    """Fp13: an RDAP timeout/__error__ must be info+unconfirmed verdict 1, not medium/high."""
 
     def test_fp13_rdap_error_is_info_unconfirmed(self):
         doc = {"__error__": "TimeoutError: timed out"}
@@ -317,7 +317,7 @@ class TestFpRdap(unittest.TestCase):
         iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 86400*90))
         doc = {"events": [{"eventAction": "expiration", "eventDate": iso}], "status": ["client transferProhibited"], "nameservers": [{"ldhName": "ns1.example.id"}]}
         rows, _ = rd.audit("example.id", doc)
-        # harus ada AMAN transfer-locked + SURFACE inventory
+        # there must be a CLEAR transfer-locked row + SURFACE inventory
         self.assertTrue(any(r["category"] == "CLEAR" for r in rows))
         self.assertTrue(any(r["category"] == "SURFACE" for r in rows))
 
@@ -329,9 +329,9 @@ class TestFpPasswordAutocomplete(unittest.TestCase):
                 'autocomplete="current-password" required>')
         rows, _ = pwac.audit("https://lab.local/", html)
         self.assertEqual(rows[0]["verdict"], 0,
-                         'autocomplete="current-password" = nilai yang benar '
-                         'untuk form login, bukan lead')
-        # tanpa atribut tetap lead
+                         'autocomplete="current-password" = the correct value '
+                         'for a login form, not a lead')
+        # without the attribute it is still a lead
         rows2, _ = pwac.audit("https://lab.local/",
                               '<input type="password" name="p">')
         self.assertEqual(rows2[0]["verdict"], 1)

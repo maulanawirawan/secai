@@ -1,4 +1,4 @@
-"""Zero network — test campaign_correlate (skor korelasi kampanye berbobot).
+"""Zero network — test campaign_correlate (weighted campaign correlation score).
 """
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ def ev(eid, t, **kw):
 
 
 def evs(*raw):
-    """Bangun event berbentuk loaded (t0/dst) via load_events, dari JSON."""
+    """Build a loaded-shaped event (t0/etc.) via load_events, from JSON."""
     import tempfile
     f = Path(tempfile.mkdtemp()) / "ev.json"
     f.write_text(json.dumps(list(raw)), encoding="utf-8")
@@ -35,21 +35,21 @@ def corr(*raw):
 
 
 class TestScoring(unittest.TestCase):
-    """Zero network — mesin skor & ambang."""
+    """Zero network — scoring engine & thresholds."""
 
     def test_high_all_pivots(self):
         events_raw = [
             ev("A", "2026-09-01T09:00:00Z", ips=["185.220.1.5"],
                hashes=["deadbeef"], ttps=["T1566.001", "T1059"],
-               sector="finansial"),
+               sector="financial"),
             ev("B", "2026-09-02T08:00:00Z", ips=["185.220.1.5"],
                hashes=["deadbeef"], ttps=["T1566.001", "T1059"],
-               sector="finansial"),
+               sector="financial"),
         ]
         pairs = cc.correlate(evs(*events_raw), cc._load_cdn(None))
         self.assertEqual(len(pairs), 1)
         p = pairs[0]
-        # infra 40 (IP unik di kedua sisi, bukan privat/CDN) + cap 35 +
+        # infra 40 (IPs unique to both sides, not private/CDN) + cap 35 +
         # temporal 15 + victim 10 = 100
         self.assertEqual(p["score"], 100.0)
         self.assertEqual(p["verdict"], "HIGH")
@@ -73,7 +73,7 @@ class TestScoring(unittest.TestCase):
         self.assertEqual(p["verdict"], "LOW")
 
     def test_same_ttp_without_recycling_guard(self):
-        # overlap kapabilitas -> bukan temporal-murni, guard tidak menyala
+        # capability overlap -> not purely temporal, the guard stays off
         events_raw = [
             ev("A", "2026-09-01T09:00:00Z", ttps=["T1105"]),
             ev("B", "2026-09-02T09:00:00Z", ttps=["T1105"]),
@@ -97,12 +97,12 @@ class TestScoring(unittest.TestCase):
             ev("B", "2026-09-02T18:00:00Z", ips=["198.51.100.9"]),
         ]
         p = corr(*events_raw)[0]
-        # gap 33 jam - window 48 -> efektif 0 -> temporal penuh
+        # 33 h gap - 48 h window -> effectively 0 -> full temporal score
         self.assertEqual(p["pivots"]["temporal"], cc.W_TEMP)
 
 
 class TestGuards(unittest.TestCase):
-    """Zero network — penjaga false-positive."""
+    """Zero network — false-positive guards."""
 
     def test_private_ip_pruned(self):
         events_raw = [
@@ -111,10 +111,10 @@ class TestGuards(unittest.TestCase):
         ]
         p = corr(*events_raw)[0]
         self.assertAlmostEqual(p["pivots"]["infra"], cc.W_INFRA * cc.GUARD_SHARED)
-        self.assertTrue(any("privat" in r for r in p["reasons"]))
+        self.assertTrue(any("private" in r for r in p["reasons"]))
 
     def test_ip_cdn_pruned(self):
-        # 104.16.132.229 = alamat Cloudflare nyata, dalam rentang default
+        # 104.16.132.229 = a real Cloudflare address, in the default range
         events_raw = [
             ev("A", "2026-09-01T09:00:00Z", ips=["104.16.132.229"]),
             ev("B", "2026-09-02T09:00:00Z", ips=["104.16.132.229"]),
@@ -129,23 +129,23 @@ class TestGuards(unittest.TestCase):
         # CIDR custom via tmp file
         import tempfile
         f = Path(tempfile.mkdtemp()) / "cdn.txt"
-        f.write_text("# komentar\n198.51.100.0/24\n", encoding="utf-8")
+        f.write_text("# comment\n198.51.100.0/24\n", encoding="utf-8")
         nets2 = cc._load_cdn(f)
         self.assertTrue(any(str(n) == "198.51.100.0/24" for n in nets2))
 
     def test_cdn_file_cidr_broken(self):
         import tempfile
         f = Path(tempfile.mkdtemp()) / "cdn.txt"
-        f.write_text("bukan-cidr\n", encoding="utf-8")
+        f.write_text("not-a-cidr\n", encoding="utf-8")
         with self.assertRaises(ValueError):
             cc._load_cdn(f)
 
     def test_invalid_ip(self):
-        self.assertEqual(cc._ip_flags("bukan-ip", cc._load_cdn(None)), (False, False))
+        self.assertEqual(cc._ip_flags("not-an-ip", cc._load_cdn(None)), (False, False))
 
 
 class TestFailClosed(unittest.TestCase):
-    """Zero network — event tak valid tidak pernah dihitung bersih."""
+    """Zero network — invalid events are never counted as clean."""
 
     def test_event_without_id(self):
         events, leads = cc.load_events(Path(self._write([{"ips": ["1.2.3.4"]}])) )
@@ -156,24 +156,24 @@ class TestFailClosed(unittest.TestCase):
 
     def test_broken_time(self):
         events, leads = cc.load_events(
-            Path(self._write([{"id": "E1", "time": "bukan-waktu"}])))
+            Path(self._write([{"id": "E1", "time": "not-a-time"}])))
         self.assertEqual(len(events), 0)
         self.assertEqual(leads[0]["message"].startswith("event E1"), True)
 
     def test_root_not_a_list(self):
         import tempfile
         f = Path(tempfile.mkdtemp()) / "x.json"
-        f.write_text('{"bukan": "list"}', encoding="utf-8")
+        f.write_text('{"not": "list"}', encoding="utf-8")
         with self.assertRaises(ValueError):
             cc.load_events(f)
 
     def test_list_field_safe(self):
-        # field non-string/non-list tidak meledak: difilter ketat
+        # non-string/non-list fields do not blow up: strictly filtered
         events, _ = cc.load_events(Path(self._write(
             [{"id": "E1", "time": "2026-09-01T09:00:00Z",
               "ips": ["1.2.3.4", 42, "", None], "ttps": "T1566"}])))
         self.assertEqual(events[0]["ips"], ["1.2.3.4"])
-        self.assertEqual(events[0]["ttps"], [])  # non-list -> kosong (fail-safe)
+        self.assertEqual(events[0]["ttps"], [])  # non-list -> empty (fail-safe)
 
     def _write(self, data) -> str:
         import tempfile
@@ -200,11 +200,11 @@ class TestCLI(unittest.TestCase):
         self.assertEqual(self._run(["--source", str(f)]), 0)
 
     def test_exit_lead_unparsed(self):
-        f = self._tmp([{"id": "E1", "time": "rusak"}])
+        f = self._tmp([{"id": "E1", "time": "broken"}])
         self.assertEqual(self._run(["--source", str(f)]), 1)
 
     def test_exit_input_error(self):
-        self.assertEqual(self._run(["--source", "T:/tidak/ada.json"]), 2)
+        self.assertEqual(self._run(["--source", "T:/missing/none.json"]), 2)
         f = self._tmp({"x": 1})
         self.assertEqual(self._run(["--source", str(f)]), 2)
 
@@ -219,7 +219,7 @@ class TestCLI(unittest.TestCase):
                                     "--min-score", "45"]), 0)
         data = json.loads(jf.read_text(encoding="utf-8"))
         self.assertEqual(data["schema"], "secai.campaign-correlate/1")
-        self.assertEqual(data["summary"]["pairs"], 1)  # hanya A-B MEDIUM
+        self.assertEqual(data["summary"]["pairs"], 1)  # only A-B MEDIUM
         self.assertEqual(data["pairs"][0]["verdict"], "MEDIUM")
 
 

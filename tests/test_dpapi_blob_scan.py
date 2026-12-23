@@ -1,7 +1,7 @@
-"""Zero network — test dpapi_blob_scan (inventarisasi blob DPAPI).
+"""Zero network — test dpapi_blob_scan (DPAPI blob inventory).
 
-Blob sintetis dibangun in-memory sesuai struktur MS-DPAPI publik.
-Tidak ada dekripsi, tidak ada jaringan — semata parse struktur.
+Synthetic blobs are built in memory from the public MS-DPAPI structure.
+No decryption, no network — structure parsing only.
 """
 from __future__ import annotations
 
@@ -50,10 +50,10 @@ class TestGuid(unittest.TestCase):
 
 
 class TestParseBlob(unittest.TestCase):
-    """Zero network — parser struktur fail-closed."""
+    """Zero network — the structure parser is fail-closed."""
 
     def test_blob_valid(self):
-        b = db.parse_blob(make_blob() + b"junk-ekstra", 0)
+        b = db.parse_blob(make_blob() + b"junk-extra", 0)
         self.assertIsNotNone(b)
         self.assertEqual(b["masterkey_guid"], "11111111-1111-1111-1111-111111111111")
         self.assertEqual(b["alg_name"], "CALG_AES_256")
@@ -84,7 +84,7 @@ class TestParseBlob(unittest.TestCase):
 
     def test_description_unreasonable_rejected(self):
         raw = bytearray(make_blob())
-        # perbesar dlen melebihi batas -> malformed, bukan crash
+        # grow dlen beyond the limit -> malformed, not a crash
         dlen_off = 20 + 4 + 16 + 4
         struct.pack_into("<I", raw, dlen_off, 99999)
         b = db.parse_blob(bytes(raw), 0)
@@ -92,18 +92,18 @@ class TestParseBlob(unittest.TestCase):
 
 
 class TestScanBuffer(unittest.TestCase):
-    """Zero network — pencarian multi-blob + skip overlap."""
+    """Zero network — multi-blob search + overlap skipping."""
 
     def test_two_blobs(self):
-        buf = b"\x00" * 10 + make_blob(description="satu") + b"\xff" * 7 \
-            + make_blob(description="dua", alg=0x6801)
+        buf = b"\x00" * 10 + make_blob(description="one") + b"\xff" * 7 \
+            + make_blob(description="two", alg=0x6801)
         blobs = db.scan_buffer(buf)
         self.assertEqual(len(blobs), 2)
-        self.assertEqual([b["description"] for b in blobs], ["satu", "dua"])
+        self.assertEqual([b["description"] for b in blobs], ["one", "two"])
         self.assertEqual(blobs[1]["lead"], ["weak-alg"])
 
     def test_empty_buffer(self):
-        self.assertEqual(db.scan_buffer(b"teks biasa tanpa blob"), [])
+        self.assertEqual(db.scan_buffer(b"plain text without a blob"), [])
 
 
 class TestScanPathCli(unittest.TestCase):
@@ -125,12 +125,12 @@ class TestScanPathCli(unittest.TestCase):
             self.assertEqual(r["blobs_found"], 2)  # bounded max_files=2
 
     def test_cli_path_missing_exit2(self):
-        self.assertEqual(db.main(["--path", "TIDAK-ADA-xyz-99"]), 2)
+        self.assertEqual(db.main(["--path", "MISSING-xyz-99"]), 2)
 
     def test_cli_file_without_blob_honest_layer(self):
         with tempfile.TemporaryDirectory() as td:
             p = Path(td) / "plain.txt"
-            p.write_bytes(b"hanya teks")
+            p.write_bytes(b"text only")
             rc = db.main(["--path", str(p), "--out", str(Path(td) / "o.json")])
             self.assertEqual(rc, 0)
             import json

@@ -1,4 +1,4 @@
-"""Zero network — test diff_risk_scan (#0026, pindai diff perubahan risiko)."""
+"""Zero network — test diff_risk_scan (#0026, scans a diff for risky changes)."""
 from __future__ import annotations
 
 import json
@@ -20,9 +20,9 @@ DIFF_SAMPLE = """diff --git a/app/api.py b/app/api.py
 @@ -10,6 +10,9 @@ def client():
  def fetch():
 -    return requests.get(url)
-+    # komentar: konteks
++    # comment: context
 +    return requests.get(url, verify=False)
-+    print("debug baru")
++    print("new debug")
  
  def call():
      pass
@@ -47,7 +47,7 @@ class TestParse(unittest.TestCase):
         files = drs.parse_unified_diff(DIFF_SAMPLE)
         self.assertEqual(len(files), 3)
         self.assertEqual(files[0]["file"], "app/api.py")
-        # +verify=False di line 13-ish; komentar juga termasuk added
+        # +verify=False on line 13-ish; comments also count as added
         self.assertTrue(any("verify=False" in t for _, t in files[0]["added"]))
 
 
@@ -60,7 +60,7 @@ class TestScan(unittest.TestCase):
             cats[f["category"]] = cats.get(f["category"], 0) + 1
         self.assertIn("protection-disabled", cats)
         self.assertIn("debug-statement", cats)
-        self.assertIn("secret-strong", cats)  # dari file tests/ tapi AKIA kuat
+        self.assertIn("secret-strong", cats)  # from a tests/ file but the AKIA is strong
 
     def test_secret_in_test_file_downgraded_low(self):
         files = drs.parse_unified_diff(DIFF_SAMPLE)
@@ -82,7 +82,7 @@ class TestScan(unittest.TestCase):
         diff = ("diff --git a/app/api.py b/app/api.py\n"
                 "--- a/app/api.py\n+++ b/app/api.py\n"
                 "@@ -1,2 +1,3 @@\n"
-                "+    # verify=False hanya catatan\n"
+                "+    # verify=False is only a note\n"
                 "+    return requests.get(url)\n")
         res = drs.scan_diff_files(drs.parse_unified_diff(diff))
         self.assertNotIn("protection-disabled", {f["category"] for f in res})
@@ -106,7 +106,7 @@ class TestScan(unittest.TestCase):
 
 
 class TestGitRange(unittest.TestCase):
-    """Repo git lokal sementara — subprocess git lokal saja, zero network."""
+    """Temporary local git repo — local git subprocesses only, zero network."""
 
     def test_git_range_runs(self):
         tmp = Path(tempfile.mkdtemp())

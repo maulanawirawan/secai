@@ -1,4 +1,4 @@
-"""Zero network — test web_log_intrusion (analisis access log, fail-closed)."""
+"""Zero network — test web_log_intrusion (access log analysis, fail-closed)."""
 from __future__ import annotations
 
 import json
@@ -52,18 +52,18 @@ class TestParse(unittest.TestCase):
         self.assertEqual(p["ts"].isoformat(), "2024-02-02T01:00:01")
 
     def test_junk_line_none(self):
-        self.assertIsNone(wli.parse_line("bukan log sama sekali"))
+        self.assertIsNone(wli.parse_line("not a log at all"))
         self.assertIsNone(wli.parse_line(""))
 
     def test_unknown_timestamp_still_parses(self):
         p = wli.parse_line(
-            '1.2.3.4 - - [bukan-timestamp] "GET / HTTP/1.1" 200 10')
+            '1.2.3.4 - - [not-a-timestamp] "GET / HTTP/1.1" 200 10')
         self.assertIsNotNone(p)
         self.assertIsNone(p["ts"])
 
 
 class TestSignature(unittest.TestCase):
-    """Aturan signature: SQLi/LFI/traversal/XSS/UA scanner."""
+    """Signature rules: SQLi/LFI/traversal/XSS/UA scanner."""
 
     def _analyze_lines(self, lines: list[str]) -> dict:
         return wli.analyze(_write_log(lines))
@@ -141,7 +141,7 @@ class TestSignature(unittest.TestCase):
 
 
 class TestBruteForce(unittest.TestCase):
-    """Hitungan brute force deterministik dari timestamp."""
+    """Deterministic brute-force counting from the timestamps."""
 
     def test_50_login_posts_in_5_minutes(self):
         base = "2024-01-15T10:30:00Z"
@@ -165,7 +165,7 @@ class TestBruteForce(unittest.TestCase):
         t0 = datetime(2024, 1, 15, 10, 30, 0)
         lines = []
         for i in range(60):
-            t = t0 + timedelta(minutes=i)  # 1 request/menit, 60 menit
+            t = t0 + timedelta(minutes=i)  # 1 request/minute, 60 minutes
             lines.append(
                 f'8.8.8.8 - - [{t.strftime("%d/%b/%Y:%H:%M:%S")} +0000] '
                 f'"POST /login HTTP/1.1" 401 100 "-" "Mozilla/5.0"')
@@ -201,7 +201,7 @@ class TestBruteForce(unittest.TestCase):
 
 
 class TestFailClosed(unittest.TestCase):
-    """Fail-closed: file kosong / format tak dikenal / baris unparsed."""
+    """Fail-closed: empty file / unknown format / unparsed lines."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -222,7 +222,7 @@ class TestFailClosed(unittest.TestCase):
 
     def test_format_unknown_error(self):
         p = self._path("junk.log")
-        p.write_text("satu\ndua\ntiga\n", encoding="utf-8")
+        p.write_text("one\ntwo\nthree\n", encoding="utf-8")
         with self.assertRaises(ValueError):
             wli.analyze(p)
 
@@ -230,7 +230,7 @@ class TestFailClosed(unittest.TestCase):
         p = _write_log([
             '1.2.3.4 - - [15/Jan/2024:10:30:00 +0000] "GET / HTTP/1.1" '
             '200 10',
-            "BARIS RUSAK TANPA FORMAT",
+            "BROKEN LINE WITHOUT A FORMAT",
         ])
         r = wli.analyze(p)
         self.assertEqual(r["lines_total"], 2)

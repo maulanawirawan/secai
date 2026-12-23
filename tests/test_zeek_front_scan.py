@@ -1,8 +1,8 @@
-"""test_zeek_front_scan — deteksi domain fronting SNI-vs-Host (#0545),
+"""test_zeek_front_scan — SNI-vs-Host domain fronting detection (#0545),
 zero network.
 
-Fixture = http.log + ssl.log Zeek sintetis (TSV #fields dan JSONL).
-Pembagian ranah diuji: conn.log beacon = zeek_beacon_scan (B13),
+Fixture = synthetic Zeek http.log + ssl.log (TSV #fields and JSONL).
+The domain split is tested: conn.log beacon = zeek_beacon_scan (B13),
 smb/dce = zeek_lateral_scan (B15), dns = dns_log_triage (B07).
 """
 from __future__ import annotations
@@ -54,7 +54,7 @@ def _findings(out, check):
     return [x for x in out["findings"] if x["check"] == check]
 
 
-# ------------------------------------------------------- deteksi inti
+# ------------------------------------------------------- core detection
 def test_sni_host_mismatch(tmp_path):
     _tsv(tmp_path / "http.log", HTTP_FIELDS, [
         {"uid": "C1", "host": "evil.example.net", "method": "POST",
@@ -102,7 +102,7 @@ def test_missing_host_or_sni_skipped_counted(tmp_path):
     assert out["stats"]["matched_uid"] == 0
 
 
-# ------------------------------------------------------- agregasi
+# ------------------------------------------------------- aggregation
 def test_fronting_source_summary(tmp_path):
     http_rows = [
         {"uid": f"C{i}", "host": f"e{i}.example.net", "method": "POST",

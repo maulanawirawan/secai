@@ -1,15 +1,15 @@
-"""Guard kontrak skill (F19) — dua kelas drift yang membuat tools/ telat.
+"""Skill contract guard (F19) — two drift classes that broke tools/ late.
 
-Latar: verify_findings crash di 11 program karena
-email_sender_surface.audit() berubah di F18. Pelajarannya dua:
-  1. RETURN SHAPE: semua skill mengembalikan (rows, meta) tuple —
-     skill yang balikin list telanjang akan membuat pemanggil
-     `rows, _ = mod.audit(...)` meledak. Dikunci sebagai kontrak.
-  2. ARITY: pemanggilan mod.audit(...) di tools/ dicek terhadap
-     signature audit() modul skill via inspect.signature.bind()
-     (dummy None — bind hanya cek arity/nama, bukan tipe).
+Background: verify_findings crashed on 11 programs because
+email_sender_surface.audit() changed in F18. Two lessons:
+  1. RETURN SHAPE: every skill returns a (rows, meta) tuple —
+     a skill that returns a bare list makes a caller doing
+     `rows, _ = mod.audit(...)` blow up. Locked in as a contract.
+  2. ARITY: mod.audit(...) calls in tools/ are checked against the
+     audit() signature of the skill module via inspect.signature.bind()
+     (dummy None — bind only checks arity/names, not types).
 
-Statis via AST — nol eksekusi kode tools, zero network.
+Static via AST — zero execution of tools code, zero network.
 """
 from __future__ import annotations
 
@@ -41,8 +41,8 @@ def _audit_fn_nodes(tree: ast.Module):
 
 
 def _collect_audit_calls(source: str):
-    """Yield (module_name_dari_alias, func_name, call_node) untuk semua
-    panggilan <alias>.<func>(...) di satu file Python."""
+    """Yield (module_name_of_the_alias, func_name, call_node) for every
+    <alias>.<func>(...) call in one Python file."""
     tree = ast.parse(source)
     aliases: dict[str, str] = {}
     for node in ast.walk(tree):
@@ -63,7 +63,7 @@ def _collect_audit_calls(source: str):
 
 
 class AuditReturnShapeContractTest(unittest.TestCase):
-    """Kontrak: audit() skill selalu balikin (rows, meta) — 2-tuple."""
+    """Contract: a skill's audit() always returns (rows, meta) — a 2-tuple."""
 
     def test_every_skill_audit_returns_rows_meta_tuple(self):
         bad = []
@@ -72,23 +72,23 @@ class AuditReturnShapeContractTest(unittest.TestCase):
             if fn is None:
                 continue
             src = pathlib.Path(ROOT / "skills" / fname).read_text(
-                encoding="utf-8-sig")  # tahan BOM
+                encoding="utf-8-sig")  # tolerate a BOM
             tree = ast.parse(src)
             for node in _audit_fn_nodes(tree):
                 rets = [n for n in ast.walk(node)
                         if isinstance(n, ast.Return)]
                 if not rets:
-                    bad.append(f"{fname}: audit() tanpa return")
+                    bad.append(f"{fname}: audit() without a return")
                     continue
                 for r in rets:
                     ok = (isinstance(r.value, ast.Tuple)
                           and len(r.value.elts) == 2)
                     if not ok:
                         bad.append(
-                            f"{fname}:{r.lineno}: audit() return bukan "
+                            f"{fname}:{r.lineno}: audit() return is not a "
                             "(rows, meta) 2-tuple")
         self.assertEqual(bad, [],
-                         "kontrak return audit() dilanggar:\n"
+                         "audit() return contract violated:\n"
                          + "\n".join(bad))
 
 
@@ -103,7 +103,7 @@ class ToolSkillSignatureGuardTest(unittest.TestCase):
                 try:
                     skill = importlib.import_module(mod_name)
                 except Exception:
-                    continue  # bukan modul skills (stdlib/modul tools)
+                    continue  # not a skills module (stdlib/tools module)
                 if not hasattr(skill, "audit"):
                     continue
                 sig = inspect.signature(skill.audit)
@@ -118,12 +118,12 @@ class ToolSkillSignatureGuardTest(unittest.TestCase):
                         f"{tool_path.name}:{call.lineno} {mod_name}.audit() "
                         f"— {exc}")
         self.assertEqual(errors, [],
-                         "pemanggil skill di tools/ tidak cocok dengan "
-                         "signature audit() sekarang:\n" + "\n".join(errors))
+                         "skill callers in tools/ do not match the "
+                         "current audit() signature:\n" + "\n".join(errors))
 
     def test_guard_catches_wrong_arity_call(self):
-        # bukti guard bekerja: pemanggilan tanpa argumen wajib harus
-        # terdeteksi sebagai TypeError oleh bind()
+        # proof that the guard works: a call without the required argument must
+        # be detected as a TypeError by bind()
         src = ("import rdap_whois as rd\n"
                "rd.audit()\n")
         caught = False
@@ -135,7 +135,7 @@ class ToolSkillSignatureGuardTest(unittest.TestCase):
                          **{kw.arg: None for kw in call.keywords if kw.arg})
             except TypeError:
                 caught = True
-        self.assertTrue(caught, "arity salah harus tertangkap bind()")
+        self.assertTrue(caught, "a wrong arity must be caught by bind()")
 
 
 if __name__ == "__main__":

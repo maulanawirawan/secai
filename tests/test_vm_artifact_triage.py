@@ -1,10 +1,10 @@
 """Test vm_artifact_triage — ZERO network, dump mocked.
 
 Contracts locked in:
-  - dump dropper dgn cek anti-VM (proses guest + hypervisor brand + MAC
-    prefix + tool analisis) terskor high;
-  - zero-FP: script deploy normal tanpa artefak -> 0 sinyal, clean;
-  - tiap sinyal deterministik (vm-process/vm-driver/vm-registry/
+  - a dropper dump with anti-VM checks (guest processes + hypervisor brand + MAC
+    prefix + analysis tools) scores high;
+  - zero-FP: a normal deploy script without artifacts -> 0 signals, clean;
+  - every signal is deterministic (vm-process/vm-driver/vm-registry/
     hypervisor-brand/mac-prefix-check/analysis-tool/sandbox-path);
   - fail-closed: dump < 32 char -> exit 2 via main; missing file -> 2.
 """
@@ -89,12 +89,12 @@ class VmArtifactTriageTest(unittest.TestCase):
     def test_fail_closed_short_dump(self):
         with tempfile.TemporaryDirectory() as td:
             src = Path(td) / "in.txt"
-            src.write_text("pendek\n", encoding="utf-8")
+            src.write_text("short\n", encoding="utf-8")
             rc = va.main(["--file", str(src)])
             self.assertEqual(rc, 2)
 
     def test_fail_closed_missing_file(self):
-        rc = va.main(["--file", str(Path("tidak/ada/str.txt"))])
+        rc = va.main(["--file", str(Path("no/such/str.txt"))])
         self.assertEqual(rc, 2)
 
     def test_stdout_json_valid(self):

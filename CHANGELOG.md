@@ -13,9 +13,9 @@ as the compatibility signal.
   read in English. The translations stay: `README.zh.md`, `README.es.md`
   and the Indonesian sections of `docs/INSTALL.md` and `CONTRIBUTING.md`.
   Indonesian words that detection relies on (lure words in
-  `qr_vcard_triage`, "already registered" replies in
-  `exploit_playbooks`) also stay. Comments in the test files are being
-  translated separately.
+  `qr_vcard_triage` and `doc_beacon_triage`, "already registered"
+  replies in `exploit_playbooks`) also stay, with their test samples.
+  Comments, names and fixtures in the test files are English too.
 - **Breaking for scripts that read the output.** Labels, check ids and
   JSON keys that were Indonesian have English names:
   - Verdict category `AMAN` is now `CLEAR`. Old reports with `AMAN` are

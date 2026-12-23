@@ -1,22 +1,22 @@
-"""Test F35 — batch 8 (penutup antrian konsolidasi): 4 playbook
+"""Test F35 — batch 8 (closes the consolidation queue): 4 playbooks
 (oauth-state, lockout-canary tier-2, session-fixation, sqli-time) +
 3 skill (api-version-surface, cloud-bucket-exposure, github-leak-check).
 
 ZERO external network (lab 127.0.0.1 + mock). Locked in:
-  - oauth-state: state arbitrer diterima + sesi terbentuk = L3 (CWE-352);
-    callback state-benar = baseline wajib; kontrol strict menerima
-    state asal -> L0; state ditegakkan -> L0;
-  - lockout-canary (tier-2, akun canary milik sendiri): login benar
-    tetap sukses setelah N gagal = L3 (CWE-307); kontrol locked ikut
-    menerima -> L0; threshold > 10 = fail-closed;
-  - session-fixation: sid paksaan tetap autentik = L3 (CWE-384);
-    baseline sid belum aktif wajib; kontrol meregenerasi; kontrol
-    ikut-menerima -> L0;
-  - sqli-time: guard FP timing ganda — 2 trial payload lambat + 2
-    baseline cepat + kontrol safe = L3 (CWE-89); delta tidak konsisten
-    -> L0; kontrol ikut tertunda -> L0;
-  - skill: inventaris L1 / AMAN L0 / unconfirmed; github-leak-check
-    tanpa token = dilewati (opt-in, nol request).
+  - oauth-state: arbitrary state accepted + session created = L3 (CWE-352);
+    a correct-state callback = mandatory baseline; strict control accepting
+    the original state -> L0; state enforced -> L0;
+  - lockout-canary (tier-2, our own canary account): the correct login
+    still succeeds after N failures = L3 (CWE-307); locked control also
+    accepts -> L0; threshold > 10 = fail-closed;
+  - session-fixation: a forced sid stays authenticated = L3 (CWE-384);
+    the baseline sid must not be active yet; the control regenerates; control
+    also accepts -> L0;
+  - sqli-time: double timing FP guard — 2 slow payload trials + 2 fast
+    baselines + safe control = L3 (CWE-89); inconsistent delta
+    -> L0; control also delayed -> L0;
+  - skill: inventory L1 / CLEAR L0 / unconfirmed; github-leak-check
+    without a token = skipped (opt-in, zero requests).
 """
 from __future__ import annotations
 
@@ -130,7 +130,7 @@ class CloudBucketTest(unittest.TestCase):
 class GithubLeakTest(unittest.TestCase):
     def test_skip_without_token(self):
         rows, meta = glc.audit("lab.example",
-                               {"skipped": "opt-in: tanpa token",
+                               {"skipped": "opt-in: no token",
                                 "items": []})
         self.assertTrue(meta["skipped"])
         self.assertEqual(rows[0]["status"], "unconfirmed")

@@ -1,4 +1,4 @@
-"""Zero network — test vuln_exception_check (register pengecualian,
+"""Zero network — test vuln_exception_check (exception register,
 fail-closed)."""
 from __future__ import annotations
 
@@ -23,13 +23,13 @@ def _ok_rec(**over) -> dict:
         "cve_id": "CVE-2026-1234",
         "finding_id": "F-77",
         "category": "remediation_delay",
-        "justification": "upgrade DB dulu sebelum patch",
-        "compensating_controls": ["WAF rule blok pola eksploit"],
+        "justification": "upgrade the DB before patching",
+        "compensating_controls": ["WAF rule blocks the exploit pattern"],
         "status": "approved",
         "requested_by": "owner@lab.local",
         "approved_by": "sec-lead@lab.local",
         "approved_at": "2026-11-01",
-        "expires_at": "2026-11-25",  # durasi 24 hari <= 30
+        "expires_at": "2026-11-25",  # duration 24 days <= 30
     }
     rec.update(over)
     return rec
@@ -49,7 +49,7 @@ class VulnExceptionCheckUnit(unittest.TestCase):
         self.assertEqual(row["state"], "expired")
 
     def test_expiring_soon_boundary(self) -> None:
-        # sisa tepat 14 hari -> expiring_soon; 15 hari -> valid
+        # exactly 14 days left -> expiring_soon; 15 days -> valid
         row, _ = vec.check_record(_ok_rec(expires_at="2026-11-22"),
                                   AS_OF_D, 14)
         self.assertEqual(row["state"], "expiring_soon")
@@ -65,18 +65,18 @@ class VulnExceptionCheckUnit(unittest.TestCase):
         self.assertEqual(row["state"], "invalid")
 
     def test_max_duration_per_category(self) -> None:
-        # no_fix 90 hari
+        # no_fix 90 days
         row, _ = vec.check_record(_ok_rec(
-            category="no-fix",  # varian ejaan dinormalkan
+            category="no-fix",  # spelling variants are normalised
             approved_at="2026-08-01", expires_at="2026-10-30"), AS_OF_D, 14)
         self.assertEqual(row["category"], "no_fix")
         self.assertEqual(row["duration_days"], 90)
-        # compensating_control 180 hari
+        # compensating_control 180 days
         row, _ = vec.check_record(_ok_rec(
             category="compensating_control",
             approved_at="2026-05-15", expires_at="2026-11-10"), AS_OF_D, 14)
         self.assertEqual(row["duration_days"], 179)
-        # false_positive: tanpa kontrol kompensasi tetap sah
+        # false_positive: still valid without compensating controls
         rec = _ok_rec(category="false_positive")
         rec.pop("compensating_controls")
         row, issues = vec.check_record(rec, AS_OF_D, 14)
@@ -107,7 +107,7 @@ class VulnExceptionCheckUnit(unittest.TestCase):
 
     def test_bad_fields_never_valid(self) -> None:
         row, issues = vec.check_record(
-            {"id": "X1", "category": "mustahil",
+            {"id": "X1", "category": "impossible",
              "justification": "", "expires_at": "31/12/2026"},
             AS_OF_D, 14)
         self.assertEqual(row["state"], "invalid")
@@ -189,10 +189,10 @@ class VulnExceptionCheckCli(unittest.TestCase):
 
     def test_input_errors_exit2(self) -> None:
         code, _, _ = self._run(["--source",
-                                str(self.dir / "tak-ada.json")])
+                                str(self.dir / "missing.json")])
         self.assertEqual(code, 2)
         bad = self.dir / "bad.json"
-        bad.write_text("[{pecah", encoding="utf-8")
+        bad.write_text("[{broken", encoding="utf-8")
         code, _, _ = self._run(["--source", str(bad)])
         self.assertEqual(code, 2)
         notlist = self.dir / "nl.json"
@@ -206,7 +206,7 @@ class VulnExceptionCheckCli(unittest.TestCase):
     def test_nonobject_record_counted_invalid(self) -> None:
         out = str(self.dir / "out.json")
         code, data, _ = self._run(
-            ["--source", str(self._src(["bukan-objek"])),
+            ["--source", str(self._src(["not-an-object"])),
              "--as-of", AS_OF], out)
         self.assertEqual(code, 0)
         self.assertEqual(data["summary"]["counts"]["invalid"], 1)

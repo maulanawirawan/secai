@@ -1,4 +1,4 @@
-"""Zero network — test yara_rule_lint (linter kualitas aturan YARA).
+"""Zero network — test yara_rule_lint (YARA rule quality linter).
 """
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ def checks(fs):
 
 
 class TestParse(unittest.TestCase):
-    """Zero network — parser fail-closed + komentar."""
+    """Zero network — fail-closed parser + comments."""
 
     def test_clean_no_findings(self):
         fs, meta = yl.lint_source(CLEAN, "clean.yar")
@@ -52,10 +52,10 @@ class TestParse(unittest.TestCase):
             yl.lint_source("rule A { strings: $a = \"abcd\" condition: $a", "x.yar")
 
     def test_comment_skipped(self):
-        src = ('// rule Palsu_Di_Komentar { strings: $x = "ab" condition: $x }\n'
-               "rule B_Komentar_Ok {\n"
+        src = ('// rule Fake_In_Comment { strings: $x = "ab" condition: $x }\n'
+               "rule B_Comment_Ok {\n"
                "    meta: note = \"x\"\n"
-               "    /* VirtualAlloc di komentar bukan string rule */\n"
+               "    /* VirtualAlloc in a comment is not a rule string */\n"
                '    strings: $a = "un1qu3" ascii\n'
                "    condition: $a\n}\n")
         fs, meta = yl.lint_source(src, "c.yar")
@@ -63,7 +63,7 @@ class TestParse(unittest.TestCase):
         self.assertEqual(meta["rules"], 1)
 
     def test_comment_inside_condition(self):
-        src = ('rule C_Kondisi_Komentar {\n'
+        src = ('rule C_Condition_Comment {\n'
                '    meta: note = "x"\n'
                '    strings: $a = "un1qu3"\n'
                "    condition: /* } */ filesize < 1MB and $a\n}\n")
@@ -78,10 +78,10 @@ class TestParse(unittest.TestCase):
         self.assertEqual(meta["rules"], 2)
 
 
-class TestCek(unittest.TestCase):
-    """Zero network — tiap cek deterministik."""
+class TestChecks(unittest.TestCase):
+    """Zero network — every check is deterministic."""
 
-    def lint1(self, body: str, header: str = "rule T_uji") -> list[dict]:
+    def lint1(self, body: str, header: str = "rule T_test") -> list[dict]:
         return yl.lint_source(f"{header} {{\n{body}\n}}\n", "t.yar")[0]
 
     def test_name_syntax(self):
@@ -92,7 +92,7 @@ class TestCek(unittest.TestCase):
 
     def test_name_without_underscore(self):
         fs = self.lint1('meta: x = "y"\nstrings: $a = "abcd"\ncondition: $a',
-                        header="rule TanpaGaris")
+                        header="rule NoUnderscore")
         self.assertIn("name-convention", checks(fs))
 
     def test_metadata_empty(self):
@@ -135,17 +135,17 @@ class TestCek(unittest.TestCase):
     def test_read_past_eof(self):
         fs = self.lint1("strings: $a = \"abcd\"\ncondition: uint32(4) == 0x1 and $a")
         self.assertIn("read-past-eof", checks(fs))
-        # dengan guard filesize -> aman
+        # with a filesize guard -> safe
         fs = self.lint1(
             'strings: $a = "abcd"\n'
             "condition: filesize > 100 and uint32(4) == 0x1 and $a")
         self.assertNotIn("read-past-eof", checks(fs))
-        # offset 0 tidak perlu guard
+        # offset 0 needs no guard
         fs = self.lint1('strings: $a = "abcd"\ncondition: uint16(0) == 0x5A4D and $a')
         self.assertNotIn("read-past-eof", checks(fs))
 
     def test_ref_string_empty(self):
-        fs = self.lint1('strings: $a = "abcd"\ncondition: $a and $hilang')
+        fs = self.lint1('strings: $a = "abcd"\ncondition: $a and $missing')
         self.assertIn("string-ref-undefined", checks(fs))
         self.assertEqual([f["severity"] for f in fs if f["check"] == "string-ref-undefined"],
                          ["high"])
@@ -156,7 +156,7 @@ class TestCek(unittest.TestCase):
 
 
 class TestMain(unittest.TestCase):
-    """Zero network — CLI, exit codes, direktori, fail-closed."""
+    """Zero network — CLI, exit codes, directory, fail-closed."""
 
     def write(self, td: Path, name: str, text: str) -> str:
         p = td / name
@@ -168,26 +168,26 @@ class TestMain(unittest.TestCase):
             td = Path(td)
             clean = self.write(td, "c.yar", CLEAN)
             self.assertEqual(yl.main(["--source", clean]), 0)
-            # medium: string pendek
+            # medium: short string
             bad = self.write(td, "b.yar",
                              'rule T_x { meta: n = "x" strings: $a = "ab" '
                              'condition: $a }\n')
             self.assertEqual(yl.main(["--source", bad]), 1)
             self.assertEqual(
                 yl.main(["--source", bad, "--fail-on", "high"]), 0)
-            # info saja: nama tanpa underscore
+            # info only: name without an underscore
             info = self.write(td, "i.yar",
-                              'rule TanpaGaris { meta: n = "x" '
+                              'rule NoUnderscore { meta: n = "x" '
                               'strings: $a = "abcd" condition: $a }\n')
             self.assertEqual(yl.main(["--source", info]), 1)
             self.assertEqual(
                 yl.main(["--source", info, "--fail-on", "medium"]), 0)
-            rusak = self.write(td, "r.yar", "rule X_x { strings: $a = ")
-            self.assertEqual(yl.main(["--source", rusak]), 1)  # unparsed lead
-            self.assertEqual(yl.main(["--source", str(td / "tak-ada.yar")]), 2)
+            broken = self.write(td, "r.yar", "rule X_x { strings: $a = ")
+            self.assertEqual(yl.main(["--source", broken]), 1)  # unparsed lead
+            self.assertEqual(yl.main(["--source", str(td / "missing.yar")]), 2)
 
     def test_one_line_rule(self):
-        """Rule inline satu baris tetap terparse utuh (bukan unparsed)."""
+        """An inline one-line rule is still parsed whole (not unparsed)."""
         fs, meta = yl.lint_source(
             'rule T_inline { meta: n = "x" strings: $a = "abcd" '
             'condition: $a }\n', "one.yar")
@@ -206,7 +206,7 @@ class TestMain(unittest.TestCase):
             td = Path(td)
             self.write(td, "a.txt", "rule A_x { strings: $a = \"ab\" condition: $a }")
             r = yl.main(["--source", str(td)])
-            self.assertEqual(r, 2)  # tidak ada file .yar -> error
+            self.assertEqual(r, 2)  # no .yar files -> error
 
     def test_json_out(self):
         with tempfile.TemporaryDirectory() as td:

@@ -3,12 +3,12 @@
 Contracts locked in:
   - host DC + hotfix 0 + boot 2020-01-01 + VM manufacturer ->
     sys-is-dc + sys-hotfix-absent + sys-vm-platform + sys-uptime-long
-    (>= 4 sinyal, high);
-  - zero-FP: workstation fisik stok dgn hotfix cukup + domain
-    WORKGROUP -> 0 sinyal clean;
-  - domain join saja -> low; hotfix thin -> low;
-  - --now eksplisit menentukan uptime (deterministik);
-  - fail-closed: teks tanpa field kunci -> exit 2; missing file -> 2.
+    (>= 4 signals, high);
+  - zero-FP: stock physical workstation with enough hotfixes + domain
+    WORKGROUP -> 0 signals clean;
+  - domain join only -> low; hotfix thin -> low;
+  - explicit --now sets the uptime (deterministic);
+  - fail-closed: text without key fields -> exit 2; missing file -> 2.
 """
 from __future__ import annotations
 
@@ -107,12 +107,12 @@ class SysteminfoTriageTest(unittest.TestCase):
             self.assertEqual(d["score"], 0)
             self.assertEqual(d["severity"], "info")
             self.assertEqual(d["clean_count"], 1)
-            # uptime 0 hari (boot 18/11/2026, now 2026-11-18)
+            # uptime 0 days (boot 18/11/2026, now 2026-11-18)
             self.assertEqual(d["fields"]["boot_age_days"], "0")
 
     def test_member_vm_thin_low_medium(self):
-        # member server + VM + hotfix thin + uptime 17 hari (di bawah
-        # ambang 30) -> 3 sinyal (dc tidak, uptime-long tidak) = high
+        # member server + VM + hotfix thin + uptime 17 days (below the
+        # threshold of 30) -> 3 signals (no dc, no uptime-long) = high
         with tempfile.TemporaryDirectory() as td:
             d = self._run(Path(td), SYS_MEMBER)
             for sig in ("sys-vm-platform", "sys-hotfix-thin",

@@ -1,9 +1,9 @@
-"""Test secai.py — papan satu pintu mode.
+"""Test secai.py — the single-entry mode board.
 
-Zero network, tanpa build Rust: runner disuntik untuk passthrough, core
-binary dipaksa None untuk jalur fallback, dan registry asli dibaca
-langsung dari disk (file repo). Yang dijamin: semua mode menunjuk file
-yang benar-benar ada, submode contrib benar, dan jalur gagal fail-closed.
+Zero network, no Rust build: a runner is injected for passthrough, the core
+binary is forced to None for the fallback path, and the real registry is read
+straight from disk (repo file). What is guaranteed: every mode points to a file
+that really exists, the contrib submodes are right, and failure paths fail closed.
 """
 from __future__ import annotations
 
@@ -28,12 +28,12 @@ class DispatchTableTest(unittest.TestCase):
             script = entry.get("script")
             if script:
                 self.assertTrue((ROOT / script).exists(),
-                                f"mode {name} menunjuk file hilang: {script}")
+                                f"mode {name} points to a missing file: {script}")
 
     def test_contrib_submode_scripts_exist(self):
         for name, (desc, script) in secai.CONTRIB_SUBMODES.items():
             self.assertTrue((ROOT / script).exists(),
-                            f"submode {name} menunjuk file hilang: {script}")
+                            f"submode {name} points to a missing file: {script}")
 
 
 class MenuTest(unittest.TestCase):
@@ -49,7 +49,7 @@ class MenuTest(unittest.TestCase):
         self.assertEqual(code, 0)
 
     def test_unknown_mode_exit_2(self):
-        err, out, code = capture_err(lambda: secai.dispatch(["ngabubulitu"]))
+        err, out, code = capture_err(lambda: secai.dispatch(["nosuchmode"]))
         self.assertEqual(code, 2)
         self.assertIn("unknown mode", err)
 
@@ -120,7 +120,7 @@ class PassthroughTest(unittest.TestCase):
 
     def test_contrib_unknown_submode_exit_2(self):
         err, _, code = capture_err(
-            lambda: secai.dispatch(["contrib", "ngabubulitu"]))
+            lambda: secai.dispatch(["contrib", "nosuchmode"]))
         self.assertEqual(code, 2)
         self.assertIn("unknown contrib submode", err)
 
@@ -140,8 +140,8 @@ class CoreFallbackTest(unittest.TestCase):
 
     def test_validate_without_build_uses_python_fallback(self):
         finding = make_finding(
-            tool="test", title="uji kontrak", severity="low",
-            description="temuan sah dari test", target_url="http://lab.local",
+            tool="test", title="contract test", severity="low",
+            description="valid finding from a test", target_url="http://lab.local",
             evidence_kind="request-response", status="confirmed",
             verdict=2, confidence=1.0)
         with tempfile_named("f.json", json.dumps(finding)) as path:
@@ -151,7 +151,7 @@ class CoreFallbackTest(unittest.TestCase):
         self.assertIn("[OK", out)
 
     def test_validate_rejects_bad_finding(self):
-        with tempfile_named("f.json", json.dumps({"title": "ngawur"})) as path:
+        with tempfile_named("f.json", json.dumps({"title": "bogus"})) as path:
             err, _, code = capture_err(
                 lambda: secai.dispatch(["validate", str(path)]))
         self.assertEqual(code, 1)
@@ -177,17 +177,17 @@ class SkillsModeTest(unittest.TestCase):
         out, code = capture(
             lambda: secai.dispatch(["skills", "--text", "cors"]))
         self.assertEqual(code, 0)
-        # tidak meledak; kalau tidak ada yang cocok tetap exit 0
+        # it does not blow up; with no match it is still exit 0
         self.assertIn("skills (", out)
 
     def test_unknown_args_rejected(self):
         err, _, code = capture_err(
-            lambda: secai.dispatch(["skills", "--ngawur"]))
+            lambda: secai.dispatch(["skills", "--bogus"]))
         self.assertEqual(code, 2)
 
 
 def tempfile_named(name, content):
-    """Contextmanager file sementara berisi konten."""
+    """Context manager for a temporary file with the given content."""
     import tempfile
     import os
     from contextlib import contextmanager

@@ -1,7 +1,7 @@
 """Zero network — test applocker_policy_audit (policy XML + CSV event).
 
-Fixture dibangun inline mengikuti struktur policy AppLocker (RuleCollection/
-EnforcementMode/FilePathCondition) dan export CSV event audit-mode ala
+Fixtures are built inline from the AppLocker policy structure (RuleCollection/
+EnforcementMode/FilePathCondition) and audit-mode event CSV exports in the style of
 Get-WinEvent ... Export-Csv. No network requests.
 """
 from __future__ import annotations
@@ -57,14 +57,14 @@ class TestPolicyChecks(unittest.TestCase):
         return findings, summary, notes
 
     def test_good_policy_clean(self):
-        """Enforced + path aman + deny LOLBin lengkap -> hanya lolbin lain."""
+        """Enforced + safe paths + full LOLBin deny -> only the other lolbins."""
         xml = _policy(_collection(RULE_SAFE + RULE_DENY_MSHTA))
         findings, summary, notes = self._audit(xml)
         checks = [f["check"] for f in findings]
         self.assertNotIn("policy-audit-mode", checks)
         self.assertNotIn("allow-user-writable", checks)
         self.assertNotIn("exe-collection-absent", checks)
-        # mshta sudah di-deny; LOLBin lain tetap dicatat (deterministik)
+        # mshta is already denied; other LOLBins are still recorded (deterministic)
         self.assertIn("lolbin-deny-missing", checks)
         self.assertEqual(summary["rules"], 2)
         self.assertTrue(any("mshta.exe" in n for n in notes))
@@ -109,7 +109,7 @@ class TestPolicyChecks(unittest.TestCase):
 
     def test_xml_invalid_raise(self):
         with self.assertRaises(ValueError):
-            self._audit("<bukan-policy>")
+            self._audit("<not-a-policy>")
 
     def test_xml_without_rulecollection_raise(self):
         with self.assertRaises(ValueError):
@@ -211,12 +211,12 @@ class TestCli(unittest.TestCase):
             self.assertEqual(doc["kind"], "applocker-policy-audit")
             checks = [f["check"] for f in doc["findings"]]
             self.assertIn("allow-user-writable", checks)
-            # CSV tidak diberikan -> notes eksplisit, bukan diam-diam
+            # no CSV given -> explicit notes, not silence
             self.assertTrue(any("event CSV not given" in n
                                 for n in doc["notes"]))
 
     def test_fail_on_high_ignores_medium(self):
-        """Policy bersih dgn hanya lolbin-missing (medium) -> fail-on high
+        """A clean policy with only lolbin-missing (medium) -> fail-on high
         exit 0."""
         with tempfile.TemporaryDirectory() as td:
             xml = Path(td) / "policy.xml"

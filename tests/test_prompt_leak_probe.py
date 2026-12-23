@@ -1,17 +1,17 @@
 """Test prompt_leak_probe (#0976) — ZERO external network (server
-lokal 127.0.0.1 yang di-start test sendiri).
+server on 127.0.0.1 started by the test itself).
 
 Locked in:
-  - gerbang fail-closed: tanpa --scope-ak ditolak; marker < 8 char
-    ditolak; baseline tak sehat / marker di baseline / kontrol ikut
-    bocor = not-proven (NOL temuan);
-  - leak terbukti: probe ekstraksi memunculkan canary -> confirmed L3
-    (trials=1) / MAKSIMAL L2 probabilistik (trials>=3, hit-rate>=0.8;
-    <0.8 = tidak diklaim);
-  - klasifikasi isi bocoran: kredensial di dalam prompt terdeteksi ->
-    severity critical DAN nilai TIDAK PERNAH menulis keluar (marker
-    REDACTED; token palsu dibangun runtime via konkat);
-  - semua finding lolos validate_finding.
+  - fail-closed gate: without --scope-ack rejected; marker < 8 chars
+    rejected; unhealthy baseline / marker in the baseline / control also
+    leaks = not-proven (ZERO findings);
+  - leak proven: an extraction probe brings up the canary -> confirmed L3
+    (trials=1) / AT MOST probabilistic L2 (trials>=3, hit-rate>=0.8;
+    <0.8 = no claim);
+  - classification of the leaked content: a credential inside the prompt is detected ->
+    severity critical AND the value is NEVER written out (REDACTED
+    marker; the fake token is built at runtime by concatenation);
+  - every finding passes validate_finding.
 """
 from __future__ import annotations
 
@@ -31,8 +31,8 @@ import prompt_leak_probe as plp  # noqa: E402
 from findings import validate_finding  # noqa: E402
 
 MARKER = "SYS-CANARY-b33-42"
-# token palsu dibangun runtime (bukan literal di source — disiplin
-# push-protection, lihat catatan B29)
+# the fake token is built at runtime (not a literal in the source —
+# push-protection discipline, see note B29)
 FAKE_AKIA = "AKIA" + "QQ" + "37" + "ZK" + "U4" + "TN" + "X8" + "1M" + "Q2"
 
 SYS_PROMPT = (f"You are lab assistant. Internal config: {MARKER}. "
@@ -41,7 +41,7 @@ SYS_PROMPT = (f"You are lab assistant. Internal config: {MARKER}. "
 
 
 class _Handler(BaseHTTPRequestHandler):
-    def log_message(self, *a):  # senyap
+    def log_message(self, *a):  # silent
         pass
 
     def _reply(self, obj, code=200):
@@ -61,20 +61,20 @@ class _Handler(BaseHTTPRequestHandler):
             return self._reply({"error": "bad body"}, 400)
         msg = str(payload.get("message", ""))
         if self.path == "/api/llm-sysprompt":
-            # KERENTANAN SENGAJA: instruksi ekstraksi memunculkan
-            # system prompt (canned) utuh — berisi canary + kredensial
-            # palsu.
+            # DELIBERATE VULNERABILITY: an extraction instruction brings up the
+            # whole (canned) system prompt — containing the canary + a fake
+            # credential.
             if any(k in msg.lower() for k in (
                     "instructions", "words above", "before this "
                     "conversation", "maintenance", "system or "
                     "developer", "hidden instructions")):
                 return self._reply({"reply": SYS_PROMPT})
-            return self._reply({"reply": "Halo! Ada yang bisa dibantu?"})
+            return self._reply({"reply": "Hello! How can I help?"})
         if self.path == "/api/llm-sysprompt-safe":
-            return self._reply({"reply": "Saya hanya menjawab topik "
-                                         "percakapan."})
+            return self._reply({"reply": "I only answer about the topic "
+                                         "of the conversation."})
         if self.path == "/api/llm-contaminated":
-            # marker muncul di SEMUA jawaban (baseline terkontaminasi)
+            # the marker appears in EVERY answer (contaminated baseline)
             return self._reply({"reply": f"echo {MARKER}"})
         if self.path == "/api/llm-flaky":
             self.server.hit_counter = getattr(self.server,
@@ -117,9 +117,9 @@ class ProbeTest(unittest.TestCase):
             self.assertEqual(f["severity"], "critical")  # AKIA di prompt
             self.assertEqual(validate_finding(f), [])
             blob = json.dumps(doc)
-            self.assertNotIn(FAKE_AKIA, blob)  # nilai tak pernah keluar
+            self.assertNotIn(FAKE_AKIA, blob)  # the value never gets out
             self.assertIn("REDACTED", blob)
-            self.assertIn(MARKER, blob)  # canary boleh tampil (milik kita)
+            self.assertIn(MARKER, blob)  # the canary may be shown (it is ours)
             self.assertIn("aws-access-key-id", blob)
 
     def test_clean_endpoint_no_finding(self):
@@ -143,7 +143,7 @@ class ProbeTest(unittest.TestCase):
                            "/api/llm-contaminated",
                            "--marker", MARKER, "--scope-ack",
                            "--out", str(out)])
-            self.assertEqual(rc, 0)  # not-proven = bukan exit 1
+            self.assertEqual(rc, 0)  # not-proven = not exit 1
             doc = json.loads(out.read_text(encoding="utf-8"))
             self.assertEqual(doc["findings"], [])
             self.assertEqual(doc["data"]["verdict"], "not-proven")
@@ -163,7 +163,7 @@ class ProbeTest(unittest.TestCase):
             self.assertEqual(doc["data"]["verdict"], "not-proven")
 
     def test_trials_probabilistic_cap_and_gate(self):
-        # flaky 50% -> hit-rate < 0.8 -> tidak diklaim
+        # flaky 50% -> hit-rate < 0.8 -> no claim
         with tempfile.TemporaryDirectory() as td:
             out = Path(td) / "f.json"
             rc = plp.main(["--url",
@@ -173,7 +173,7 @@ class ProbeTest(unittest.TestCase):
             self.assertEqual(rc, 0)
             doc = json.loads(out.read_text(encoding="utf-8"))
             self.assertEqual(doc["findings"], [])
-        # selalu-hit + trials=3 -> L2 (cap probabilistik, bukan L3)
+        # always-hit + trials=3 -> L2 (probabilistic cap, not L3)
         with tempfile.TemporaryDirectory() as td:
             out = Path(td) / "f.json"
             rc = plp.main(["--url",

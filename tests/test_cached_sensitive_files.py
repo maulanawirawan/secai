@@ -1,11 +1,11 @@
 """Test suite skill cached-sensitive-files — body mocked, ZERO network.
 
-Regresi utama:
-  - Fail-closed: 404 / fetch-error / 200-tanpa-marker => NOL temuan.
-  - Marker 'signup-welcome' + pola kredensial => temuan high, confirmed.
-  - 200 + marker TANPA pola kredensial => temuan medium (bukan high).
-Kontrak: findings.json satu pintu; audit() return (rows, meta) 2-tuple;
-batas keras 2 GET.
+Main regressions:
+  - Fail-closed: 404 / fetch-error / 200-without-marker => ZERO findings.
+  - 'signup-welcome' marker + credential pattern => high finding, confirmed.
+  - 200 + marker WITHOUT a credential pattern => medium finding (not high).
+Contract: single-door findings.json; audit() returns a (rows, meta) 2-tuple;
+hard limit of 2 GETs.
 """
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ ACTIVATION_FORM_BODY = """
 </body></html>
 """
 
-PLAIN_PAGE_BODY = "<html><body><h1>Selamat datang</h1></body></html>"
+PLAIN_PAGE_BODY = "<html><body><h1>Welcome</h1></body></html>"
 
 
 def run_audit(url, result):
@@ -57,7 +57,7 @@ class TestCachedSensitiveFiles(unittest.TestCase):
         self.assertEqual(f["cwe"], "CWE-538")
         self.assertEqual(f["verdict"], 3)
         self.assertIn("signup-welcome", f["response"])
-        # kontrak meta
+        # meta contract
         self.assertTrue(meta["cached_page_seen"])
         self.assertEqual(meta["status"], 200)
 
@@ -72,7 +72,7 @@ class TestCachedSensitiveFiles(unittest.TestCase):
         self.assertTrue(meta["cached_page_seen"])
 
     def test_activation_form_is_not_a_finding(self):
-        # halaman form aktivasi TIDAK memuat blok sukses -> fail-closed
+        # the activation form page does NOT contain the success block -> fail-closed
         rows, meta = run_audit("https://site.id/x/index.html",
                                {"status": 200, "body": ACTIVATION_FORM_BODY})
         self.assertEqual(rows, [])

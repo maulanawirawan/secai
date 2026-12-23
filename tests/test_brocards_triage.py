@@ -1,7 +1,7 @@
-"""Zero network — test brocards_triage (gerbang 7 brocards, fail-closed).
+"""Zero network — test brocards_triage (7-brocard gate, fail-closed).
 
-Kasus acuan mengikuti contoh klasik brocards: eksploit dari langit
-(prasyarat = dampak), perilaku terdokumentasi, CVE tanpa bukti, dsb.
+The reference cases follow the classic brocard examples: exploits from heaven
+(prerequisite = impact), documented behaviour, CVEs without evidence, etc.
 """
 from __future__ import annotations
 
@@ -18,12 +18,12 @@ import brocards_triage as bt  # noqa: E402
 
 
 def report(**kw) -> dict:
-    """Laporan lengkap (semua brocard PASS) — kasus acuan ACCEPT."""
+    """Complete report (every brocard PASSes) — the ACCEPT reference case."""
     return {
         "id": "RPT-1",
-        "threat_model": {"attacker": "penyerang internet", "capability": "anon",
-                         "action": "kirim payload ke endpoint /api/export",
-                         "impact": "baca data pengguna lain"},
+        "threat_model": {"attacker": "internet attacker", "capability": "anon",
+                         "action": "send a payload to the /api/export endpoint",
+                         "impact": "read other users' data"},
         "attacker_capabilities": ["anon"],
         "impact_capability": "user",
         "reachable": True,
@@ -37,7 +37,7 @@ def report(**kw) -> dict:
 
 
 class TestBrocard1(unittest.TestCase):
-    """Zero network — threat model wajib."""
+    """Zero network — a threat model is mandatory."""
 
     def test_complete_pass(self):
         v, why = bt.brocard_1(report())
@@ -56,7 +56,7 @@ class TestBrocard1(unittest.TestCase):
 
 
 class TestBrocard2(unittest.TestCase):
-    """Zero network — eksploit dari langit via tangga kapabilitas."""
+    """Zero network — exploits from heaven via the capability ladder."""
 
     def test_prerequisite_equals_impact_dismiss(self):
         r = report(); r["attacker_capabilities"] = ["root"]
@@ -88,7 +88,7 @@ class TestBrocard2(unittest.TestCase):
 
 
 class TestBrocard3(unittest.TestCase):
-    """Zero network — di luar pemakaian nyata."""
+    """Zero network — outside real-world use."""
 
     def test_unreachable_dismiss(self):
         v, _ = bt.brocard_3({**report(), "reachable": False})
@@ -104,7 +104,7 @@ class TestBrocard3(unittest.TestCase):
 
 
 class TestBrocard4(unittest.TestCase):
-    """Zero network — perilaku spesifikasi."""
+    """Zero network — specified behaviour."""
 
     def test_spec_permitted_dismiss(self):
         r = report(); r["spec_behavior"] = "spec_permitted"
@@ -124,7 +124,7 @@ class TestBrocard4(unittest.TestCase):
 
 
 class TestBrocard5(unittest.TestCase):
-    """Zero network — perilaku terdokumentasi."""
+    """Zero network — documented behaviour."""
 
     def test_documented_dismiss(self):
         r = report(); r["documented"] = True; r["doc_warns"] = True
@@ -143,7 +143,7 @@ class TestBrocard5(unittest.TestCase):
 
 
 class TestBrocard6(unittest.TestCase):
-    """Zero network — obat lebih buruk dari penyakit."""
+    """Zero network — the cure is worse than the disease."""
 
     def test_costly_fix_low_severity_dismiss(self):
         r = report(); r["severity"] = "low"; r["fix_cost"] = "high"
@@ -162,7 +162,7 @@ class TestBrocard6(unittest.TestCase):
 
 
 class TestBrocard7(unittest.TestCase):
-    """Zero network — metadata bukan bukti."""
+    """Zero network — metadata is not evidence."""
 
     def test_cve_without_evidence_dismiss(self):
         r = report(); del r["poc"]
@@ -172,7 +172,7 @@ class TestBrocard7(unittest.TestCase):
         self.assertIn("metadata is not evidence", why)
 
     def test_evidence_without_metadata_pass(self):
-        v, _ = bt.brocard_7({"poc": "langkah reproduksi"})
+        v, _ = bt.brocard_7({"poc": "reproduction steps"})
         self.assertEqual(v, bt.PASS)
 
     def test_both_empty_needs(self):
@@ -181,7 +181,7 @@ class TestBrocard7(unittest.TestCase):
 
 
 class TestOverall(unittest.TestCase):
-    """Zero network — agregasi verdict + exit code + fail-closed input."""
+    """Zero network — verdict aggregation + exit code + fail-closed input."""
 
     def test_all_pass_accept(self):
         out = bt.triage(report())
@@ -206,16 +206,16 @@ class TestOverall(unittest.TestCase):
 
     def test_non_object_rejected(self):
         with self.assertRaises(bt.InputError):
-            bt.triage(["bukan", "objek"])  # type: ignore[arg-type]
+            bt.triage(["not", "an object"])  # type: ignore[arg-type]
 
     def test_load_missing_file(self):
         with self.assertRaises(bt.InputError):
-            bt.load_report("TIDAK-ADA-99.json")
+            bt.load_report("MISSING-99.json")
 
     def test_load_broken_json(self):
         with tempfile.TemporaryDirectory() as td:
             p = Path(td) / "r.json"
-            p.write_text("{rusak", encoding="utf-8")
+            p.write_text("{broken", encoding="utf-8")
             with self.assertRaises(bt.InputError):
                 bt.load_report(str(p))
 

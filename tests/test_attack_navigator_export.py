@@ -1,5 +1,5 @@
 """test_attack_navigator_export — zero network. techniques->layer+L0,
-coverage dict, tid tak valid->fail-closed, validasi, CLI tulis layer.
+coverage dict, invalid tid->fail-closed, validation, CLI writes the layer.
 """
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ def test_parse_and_export_layer_L0():
 def test_color_by_score():
     techs = X._parse_techniques("T1059:100,T1071:50,T1566:0")
     by = {t["techniqueID"]: t["color"] for t in X.build_layer(techs, "x")["techniques"]}
-    assert by["T1059"] != by["T1566"]            # covered vs gap beda warna
+    assert by["T1059"] != by["T1566"]            # covered vs gap have different colours
 
 
 def test_coverage_states():

@@ -1,5 +1,5 @@
-"""F2 — fixture kontrak lintas bahasa: payload yang sama dengan
-core-rs/tests/contract_fixtures_test.rs (Rust). Satu sumber kebenaran."""
+"""F2 — cross-language contract fixtures: the same payloads as
+core-rs/tests/contract_fixtures_test.rs (Rust). One source of truth."""
 from __future__ import annotations
 
 import hashlib
@@ -17,8 +17,8 @@ FIXTURE = json.loads((ROOT / "core-rs" / "tests" / "contract_fixtures.json")
 
 
 def _resolve_auto_id(finding: dict) -> dict:
-    """id=AUTO_ID dihitung dari basis kontrak (tool|title|target|file|param)
-    supaya fixture tidak menanam hash yang bisa basi."""
+    """id=AUTO_ID is computed from the contract basis (tool|title|target|file|param)
+    so the fixtures do not embed hashes that can go stale."""
     if finding.get("id") != "AUTO_ID":
         return finding
     basis = "|".join([
@@ -36,23 +36,23 @@ class ContractFixtureTest(unittest.TestCase):
         for f in FIXTURE["valid"]:
             errs = validate_finding(_resolve_auto_id(f["finding"]))
             self.assertEqual(
-                [], errs, f"{f['name']} harus valid di Python: {errs}")
+                [], errs, f"{f['name']} must be valid in Python: {errs}")
 
     def test_invalid_fixtures_rejected_by_python(self):
         self.assertTrue(FIXTURE["invalid"])
         for f in FIXTURE["invalid"]:
             errs = validate_finding(_resolve_auto_id(f["finding"]))
             self.assertTrue(
-                errs, f"{f['name']} harus DITOLAK Python ({f['reject_because']})")
+                errs, f"{f['name']} must be REJECTED by Python ({f['reject_because']})")
 
     def test_invalid_fixture_rejected_for_the_claimed_reason(self):
-        # alasan penolakan di fixture harus terpantul di pesan error python
+        # the fixture's rejection reason must be reflected in the python error message
         hints = {
-            "gerbang status-verdict": "unconfirmed",
-            "gerbang bukti": "without evidence",
-            "whitespace bukan bukti": "without evidence",
-            "false-positive wajib -1": "false-positive",
-            "confidence wajib angka": "confidence",
+            "status-verdict gate": "unconfirmed",
+            "evidence gate": "without evidence",
+            "whitespace is not evidence": "without evidence",
+            "false-positive requires -1": "false-positive",
+            "confidence must be a number": "confidence",
             "reportable mismatch": "reportable mismatch",
         }
         for f in FIXTURE["invalid"]:
@@ -60,7 +60,7 @@ class ContractFixtureTest(unittest.TestCase):
             for key, hint in hints.items():
                 if key in f["reject_because"]:
                     self.assertIn(hint, errs,
-                                  f"{f['name']}: pesan tidak menyebut '{hint}': {errs}")
+                                  f"{f['name']}: the message does not mention '{hint}': {errs}")
 
 
 if __name__ == "__main__":

@@ -1,11 +1,11 @@
-"""test_sqlite_forensics — forensik berkas SQLite offline (#0896), nol
-jaringan.
+"""test_sqlite_forensics — offline SQLite file forensics (#0896), zero
+network.
 
-Fixture = basis data SQLite NYATA dibangun runtime via sqlite3 (bukan
-dump yang diunduh): baris diinsert lalu DIHAPUS agar freelist berisi
-halaman terhapus, WAL dibuat dgn journal_mode=WAL tanpa checkpoint,
-rollback journal disalin saat transaksi terbuka. Tool dibaca read-only
-(mode=ro+immutable) — berkas sumber fixture tidak pernah ditulis.
+Fixture = a REAL SQLite database built at runtime via sqlite3 (not a
+downloaded dump): rows are inserted then DELETED so the freelist holds
+deleted pages, the WAL is made with journal_mode=WAL without a checkpoint,
+the rollback journal is copied while a transaction is open. The tool reads
+read-only (mode=ro+immutable) — the fixture source file is never written.
 """
 from __future__ import annotations
 
@@ -24,13 +24,13 @@ import sqlite_forensics as sfo  # noqa: E402
 
 
 def _plant_freeleaf_content(db: Path, payload: bytes) -> None:
-    """Tanam byte carvable ke halaman LEAF freelist.
+    """Plant carvable bytes in a freelist LEAF page.
 
-    Halaman leaf freelist tidak berstruktur (fileformat2: "Leaf pages
-    of the freelist contain no information"), jadi isinya aman ditulis
-    langsung tanpa merusak akuntansi freelist. SQLite >= 3.46 menimpa
-    isi halaman bebas saat commit (3.45 menyimpannya) — penanaman ini
-    membuat skenario carving DETERMINISTIK di semua versi SQLite."""
+    Freelist leaf pages have no structure (fileformat2: "Leaf pages
+    of the freelist contain no information"), so their content is safe to write
+    directly without breaking the freelist accounting. SQLite >= 3.46 overwrites
+    free page content on commit (3.45 kept it) — this planting makes the
+    carving scenario DETERMINISTIC on every SQLite version."""
     raw = bytearray(db.read_bytes())
     pagesize = struct.unpack(">H", raw[16:18])[0]
     if pagesize == 1:
@@ -47,7 +47,7 @@ def _plant_freeleaf_content(db: Path, payload: bytes) -> None:
             leaf = struct.unpack(">I", raw[off + 8:off + 12])[0]
             break
         trunk = nxt
-    assert leaf is not None, "fixture: tidak ada halaman leaf freelist"
+    assert leaf is not None, "fixture: no freelist leaf page"
     loff = (leaf - 1) * pagesize
     raw[loff:loff + len(payload)] = payload
     db.write_bytes(bytes(raw))
@@ -57,24 +57,24 @@ def _make_db_with_deleted(path: Path, n: int = 120) -> None:
     con = sqlite3.connect(str(path))
     con.execute("CREATE TABLE notes (id INTEGER PRIMARY KEY, "
                 "body TEXT, refs TEXT)")
-    # urutan penting: marker + blok kredensial DI TENGAH, survivor di
-    # ekor — halaman terbebaskan tetap interior (tidak ter-truncate)
-    # sehingga freelist selalu berisi halaman di semua ukuran n
-    n_markers = max(n // 2, 44)  # cukup halaman: 1 jadi trunk, sisanya leaf
-    n_survivors = n - n // 2     # live rows (dijaga sama seperti desain awal)
+    # the order matters: marker + credential block IN THE MIDDLE, survivors at
+    # the tail — freed pages stay interior (not truncated)
+    # so the freelist always holds pages at every size n
+    n_markers = max(n // 2, 44)  # enough pages: 1 becomes the trunk, the rest are leaves
+    n_survivors = n - n // 2     # live rows (kept the same as the original design)
     for i in range(n_markers):
         con.execute("INSERT INTO notes (body, refs) VALUES (?, ?)",
                     (f"DELETEDMARKER-{i:04d} " + "x" * 180,
                      f"/share/doc{i}.pdf"))
     con.commit()
-    # blok kredensial setelah marker
+    # credential block after the marker
     for i in range(8):
         con.execute("INSERT INTO notes (body, refs) VALUES (?, ?)",
                     (f"CREDBLOCK-{i} AKIA{i:016d} "
                      f"https://attacker.example/drop{i}",
                      "/share/secret"))
     con.commit()
-    # survivor di ekor (dihitung test_live_inventory_rows: n - n//2)
+    # survivors at the tail (counted by test_live_inventory_rows: n - n//2)
     for i in range(n_survivors):
         con.execute("INSERT INTO notes (body, refs) VALUES (?, ?)",
                     (f"survivor-{i:04d} " + "y" * 180,
@@ -84,9 +84,9 @@ def _make_db_with_deleted(path: Path, n: int = 120) -> None:
                 "OR body LIKE 'DELETEDMARKER-%'")
     con.commit()
     con.close()
-    # skenario carving deterministik lintas versi SQLite: tanam isinya
-    # ke halaman leaf freelist (SQLite 3.46+ menimpa isi halaman bebas
-    # saat commit — tanpa penanaman, byte baris terhapus tak tersisa)
+    # deterministic carving scenario across SQLite versions: plant the content
+    # in a freelist leaf page (SQLite 3.46+ overwrites free page content
+    # on commit — without planting, no bytes of the deleted rows remain)
     _plant_freeleaf_content(path, (
         b"DELETEDMARKER-7777 AKIA0000000000007777 "
         b"https://attacker.example/drop7777 " + b"P" * 64))
@@ -102,7 +102,7 @@ def _make_wal_pair(db: Path, wal: Path, n: int = 40) -> None:
         con.execute("INSERT INTO events (payload) VALUES (?)",
                     (f"wal-event-{i:04d} " + "z" * 120,))
     con.commit()
-    # salin db + -wal SAAT koneksi masih terbuka (belum checkpoint)
+    # copy db + -wal WHILE the connection is still open (no checkpoint yet)
     shutil.copyfile(src, db)
     wal_src = src.parent / (src.name + "-wal")
     if wal_src.is_file():
@@ -118,7 +118,7 @@ def _make_pending_journal(db: Path, journal: Path) -> None:
     con.commit()
     con.execute("BEGIN")
     con.execute("INSERT INTO kv VALUES ('pending', 'uncommitted-data')")
-    # salin db + -journal saat transaksi terbuka
+    # copy db + -journal while the transaction is open
     shutil.copyfile(src, db)
     jrn = src.parent / (src.name + "-journal")
     if jrn.is_file():
@@ -138,29 +138,29 @@ def test_freelist_and_carve(tmp_path: Path) -> None:
     rc = sfo.main(["--db", str(db), "--out", str(out)])
     res = json.loads(out.read_text(encoding="utf-8"))
     assert res["schema"] == sfo.SCHEMA
-    # freelist terisi oleh halaman terhapus
+    # the freelist is filled by deleted pages
     assert res["freelist"]["leaf_count"] >= 1
     assert res["freelist"]["header_count"] == \
         res["freelist"]["trunk_count"] + res["freelist"]["leaf_count"]
     assert "freelist-count-mismatch" not in _ids(res)
-    # carving menemukan marker dari baris terhapus
+    # carving finds the marker from the deleted row
     blob = out.read_text(encoding="utf-8")
     assert "DELETEDMARKER" in blob
     assert res["carved"]["totals"]["strings_carved"] >= 1
-    # kredensial terhapus -> temuan high dgn redaksi
+    # deleted credential -> high finding with redaction
     assert "carved-credential-pattern" in _ids(res)
     cred = [f for f in res["findings"]
             if f["id"] == "carved-credential-pattern"]
     assert any("aws-access-key-id" in f["poc"] for f in cred)
-    # nilai kredensial TIDAK PERNAH keluar di output mana pun:
-    # temuan, kategori carve, dan kandidat rekord terhapus
+    # the credential value NEVER leaves in any output:
+    # findings, carve categories, and deleted record candidates
     assert "AKIA0000000000000000" not in blob
     assert "AKIA0000000000000007" not in blob
-    # URL dropper = bukti IOC, sah tampil utuh (defang via ioc_defang
-    # saat reporting) — yang direduksi hanya NILAI kredensial
+    # the dropper URL = IOC evidence, fine to show whole (defanged by ioc_defang
+    # when reporting) — only the credential VALUE is redacted
     assert "attacker.example/drop" in blob
-    assert "<redacted:" in blob                   # jejak redaksi ada
-    # inventaris live
+    assert "<redacted:" in blob                   # the redaction trace is there
+    # live inventory
     names = [t["name"] for t in res["tables"]]
     assert "notes" in names
     rows = {t["name"]: t["rows"] for t in res["tables"]}
@@ -180,7 +180,7 @@ def test_wal_frames(tmp_path: Path) -> None:
     assert res["wal"]["frames"] >= 1
     assert res["db"]["journal_mode"] == "wal"
     assert any("checkpoint" in n for n in res["notes"])
-    # page size WAL == db -> tanpa mismatch
+    # WAL page size == db -> no mismatch
     assert "wal-pagesize-mismatch" not in _ids(res)
 
 
@@ -192,7 +192,7 @@ def test_wal_pagesize_mismatch(tmp_path: Path) -> None:
     con.commit()
     con.close()
     wal = tmp_path / "fake-wal"
-    # header WAL dgn page size 1024 (db 4096)
+    # WAL header with page size 1024 (db 4096)
     wal.write_bytes(struct.pack(">8I", 0x377F0682, 3007000, 1024,
                                 0, 1, 2, 3, 4) + b"\x00" * 1048)
     out = tmp_path / "out.json"
@@ -212,8 +212,8 @@ def test_pending_journal(tmp_path: Path) -> None:
               "--out", str(out)])
     res = json.loads(out.read_text(encoding="utf-8"))
     assert "journal-pending" in _ids(res)
-    # journal disalin saat transaksi terbuka: magic True (sudah sync)
-    # atau None (in-flight, kepala belum tertulis) — dua-duanya sah
+    # journal copied while the transaction is open: magic True (already synced)
+    # or None (in-flight, header not written yet) — both are valid
     assert res["journal"]["magic_valid"] in (True, None)
 
 
@@ -221,7 +221,7 @@ def test_integrity_size_mismatch(tmp_path: Path) -> None:
     db = tmp_path / "trunc.db"
     _make_db_with_deleted(db, n=40)
     raw = db.read_bytes()
-    db.write_bytes(raw[:len(raw) // 2])   # potong separuh
+    db.write_bytes(raw[:len(raw) // 2])   # cut in half
     out = tmp_path / "out.json"
     rc = sfo.main(["--db", str(db), "--out", str(out)])
     res = json.loads(out.read_text(encoding="utf-8"))
@@ -236,22 +236,22 @@ def test_live_inventory_rows(tmp_path: Path) -> None:
     sfo.main(["--db", str(db), "--out", str(out)])
     res = json.loads(out.read_text(encoding="utf-8"))
     rows = {t["name"]: t["rows"] for t in res["tables"]}
-    # 20 insert, 10 terhapus (termasuk baris kredensial) -> 10 hidup
+    # 20 inserts, 10 deleted (credential row included) -> 10 live
     assert rows["notes"] == 10
     assert rows["notes"] != 0
 
 
 def test_fail_closed(tmp_path: Path) -> None:
-    # berkas tak ada -> 2
+    # missing file -> 2
     assert sfo.main(["--db", str(tmp_path / "nope.db")]) == 2
-    # bukan SQLite -> 2
+    # not SQLite -> 2
     notdb = tmp_path / "not.db"
-    notdb.write_bytes(b"BUKAN DATABASE SQLITE" * 10)
+    notdb.write_bytes(b"NOT A SQLITE DATABASE" * 10)
     assert sfo.main(["--db", str(notdb)]) == 2
-    # page size tidak sah (bukan pangkat dua) -> 2
+    # invalid page size (not a power of two) -> 2
     fake = tmp_path / "fake.db"
     hdr = bytearray(b"SQLite format 3\x00")
-    hdr += struct.pack(">H", 300)          # page size 300 — tidak sah
+    hdr += struct.pack(">H", 300)          # page size 300 — invalid
     hdr += b"\x01\x01" + b"\x00" * 80
     fake.write_bytes(bytes(hdr))
     assert sfo.main(["--db", str(fake)]) == 2
@@ -266,5 +266,5 @@ def test_cli_subprocess(tmp_path: Path) -> None:
         capture_output=True, text=True, timeout=120)
     res = json.loads(proc.stdout)
     assert res["schema"] == sfo.SCHEMA
-    assert proc.returncode == 1            # ada kredensial terhapus
+    assert proc.returncode == 1            # there is a deleted credential
     assert res["carved"]["totals"]["strings_carved"] >= 1

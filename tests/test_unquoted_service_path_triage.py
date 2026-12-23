@@ -1,12 +1,12 @@
 """Test unquoted_service_path_triage — ZERO network, dump mocked.
 
 Contracts locked in:
-  - unquoted path ber-spasi (exe token pertama bukan .exe) -> temuan
-    medium dgn chain kandidat deterministik (T1574.009);
-  - svchost.exe -k netsvcs (spasi di ARGUMEN) -> BUKAN temuan (zero-FP);
-  - path terkutip -> bukan temuan; %var% ber-spasi -> info saja;
-  - format JSON array + teks sc qc (BINARY_PATH_NAME) keduanya terparse;
-  - fail-closed: tanpa entri service -> exit 2 via main.
+  - unquoted path with spaces (first exe token is not .exe) -> medium
+    finding with a deterministic candidate chain (T1574.009);
+  - svchost.exe -k netsvcs (space in the ARGUMENT) -> NOT a finding (zero-FP);
+  - quoted path -> not a finding; %var% with spaces -> info only;
+  - JSON array format + sc qc text (BINARY_PATH_NAME) are both parsed;
+  - fail-closed: no service entries -> exit 2 via main.
 """
 from __future__ import annotations
 
@@ -90,12 +90,12 @@ class UnquotedServicePathTest(unittest.TestCase):
     def test_fail_closed_no_services(self):
         with tempfile.TemporaryDirectory() as td:
             src = Path(td) / "in.txt"
-            src.write_text("halaman web biasa\ntanpa service\n", encoding="utf-8")
+            src.write_text("ordinary web page\nno services\n", encoding="utf-8")
             rc = us.main(["--file", str(src)])
             self.assertEqual(rc, 2)
 
     def test_fail_closed_missing_file(self):
-        rc = us.main(["--file", str(Path("tidak/ada/svc.json"))])
+        rc = us.main(["--file", str(Path("no/such/svc.json"))])
         self.assertEqual(rc, 2)
 
     def test_ndjson_parsed(self):

@@ -1,11 +1,11 @@
-"""Test F37 — tooling operasional: egress preflight + report pack.
+"""Test F37 — operational tooling: egress preflight + report pack.
 
-ZERO network: probe difungsi lewat mock; program difilter dari config
+ZERO network: probes are mocked; programs are filtered from a dummy
 dummy. Locked in:
-  - preflight: semua OK -> all_ok + impact kosong; satu jalur blok ->
-    dampak capability tercantum;
-  - report_pack.load_programs: hanya accepted=true yang lolos, filter
-    --only berdasarkan domain, non-accepted = baris audit (fail-closed).
+  - preflight: all OK -> all_ok + empty impact; one blocked path ->
+    the capability impact is listed;
+  - report_pack.load_programs: only accepted=true gets through, --only
+    filters by domain, non-accepted = audit row (fail-closed).
 """
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ class PreflightTest(unittest.TestCase):
         try:
             ep.check_udp53 = (lambda *a, **k:
                               {"check": "udp-53", "ok": False,
-                               "detail": "timeout/blok", "elapsed_s": 0.0})
+                               "detail": "timeout/blocked", "elapsed_s": 0.0})
             st = ep.run_preflight()
         finally:
             ep.check_udp53 = original
@@ -48,7 +48,7 @@ class PreflightTest(unittest.TestCase):
 
     def test_render_text_marks_blocked(self):
         txt = ep.render_text({"checks": [
-            {"check": "udp-53", "ok": False, "detail": "blok",
+            {"check": "udp-53", "ok": False, "detail": "blocked",
              "elapsed_s": 0.0}],
             "all_ok": False, "blocked": ["udp-53"], "impact": []})
         self.assertIn("FAIL", txt)
@@ -62,7 +62,7 @@ def unittest_mock_patch_all_ok():
         check_udp53=lambda *a, **k: {"check": "udp-53", "ok": True,
                                      "detail": "rcode=0", "elapsed_s": 0.1},
         check_tcp53=lambda *a, **k: {"check": "tcp-53", "ok": True,
-                                     "detail": "jawaban diterima",
+                                     "detail": "answer received",
                                      "elapsed_s": 0.1})
 
 
@@ -98,9 +98,9 @@ if __name__ == "__main__":
 
 
 class MetaConsistencyRegressionTest(unittest.TestCase):
-    """F47 regresi live-target (meta tanpa 'hits' membuat main() crash
-    via KeyError — fail-closed orchestrator menangkapnya): SEMUA jalur
-    audit() harus mengembalikan meta yang bisa dipakai main() tanpa
+    """F47 live-target regression (meta without 'hits' made main() crash
+    with KeyError — the fail-closed orchestrator caught it): EVERY audit()
+    path must return a meta that main() can use without
     KeyError."""
 
     def test_internal_info_leak_error_meta_has_no_crash_key(self):
@@ -109,16 +109,16 @@ class MetaConsistencyRegressionTest(unittest.TestCase):
             "https://example.com/x",
             {"status": None, "error": "URLError: timeout",
              "content_type": "", "body": ""})
-        # main() memakai meta.get('hits', 0) — kunci: audit jalan + meta
-        # ada; baris fetch-failed = unconfirmed
+        # main() uses meta.get('hits', 0) — the key point: audit runs + meta
+        # exists; the fetch-failed row = unconfirmed
         self.assertTrue(any("Fetch failed" in r["title"] for r in rows))
         self.assertIn("error", meta)
 
 
 class Soft404GuardTest(unittest.TestCase):
-    """Regresi live-target 2026-10-20 (microsoft /sitemap.xml -> HTML):
-    200 dengan konten HTML pada resource non-HTML = soft-404 suspicion,
-    BUKAN lead 'exposes resource'."""
+    """Live-target regression 2026-10-20 (microsoft /sitemap.xml -> HTML):
+    200 with HTML content on a non-HTML resource = soft-404 suspicion,
+    NOT an 'exposes resource' lead."""
 
     def test_sitemap_html_is_soft404_not_lead(self):
         import sitemap_disclosure_checker as sm

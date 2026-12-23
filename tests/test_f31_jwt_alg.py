@@ -1,12 +1,12 @@
 """Test F31 — batch 4 playbook: jwt-alg-confusion (CWE-347).
 
-Port kelas terbukti dari legacy (jwt_exploit: alg:none) lewat pipeline
-wajib. ZERO external network — lawan uji lab_target 127.0.0.1.
+Ports a proven class from legacy (jwt_exploit: alg:none) through the
+mandatory pipeline. ZERO external network — the opponent is lab_target on 127.0.0.1.
 Locked in:
-  - forged token alg:none TANPA signature diterima endpoint loose
-    (L3), endpoint strict pada aplikasi yang sama MENOLAK (kontrol);
-  - FP-guard: target strict-only -> L0 not proven; kontrol ikut
-    menerima -> L0 (konteks tak dapat dipercaya).
+  - a forged alg:none token WITHOUT a signature is accepted by the loose
+    endpoint (L3), the strict endpoint of the same application REJECTS it (control);
+  - FP guard: strict-only target -> L0 not proven; the control also
+    accepts -> L0 (context cannot be trusted).
 """
 from __future__ import annotations
 
@@ -76,7 +76,7 @@ class ProvenE2E(LabTestCase):
             self.assertEqual(row["cwe"], "CWE-347")
             self.assertEqual(row["severity"], "high")
             self.assertTrue(row["reportable"])
-            # bukti menyebut kontrol strict menolak
+            # the evidence mentions the strict control's rejection
             self.assertIn("strict", row["response"])
 
 
@@ -92,7 +92,7 @@ class FpGuard(LabTestCase):
         return doc["findings"]
 
     def test_strict_only_target_is_not_proven(self):
-        # arahkan ke endpoint strict (verifikasi HS256) -> alg:none ditolak
+        # point at the strict endpoint (HS256 verification) -> alg:none rejected
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
             rows = self._run(tmp, {"path": "/api/profile",
@@ -102,7 +102,7 @@ class FpGuard(LabTestCase):
             self.assertFalse(rows[0]["reportable"])
 
     def test_control_accepting_token_is_not_proven(self):
-        # kontrol "strict" ikut menerima -> konteks tak dapat dipercaya
+        # the "strict" control also accepts -> context cannot be trusted
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
             rows = self._run(tmp, {"strict_path": "/api/profile-loose"})

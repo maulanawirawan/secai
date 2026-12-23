@@ -1,12 +1,12 @@
-"""Test F69 — kev-gap (celah coverage template komunitas vs KEV).
+"""Test F69 — kev-gap (community template coverage gap vs KEV).
 
 ZERO network; fixture injectable. Locked in:
-  - corpus id: `id: CVE-...` dan `cve-id:` keduanya terkumpul;
-  - missing = KEV id yang tidak ada di corpus, urut dateAdded terbaru
-    + ransomware flag naik ke atas;
-  - corpus hilang = fail-closed (baris audit, bukan klaim kosong);
-  - KEV hilang = baris audit (bukan crash);
-  - kontrak validate_finding lolos di semua baris.
+  - corpus ids: `id: CVE-...` and `cve-id:` are both collected;
+  - missing = KEV ids absent from the corpus, sorted by newest dateAdded
+    + the ransomware flag moves to the top;
+  - missing corpus = fail-closed (audit row, not an empty claim);
+  - missing KEV = audit row (not a crash);
+  - the validate_finding contract passes on every row.
 """
 from __future__ import annotations
 
@@ -71,7 +71,7 @@ class KevGapTest(unittest.TestCase):
 
     def test_missing_corpus_is_fail_closed(self):
         rows, meta = kg.gap_report(KEV_DOC["vulnerabilities"],
-                                   self.tmp / "tidak-ada", top=10)
+                                   self.tmp / "missing", top=10)
         self.assertEqual(meta["backlog"], 0)
         self.assertTrue(rows[0].get("corpus_missing"))
         self.assertTrue(all(validate_finding(r) == [] for r in rows))

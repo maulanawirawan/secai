@@ -1,10 +1,10 @@
-"""Test merge_findings.py sebagai thin wrapper `secai merge`.
+"""Test merge_findings.py as a thin wrapper around `secai merge`.
 
-Dua jalur wajib setara:
-  - binary `secai merge` (validasi kontrak + dedup_by_id Rust);
-  - fallback python murni (binary tidak ada — export OSS).
-Flag lama dipertahankan: --run, --dedup-id, skip input hilang/ok=false,
-meta output bentuk kontrak (run label + sources dict + requests jumlahan).
+Two paths that must be equivalent:
+  - the `secai merge` binary (contract validation + Rust dedup_by_id);
+  - the pure python fallback (no binary — OSS export).
+The old flags are kept: --run, --dedup-id, skipping missing/ok=false inputs,
+output meta in the contract shape (run label + sources dict + summed requests).
 """
 from __future__ import annotations
 
@@ -36,14 +36,14 @@ def _write_doc(p: Path, rows: list[dict], requests: int = 0):
 
 
 def _write_fixtures(a: Path, b: Path, req_a: int = 3, req_b: int = 4):
-    """a: [X, A1]  b: [X, B1] — X id identik antar file (dedup), A1/B1 unik."""
-    x = make_finding(tool="t", title="sama", severity="low", description="d",
+    """a: [X, A1]  b: [X, B1] — X has the same id in both files (dedup), A1/B1 unique."""
+    x = make_finding(tool="t", title="same", severity="low", description="d",
                      target_url="x.example", evidence_kind="dns",
                      finding_class="posture", status="confirmed", verdict=0)
-    a1 = make_finding(tool="t", title="unik-a", severity="low", description="d",
+    a1 = make_finding(tool="t", title="unique-a", severity="low", description="d",
                       target_url="x.example", evidence_kind="dns",
                       finding_class="posture", status="confirmed", verdict=0)
-    b1 = make_finding(tool="t", title="unik-b", severity="low", description="d",
+    b1 = make_finding(tool="t", title="unique-b", severity="low", description="d",
                       target_url="x.example", evidence_kind="dns",
                       finding_class="posture", status="confirmed", verdict=0)
     _write_doc(a, [x, a1], requests=req_a)
@@ -58,12 +58,12 @@ class FallbackPythonTest(unittest.TestCase):
             _write_fixtures(a, b)
             out = td / "merged.json"
             argv = ["mf.py", str(a), str(b), "--out", str(out),
-                    "--run", "label-uji", "--dedup-id"]
+                    "--run", "test-label", "--dedup-id"]
             with patch.dict(os.environ, {"SECAI_EXE": str(td / "nope.exe")}):
                 rc = _main(argv)
             self.assertEqual(rc, 0)
             doc = json.loads(out.read_text(encoding="utf-8"))
-            self.assertEqual(doc["data"]["run"], "label-uji")
+            self.assertEqual(doc["data"]["run"], "test-label")
             self.assertEqual(doc["data"]["total_findings"], 3)
             self.assertEqual(doc["data"]["dedup"]["duplicates_dropped"], 1)
             self.assertEqual(doc["requests"], 7)
@@ -85,7 +85,7 @@ class FallbackPythonTest(unittest.TestCase):
             bad = td / "bad.json"
             bad.write_text('{"ok": false, "findings": []}', encoding="utf-8")
             out = td / "merged.json"
-            argv = ["mf.py", str(a), str(td / "hilang.json"), str(bad),
+            argv = ["mf.py", str(a), str(td / "missing.json"), str(bad),
                     "--out", str(out)]
             with patch.dict(os.environ, {"SECAI_EXE": str(td / "nope.exe")}):
                 rc = _main(argv)
@@ -96,14 +96,14 @@ class FallbackPythonTest(unittest.TestCase):
 
     def test_no_usable_input_exit_2(self):
         with tempfile.TemporaryDirectory() as td:
-            argv = ["mf.py", str(Path(td) / "hilang.json"),
+            argv = ["mf.py", str(Path(td) / "missing.json"),
                     "--out", str(Path(td) / "o.json")]
             with patch.dict(os.environ, {"SECAI_EXE": str(Path(td) / "n.exe")}):
                 self.assertEqual(_main(argv), 2)
 
 
 def _main(argv: list[str]) -> int:
-    """main() dengan argv injeksi (tanpa sys.argv trick)."""
+    """main() with injected argv (no sys.argv trick)."""
     old_argv = sys.argv
     sys.argv = argv
     try:
@@ -112,7 +112,7 @@ def _main(argv: list[str]) -> int:
         sys.argv = old_argv
 
 
-@unittest.skipUnless(EXE_OK, "binary secai belum di-build")
+@unittest.skipUnless(EXE_OK, "secai binary not built yet")
 class BinaryPathTest(unittest.TestCase):
     def test_binary_path_matches_fallback_output(self):
         with tempfile.TemporaryDirectory() as td:
@@ -120,7 +120,7 @@ class BinaryPathTest(unittest.TestCase):
             a, b = td / "a.json", td / "b.json"
             _write_fixtures(a, b)
             out_bin, out_py = td / "out-bin.json", td / "out-py.json"
-            common = ["--run", "label-uji", "--dedup-id"]
+            common = ["--run", "test-label", "--dedup-id"]
             with patch.dict(os.environ, {"SECAI_EXE": str(EXE)}):
                 rc1 = _main(["mf.py", str(a), str(b), "--out",
                              str(out_bin)] + common)
@@ -130,7 +130,7 @@ class BinaryPathTest(unittest.TestCase):
             self.assertEqual((rc1, rc2), (0, 0))
             d1 = json.loads(out_bin.read_text(encoding="utf-8"))
             d2 = json.loads(out_py.read_text(encoding="utf-8"))
-            # findings + dedup + run + requests identik antar jalur
+            # findings + dedup + run + requests are identical on both paths
             self.assertEqual(
                 [(f["id"], f.get("dup_count")) for f in d1["findings"]],
                 [(f["id"], f.get("dup_count")) for f in d2["findings"]])
@@ -144,15 +144,15 @@ class BinaryPathTest(unittest.TestCase):
             td = Path(td)
             bad = td / "bad.json"
             bad.write_text(json.dumps({"ok": True, "data": {}, "findings": [
-                {"tool": "t", "title": "x", "severity": "TIDAK-VALID",
+                {"tool": "t", "title": "x", "severity": "INVALID",
                  "description": "d", "confidence": 0.5, "status": "confirmed",
                  "verdict": 0, "id": "x", "reportable": False}]}),
                 encoding="utf-8")
             out = td / "o.json"
             with patch.dict(os.environ, {"SECAI_EXE": str(EXE)}):
                 rc = _main(["mf.py", str(bad), "--out", str(out)])
-            self.assertEqual(rc, 1, "input kontrak-invalid harus exit 1 "
-                                    "(bukan fallback senyap)")
+            self.assertEqual(rc, 1, "contract-invalid input must exit 1 "
+                                    "(not a silent fallback)")
             self.assertFalse(out.exists())
 
 

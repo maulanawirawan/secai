@@ -1,4 +1,4 @@
-"""Zero network — test risk_matrix_80030 (matriks risiko 5x5,
+"""Zero network — test risk_matrix_80030 (5x5 risk matrix,
 fail-closed)."""
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ class NormalizeLevel(unittest.TestCase):
         self.assertEqual(r80.normalize_level(1.0), "very_low")
 
     def test_rejects_out_of_scale(self) -> None:
-        for bad in (0, 6, "10", "none", "", None, True, 2.5, "kata"):
+        for bad in (0, 6, "10", "none", "", None, True, 2.5, "word"):
             with self.assertRaises(ValueError):
                 r80.normalize_level(bad)
 
@@ -38,16 +38,16 @@ class Matrix(unittest.TestCase):
                          "very_low")
         self.assertEqual(r80.risk_level("very_high", "very_high"),
                          "very_high")
-        # monotonic: naik impact pada likelihood tetap tak pernah turun
+        # monotonic: raising impact at a fixed likelihood never lowers the level
         order = {n: i for i, n in enumerate(r80.LEVELS)}
         for i, lik in enumerate(r80.LEVELS):
             row = [order[r80.risk_level(lik, imp)]
                    for imp in r80.LEVELS]
-            self.assertEqual(row, sorted(row), f"baris {lik} tak monoton")
+            self.assertEqual(row, sorted(row), f"row {lik} is not monotonic")
         for j, imp in enumerate(r80.LEVELS):
             col = [order[r80.risk_level(lik, imp)]
                    for lik in r80.LEVELS]
-            self.assertEqual(col, sorted(col), f"kolom {imp} tak monoton")
+            self.assertEqual(col, sorted(col), f"column {imp} is not monotonic")
 
     def test_known_cells(self) -> None:
         self.assertEqual(r80.risk_level("very_low", "very_high"),
@@ -69,7 +69,7 @@ class Assess(unittest.TestCase):
         res = r80.assess(recs)
         self.assertEqual(res["errors"], [])
         levels = [r["risk_level"] for r in res["ranked"]]
-        # very_high dulu, lalu high, moderate, very_low
+        # very_high first, then high, moderate, very_low
         self.assertEqual(levels, ["very_high", "very_high", "moderate",
                                   "very_low"])
         self.assertEqual(res["ranked"][0]["id"], "R-1")
@@ -100,10 +100,10 @@ class Assess(unittest.TestCase):
     def test_error_items_never_ranked(self) -> None:
         recs = [
             {"id": "OK-1", "likelihood": "low", "impact": "low"},
-            {"id": "E-1", "likelihood": "tidak-ada", "impact": "low"},
+            {"id": "E-1", "likelihood": "no-such", "impact": "low"},
             {"id": "E-2", "likelihood": 9, "impact": "low"},
-            {"likelihood": "low", "impact": "low"},          # tanpa id
-            "bukan-objek",
+            {"likelihood": "low", "impact": "low"},          # no id
+            "not-an-object",
         ]
         res = r80.assess(recs)
         self.assertEqual(len(res["errors"]), 4)
@@ -185,14 +185,14 @@ class Cli(unittest.TestCase):
 
     def test_input_errors_exit2(self) -> None:
         code, _, _ = self._run(
-            ["--source", str(self.dir / "tak-ada.json")])
+            ["--source", str(self.dir / "missing.json")])
         self.assertEqual(code, 2)
         bad = self.dir / "bad.json"
-        bad.write_text("{pecah", encoding="utf-8")
+        bad.write_text("{broken", encoding="utf-8")
         code, _, _ = self._run(["--source", str(bad)])
         self.assertEqual(code, 2)
         notlist = self.dir / "nl.json"
-        notlist.write_text('{"risks": "satu"}', encoding="utf-8")
+        notlist.write_text('{"risks": "one"}', encoding="utf-8")
         code, _, _ = self._run(["--source", str(notlist)])
         self.assertEqual(code, 2)
 

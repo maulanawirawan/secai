@@ -1,7 +1,7 @@
-"""Test secret_history_scan — kandidat rahasia di riwayat git.
+"""Test secret_history_scan — secret candidates in git history.
 
-ZERO network: semua skenario memakai repositori git lokal sementara
-(tmp_path) dengan commit yang menanam/menghapus rahasia sintetis.
+ZERO network: every scenario uses a temporary local git repository
+(tmp_path) with commits that plant/remove synthetic secrets.
 """
 from __future__ import annotations
 
@@ -19,8 +19,8 @@ sys.path.insert(0, str(ROOT / "core"))
 import secret_history_scan as shs  # noqa: E402
 from findings import read_findings, validate_finding  # noqa: E402
 
-SECRET = "AKIA" + "IOSFODNN7EXAMPLE"       # format kuat AWS access key
-PLACEHOLDER = "password = 'changeme_placeholder'"  # harus ditekan
+SECRET = "AKIA" + "IOSFODNN7EXAMPLE"       # strong AWS access key format
+PLACEHOLDER = "password = 'changeme_placeholder'"  # must be suppressed
 
 
 def _git(*args: str, cwd: Path) -> str:
@@ -46,10 +46,10 @@ def commit_file(repo: Path, rel: str, content: str, msg: str) -> None:
     _git("commit", "-qm", msg, cwd=repo)
 
 
-# ------------------------------------------------------------------ temuan
+# ------------------------------------------------------------------ findings
 
 def test_secret_only_in_history_is_found(tmp_path):
-    """Kunci differentiator: rahasia dihapus di HEAD tapi ada di commit lama."""
+    """The key differentiator: a secret deleted at HEAD but present in an old commit."""
     repo = make_repo(tmp_path)
     commit_file(repo, "cfg/app.ini", f"[prod]\napi_key = '{SECRET}'\n", "add key")
     blob_secret = (repo / "cfg/app.ini").read_text(encoding="utf-8")
@@ -65,11 +65,11 @@ def test_secret_only_in_history_is_found(tmp_path):
     assert f["status"] == "confirmed" and f["verdict"] == 2
     assert f["severity"] == "high"
     assert f["cwe"] == "CWE-798"
-    assert SECRET not in json_dumps(f)  # nilai tidak pernah tampil penuh
+    assert SECRET not in json_dumps(f)  # the value is never shown in full
     assert f["blob_sha"] and f["history"] is True
     assert f["intro_commit"]
     assert validate_finding(f) == []
-    assert blob_secret  # gunakan variabel; bukti konten lama ada di riwayat
+    assert blob_secret  # uses a variable; the old content is evidenced in the history
 
 
 def json_dumps(f: dict) -> str:
@@ -92,7 +92,7 @@ def test_working_tree_clean_but_history_dirty_exit1(tmp_path):
 
 def test_clean_repo_exit0(tmp_path):
     repo = make_repo(tmp_path)
-    commit_file(repo, "readme.md", "# aman\n", "init")
+    commit_file(repo, "readme.md", "# safe\n", "init")
     commit_file(repo, "cfg.txt", PLACEHOLDER + "\n", "cfg")
     code = shs.main(["--repo", str(repo)])
     assert code == 0
@@ -103,7 +103,7 @@ def test_clean_repo_exit0(tmp_path):
 def test_meta_counts_and_truncation_fields(tmp_path):
     repo = make_repo(tmp_path)
     commit_file(repo, "a.txt", f"key {SECRET}\n", "c1")
-    commit_file(repo, "b.txt", "biasa\n", "c2")
+    commit_file(repo, "b.txt", "ordinary\n", "c2")
     rows, meta = shs.audit_history(repo)
     assert meta["commits_scanned"] == 2
     assert meta["objects_listed"] >= 2
@@ -135,11 +135,11 @@ def test_binary_blob_skipped(tmp_path):
 
 def test_large_blob_skipped_before_read(tmp_path):
     repo = make_repo(tmp_path)
-    big = ("x" * 2000 + "\n") * 600  # > MAX_BLOB_BYTES saat dinormalisasi? 
+    big = ("x" * 2000 + "\n") * 600  # > MAX_BLOB_BYTES once normalised?
     commit_file(repo, "big.log", big, "big")
     old = shs.MAX_BLOB_BYTES
     try:
-        shs.MAX_BLOB_BYTES = 100  # kecilkan ambang untuk test
+        shs.MAX_BLOB_BYTES = 100  # lower the threshold for the test
         rows, meta = shs.audit_history(repo)
     finally:
         shs.MAX_BLOB_BYTES = old
@@ -165,11 +165,11 @@ def test_max_rows_cap(tmp_path):
 
 def test_max_commits_cap_limits_scope(tmp_path):
     repo = make_repo(tmp_path)
-    commit_file(repo, "a.txt", "satu\n", "c1")
+    commit_file(repo, "a.txt", "one\n", "c1")
     commit_file(repo, "b.txt", f"key {SECRET}\n", "c2")
     rows, meta = shs.audit_history(repo, max_commits=1)
-    # hanya commit terbaru yang dijangkau -> rahasia di c2 tetap terlihat,
-    # tapi jumlah commit tercatat 1
+    # only the newest commit is reached -> the secret in c2 is still visible,
+    # but the recorded commit count is 1
     assert meta["commits_scanned"] == 1
 
 
@@ -184,7 +184,7 @@ def test_input_error_not_a_repo(tmp_path):
 
 def test_input_error_missing_path(tmp_path):
     with pytest.raises(shs.InputError, match="repo not found"):
-        shs.audit_history(tmp_path / "hilang")
+        shs.audit_history(tmp_path / "missing")
 
 
 def test_cli_exit2_on_bad_repo(tmp_path):

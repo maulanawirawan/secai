@@ -1,15 +1,15 @@
-"""Test net-guard scope-check + pin-IP anti-rebinding (Fase 2-C).
+"""Test net-guard scope check + anti-rebinding IP pin (Phase 2-C).
 
-ZERO external network — target = server HTTP lokal 127.0.0.1.
+ZERO external network — target = local HTTP server on 127.0.0.1.
 Contracts locked in:
-  - tanpa scope: perilaku lama (hanya budget) — kompatibel;
-  - scope aktif = default-DENY: host luar scope ditolak SEBELUM resolve
-    (DNS untuk host itu tidak pernah dikirim);
-  - anti-rebinding: hostname yang lolos di-resolve SEKALI dan koneksi
-    dibuat KE SOCKADDR hasil resolve (bukan ke hostname);
-  - resolve yang menghasilkan IP luar scope (mode IP/CIDR) ditolak;
-  - scope file hilang/korup saat env diset = deny-all (fail-closed);
-  - baris audit `scope-deny` tercatat dengan reason.
+  - without a scope: old behaviour (budget only) — compatible;
+  - active scope = default-DENY: hosts outside the scope are denied BEFORE resolving
+    (the DNS query for that host is never sent);
+  - anti-rebinding: an allowed hostname is resolved ONCE and the connection
+    is made TO THE RESOLVED SOCKADDR (not to the hostname);
+  - a resolve that yields an out-of-scope IP (IP/CIDR mode) is denied;
+  - a missing/corrupt scope file while the env is set = deny-all (fail-closed);
+  - a `scope-deny` audit row is recorded with its reason.
 """
 from __future__ import annotations
 
@@ -74,7 +74,7 @@ class LoadScopeTest(unittest.TestCase):
         import tempfile
         with tempfile.TemporaryDirectory() as td:
             p = Path(td) / "scope.json"
-            p.write_text("{rusak", encoding="utf-8")
+            p.write_text("{broken", encoding="utf-8")
             self.assertTrue(load_scope(p).deny_all)
 
 
@@ -97,10 +97,10 @@ class ResolvePinTest(unittest.TestCase):
                                  return_value=infos) as gi:
             pin = resolve_pin("example.com", 443, scope)
         self.assertEqual(pin, ("93.184.216.34", 443))
-        gi.assert_called_once()  # resolve SEKALI — inilah pin
+        gi.assert_called_once()  # resolved ONCE — this is the pin
 
     def test_resolved_ip_out_of_cidr_is_rejected(self):
-        # domain di scope, tapi scope juga menyempitkan CIDR:
+        # the domain is in scope, but the scope also narrows the CIDR:
         scope = Scope([], ["93.184.216.34"], [])
         infos = [(2, 1, 6, "", ("203.0.113.9", 443))]
         with unittest.mock.patch("socket.getaddrinfo", return_value=infos):
@@ -124,7 +124,7 @@ class _QuietHandler(http.server.BaseHTTPRequestHandler):
 
 
 class IntegrationTest(unittest.TestCase):
-    """Server lokal 127.0.0.1 — bukti deny SEBELUM connect + pin."""
+    """Local 127.0.0.1 server — proof of deny BEFORE connect + pin."""
 
     @classmethod
     def setUpClass(cls):
@@ -167,13 +167,13 @@ class IntegrationTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             audit = Path(td) / "a.jsonl"
             budget = self._budget(Path(td), 5)
-            scope = Scope(["other.test"], [], [])  # 127.0.0.1 TIDAK di scope
+            scope = Scope(["other.test"], [], [])  # 127.0.0.1 is NOT in scope
             un = ng.install(budget, audit, scope)
             hits = []
             try:
-                # patch DIPASANG setelah install dan uninstall DI LUAR
-                # patch — kalau uninstall di dalam patch, patch-ex akan
-                # mengembalikan guarded yang basi (kebocoran state).
+                # the patch is INSTALLED after install and uninstall is OUTSIDE
+                # the patch — if uninstall ran inside the patch, patch-exit would
+                # restore the stale guarded function (state leak).
                 with unittest.mock.patch.object(
                         socket.socket, "connect",
                         side_effect=lambda addr: hits.append(addr)):
@@ -184,7 +184,7 @@ class IntegrationTest(unittest.TestCase):
                         pass
             finally:
                 un()
-            # server TIDAK melihat koneksi; socket.connect asli tak dipanggil
+            # the server sees NO connection; the original socket.connect is not called
             self.assertEqual(hits, [])
 
     def test_scope_deny_audited_with_reason(self):
@@ -205,8 +205,8 @@ class IntegrationTest(unittest.TestCase):
             rows = [json.loads(l) for l in
                     audit.read_text(encoding="utf-8").splitlines() if l.strip()]
             # 127.0.0.1 = IP literal out-of-scope -> reason "scope"
-            # (resolve-out-of-scope hanya untuk hostname in-scope yang
-            #  resolve-nya gagal/tak ada hasil in-scope — ter-cover unit)
+            # (resolve-out-of-scope is only for in-scope hostnames whose
+            #  resolve fails/has no in-scope result — covered by a unit test)
             self.assertTrue(any(r["kind"] == "scope-deny"
                                 and r["reason"] == "scope"
                                 for r in rows))

@@ -1,5 +1,5 @@
-"""Test browser_history_triage (#0516) — zero network, fixture SQLite dibuat
-sendiri (skema Chromium/Firefox minimal), tanpa menyentuh profil asli."""
+"""Test browser_history_triage (#0516) — zero network, SQLite fixtures built
+here (minimal Chromium/Firefox schemas), without touching a real profile."""
 
 import json
 import sqlite3
@@ -16,7 +16,7 @@ WEBKIT_OFFSET = 11644473600
 
 
 def _wk(unix):
-    """unix detik -> epoch WebKit (us sejak 1601)."""
+    """unix seconds -> WebKit epoch (us since 1601)."""
     return int((unix + WEBKIT_OFFSET) * 1_000_000)
 
 
@@ -39,10 +39,10 @@ def _make_chromium(path: Path) -> None:
                                            url_id INTEGER, term TEXT,
                                            normalized_term TEXT);
         """)
-    # unix acuan: 1.700.000.000 = 2023-11-14T22:13:20Z
+    # reference unix time: 1.700.000.000 = 2023-11-14T22:13:20Z
     base = 1_700_000_000
     urls = [
-        (1, "https://example.com/docs/page?q=kue", "Contoh", 3, 1,
+        (1, "https://example.com/docs/page?q=cake", "Example", 3, 1,
          _wk(base), 0),
         (2, "http://203.0.113.7:8081/payload.bin", "dl", 1, 0,
          _wk(base + 60), 0),
@@ -50,7 +50,7 @@ def _make_chromium(path: Path) -> None:
          _wk(base + 120), 0),
         (4, "file:///C:/Users/u/Downloads/invoice.htm", "invoice", 1, 0,
          _wk(base + 180), 0),
-        (5, "https://ok.example.org/", "ok", 1, 0, 0, 0),  # tanpa waktu
+        (5, "https://ok.example.org/", "ok", 1, 0, 0, 0),  # without a time
     ]
     db.executemany("INSERT INTO urls VALUES (?,?,?,?,?,?,?)", urls)
     visits = [
@@ -59,7 +59,7 @@ def _make_chromium(path: Path) -> None:
         (3, 2, _wk(base + 60), 0, 805306368),
         (4, 3, _wk(base + 120), 0, 805306368),
         (5, 4, _wk(base + 180), 0, 805306368),
-        (6, 1, _wk(2_100_000_000), 1, 805306368),  # tahun 2036 -> anomaly
+        (6, 1, _wk(2_100_000_000), 1, 805306368),  # year 2036 -> anomaly
     ]
     db.executemany("INSERT INTO visits VALUES (?,?,?,?,?)", visits)
     db.execute(
@@ -68,8 +68,8 @@ def _make_chromium(path: Path) -> None:
         "?,?,?,?)",
         (_wk(base + 60), _wk(base + 90), 1, 3))  # complete + dangerous-content
     db.executemany("INSERT INTO keyword_search_terms VALUES (?,?,?,?)",
-                   [(1, 1, "kue kering", "kue kering"),
-                    (2, 1, "resep", "resep")])
+                   [(1, 1, "dry cake", "dry cake"),
+                    (2, 1, "recipe", "recipe")])
     db.commit()
     db.close()
 
@@ -120,16 +120,16 @@ class TestChromium(unittest.TestCase):
 
     def test_family_and_summary(self):
         rc, rep = self._run()
-        self.assertEqual(rc, 1)  # ada temuan medium
+        self.assertEqual(rc, 1)  # there are medium findings
         self.assertEqual(rep["sources"][0]["family"], "chromium")
         self.assertEqual(rep["sources"][0]["urls"], 5)
         self.assertEqual(rep["sources"][0]["visits"], 6)
         self.assertEqual(rep["sources"][0]["first"],
                          "2023-11-14T21:13:20Z")
-        # last mencakup kunjungan anomali 2036 (span penuh, jujur)
+        # last covers the anomalous 2036 visit (full span, honest)
         self.assertEqual(rep["sources"][0]["last"], "2036-07-18T13:20:00Z")
         self.assertEqual(rep["sources"][0]["search_terms"],
-                         ["kue kering", "resep"])
+                         ["dry cake", "recipe"])
 
     def test_findings_fire(self):
         rc, rep = self._run()
@@ -153,7 +153,7 @@ class TestChromium(unittest.TestCase):
         rc, rep = self._run()
         cred = next(f for f in rep["findings"]
                     if f["check"] == "visit-embedded-credentials")
-        # netloc userinfo + query sama-sama dibersihkan saat masking
+        # netloc userinfo + query are both cleaned when masking
         self.assertNotIn("secret", cred["url"])
         self.assertNotIn("user:", cred["url"])
         anom = next(f for f in rep["findings"]
@@ -172,7 +172,7 @@ class TestChromium(unittest.TestCase):
         self.assertEqual(top[0]["visits"], 3)
 
     def test_clean_profile_exit0_with_fail_on_medium(self):
-        # profil bersih: hanya urls normal tanpa temuan
+        # clean profile: only normal urls, no findings
         hist2 = Path(self.tmp.name) / "Clean"
         db = sqlite3.connect(hist2)
         db.executescript(
@@ -231,9 +231,9 @@ class TestFailClosed(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_unknown_schema_exit2(self):
-        p = Path(self.tmp.name) / "bukan.sqlite"
+        p = Path(self.tmp.name) / "not.sqlite"
         db = sqlite3.connect(p)
-        db.execute("CREATE TABLE lain (a INTEGER)")
+        db.execute("CREATE TABLE other (a INTEGER)")
         db.commit(); db.close()
         rc = bht.main(["--source", str(p), "--out", str(self.out)])
         self.assertEqual(rc, 2)
@@ -245,7 +245,7 @@ class TestFailClosed(unittest.TestCase):
     def test_mixed_known_and_unknown(self):
         hist = Path(self.tmp.name) / "History"
         _make_chromium(hist)
-        bad = Path(self.tmp.name) / "lain.db"
+        bad = Path(self.tmp.name) / "other.db"
         db = sqlite3.connect(bad)
         db.execute("CREATE TABLE x (a)")
         db.commit(); db.close()
@@ -253,7 +253,7 @@ class TestFailClosed(unittest.TestCase):
                        "--out", str(self.out)])
         rep = json.loads(self.out.read_text(encoding="utf-8"))
         self.assertEqual(rc, 1)
-        self.assertEqual(len(rep["sources"]), 1)  # hanya yang dikenali
+        self.assertEqual(len(rep["sources"]), 1)  # only the recognised ones
         self.assertIn("input-schema-unknown",
                       {f["check"] for f in rep["findings"]})
 

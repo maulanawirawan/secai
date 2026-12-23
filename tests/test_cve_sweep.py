@@ -1,8 +1,8 @@
-"""Test tools/cve_sweep.py — triage pipeline kontribusi.
+"""Test tools/cve_sweep.py — contribution triage pipeline.
 
-Zero network: semua fungsi murni (encoding window, ekstraksi CVSS,
-klasifikasi flag, filter, state file) diuji dengan payload NVD sintetis.
-Jaringan hanya dijalankan manual via CLI (`--help`) dan live-verify.
+Zero network: every pure function (window encoding, CVSS extraction,
+flag classification, filter, state file) is tested with synthetic NVD payloads.
+The network is only used manually via the CLI (`--help`) and live-verify.
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ import cve_sweep  # noqa: E402
 
 
 def make_cve(cid, score, vector, desc, refs=()):
-    """Payload NVD minimalis yang meniru struktur API 2.0."""
+    """Minimal NVD payload that mimics the API 2.0 structure."""
     metrics = {"cvssMetricV31": [{"cvssData": {
         "baseScore": score, "vectorString": vector}}]}
     return {
@@ -51,7 +51,7 @@ class WindowEncodingTest(unittest.TestCase):
         self.assertIn("+00:00", params["pubEndDate"])
         self.assertEqual(params["resultsPerPage"], "200")
         self.assertEqual(params["keywordSearch"], "wordpress")
-        # tanggal polos tanpa offset = sumber bug 404 NVD; harus tak terjadi
+        # a plain date without an offset = the source of the NVD 404 bug; must not happen
         self.assertNotRegex(params["pubStartDate"], r"T\d{2}:\d{2}:\d{2}$")
 
     def test_urlencode_encodes_offset(self):
@@ -130,7 +130,7 @@ class ClassifyTest(unittest.TestCase):
                        "without applying collection rules")
         flags = cve_sweep.classify(cve, 7.5, "CVSS:3.1/AV:N")
         self.assertTrue(flags["auth_free"])
-        self.assertTrue(flags["has_patch"] is False)  # refs kosong
+        self.assertTrue(flags["has_patch"] is False)  # empty refs
 
 
 class FilterCandidatesTest(unittest.TestCase):
@@ -188,8 +188,8 @@ class StateFileTest(unittest.TestCase):
 
 class FetchNvdUnwrapTest(unittest.TestCase):
     def test_vulnerabilities_wrapper_unwrapped(self):
-        # API NVD membalut tiap CVE dalam {"cve": {...}} — fetch_nvd harus
-        # mengembalikan objek CVE-nya (bug nyata tertangkap live-test).
+        # the NVD API wraps each CVE in {"cve": {...}} — fetch_nvd must
+        # return the CVE object itself (a real bug caught by a live test).
         calls = []
 
         def fake_fetch(url):
@@ -216,11 +216,11 @@ class FetchNvdUnwrapTest(unittest.TestCase):
 
 class ReportJsonSerializableTest(unittest.TestCase):
     def test_run_report_shape(self):
-        # run() butuh jaringan; shape laporan diuji lewat filter saja:
+        # run() needs the network; the report shape is tested via the filter only:
         cves = [make_cve("CVE-A", 7.5, "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
                          "unauth disclosure", refs=["https://github.com/a/b/commit/x"])]
         candidates, _ = cve_sweep.filter_candidates(cves, 5.0, set())
-        payload = json.dumps(candidates)  # harus tanpa TypeError
+        payload = json.dumps(candidates)  # must not raise TypeError
         self.assertIn("CVE-A", payload)
         self.assertIn("has_patch", payload)
 

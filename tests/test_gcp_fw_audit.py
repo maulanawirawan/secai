@@ -1,9 +1,9 @@
-"""test_gcp_fw_audit — audit ekspor firewall rules GCP offline (#0630),
-zero network, tanpa kredensial gcloud.
+"""test_gcp_fw_audit — offline audit of GCP firewall rule exports (#0630),
+zero network, without gcloud credentials.
 
-Fixture = ekspor JSON gcloud sintetis dari kelas risiko publik
-(world-open port manajemen/DB, tanpa default-deny egress, logging mati);
-bukan salinan kode alat sumber.
+Fixture = synthetic gcloud JSON exports from public risk classes
+(world-open management/DB ports, no default-deny egress, logging off);
+not a copy of the source tool's code.
 """
 from __future__ import annotations
 
@@ -70,7 +70,7 @@ def test_invalid_json_exit2(tmp_path):
 
 
 def test_wrong_shape_exit2(tmp_path):
-    p = _write(tmp_path, "shape.json", {"bukan": "list"})
+    p = _write(tmp_path, "shape.json", {"not": "list"})
     rc, out, _ = _run("--rules", str(p))
     assert rc == 2 and out is None
 
@@ -221,11 +221,11 @@ def test_port_not_numeric_ignored(tmp_path):
               sourceRanges=["0.0.0.0/0"]),
     ])
     _, out, _ = _run("--rules", str(p))
-    # entry dengan ports tak ter-parse tetap world-open (medium)
+    # an entry with unparsable ports is still world-open (medium)
     assert "ingress-open-world" in _checks(out)
 
 
-# ------------------------------------------------------- postur proyek
+# ------------------------------------------------------- project posture
 def test_egress_no_deny_high(tmp_path):
     p = _write(tmp_path, "egress.json", [
         _rule("allow-internal-ssh", sourceRanges=["10.0.0.0/8"]),
@@ -269,7 +269,7 @@ def test_single_rule_describe_skips_project_checks(tmp_path):
 
 # ------------------------------------------------------- fail-closed
 def test_unparsed_entry_high(tmp_path):
-    p = _write(tmp_path, "mix.json", ["bukan-rule", _rule("ok-rule")])
+    p = _write(tmp_path, "mix.json", ["not-a-rule", _rule("ok-rule")])
     rc, out, _ = _run("--rules", str(p))
     assert "entry-unparsed" in _checks(out) and rc == 1
     assert out["stats"]["unparsed"] == 1
@@ -291,7 +291,7 @@ def test_allow_rule_filters_and_records(tmp_path):
     assert any("--allow-rule" in n for n in out["notes"])
 
 
-# ------------------------------------------------------- unit klasifikasi
+# ------------------------------------------------------- classification units
 def test_parse_ports_unit():
     proto, ranges = gfa._parse_ports({"IPProtocol": "tcp", "ports": ["22"]})
     assert proto == "tcp" and ranges == [(22, 22)]

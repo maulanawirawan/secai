@@ -1,5 +1,5 @@
 """test_wave15_device_tools — blocklist_export, remote_access_triage,
-ble_tracker_triage, share_safe_report (zero network, fixture sintetis)."""
+ble_tracker_triage, share_safe_report (zero network, synthetic fixtures)."""
 from __future__ import annotations
 
 import json
@@ -49,7 +49,7 @@ def test_blocklist_formats_and_safety(tmp_path):
     summary = json.loads(stdout)
     hosts = (out / "secai-hosts.txt").read_text(encoding="utf-8")
     dnsmasq = (out / "secai-dnsmasq.conf").read_text(encoding="utf-8")
-    # hosts menulis setiap nama; dnsmasq membuang anak yang induknya diblokir
+    # hosts writes every name; dnsmasq drops children whose parent is blocked
     assert "0.0.0.0 a.c2.evil.example" in hosts
     assert "address=/c2.evil.example/0.0.0.0" in dnsmasq
     assert "a.c2.evil.example" not in dnsmasq
@@ -80,7 +80,7 @@ def test_blocklist_historical_opt_in_and_roundtrip(tmp_path):
                       "--include-historical", "--out", str(out))
     assert rc == 0, err
     assert "old.example" in out.read_text(encoding="utf-8")
-    # STIX keluaran bisa dibaca ulang oleh mesin indikator
+    # the STIX output can be read back by the indicator engine
     stix = tmp_path / "b.json"
     _run("blocklist_export.py", "--no-default-iocs", "--iocs",
          str(_iocs(tmp_path)), "--format", "stix", "--out", str(stix))
@@ -145,7 +145,7 @@ def test_remote_access_full(tmp_path):
     assert ("listen-remote-desktop", 3389) in got
     assert ("listen-telnet", 23) in got
     assert ("listen-remote-shell", 5985) in got
-    # loopback VNC tidak dilaporkan
+    # loopback VNC is not reported
     assert ("listen-remote-desktop", 5900) not in got
     assert data["verdict"] == "lead"
 
@@ -193,7 +193,7 @@ def test_ble_following_and_nearby(tmp_path):
         {"time": "2026-12-01T08:10:00Z", "address": "CC:CC:CC:00:00:03",
          "service_data": {"0000fd5a-0000-1000-8000-00805f9b34fb": "01"}},
         {"time": "2026-12-01T08:11:00Z", "address": "DD:DD:DD:00:00:04",
-         "manufacturer": "0600" + "0109"},  # Microsoft — bukan pelacak
+         "manufacturer": "0600" + "0109"},  # Microsoft — not a tracker
     ]
     home.write_text("\n".join(json.dumps(r) for r in rows),
                     encoding="utf-8")

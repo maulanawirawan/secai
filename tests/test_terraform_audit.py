@@ -1,4 +1,4 @@
-"""Zero network — test terraform_audit (audit statis .tf, fail-closed)."""
+"""Zero network — test terraform_audit (static .tf audit, fail-closed)."""
 from __future__ import annotations
 
 import json
@@ -136,14 +136,14 @@ resource "aws_security_group" "current" {
   ingress {
     from_port   = 443
     to_port     = 443
-    cidr_blocks = ["10.0.0.0/8"]  # internal saja
+    cidr_blocks = ["10.0.0.0/8"]  # internal only
   }
 }
 """
 
 
 class TestIngress(unittest.TestCase):
-    """Ingress terbuka: admin port critical, port lain high."""
+    """Open ingress: admin port critical, other ports high."""
 
     def _run(self, text: str) -> list:
         f, err = tfa.audit_file(text, "main.tf")
@@ -172,7 +172,7 @@ class TestIngress(unittest.TestCase):
 
 
 class TestS3(unittest.TestCase):
-    """S3: ACL publik, public access block, enkripsi silang."""
+    """S3: public ACL, public access block, cross-checked encryption."""
 
     def _run(self, text: str) -> list:
         f, err = tfa.audit_file(text, "main.tf")
@@ -240,7 +240,7 @@ class TestFailClosed(unittest.TestCase):
 
     def test_without_tf_exit_2(self):
         p = self._path("readme.md")
-        p.write_text("bukan tf", encoding="utf-8")
+        p.write_text("not tf", encoding="utf-8")
         self.assertEqual(tfa.main(["--source", str(p)]), 2)
 
     def test_missing_source_exit_2(self):

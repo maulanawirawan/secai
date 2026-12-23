@@ -1,8 +1,8 @@
 """Test patch_guard_triage — ZERO network, unified diff mocked.
 
-Kontrak: guard bounds/overflow/lock + CVE ref -> multi-sinyal high;
-diff refactor tanpa guard -> clean zero-FP; dangerous call removed ->
-sinyal; bukan unified diff -> exit 2; missing file -> 2.
+Contract: bounds/overflow/lock guards + CVE ref -> multi-signal high;
+a refactor diff without guards -> clean zero-FP; dangerous call removed ->
+signal; not a unified diff -> exit 2; missing file -> 2.
 """
 from __future__ import annotations
 

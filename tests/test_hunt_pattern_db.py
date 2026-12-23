@@ -1,8 +1,8 @@
 """Test hunt_pattern_db — zero network, DB fixture di tempfile.
 
-Cakupan: add (validasi + dedup + fail-closed tanpa bukti), match (kelas
-+ irisan tech-stack sebagian + sorting), rotasi (ambang + keep), stats,
-baris korup dihitung di meta (tidak diabaikan diam-diam), exit codes.
+Coverage: add (validation + dedup + fail-closed without evidence), match (class
++ partial tech-stack overlap + sorting), rotation (threshold + keep), stats,
+corrupt lines counted in meta (not silently ignored), exit codes.
 """
 
 import json
@@ -61,7 +61,7 @@ class TestAdd(Base):
                   technique="id-swap", evidence_ref="f#1")
         self.assertEqual(self._add(**kw), 0)
         out = Path(self.tmp.name) / "r.json"
-        rc = self._add(**kw, out=out)  # duplikat dgn casing beda pun duplikat
+        rc = self._add(**kw, out=out)  # a duplicate with different casing is still a duplicate
         self.assertEqual(rc, 1)
         rep = json.loads(out.read_text(encoding="utf-8"))
         self.assertFalse(rep["saved"])
@@ -83,7 +83,7 @@ class TestAdd(Base):
 
     def test_add_unknown_outcome_exit_2(self):
         rc = self._add(target="t.example", vuln_class="idor",
-                       technique="id-swap", outcome="menang",
+                       technique="id-swap", outcome="win",
                        evidence_ref="f#1")
         self.assertEqual(rc, 2)
 
@@ -91,7 +91,7 @@ class TestAdd(Base):
         argv = ["add", "--db", str(self.db), "--target", "t.example",
                 "--technique", "id-swap", "--evidence-ref", "f#1"]
         with self.assertRaises(SystemExit):
-            hpd.main(argv)  # argparse: --vuln-class wajib
+            hpd.main(argv)  # argparse: --vuln-class is required
         self.assertFalse(self.db.exists())
 
     def test_add_out_default_pending(self):
@@ -103,7 +103,7 @@ class TestAdd(Base):
         self._add(target="t.example", vuln_class="idor",
                   technique="id-swap", evidence_ref="f#1")
         with open(self.db, "a", encoding="utf-8") as f:
-            f.write("{baris rusak not json\n")
+            f.write("{broken line not json\n")
         out = Path(self.tmp.name) / "r.json"
         rc = self._add(target="u.example", vuln_class="ssrf",
                        technique="metadata", evidence_ref="f#2", out=out)
@@ -135,7 +135,7 @@ class TestMatch(Base):
 
     def test_match_tech_stack_partial_counts(self):
         out = Path(self.tmp.name) / "r.json"
-        # query python+nginx: entri a hanya irisan 'python' — sebagian dihitung
+        # query python+nginx: entry a only overlaps on 'python' — a partial match counts
         rc = self._run("match", "--db", str(self.db),
                        "--tech-stack", "python,nginx", "--out", str(out))
         self.assertEqual(rc, 0)
@@ -155,7 +155,7 @@ class TestMatch(Base):
         rc = self._run("match", "--db", str(self.db),
                        "--vuln-class", "ssrf",
                        "--tech-stack", "python", "--out", str(out))
-        self.assertEqual(rc, 1)  # ssrf tapi stack tak irisan
+        self.assertEqual(rc, 1)  # ssrf but the stack does not overlap
         rc = self._run("match", "--db", str(self.db),
                        "--vuln-class", "ssrf",
                        "--tech-stack", "nginx", "--out", str(out))
@@ -188,12 +188,12 @@ class TestMatch(Base):
 
     def test_match_missing_db_exit_2(self):
         rc = self._run("match", "--db",
-                       str(Path(self.tmp.name) / "takada.jsonl"))
+                       str(Path(self.tmp.name) / "missing.jsonl"))
         self.assertEqual(rc, 2)
 
     def test_match_corrupt_lines_loud_in_meta(self):
         with open(self.db, "a", encoding="utf-8") as f:
-            f.write("bukan-json-sama-sekali\n")
+            f.write("not-json-at-all\n")
         out = Path(self.tmp.name) / "r.json"
         self._run("match", "--db", str(self.db), "--vuln-class", "idor",
                   "--out", str(out))
@@ -227,8 +227,8 @@ class TestRotate(Base):
             self._add(target=f"t{i}.example", vuln_class="idor",
                       technique=f"tech-{i}-{payload}",
                       evidence_ref=f"f#{i}")
-            self._run("rotate", "--db", str(self.db))  # jaga aman manual
-        # paksa ambang kecil: add otomatis harus merotasi
+            self._run("rotate", "--db", str(self.db))  # keep it safe manually
+        # force a small threshold: add must rotate automatically
         rc = self._add(target="z.example", vuln_class="ssrf",
                        technique="metadata-probe", evidence_ref="f#9",
                        max_bytes=200, keep=2)
@@ -236,11 +236,11 @@ class TestRotate(Base):
         backups = sorted(p.name for p in
                          Path(self.tmp.name).glob("patterns.jsonl.*"))
         self.assertIn("patterns.jsonl.1", backups)
-        self.assertNotIn("patterns.jsonl.3", backups)  # keep=2 dibatasi
+        self.assertNotIn("patterns.jsonl.3", backups)  # keep=2 is enforced
 
     def test_rotate_missing_db_exit_2(self):
         rc = self._run("rotate", "--db",
-                       str(Path(self.tmp.name) / "takada.jsonl"))
+                       str(Path(self.tmp.name) / "missing.jsonl"))
         self.assertEqual(rc, 2)
 
 
@@ -265,7 +265,7 @@ class TestStats(Base):
 
     def test_stats_missing_db_exit_2(self):
         rc = self._run("stats", "--db",
-                       str(Path(self.tmp.name) / "takada.jsonl"))
+                       str(Path(self.tmp.name) / "missing.jsonl"))
         self.assertEqual(rc, 2)
 
 

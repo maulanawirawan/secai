@@ -1,8 +1,8 @@
-"""test_mobile_manifest_audit — audit OFFLINE manifest mobile utk
+"""test_mobile_manifest_audit — OFFLINE audit of mobile manifests for
 deep link & storage posture (#0491 #0495), zero network.
 
-Fixture: manifest XML polos, binary AXML (diekodesi independen oleh
-encoder test — BUKAN memakai parser tool, anti-sirkular), iOS plist
+Fixture: plain XML manifest, binary AXML (encoded independently by the
+test encoder — does NOT use the tool's parser, anti-circular), iOS plist
 (plistlib), export shared_prefs.
 """
 from __future__ import annotations
@@ -22,8 +22,8 @@ import mobile_manifest_audit as mma  # noqa: E402
 ANDROID_NS = "http://schemas.android.com/apk/res/android"
 
 # ------------------------------------------------------- encoder AXML
-# (fixture-only: menulis format AOSP ResStringPool/ResXMLTree langsung
-#  dgn struct — independen dari parser di tools/mobile_manifest_audit)
+# (fixture-only: writes the AOSP ResStringPool/ResXMLTree format directly
+#  with struct — independent of the parser in tools/mobile_manifest_audit)
 _A = ANDROID_NS
 
 
@@ -81,9 +81,9 @@ def _iattr(sp: list[str], ns_idx: int, key: str, val: int) \
 
 
 def _build_axml() -> bytes:
-    """Manifest AXML sintetis: activity launcher, activity deep-link
-    bermasalah (custom scheme tanpa host, tanpa exported), debuggable,
-    allowBackup eksplisit."""
+    """Synthetic AXML manifest: launcher activity, problematic deep-link
+    activity (custom scheme without a host, without exported), debuggable,
+    explicit allowBackup."""
     sp = [
         "manifest", "application", "activity", "intent-filter",
         "action", "category", "data", "uses-sdk",
@@ -103,7 +103,7 @@ def _build_axml() -> bytes:
         _start_el(sp, 0, "application",
                   [_battr(sp, ns_idx, "debuggable"),
                    _battr(sp, ns_idx, "allowBackup")]),
-        # launcher activity: exported eksplisit + filter tanpa data
+        # launcher activity: explicit exported + filter without data
         _start_el(sp, 0, "activity",
                   [_sattr(sp, ns_idx, "name", ".MainActivity"),
                    _battr(sp, ns_idx, "exported")]),
@@ -114,8 +114,8 @@ def _build_axml() -> bytes:
         _end_el(sp, 0, "action"),
         _end_el(sp, 0, "intent-filter"),
         _end_el(sp, 0, "activity"),
-        # deep-link activity: filter VIEW+BROWSABLE+scheme tanpa host,
-        # tanpa android:exported
+        # deep-link activity: VIEW+BROWSABLE+scheme filter without a host,
+        # without android:exported
         _start_el(sp, 0, "activity",
                   [_sattr(sp, ns_idx, "name", ".ui.DeepActivity")]),
         _start_el(sp, 0, "intent-filter", []),
@@ -184,7 +184,7 @@ PREFS_XML = """<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
     <string name="auth_token">eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.secret</string>
     <string name="api_key">sk-live-abcdef123456</string>
     <string name="session_cookie">SESSID=9f3a11b2c4d5e6</string>
-    <string name="user_name">budi</string>
+    <string name="user_name">sam</string>
     <boolean name="has_password" value="true" />
     <int name="login_count" value="12" />
 </map>
@@ -258,19 +258,19 @@ def test_audit_xml_finds_app_link_http_and_receiver():
     tree = mma.parse_xml_manifest(XML_MANIFEST.encode(), "AM.xml")
     findings, stats, notes = mma.audit_manifest(tree, "AM.xml")
     checks = {f["check"]: f for f in findings}
-    # https tanpa autoVerify -> app-link-not-autoverify
+    # https without autoVerify -> app-link-not-autoverify
     assert "app-link-not-autoverify" in checks
     assert "app-link-http" in checks
-    # custom scheme di receiver browsable tanpa host
+    # custom scheme on a browsable receiver without a host
     assert "deeplink-no-host" in checks
     dl = checks["deeplink-no-host"]
     assert dl["scheme"] == "appvault"
     assert dl["component"] == ".push.HiddenReceiver"
-    # exported=true tanpa filter
+    # exported=true without a filter
     assert "exported-no-filter" in checks
     assert checks["exported-no-filter"]["component"] == \
         ".ui.NoFilterActivity"
-    # cleartext eksplisit
+    # explicit cleartext
     assert "cleartext-traffic" in checks
     assert stats["components"] == 4
     assert stats["intent_filters"] == 3
@@ -322,7 +322,7 @@ def test_audit_plist_schemes_and_domains():
 
 def test_audit_plist_garbage_rejected():
     try:
-        mma.audit_plist(b"ini bukan plist", "x.plist")
+        mma.audit_plist(b"this is not a plist", "x.plist")
     except ValueError as exc:
         assert "not a valid plist" in str(exc)
     else:
@@ -349,13 +349,13 @@ def test_scan_prefs_finds_secret_and_sensitive(tmp_path):
     sens = [f for f in findings
             if f["check"] == "prefs-sensitive-key"]
     assert {f["key"] for f in sens} == {"session_cookie"}
-    # user_name tidak sensitif; boolean/int tidak discan
+    # user_name is not sensitive; booleans/ints are not scanned
     assert not any(f.get("key") == "user_name" for f in findings)
     assert stats["prefs_files"] == 1
 
 
 def test_scan_prefs_empty_dir_raises(tmp_path):
-    d = tmp_path / "kosong"
+    d = tmp_path / "empty"
     d.mkdir()
     try:
         mma.scan_prefs_dir(d)
@@ -422,14 +422,14 @@ def test_e2e_prefs_full_exit_1(tmp_path):
 
 
 def test_e2e_missing_file_exit_2(tmp_path):
-    code, out, err = _run("--manifest", str(tmp_path / "tidakada.xml"))
+    code, out, err = _run("--manifest", str(tmp_path / "missing.xml"))
     assert code == 2
     assert out is None
 
 
 def test_e2e_garbage_axml_exit_2(tmp_path):
     p = tmp_path / "man.abc"
-    p.write_bytes(b"PK\x03\x04garbage-bukan-axml" * 4)
+    p.write_bytes(b"PK\x03\x04garbage-not-axml" * 4)
     code, out, err = _run("--manifest", str(p))
     assert code == 2
 

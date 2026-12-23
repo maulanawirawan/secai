@@ -1,11 +1,11 @@
-"""test_linux_privesc_audit — audit vektor privesc Linux offline
+"""test_linux_privesc_audit — offline audit of Linux privesc vectors
 (#0876), zero network.
 
-Fixture = rootfs sintetis + daftar find/ls/getcap sintetis dibangun
-runtime (tanpa salinan dump host nyata). Cek berbasis mode POSIX
-(SUID/SGID/world-writable) hanya bisa dibuat & divalidasi di platform
-POSIX — di Windows chmod tidak menyetel bit tersebut, jadi kasus mode
-di-skip eksplisit (bukan didiam-diamkan).
+Fixture = synthetic rootfs + synthetic find/ls/getcap lists built at
+runtime (no copies of real host dumps). Checks based on POSIX modes
+(SUID/SGID/world-writable) can only be created & validated on a POSIX
+platform — on Windows chmod does not set those bits, so the mode cases
+are skipped explicitly (not silently).
 """
 from __future__ import annotations
 
@@ -76,7 +76,7 @@ def build_rootfs(base: Path) -> Path:
     _write(root / "etc" / "sudoers", SUDOERS)
     _write(root / "etc" / "sudoers.d" / "10-ops",
            "ops ALL=(root) NOPASSWD: /usr/bin/less /var/log/syslog\n")
-    # file dgn '.' di nama = diabaikan semantik sudo
+    # a file with '.' in its name = ignored by sudo semantics
     _write(root / "etc" / "sudoers.d" / "ignore.me",
            "nope ALL=(root) NOPASSWD: /usr/bin/tar\n")
     _write(root / "etc" / "passwd", PASSWD)
@@ -99,22 +99,22 @@ def build_rootfs(base: Path) -> Path:
     (root / "opt" / "tools" / "bin").mkdir(parents=True, exist_ok=True)
     if POSIX:
         os.chmod(root / "opt" / "tools" / "bin", 0o777)
-    # SUID: standar (su), tak lazim (backup-helper), parent writable,
-    # berkas world-writable
+    # SUID: standard (su), unusual (backup-helper), parent writable,
+    # world-writable file
     _write(root / "usr" / "bin" / "su", "ELF...", mode=0o4755)
     _write(root / "usr" / "local" / "bin" / "backup-helper", "ELF...",
            mode=0o4755)
     (root / "var" / "tmp").mkdir(parents=True, exist_ok=True)
     if POSIX:
-        os.chmod(root / "var" / "tmp", 0o1777)  # sticky — aman
+        os.chmod(root / "var" / "tmp", 0o1777)  # sticky — safe
     _write(root / "var" / "tmp" / "staged", "ELF...", mode=0o4755)
     (root / "home" / "alice").mkdir(parents=True, exist_ok=True)
     if POSIX:
-        os.chmod(root / "home" / "alice", 0o777)  # tanpa sticky
+        os.chmod(root / "home" / "alice", 0o777)  # without sticky
     _write(root / "home" / "alice" / "sneaky", "ELF...", mode=0o4755)
     _write(root / "usr" / "local" / "bin" / "writable-suid", "ELF...",
            mode=0o4777)
-    # SGID di luar prefiks standar
+    # SGID outside the standard prefixes
     _write(root / "opt" / "agent" / "helper-sgid", "ELF...", mode=0o2755)
     return root
 
@@ -136,10 +136,10 @@ def test_content_findings(tmp_path: Path) -> None:
              if f["id"] == "sudo-nopasswd-risky"]
     joined = " ".join(f["poc"] for f in risky)
     assert "less" in joined and "vim" in joined
-    # sudoers.d dengan '.' tidak ikut (tar tidak boleh muncul)
+    # sudoers.d with '.' is not included (tar must not appear)
     assert "/usr/bin/tar" not in joined
     assert "/usr/bin/less" in joined
-    assert "sudo-wildcard-arg" not in ids        # tidak ada wildcard sudo
+    assert "sudo-wildcard-arg" not in ids        # no sudo wildcard
     # passwd/shadow/group
     assert "uid-0-account" in ids
     assert "shadow-empty-password" in ids
@@ -155,7 +155,7 @@ def test_content_findings(tmp_path: Path) -> None:
     # cron
     assert "cron-wildcard-args" in ids            # backup.sh *
     assert "cron-writable-target" in ids          # cleanup.sh 0666
-    # anti-FP: baris root/%wheel standar TIDAK jadi temuan
+    # anti-FP: the standard root/%wheel lines do NOT become findings
     runas_all = [f for f in res["findings"]
                  if f["id"] == "sudo-runas-all"]
     assert not runas_all
@@ -165,7 +165,7 @@ def test_content_findings(tmp_path: Path) -> None:
 
 def test_mode_findings_posix(tmp_path: Path) -> None:
     if not POSIX:
-        pytest.skip("bit SUID/SGID/writable tak bisa disetel di Windows")
+        pytest.skip("SUID/SGID/writable bits cannot be set on Windows")
     root = build_rootfs(tmp_path)
     rc = lpa.main(["--root", str(root), "--out",
                    str(tmp_path / "out.json")])
@@ -178,17 +178,17 @@ def test_mode_findings_posix(tmp_path: Path) -> None:
     assert "worldwritable-etc" in ids             # etc/app.conf
     assert "worldwritable-unit" in ids            # systemd collector
     assert "path-dir-writable" in ids             # /opt/tools/bin
-    # SUID standar /usr/bin/su TIDAK ditemukan; parent /usr/bin normal
+    # the standard SUID /usr/bin/su is NOT found; the parent /usr/bin is normal
     su_findings = [f for f in res["findings"]
                    if "su" == Path(f["poc"]).name]
     assert not su_findings
-    # var/tmp sticky TIDAK dianggap writable-dir
+    # sticky var/tmp is NOT treated as a writable-dir
     sticky = [f for f in res["findings"]
               if f["id"] == "suid-writable-dir" and "var/tmp" in f["poc"]]
     assert not sticky
     assert res["stats"]["suid_found"] == 5
     assert rc == 1
-    # allow-path: pengecualian tercatat
+    # allow-path: the exception is recorded
     rc2 = lpa.main(["--root", str(root),
                     "--allow-path", "/usr/local/bin/backup-helper",
                     "--out", str(tmp_path / "out2.json")])
@@ -206,7 +206,7 @@ def test_cap_list(tmp_path: Path) -> None:
         encoding="utf-8")
     rc = lpa.main(["--cap-list", str(capf)])
     assert rc == 1
-    # versi file-out utk inspeksi
+    # file-out version for inspection
     out = tmp_path / "cap.json"
     lpa.main(["--cap-list", str(capf), "--out", str(out)])
     res = json.loads(out.read_text(encoding="utf-8"))
@@ -216,12 +216,12 @@ def test_cap_list(tmp_path: Path) -> None:
            if f["id"] == "filecap-risky"]
     assert any("pywrap" in p for p in poc)
     assert res["stats"]["cap_list_entries"] == 2
-    # /usr/bin/ping cap_net_raw di prefiks standar = bukan risky
+    # /usr/bin/ping cap_net_raw in a standard prefix = not risky
     assert not any("ping" in p for p in poc)
 
 
 def test_suid_list_formats(tmp_path: Path) -> None:
-    # format find (path polos) + format ls -l (dgn bit 's')
+    # find format (plain paths) + ls -l format (with the 's' bit)
     lf = tmp_path / "find.out"
     lf.write_text(
         "/usr/local/bin/backup-helper\n"
@@ -237,21 +237,21 @@ def test_suid_list_formats(tmp_path: Path) -> None:
     pocs = " ".join(f["poc"] for f in res["findings"])
     assert "backup-helper" in pocs
     assert "agent-suid" in pocs
-    assert "agent-sgid" in pocs                   # bit s grup
-    assert "/opt/agent\n" not in pocs and "4096" not in pocs  # dir dibuang
+    assert "agent-sgid" in pocs                   # group s bit
+    assert "/opt/agent\n" not in pocs and "4096" not in pocs  # dirs are dropped
     assert res["stats"]["suid_list_entries"] == 3
     assert rc == 1
-    # suid-list tak terbaca = fail-closed
+    # unreadable suid-list = fail-closed
     rc2 = lpa.main(["--suid-list", str(tmp_path / "missing.txt")])
     assert rc2 == 2
 
 
 def test_fail_closed(tmp_path: Path) -> None:
-    # tanpa sumber -> exit 2
+    # without a source -> exit 2
     assert lpa.main([]) == 2
-    # root tak ada -> exit 2
+    # missing root -> exit 2
     assert lpa.main(["--root", str(tmp_path / "nope")]) == 2
-    # --root tanpa sudoers -> sudoers-missing medium (fail-closed)
+    # --root without sudoers -> sudoers-missing medium (fail-closed)
     empty = tmp_path / "empty"
     (empty / "etc").mkdir(parents=True)
     out = tmp_path / "empty.json"
@@ -260,8 +260,8 @@ def test_fail_closed(tmp_path: Path) -> None:
     assert "sudoers-missing" in _ids(res)
     assert res["verdict"] == "findings"
     assert rc == 1
-    # NOPASSWD perintah netral = temuan low (sudo-nopasswd-other);
-    # skenario verdict clean (butuh mode POSIX) ada di
+    # NOPASSWD on a neutral command = low finding (sudo-nopasswd-other);
+    # the clean-verdict scenario (needs POSIX modes) is in
     # test_clean_verdict_posix
     clean = tmp_path / "clean"
     _write(clean / "etc" / "sudoers",
@@ -275,7 +275,7 @@ def test_fail_closed(tmp_path: Path) -> None:
 
 def test_cli_subprocess(tmp_path: Path) -> None:
     if not POSIX:
-        pytest.skip("fixture SUID butuh POSIX mode bits")
+        pytest.skip("the SUID fixture needs POSIX mode bits")
     root = build_rootfs(tmp_path)
     proc = subprocess.run(
         [sys.executable, str(TOOLS / "linux_privesc_audit.py"),
@@ -283,14 +283,14 @@ def test_cli_subprocess(tmp_path: Path) -> None:
         capture_output=True, text=True, timeout=120)
     res = json.loads(proc.stdout)
     assert res["schema"] == lpa.SCHEMA
-    # --fail-on high: temuan high tetap ada -> rc 1; clean tak mungkin
+    # --fail-on high: high findings are still there -> rc 1; clean is impossible
     assert proc.returncode == 1
     assert any(f["severity"] == "high" for f in res["findings"])
 
 
 def test_xattr_capability(tmp_path: Path) -> None:
     if not hasattr(os, "setxattr"):
-        pytest.skip("os.setxattr tidak tersedia di platform ini")
+        pytest.skip("os.setxattr is not available on this platform")
     root = tmp_path / "rootfs"
     _write(root / "etc" / "sudoers", "root ALL=(ALL:ALL) ALL\n")
     pywrap = _write(root / "usr" / "local" / "bin" / "pywrap", "ELF...")
@@ -298,7 +298,7 @@ def test_xattr_capability(tmp_path: Path) -> None:
         os.setxattr(str(pywrap), "security.capability",
                     bytes.fromhex("0000000002000000800000000000000000"))
     except OSError:
-        pytest.skip("xattr security.capability tak bisa disetel di sini")
+        pytest.skip("the security.capability xattr cannot be set here")
     out = tmp_path / "xattr.json"
     lpa.main(["--root", str(root), "--out", str(out)])
     res = json.loads(out.read_text(encoding="utf-8"))

@@ -1,8 +1,8 @@
 """Test saml_metadata_audit — ZERO network, probe mocked.
 
-Kontrak: EntityDescriptor valid -> inventori; validUntil lewat ->
+Contract: valid EntityDescriptor -> inventory; validUntil in the past ->
 medium; WantAssertionsSigned=false -> high; entityID http -> medium;
-bukan metadata -> clean; network fail -> fail-closed.
+not metadata -> clean; network fail -> fail-closed.
 """
 from __future__ import annotations
 

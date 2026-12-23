@@ -1,7 +1,7 @@
-"""Zero network — test carve_scan (signature + entropi + carve blob mentah).
+"""Zero network — test carve_scan (signatures + entropy + raw blob carving).
 
-Fixture dibangun inline: PNG minimal (signature + IEND), PDF minimal,
-ZIP EOCD, blob entropi acak (seed tetap), superblock ext pada 0x438.
+Fixtures are built inline: minimal PNG (signature + IEND), minimal PDF,
+ZIP EOCD, random-entropy blob (fixed seed), ext superblock at 0x438.
 No network requests.
 """
 from __future__ import annotations
@@ -29,24 +29,24 @@ def minimal_png() -> bytes:
 
     def chunk(typ: bytes, data: bytes) -> bytes:
         return (struct.pack(">I", len(data)) + typ + data
-                + struct.pack(">I", 0))  # CRC 0 cukup utk carving
+                + struct.pack(">I", 0))  # a CRC of 0 is enough for carving
 
     ihdr = chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 0, 0, 0, 0))
-    # IEND CRC aktual (CRC32 atas b"IEND") = AE 42 60 82 — dipakai
-    # forensik nyata sebagai footer carving, jadi fixture harus pakai ini
+    # the actual IEND CRC (CRC32 over b"IEND") = AE 42 60 82 — used by
+    # real forensics as the carving footer, so the fixture must use it
     iend = chunk(b"IEND", b"")[:-4] + b"\xae\x42\x60\x82"
     return sig + ihdr + iend
 
 
 def minimal_pdf() -> bytes:
-    # TANPA newline akhir — footer %%EOF adalah akhir berkas
+    # WITHOUT a trailing newline — the %%EOF footer is the end of the file
     return b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF"
 
 
 def minimal_zip_eocd() -> bytes:
-    """Local file header PK\\x03\\x04 ... EOCD PK\\x05\\x06 (22 byte utuh).
+    """Local file header PK\\x03\\x04 ... EOCD PK\\x05\\x06 (22 whole bytes).
 
-    EOCD MENUTUP ZIP — ekor di luar EOCD bukan bagian berkas.
+    The EOCD CLOSES the ZIP — a tail beyond the EOCD is not part of the file.
     """
     lfh = b"PK\x03\x04" + b"\x00" * 26
     eocd = b"PK\x05\x06" + b"\x00" * 18
@@ -87,13 +87,13 @@ class CarveScanTest(unittest.TestCase):
         self.assertEqual(
             hashlib.sha256(minimal_zip_eocd()).hexdigest(),
             by_type["zip"]["sha256"])
-        # hasil ukur benar-benar utuh di disk
+        # the carved result is truly intact on disk
         png_file = Path(by_type["png"]["file"])
         self.assertEqual(png_file.read_bytes(), minimal_png())
         self.assertEqual(skipped, [])
 
     def test_unclosed_header_not_carved(self) -> None:
-        blob = b"\x89PNG\r\n\x1a\n" + b"\x00" * 200  # tanpa IEND
+        blob = b"\x89PNG\r\n\x1a\n" + b"\x00" * 200  # without IEND
         hits = cs.scan_signatures(blob)
         self.assertIn("png", hits)
         self.assertFalse(hits["png"][0]["carvable"])
@@ -108,7 +108,7 @@ class CarveScanTest(unittest.TestCase):
         self.assertIn("ext234-superblock", hits)
         self.assertEqual(hits["ext234-superblock"][0]["offset"], 0x438)
 
-    # ---------------------------------------------------------- entropi
+    # ---------------------------------------------------------- entropy
     def test_entropy_profile_low_and_high(self) -> None:
         rnd = random.Random(2811)
         noisy = bytes(rnd.randrange(256) for _ in range(4096))
@@ -144,8 +144,8 @@ class CarveScanTest(unittest.TestCase):
         blob_path.write_bytes(b"A" * 1024)
         out = self.tmp / "f0.json"
         rc = cs.main(["--blob", str(blob_path), "--out", str(out)])
-        # entropi blok tunggal 0.0 tetap ditulis sbg observasi, tapi
-        # exit code mengikuti signature (0 hit -> 0)
+        # a single-block entropy of 0.0 is still written as an observation, but
+        # the exit code follows the signatures (0 hits -> 0)
         self.assertEqual(rc, 0)
         doc = __import__("json").loads(out.read_text(encoding="utf-8"))
         self.assertEqual(doc["data"]["total_hits"], 0)

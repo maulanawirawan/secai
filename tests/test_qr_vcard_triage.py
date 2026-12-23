@@ -1,11 +1,11 @@
 """Test qr_vcard_triage — ZERO network, payload mocked.
 
 Contracts locked in:
-  - vCard/MECARD valid terskor; bukan kartu -> diabaikan;
-  - semua sinyal deterministik dari data (lure/shortener/ip/punycode/
+  - valid vCard/MECARD is scored; not a card -> ignored;
+  - every signal is deterministic from the data (lure/shortener/ip/punycode/
     msg-scheme/large-photo/note-instruction/x-custom-url);
-  - zero-FP: kontak normal -> 0 sinyal, clean;
-  - fail-closed: tanpa kartu valid -> error (exit 2 via main).
+  - zero-FP: a normal contact -> 0 signals, clean;
+  - fail-closed: without a valid card -> error (exit 2 via main).
 """
 from __future__ import annotations
 
@@ -79,7 +79,7 @@ class ScoringTest(unittest.TestCase):
     def test_non_card_payload_ignored(self):
         res = qv.triage_text("https://bit.ly/abc\n\nhttps://203.0.113.9/x\n\n" + NORMAL)
         self.assertEqual(res["payloads"], 3)
-        self.assertEqual(res["cards"], 1)  # hanya vCard terskor
+        self.assertEqual(res["cards"], 1)  # only the vCard is scored
 
     def test_json_input_accepted(self):
         res = qv.triage_text(json.dumps([NORMAL]), as_json=True)

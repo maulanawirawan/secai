@@ -637,7 +637,7 @@ def check_lp_note(rel: str, orig: list[str],
     return out
 
 
-# ── Orkestrasi ───────────────────────────────────────────────────────────────
+# ── Orchestration ───────────────────────────────────────────────────────────────
 
 def scan_source(rel: str, source: str) -> tuple[list[dict], dict]:
     stripped = strip_comments_strings(source)

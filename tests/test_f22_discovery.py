@@ -1,13 +1,13 @@
-"""Test F22 — program discovery. Semua sumber mocked (zero network).
+"""Test F22 — program discovery. Every source is mocked (zero network).
 
 Locked in:
   - seeds/meta parser fail-closed (domain invalid = error keras);
-  - kriteria usia perusahaan/pendanaan TIDAK pernah ditebak (unverified);
-  - verdict kandidat maksimal L1 (bukan klaim kerentanan);
-  - dedup lintas-sumber by domain + diff lintas-run by ID deterministik;
-  - baris findings lolos kontrak (validate_finding) semua;
+  - company age/funding criteria are NEVER guessed (unverified);
+  - candidate verdicts are at most L1 (not a vulnerability claim);
+  - cross-source dedup by domain + cross-run diff by deterministic ID;
+  - every findings row passes the contract (validate_finding);
   - registry entry program-discovery: bounded-requests, needs none,
-    seeds default kosong (no-op 0 request).
+    default seeds are empty (no-op, 0 requests).
 """
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ class ParseSeedsTest(unittest.TestCase):
     def test_comments_blank_and_dedup(self):
         with tempfile.TemporaryDirectory() as td:
             p = Path(td) / "seeds.txt"
-            p.write_text("# komentar\n\nexample.com\nEXAMPLE.com\n", encoding="utf-8")
+            p.write_text("# comment\n\nexample.com\nEXAMPLE.com\n", encoding="utf-8")
             self.assertEqual(pd.parse_seeds(p), ["example.com"])
 
     def test_invalid_domain_is_hard_error(self):
@@ -51,7 +51,7 @@ class ParseSeedsTest(unittest.TestCase):
 
     def test_missing_seeds_file_is_hard_error(self):
         with self.assertRaises(pd.ConfigError):
-            pd.parse_seeds(Path("TIDAK/ADA/x.txt"))
+            pd.parse_seeds(Path("MISSING/DIR/x.txt"))
 
     def test_normalize_strips_scheme_port_path(self):
         self.assertEqual(pd.normalize_domain("HTTPS://Sub.Example.com/path?q=1#f:8443"),
@@ -125,20 +125,20 @@ class MergeAndDiffTest(unittest.TestCase):
              "email_domain": True},
             {"domain": "a.com", "name": "alpha", "source": "github-list", "website": True},
             {"domain": "b.com", "name": "bee", "source": "github-list"},
-            {"source": "aggregator", "error": "tanpa regex"},  # non-domain baris audit
+            {"source": "aggregator", "error": "without regex"},  # non-domain audit row
         ]
         merged, dropped = pd.merge_candidates(raw)
         self.assertEqual([c["domain"] for c in merged], ["a.com", "b.com"])
-        self.assertEqual(merged[0]["name"], "alpha")  # deterministik: min
+        self.assertEqual(merged[0]["name"], "alpha")  # deterministic: min
         self.assertEqual(sorted(merged[0]["sources"]), ["github-list", "seeds"])
         self.assertEqual(dropped, 1)
 
     def test_diff_state_new_and_not_seen(self):
-        state = {"version": 1, "candidates": {"lama.com": {}}}
-        d = pd.diff_state(state, ["baru.com"])
-        self.assertEqual(d["new_domains"], ["baru.com"])
-        self.assertEqual(d["not_seen_this_run"], ["lama.com"])
-        d2 = pd.diff_state(state, ["lama.com"])
+        state = {"version": 1, "candidates": {"old.com": {}}}
+        d = pd.diff_state(state, ["new.com"])
+        self.assertEqual(d["new_domains"], ["new.com"])
+        self.assertEqual(d["not_seen_this_run"], ["old.com"])
+        d2 = pd.diff_state(state, ["old.com"])
         self.assertEqual(d2["new_domains"], [])
         self.assertEqual(d2["not_seen_this_run"], [])
 
@@ -169,15 +169,15 @@ class MainEndToEndTest(unittest.TestCase):
             self.assertEqual(doc["data"]["candidates_new"], 1)
             row = doc["findings"][0]
             self.assertEqual(validate_finding(row), [],
-                             f"kontrak dilanggar: {validate_finding(row)}")
+                             f"contract violated: {validate_finding(row)}")
             self.assertEqual(row["verdict"], 1)  # website + email_domain = LEAD
             self.assertTrue(row["is_new"])
-            # kandidat baru tersimpan per-file untuk dibedah manual
+            # new candidates are saved one file each for manual analysis
             files = [p for p in cdir.glob("*.json")
                      if p.name not in ("known-candidates.json",
                                        "discovery-diff.json")]
             self.assertEqual(len(files), 1)
-            # run kedua: bukan baru lagi, tidak ada file kandidat tambahan
+            # second run: no longer new, no extra candidate files
             out2 = tdp / "out2" / "findings.json"
             with patch.object(pd.security_txt, "audit",
                               side_effect=self._sectxt("security@example.com")):
@@ -218,7 +218,7 @@ class MainEndToEndTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             tdp = Path(td)
             seeds = tdp / "seeds.txt"
-            seeds.write_text("# hanya komentar\n", encoding="utf-8")
+            seeds.write_text("# comments only\n", encoding="utf-8")
             out = tdp / "findings.json"
             rc = pd.main_with_args(["--seeds", str(seeds), "--out", str(out),
                                     "--candidates-dir", str(tdp / "d")])
@@ -242,7 +242,7 @@ class RegistryEntryTest(unittest.TestCase):
         seeds = ROOT / "skills" / "discovery-seeds.txt"
         self.assertTrue(seeds.exists())
         self.assertEqual(pd.parse_seeds(seeds), [],
-                         "seed default wajib kosong (no-op 0 request di tier0)")
+                         "default seeds must be empty (no-op, 0 requests in tier0)")
 
 
 if __name__ == "__main__":

@@ -1,10 +1,10 @@
 """Test seatbelt_output_triage — ZERO network, output enum mocked.
 
-Kontrak: autologon dgn DefaultPassword -> high-tier signal (isi tidak
-dicetak); AlwaysInstallElevated 1 di 2 hive -> high penuh / 1 hive ->
+Contract: autologon with DefaultPassword -> high-tier signal (the content is
+not printed); AlwaysInstallElevated 1 in 2 hives -> full high / 1 hive ->
 lead; EnableLUA=0 / LATFP=1 -> sb-uac-weak; RunAsPPL=0 -> sb-lsa;
-admin group -> konteks low; konfigurasi aman -> clean zero-FP;
-tanpa section marker -> exit 2.
+admin group -> low context; safe configuration -> clean zero-FP;
+no section marker -> exit 2.
 """
 from __future__ import annotations
 
@@ -82,7 +82,7 @@ class SeatbeltOutputTriageTest(unittest.TestCase):
                         "sb-admin-context"):
                 self.assertIn(sig, d["signals"])
             self.assertEqual(d["severity"], "high")
-            # isi password TIDAK pernah dicetak
+            # the password content is NEVER printed
             self.assertIn("not printed", d["evidence"]["autologon"])
             self.assertNotIn("Sup3rSecret1", json.dumps(d))
 

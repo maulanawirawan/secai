@@ -146,7 +146,7 @@ def _write(dirp: str, name: str, text: str) -> Path:
 
 
 class TestYamlParse(unittest.TestCase):
-    """Parser YAML subset untuk bentuk manifest RBAC umum."""
+    """YAML subset parser for common RBAC manifest shapes."""
 
     def test_single_document(self):
         docs = kra.parse_documents(ROLE_PODS_EXEC)
@@ -180,7 +180,7 @@ rules:
         self.assertEqual(docs[0]["rules"][0]["resources"], ["pods"])
 
     def test_comment_skipped(self):
-        text = CLEAN_ROLE + "# rules tambahan: TODO hapus\n"
+        text = CLEAN_ROLE + "# extra rules: TODO remove\n"
         docs = kra.parse_documents(text)
         self.assertEqual(docs[0]["metadata"]["name"], "pod-reader")
 
@@ -188,11 +188,11 @@ rules:
         with self.assertRaises(ValueError):
             kra.parse_documents("kind: [unclosed")
         with self.assertRaises(ValueError):
-            kra.parse_documents("hanya_teks_tanpa_kolon")
+            kra.parse_documents("only_text_without_a_colon")
 
 
 class TestRiskyRules(unittest.TestCase):
-    """Klasifikasi aturan berisiko."""
+    """Classification of risky rules."""
 
     def test_wildcard_all(self):
         r = kra._risky_rules([{"verbs": ["*"], "resources": ["*"]}])
@@ -236,7 +236,7 @@ class TestRiskyRules(unittest.TestCase):
 
 
 class TestAudit(unittest.TestCase):
-    """Analisis gabungan role + binding + ringkasan eskalasi."""
+    """Combined role + binding analysis + escalation summary."""
 
     def _audit_yaml(self, *texts: str) -> dict:
         return kra.audit(kra._extract_manifests(
@@ -248,7 +248,7 @@ class TestAudit(unittest.TestCase):
         codes = {f["code"] for f in r["findings"]}
         self.assertIn("wildcard-all", codes)
         self.assertIn("binding-cluster-admin", codes)
-        # tanpa pengulangan kelas berulir utk wildcard penuh
+        # no repeated classes for a full wildcard
         self.assertNotIn("secrets-read", codes)
         self.assertEqual(r["summary"]["by_severity"].get("critical"), 2)
         esc = r["escalation_subjects"]
@@ -308,20 +308,20 @@ class TestInput(unittest.TestCase):
         self.assertEqual(r["roles_audited"], 2)
 
     def test_dir_without_manifest_exit_2(self):
-        _write(self.dirp, "readme.txt", "bukan manifest")
+        _write(self.dirp, "readme.txt", "not a manifest")
         rc = kra.main(["--source", self.dirp])
         self.assertEqual(rc, 2)
 
     def test_broken_yaml_recorded_unparsed_and_continues(self):
         _write(self.dirp, "good.yaml", ROLE_SECRETS)
-        _write(self.dirp, "bad.yaml", "kind: [rusak")
+        _write(self.dirp, "bad.yaml", "kind: [broken")
         r = kra.audit(kra._load_files(Path(self.dirp))[0])
         unparsed = kra._load_files(Path(self.dirp))[1]
         self.assertTrue(any("bad.yaml" in u for u in unparsed))
         self.assertEqual(r["roles_audited"], 1)
 
     def test_all_files_broken_exit_2(self):
-        _write(self.dirp, "bad.yaml", "kind: [rusak")
+        _write(self.dirp, "bad.yaml", "kind: [broken")
         rc = kra.main(["--source", self.dirp])
         self.assertEqual(rc, 2)
 

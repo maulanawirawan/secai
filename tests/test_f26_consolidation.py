@@ -1,15 +1,15 @@
-"""Test F26 — konsolidasi katalog batch 1 (docs/CATALOG-CONSOLIDATION.md).
+"""Test F26 — catalogue consolidation batch 1 (docs/CATALOG-CONSOLIDATION.md).
 
-Port playbook terbukti dari SecAI-legacy lewat pipeline wajib:
+Ports proven playbooks from SecAI-legacy through the mandatory pipeline:
 ssti-eval (CWE-1336), lfi-traversal (CWE-22), nosqli-login (CWE-943).
-ZERO external network — lawan uji lab_target 127.0.0.1 port ephemeral.
+ZERO external network — the test opponent is lab_target on 127.0.0.1, ephemeral port.
 Locked in:
-  - 3 playbook terbukti L3 di lab via engine (kontrak findings valid);
-  - FP-guard: target tak sesuai asumsi -> L0 "not proven", bukan temuan;
-  - ssti: echo biasa TIDAK dihitung evaluasi (differensial 49/56);
-  - lfi: file tak ada -> 404 -> L0; baseline wajib terbaca dulu;
-  - nosqli: kredensial salah tetap 401 (kontrol); sesi = akun canary;
-  - canary LFI hanya di luar root served (tidak menyentuh fs lain).
+  - 3 playbooks proven L3 in the lab via the engine (valid findings contract);
+  - FP guard: a target that does not match the assumptions -> L0 "not proven", not a finding;
+  - ssti: a plain echo is NOT counted as evaluation (differential 49/56);
+  - lfi: missing file -> 404 -> L0; the baseline must be readable first;
+  - nosqli: wrong credentials stay 401 (control); session = canary account;
+  - the LFI canary lives only outside the served root (does not touch the rest of the fs).
 """
 from __future__ import annotations
 
@@ -89,8 +89,8 @@ class RegistryTest(unittest.TestCase):
             self.assertIn(name, ep.PLAYBOOKS)
             pb = ep.PLAYBOOKS[name]
             self.assertFalse(pb.techniques & ep.NEVER_LIST,
-                             "teknik never-list tidak boleh lolos registry")
-            self.assertEqual(pb.tier, 1, "batch 1 semua tier-1 (proof)")
+                             "a never-list technique must not pass the registry")
+            self.assertEqual(pb.tier, 1, "batch 1 is all tier-1 (proof)")
         self.assertEqual(len(ep.PLAYBOOKS), 42)
 
 
@@ -118,19 +118,19 @@ class LabEndpointTest(LabTestCase):
                             "/api/render?tpl=" + urllib.parse.quote("{{8*7}}"))
         self.assertIn("56", body)
         self.assertNotIn("49", body)
-        # echo biasa: non-aritmetika TIDAK dievaluasi (FP-guard bentuk)
+        # plain echo: non-arithmetic is NOT evaluated (FP guard on the shape)
         st, _, body = _http(self.base_url, "GET", "/api/render?tpl=hello")
         self.assertIn("hello", body)
         self.assertNotIn("49", body)
 
     def test_nosqli_login_flow_canary(self):
-        # kontrol: kredensial salah ditolak
+        # control: wrong credentials are rejected
         st, _, _ = _http(self.base_url, "POST", "/api/nosqli-login",
                          body=json.dumps({"username": "svc-canary",
                                           "password": "wrong"}).encode(),
                          headers={"Content-Type": "application/json"})
         self.assertEqual(st, 401)
-        # operator $ne lolos
+        # the $ne operator gets through
         st, hdr, _ = _http(self.base_url, "POST", "/api/nosqli-login",
                            body=json.dumps({"username": {"$ne": ""},
                                             "password": {"$ne": ""}}).encode(),
@@ -164,19 +164,19 @@ class Batch1ProvenE2E(LabTestCase):
             lfi = by_pb["lfi-traversal"]
             self.assertEqual(lfi["verdict"], 3)
             self.assertEqual(lfi["cwe"], "CWE-22")
-            # canary LFI memang muncul sebagai bukti; yang wajib bebas
-            # dari bukti = kredensial
+            # the LFI canary does appear as evidence; what must stay out of
+            # the evidence = credentials
             self.assertNotIn("alicepass", json.dumps(doc))
             nos = by_pb["nosqli-login"]
             self.assertEqual(nos["verdict"], 3)
             self.assertEqual(nos["cwe"], "CWE-943")
             self.assertIn("svc-canary", nos["response"])
-            # kredensial salah tak pernah bocor di bukti mana pun
+            # wrong credentials never leak into any evidence
             self.assertNotIn("canary-pass-9f3", json.dumps(doc))
 
 
 class Batch1FpGuard(LabTestCase):
-    """FP-guard: target yang tidak sesuai asumsi WAJIB L0, bukan temuan."""
+    """FP guard: a target that does not match the assumptions MUST be L0, not a finding."""
 
     def _run_one(self, tmp: Path, playbooks: list[str],
                  params_override: dict) -> list[dict]:
@@ -190,7 +190,7 @@ class Batch1FpGuard(LabTestCase):
         return doc["findings"]
 
     def test_ssti_echo_only_is_not_proven(self):
-        # endpoint tanpa evaluasi (download 400) -> bukan temuan
+        # an endpoint without evaluation (download 400) -> not a finding
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
             rows = self._run_one(tmp, ["ssti-eval"],
@@ -219,7 +219,7 @@ class Batch1FpGuard(LabTestCase):
             self.assertIn("assumptions", rows[0]["title"])
 
     def test_nosqli_wrong_canary_user_is_not_proven(self):
-        # sesi pasca-injeksi = svc-canary; klaim canary_user lain -> L0
+        # post-injection session = svc-canary; a different canary_user claim -> L0
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
             rows = self._run_one(tmp, ["nosqli-login"],

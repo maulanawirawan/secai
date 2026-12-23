@@ -1,4 +1,4 @@
-"""test_pdf_triage — triase statis PDF (#0212), zero network."""
+"""test_pdf_triage — static PDF triage (#0212), zero network."""
 from __future__ import annotations
 
 import json
@@ -74,7 +74,7 @@ def test_launch_critical_combo(tmp_path):
 
 
 def test_single_uri_medium_inconclusive(tmp_path):
-    """Satu /URI (medium) saja = tak cukup bukti -> INCONCLUSIVE."""
+    """A single /URI (medium) alone = not enough evidence -> INCONCLUSIVE."""
     p = tmp_path / "uri.pdf"
     p.write_bytes(
         b"%PDF-1.4\n1 0 obj<</A<</S/URI(link.pdf)>>/Type/Action>>endobj\n"
@@ -85,7 +85,7 @@ def test_single_uri_medium_inconclusive(tmp_path):
 
 
 def test_two_high_suspicious(tmp_path):
-    p = tmp_path / "dua.pdf"
+    p = tmp_path / "two.pdf"
     p.write_bytes(
         b"%PDF-1.4\n1 0 obj<</JavaScript 2 0 R/EmbeddedFile 3 0 R>>endobj\n"
         b"%%EOF\n")
@@ -107,8 +107,8 @@ def test_encrypted_inconclusive(tmp_path):
 
 
 def test_bad_header_inconclusive(tmp_path):
-    """Marker %PDF ada (bukan bukan-PDF) tapi bukan di offset 0."""
-    p = tmp_path / "rusak.pdf"
+    """The %PDF marker is present (so it is a PDF) but not at offset 0."""
+    p = tmp_path / "broken.pdf"
     p.write_bytes(b"junkjunk\n%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\n%%EOF\n")
     rc, out = _run(p)
     assert rc == 0 and out["verdict"] == "INCONCLUSIVE"
@@ -116,8 +116,8 @@ def test_bad_header_inconclusive(tmp_path):
 
 
 def test_not_pdf_exit2(tmp_path):
-    p = tmp_path / "bukan.pdf"
-    p.write_bytes(b"\x89PNG\r\n\x1a\n bukan pdf")
+    p = tmp_path / "not.pdf"
+    p.write_bytes(b"\x89PNG\r\n\x1a\n not a pdf")
     proc = subprocess.run(
         [sys.executable, str(TOOLS / "pdf_triage.py"), "--pdf", str(p)],
         capture_output=True, text=True)
@@ -127,7 +127,7 @@ def test_not_pdf_exit2(tmp_path):
 def test_missing_file_exit2(tmp_path):
     proc = subprocess.run(
         [sys.executable, str(TOOLS / "pdf_triage.py"),
-         "--pdf", str(tmp_path / "tiada.pdf")],
+         "--pdf", str(tmp_path / "missing.pdf")],
         capture_output=True, text=True)
     assert proc.returncode == 2
 
@@ -148,13 +148,13 @@ def test_jbig2decode_high(tmp_path):
     p.write_bytes(
         b"%PDF-1.4\n1 0 obj<</Filter/JBIG2Decode>>endobj\n%%EOF\n")
     rc, out = _run(p)
-    # JBIG2Decode = high tunggal -> SUSPICIOUS
+    # JBIG2Decode = a single high -> SUSPICIOUS
     assert out["verdict"] == "SUSPICIOUS"
 
 
 def test_flate_garbage_never_clean(tmp_path):
-    """Stream flate korup = isi tak diperiksa -> jangan CLEAN."""
-    p = tmp_path / "korup.pdf"
+    """Corrupt flate stream = content not inspected -> not CLEAN."""
+    p = tmp_path / "corrupt.pdf"
     p.write_bytes(
         b"%PDF-1.4\n1 0 obj<</Filter/FlateDecode/Length 10>>stream\n"
         b"\x99\x88\x77garbage\nendstream endobj\n%%EOF\n")

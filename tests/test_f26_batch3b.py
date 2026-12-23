@@ -1,13 +1,13 @@
-"""Test F26 batch 3b — perluasan + 2 skill baru (jalur DETEKSI).
+"""Test F26 batch 3b — extensions + 2 new skills (DETECTION path).
 
-Port/ekspansi dari katalog legacy, lewat pipeline wajib (mock NOL
-jaringan, zero-FP, (rows, meta), verdict ladder):
-  - hsts-preload-checker +max-age pendek (<30 hari) -> lead ekstra;
-  - cookie-flags-aggregate +prefix __Host-/__Secure- dilanggar -> lead;
-  - file-exposure-checker (baru, bounded-requests) — verifikasi
-    SIGNATURE isi; halaman generik/halaman error = bukan temuan;
-  - internal-info-leak-checker (baru, 1-request) — IP privat RFC1918
-    HANYA di konteks non-HTML (anti-FP), bukti dipotong.
+Ports/extensions from the legacy catalogue, through the mandatory pipeline (mock,
+ZERO network, zero-FP, (rows, meta), verdict ladder):
+  - hsts-preload-checker + short max-age (<30 days) -> extra lead;
+  - cookie-flags-aggregate + __Host-/__Secure- prefix violated -> lead;
+  - file-exposure-checker (new, bounded-requests) — verifies the content
+    SIGNATURE; generic/error pages = not findings;
+  - internal-info-leak-checker (new, 1-request) — private RFC1918 IPs
+    ONLY in non-HTML contexts (anti-FP), truncated evidence.
 """
 from __future__ import annotations
 
@@ -52,7 +52,7 @@ class HstsShortMaxAgeTest(unittest.TestCase):
         self.assertIsNone(one(rows, "Short HSTS max-age"))
         rows, _ = hsts.audit(URL, {})
         self.assertIsNone(one(rows, "Short HSTS max-age"))
-        # max-age panjang tapi belum preload-ready -> tidak ada row pendek
+        # long max-age but not preload-ready yet -> no short row
         rows, _ = hsts.audit(URL, {"Strict-Transport-Security":
                                    "max-age=31536000"})
         self.assertIsNone(one(rows, "Short HSTS max-age"))
@@ -131,13 +131,13 @@ class InternalInfoLeakTest(unittest.TestCase):
         self.assertEqual(f["verdict"], 1)
         self.assertEqual(f["cwe"], "CWE-200")
         self.assertEqual(meta["hits"], 2)
-        # bukti dipotong: dua oktet terakhir tidak ditulis utuh
+        # truncated evidence: the last two octets are not written in full
         self.assertNotIn("192.168.10.25", f["response"])
         self.assertIn("192.168.x.x", f["response"])
 
     def test_html_context_is_skipped_anti_fp(self):
         res = {"status": 200, "content_type": "text/html; charset=utf-8",
-               "body": "<p>Server 192.168.1.1 adalah contoh</p>"}
+               "body": "<p>Server 192.168.1.1 is an example</p>"}
         rows, meta = fexp_ok(iil, res)
         self.assertEqual(meta["hits"], 0)
         self.assertTrue(meta["html_skip"])
@@ -156,7 +156,7 @@ class InternalInfoLeakTest(unittest.TestCase):
 
 
 def fexp_ok(mod, res):
-    """audit helper dengan return shape (rows, meta)."""
+    """audit helper with the (rows, meta) return shape."""
     return mod.audit(URL, res)
 
 

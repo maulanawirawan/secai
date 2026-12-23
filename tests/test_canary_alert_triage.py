@@ -1,4 +1,4 @@
-"""test_canary_alert_triage — triase alert canarytoken, zero network."""
+"""test_canary_alert_triage — canarytoken alert triage, zero network."""
 from __future__ import annotations
 
 import json

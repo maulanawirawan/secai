@@ -1,13 +1,13 @@
-"""Test F29 — attack planner (fase 2 exploit tier).
+"""Test F29 — attack planner (phase 2 of the exploit tier).
 
-Yang dikunci (docs/EXPLOIT-TIER.md, tanpa satu pun request ke target):
-  - deterministic core: kategori lead -> playbook + params derivable;
-    param yang tidak derivable = blocked (butuh operator), tidak dikarang;
-  - slot LLM: output divalidasi keras — playbook tidak di registry,
-    param tidak dikenal, param required kurang => ditolak + tercatat;
-    JSON cacat => rencana kosong; TIDAK bisa menambah kemampuan baru;
-  - config engine yang di-emit SELALU exploit_allowed=false;
-  - planner tidak mengeksekusi (tidak ada request target di kodenya).
+Locked in (docs/EXPLOIT-TIER.md, without a single request to the target):
+  - deterministic core: lead category -> playbook + derivable params;
+    params that are not derivable = blocked (need an operator), not made up;
+  - LLM slot: the output is strictly validated — playbook not in the registry,
+    unknown param, missing required param => rejected + recorded;
+    broken JSON => empty plan; it CANNOT add new capabilities;
+  - the emitted engine config is ALWAYS exploit_allowed=false;
+  - the planner does not execute (there is no target request in its code).
 """
 from __future__ import annotations
 
@@ -45,9 +45,9 @@ LEAD_AUTH = {"id": "lead-auth-0001", "tool": "posture",
              "severity": "low", "category": "AUTH",
              "target_url": "https://t.local/", "status": "confirmed",
              "verdict": 1}
-LEAD_AMAN = {"id": "lead-aman-0001", "tool": "x",
+LEAD_CLEAR = {"id": "lead-clear-0001", "tool": "x",
              "title": "No smuggling clue on https://t.local",
-             "severity": "info", "category": "AMAN",
+             "severity": "info", "category": "CLEAR",
              "target_url": "https://t.local/", "status": "confirmed",
              "verdict": 0}
 
@@ -60,7 +60,7 @@ class DeterministicPlannerTest(unittest.TestCase):
         self.assertEqual(steps["sqli-products"]["params"]["path"],
                          "/search")
         self.assertEqual(steps["sqli-products"]["params"]["param"], "q")
-        # baseline_value/payload tidak derivable -> blocked
+        # baseline_value/payload are not derivable -> blocked
         self.assertIn("baseline_value", steps["sqli-products"]["blocked"])
 
     def test_operator_param_unblocks_step(self):
@@ -78,7 +78,7 @@ class DeterministicPlannerTest(unittest.TestCase):
         self.assertIn("canary_email", steps["reset-enum"]["blocked"])
 
     def test_clear_leads_are_ignored(self):
-        plan = ap.deterministic_plan([LEAD_AMAN], {})
+        plan = ap.deterministic_plan([LEAD_CLEAR], {})
         self.assertEqual(plan["steps"], [])
 
     def test_plan_only_uses_registry_playbooks(self):
@@ -111,9 +111,9 @@ class LlmSlotTest(unittest.TestCase):
         content = json.dumps({"steps": [
             {"playbook": "ssti-eval",
              "params": {"path": "/api/render", "param": "tpl"},
-             "rationale": "template input terlihat di bukti"},
+             "rationale": "template input visible in the evidence"},
             {"playbook": "jwt-weak-secret", "params": {},
-             "rationale": "postur auth menunjukkan jwt"}]})
+             "rationale": "the auth posture shows jwt"}]})
         with self._mock_llm(content):
             plan, rej = ap.llm_plan("http://llm.local/v1/chat/completions",
                                     "m", [LEAD_SQLI], {})
@@ -146,7 +146,7 @@ class LlmSlotTest(unittest.TestCase):
         self.assertTrue(any("needs the operator" in r for r in rej))
 
     def test_broken_json_yields_empty_plan(self):
-        with self._mock_llm("saya tidak bisa memutuskan."):
+        with self._mock_llm("I cannot decide."):
             plan, rej = ap.llm_plan("http://llm.local/v1", "m",
                                     [LEAD_SQLI], {})
         self.assertEqual(plan["steps"], [])
@@ -172,7 +172,7 @@ class EmitConfigTest(unittest.TestCase):
             t = cfg["targets"][0]
             self.assertFalse(t["exploit_allowed"])
             self.assertEqual(t["mode"], "proof")
-            # langkah yang blocked TIDAK masuk config
+            # blocked steps do NOT go into the config
             self.assertNotIn("idor-orders", cfg["playbooks"])
             self.assertIn("ssti-eval", cfg["playbooks"])
 
@@ -181,7 +181,7 @@ class MainFailClosedTest(unittest.TestCase):
     def test_missing_findings_exit_2(self):
         r = subprocess.run(
             [sys.executable, str(ROOT / "tools" / "attack_planner.py"),
-             "--findings", "C:/tidak-ada.json", "--out", "C:/p.json"],
+             "--findings", "C:/missing.json", "--out", "C:/p.json"],
             capture_output=True, text=True, timeout=60, cwd=str(ROOT))
         self.assertEqual(r.returncode, 2)
 
@@ -199,7 +199,7 @@ class MainFailClosedTest(unittest.TestCase):
     def test_deterministic_run_writes_plan_no_network(self):
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
-            f = _mk_findings([LEAD_SQLI, LEAD_AUTH, LEAD_AMAN], tmp)
+            f = _mk_findings([LEAD_SQLI, LEAD_AUTH, LEAD_CLEAR], tmp)
             r = subprocess.run(
                 [sys.executable, str(ROOT / "tools" / "attack_planner.py"),
                  "--findings", str(f), "--out", str(tmp / "plan.json"),

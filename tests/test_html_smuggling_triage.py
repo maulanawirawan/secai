@@ -1,12 +1,12 @@
-"""Test html_smuggling_triage — ZERO network, dokumen mocked.
+"""Test html_smuggling_triage — ZERO network, mocked documents.
 
 Contracts locked in:
-  - pola smuggling lengkap (msSaveOrOpenBlob/createObjectURL/event-arm/
-    js-anchor-download/hidden-iframe/embedded-base64) terskor high;
-  - zero-FP: halaman normal (link unduh biasa, script eksternal) -> 0
-    sinyal, clean;
-  - fail-closed: teks tanpa markup HTML -> exit 2 via main;
-  - CLI: --file wajib, --out menulis file, exit 0 sukses.
+  - a full smuggling pattern (msSaveOrOpenBlob/createObjectURL/event-arm/
+    js-anchor-download/hidden-iframe/embedded-base64) scores high;
+  - zero-FP: a normal page (ordinary download link, external script) -> 0
+    signals, clean;
+  - fail-closed: text without HTML markup -> exit 2 via main;
+  - CLI: --file is required, --out writes a file, exit 0 on success.
 """
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ document.addEventListener("mousemove", function(e){
 </body></html>
 """
 
-# varian legacy: msSaveOrOpenBlob langsung, payload dipecah per-literal
+# legacy variant: direct msSaveOrOpenBlob, payload split per literal
 LEGACY = """<html><body><script>
 var payload = "TVqQAAMAAAAEAAAA//8AALgAAAAAAAAAQAAAA" +
               "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
@@ -54,11 +54,11 @@ ANCHOR = """<html><body>
 </body></html>
 """
 
-BENIGN = """<html><head><title>Laporan</title>
+BENIGN = """<html><head><title>Report</title>
 <script src="app.js"></script></head>
-<body><h1>Laporan Penjualan</h1><p>Tabel di bawah.</p>
-<a href="/files/laporan.pdf" download>Unduh laporan PDF</a>
-<a href="https://example.com/beranda">Beranda</a>
+<body><h1>Sales Report</h1><p>Table below.</p>
+<a href="/files/report.pdf" download>Download the PDF report</a>
+<a href="https://example.com/home">Home</a>
 <script>console.log("page ready");</script>
 </body></html>
 """
@@ -109,12 +109,12 @@ class HtmlSmugglingTriageTest(unittest.TestCase):
     def test_fail_closed_non_html(self):
         with tempfile.TemporaryDirectory() as td:
             src = Path(td) / "plain.txt"
-            src.write_text("ini teks biasa tanpa markup\n", encoding="utf-8")
+            src.write_text("this is plain text without markup\n", encoding="utf-8")
             rc = hs.main(["--file", str(src)])
             self.assertEqual(rc, 2)
 
     def test_fail_closed_missing_file(self):
-        rc = hs.main(["--file", str(Path("tidak/ada/x.html"))])
+        rc = hs.main(["--file", str(Path("missing/none/x.html"))])
         self.assertEqual(rc, 2)
 
     def test_stdout_json_valid(self):

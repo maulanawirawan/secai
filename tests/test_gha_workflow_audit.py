@@ -1,5 +1,5 @@
-"""test_gha_workflow_audit — audit OFFLINE workflow GitHub Actions utk
-risiko supply chain CI/CD (#0463), zero network. Fixture YAML sintetis.
+"""test_gha_workflow_audit — OFFLINE audit of GitHub Actions workflows for
+CI/CD supply chain risks (#0463), zero network. Synthetic YAML fixtures.
 """
 from __future__ import annotations
 
@@ -204,7 +204,7 @@ def test_secret_in_run():
 def test_missing_dir_exit2():
     proc = subprocess.run(
         [sys.executable, str(TOOLS / "gha_workflow_audit.py"),
-         "--dir", "TIDAK-ADA/"],
+         "--dir", "MISSING/"],
         capture_output=True, text=True)
     assert proc.returncode == 2
 

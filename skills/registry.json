@@ -16,7 +16,7 @@
    ],
    "safety_class": "read-only",
    "needs": "target",
-   "desc": "analytics-tracker-surface — defensif read-only",
+   "desc": "analytics-tracker-surface — defensive read-only",
    "requires_evidence": true
   },
   {
@@ -113,7 +113,7 @@
    ],
    "safety_class": "read-only",
    "needs": "target",
-   "desc": "cache-control-posture — defensif read-only",
+   "desc": "cache-control-posture — defensive read-only",
    "requires_evidence": true
   },
   {
@@ -130,7 +130,7 @@
    ],
    "safety_class": "read-only",
    "needs": "target",
-   "desc": "cdn-detector — defensif read-only",
+   "desc": "cdn-detector — defensive read-only",
    "requires_evidence": true
   },
   {
@@ -147,7 +147,7 @@
    ],
    "safety_class": "read-only",
    "needs": "target",
-   "desc": "clickjacking-protection-checker — defensif read-only",
+   "desc": "clickjacking-protection-checker — defensive read-only",
    "requires_evidence": true
   },
   {
@@ -164,7 +164,7 @@
    ],
    "safety_class": "read-only",
    "needs": "target",
-   "desc": "cookie-flags-aggregate — defensif read-only",
+   "desc": "cookie-flags-aggregate — defensive read-only",
    "requires_evidence": true
   },
   {
@@ -228,7 +228,7 @@
    ],
    "safety_class": "read-only",
    "needs": "target",
-   "desc": "debug-page-detector — defensif read-only",
+   "desc": "debug-page-detector — defensive read-only",
    "requires_evidence": true
   },
   {
@@ -276,7 +276,7 @@
    ],
    "safety_class": "read-only",
    "needs": "target",
-   "desc": "form-csrf-checker — defensif read-only",
+   "desc": "form-csrf-checker — defensive read-only",
    "requires_evidence": true
   },
   {
@@ -293,7 +293,7 @@
    ],
    "safety_class": "read-only",
    "needs": "target",
-   "desc": "graphql-surface-detector — defensif read-only",
+   "desc": "graphql-surface-detector — defensive read-only",
    "requires_evidence": true
   },
   {
@@ -310,7 +310,7 @@
    ],
    "safety_class": "read-only",
    "needs": "target",
-   "desc": "hsts-preload-checker — defensif read-only",
+   "desc": "hsts-preload-checker — defensive read-only",
    "requires_evidence": true
   },
   {
@@ -327,7 +327,7 @@
    ],
    "safety_class": "read-only",
    "needs": "target",
-   "desc": "http-method-allow-checker — defensif read-only",
+   "desc": "http-method-allow-checker — defensive read-only",
    "requires_evidence": true
   },
   {
@@ -361,7 +361,7 @@
    ],
    "safety_class": "read-only",
    "needs": "target",
-   "desc": "http2-support-checker — defensif read-only",
+   "desc": "http2-support-checker — defensive read-only",
    "requires_evidence": true
   },
   {
@@ -395,7 +395,7 @@
    ],
    "safety_class": "read-only",
    "needs": "target",
-   "desc": "js-library-version-checker — defensif read-only",
+   "desc": "js-library-version-checker — defensive read-only",
    "requires_evidence": true
   },
   {
@@ -429,7 +429,7 @@
    ],
    "safety_class": "read-only",
    "needs": "target",
-   "desc": "mixed-content-detector — defensif read-only",
+   "desc": "mixed-content-detector — defensive read-only",
    "requires_evidence": true
   },
   {
@@ -468,7 +468,7 @@
    ],
    "safety_class": "read-only",
    "needs": "target",
-   "desc": "open-graph-leak-checker — defensif read-only",
+   "desc": "open-graph-leak-checker — defensive read-only",
    "requires_evidence": true
   },
   {
@@ -485,7 +485,7 @@
    ],
    "safety_class": "read-only",
    "needs": "target",
-   "desc": "open-redirect-surface — defensif read-only",
+   "desc": "open-redirect-surface — defensive read-only",
    "requires_evidence": true
   },
   {
@@ -502,7 +502,7 @@
    ],
    "safety_class": "read-only",
    "needs": "target",
-   "desc": "password-autocomplete-checker — defensif read-only",
+   "desc": "password-autocomplete-checker — defensive read-only",
    "requires_evidence": true
   },
   {
@@ -519,7 +519,7 @@
    ],
    "safety_class": "read-only",
    "needs": "target",
-   "desc": "port-banner-consistency-checker — defensif read-only",
+   "desc": "port-banner-consistency-checker — defensive read-only",
    "requires_evidence": true
   },
   {
@@ -594,7 +594,7 @@
    ],
    "safety_class": "read-only",
    "needs": "target",
-   "desc": "server-version-disclosure — defensif read-only",
+   "desc": "server-version-disclosure — defensive read-only",
    "requires_evidence": true
   },
   {
@@ -642,7 +642,7 @@
    ],
    "safety_class": "read-only",
    "needs": "target",
-   "desc": "sri-checker — defensif read-only",
+   "desc": "sri-checker — defensive read-only",
    "requires_evidence": true
   },
   {
@@ -671,7 +671,7 @@
    ],
    "safety_class": "read-only",
    "needs": "domain",
-   "desc": "subdomain-enum-surface — defensif read-only"
+   "desc": "subdomain-enum-surface — defensive read-only"
   },
   {
    "name": "swagger-ui-surface",
@@ -687,7 +687,7 @@
    ],
    "safety_class": "read-only",
    "needs": "target",
-   "desc": "swagger-ui-surface — defensif read-only",
+   "desc": "swagger-ui-surface — defensive read-only",
    "requires_evidence": true
   },
   {
@@ -702,7 +702,7 @@
    ],
    "safety_class": "read-only",
    "needs": "domain",
-   "desc": "takeover-cname-hygiene — defensif read-only"
+   "desc": "takeover-cname-hygiene — defensive read-only"
   },
   {
    "name": "tech-fingerprint",
@@ -736,7 +736,7 @@
    ],
    "safety_class": "read-only",
    "needs": "target",
-   "desc": "third-party-script-risk — defensif read-only",
+   "desc": "third-party-script-risk — defensive read-only",
    "requires_evidence": true
   },
   {
@@ -751,7 +751,7 @@
    ],
    "safety_class": "1-request",
    "needs": "domain",
-   "desc": "tls-cipher-suites-checker — defensif 1-request"
+   "desc": "tls-cipher-suites-checker — defensive 1-request"
   },
   {
    "name": "waf-fingerprint",
@@ -767,7 +767,7 @@
    ],
    "safety_class": "read-only",
    "needs": "target",
-   "desc": "waf-fingerprint — defensif read-only",
+   "desc": "waf-fingerprint — defensive read-only",
    "requires_evidence": true
   },
   {
@@ -782,7 +782,7 @@
    ],
    "safety_class": "1-request",
    "needs": "domain",
-   "desc": "wayback-history — defensif read-only"
+   "desc": "wayback-history — defensive read-only"
   },
   {
    "name": "well-known-exposure-checker",
@@ -829,7 +829,7 @@
    ],
    "safety_class": "read-only",
    "needs": "target",
-   "desc": "xss-protection-header-checker — defensif read-only",
+   "desc": "xss-protection-header-checker — defensive read-only",
    "requires_evidence": true
   },
   {

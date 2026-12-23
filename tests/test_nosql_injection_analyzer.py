@@ -1,6 +1,6 @@
-"""test_nosql_injection_analyzer — zero network, fixture runtime. Mencakup:
-bypass differential->L2, operator->L1, bersih->L0 (anti-FP), FP guard ("$5"),
-validasi kontrak, CLI exit-code, determinisme.
+"""test_nosql_injection_analyzer — zero network, runtime fixtures. Covers:
+bypass differential->L2, operator->L1, clean->L0 (anti-FP), FP guard ("$5"),
+contract validation, CLI exit codes, determinism.
 """
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ sys.path.insert(0, str(CORE))
 import nosql_injection_analyzer as N  # noqa: E402
 from findings import validate_finding  # noqa: E402
 
-OP = "$" + "ne"  # hindari literal operator mentah
+OP = "$" + "ne"  # avoid raw operator literals
 
 
 def _valid(r):

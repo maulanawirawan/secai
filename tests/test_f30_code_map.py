@@ -1,12 +1,12 @@
-"""Test F30 — code-map (fase 3): attack-surface.json dari source code.
+"""Test F30 — code-map (phase 3): attack-surface.json from source code.
 
-ZERO network, NOL eksekusi kode target — fixture repo sintetis.
+ZERO network, ZERO execution of target code — synthetic repo fixture.
 Locked in:
   - routes python (AST) + JS (regex): method/path/file/line;
-  - flag auth dari decorator/middleware; flag upload;
-  - skip .git/node_modules; secret kandidat (konservatif);
+  - auth flag from decorators/middleware; upload flag;
+  - skip .git/node_modules; candidate secrets (conservative);
   - reconcile: lead target_url -> route (has_auth) — findings.json
-    TIDAK diubah; fail-closed repo tidak ada = exit 2.
+    is NOT modified; fail-closed when the repo is missing = exit 2.
 """
 from __future__ import annotations
 
@@ -83,7 +83,7 @@ class CodeMapScanTest(unittest.TestCase):
         self.assertIn("/admin/panel", paths)
         self.assertIn("/api/users", paths)
         self.assertIn("/upload", paths)
-        self.assertNotIn("/api/leak", paths, "node_modules harus skip")
+        self.assertNotIn("/api/leak", paths, "node_modules must be skipped")
         login = next(r for r in self.surface["routes"]
                      if r["path"] == "/login")
         self.assertEqual(login["methods"], ["POST"])
@@ -115,13 +115,13 @@ class CodeMapScanTest(unittest.TestCase):
              "target_url": "https://t.local/admin/panel",
              "verdict": 3, "status": "confirmed"},
             {"id": "lead-none-1", "title": "X",
-             "target_url": "https://t.local/tidak-ada",
+             "target_url": "https://t.local/missing",
              "verdict": 2, "status": "confirmed"}]}
         fjson.write_text(json.dumps(doc), encoding="utf-8")
         before = fjson.read_text(encoding="utf-8")
         report = cm.reconcile(self.surface, fjson)
         self.assertEqual(fjson.read_text(encoding="utf-8"), before,
-                         "findings.json tidak boleh berubah")
+                         "findings.json must not change")
         self.assertEqual(len(report["matched"]), 1)
         m = report["matched"][0]
         self.assertEqual(m["route_file"], "app.py")

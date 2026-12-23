@@ -1,8 +1,8 @@
 """Test nextjs_surface — ZERO network, fetch mocked.
 
-Kontrak: X-Powered-By Next.js + __NEXT_DATA__ buildId -> detected
-(inventori verdict 0); buildId "development"/webpack-hmr -> dev
-medium verdict 1; tanpa marker -> clean; network fail -> fail-closed.
+Contract: X-Powered-By Next.js + __NEXT_DATA__ buildId -> detected
+(inventory, verdict 0); buildId "development"/webpack-hmr -> dev
+medium verdict 1; without a marker -> clean; network fail -> fail-closed.
 """
 from __future__ import annotations
 

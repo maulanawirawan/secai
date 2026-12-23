@@ -1,5 +1,5 @@
 """Test F26 batch 2 — skill cookie-scope + graphql-schema-map + registry
-entries baru. ZERO network: introspection fetch di-patch."""
+new entries. ZERO network: the introspection fetch is patched."""
 from __future__ import annotations
 
 import json
@@ -34,8 +34,8 @@ class CookieScopeTest(unittest.TestCase):
             "auth_token=abc; Path=/; Secure; HttpOnly"})
         lead = next(r for r in rows if "Path=/" in r["title"])
         self.assertEqual(lead["verdict"], 1)
-        # Path=/ kena karena nama 'auth_token' sensitif — tapi ini bukan
-        # domain-lead: satu lead saja
+        # Path=/ hits because the name 'auth_token' is sensitive — but this is not a
+        # domain lead: a single lead only
         self.assertEqual(meta["cookies"], 1)
 
     def test_host_only_specific_path_is_clear_l0(self):
@@ -57,7 +57,7 @@ class CookieScopeTest(unittest.TestCase):
             "a=1; Expires=Wed, 21 Oct 2026 07:28:00 GMT; Path=/app, "
             "sess=abc; Domain=.example.com; Path=/"})
         self.assertEqual(meta["cookies"], 2)
-        # dua lead: Domain eksplisit + Path=/ pada nama sensitif
+        # two leads: explicit Domain + Path=/ on a sensitive name
         leads = [r for r in rows if r["verdict"] == 1]
         self.assertEqual(len(leads), 2)
         self.assertTrue(any("explicit Domain" in r["title"] for r in leads))
@@ -115,9 +115,9 @@ class RegistryBatch2Test(unittest.TestCase):
         rlv = by_name["rate-limit-validator"]
         self.assertEqual(rlv["safety_class"], "active-probe")
         self.assertTrue(rlv.get("lab_only"),
-                        "tier0 tidak boleh menjalankan login-probe")
+                        "tier0 must not run login-probe")
         self.assertIn("--lab", rlv["cmd"],
-                      "default registry wajib lab-only fail-closed")
+                      "the registry default must be lab-only fail-closed")
         self.assertGreaterEqual(len(reg["skills"]), 86)
 
 

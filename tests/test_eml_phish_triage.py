@@ -1,4 +1,4 @@
-"""test_eml_phish_triage — triase header email phishing (#0199),
+"""test_eml_phish_triage — phishing email header triage (#0199),
 zero network.
 """
 from __future__ import annotations
@@ -46,7 +46,7 @@ def _raw(headers: dict[str, str], body: str) -> bytes:
 
 BENIGN = _raw({
     "From": "Andi <andi@example-corp.com>",
-    "To": "budi@example-corp.com",
+    "To": "sam@example-corp.com",
     "Subject": "Q4 report",
     "Date": "Wed, 15 Jan 2025 09:23:45 +0000",
     "Message-ID": "<ok-1@example-corp.com>",
@@ -55,7 +55,7 @@ BENIGN = _raw({
                               "smtp.mailfrom=example-corp.com; "
                               "dkim=pass header.d=example-corp.com; "
                               "dmarc=pass (p=reject)",
-}, "Silakan cek https://docs.example-corp.com/handbook ya.")
+}, "Please check https://docs.example-corp.com/handbook thanks.")
 
 
 def test_benign_no_findings(tmp_path):
@@ -69,7 +69,7 @@ def test_benign_no_findings(tmp_path):
     assert out["auth_missing"] is False
     assert out["url_count"] == 1
     assert out["subject"] == "Q4 report"
-    # tampilan ter-defang
+    # defanged display
     assert "[.]" in out["urls_display"][0]
 
 
@@ -81,7 +81,7 @@ def test_replyto_and_returnpath_mismatch(tmp_path):
         "Reply-To": "payments.urgent@gmail.com",
         "Return-Path": "<bounce@mail-server.xyz>",
         "Authentication-Results": "mx; spf=pass; dkim=pass; dmarc=pass",
-    }, "Transfer sekarang."))
+    }, "Transfer now."))
     rc, out = _run(p)
     assert rc == 0
     types = {f["type"]: f for f in out["findings"]}
@@ -148,7 +148,7 @@ def test_homoglyph_critical(tmp_path):
 
 def test_lookalike_ratio(tmp_path):
     p = _tmp(tmp_path, "ratio.eml", _raw({
-        "From": "hr <hr@examplee-corp.com>",  # huruf ekstra
+        "From": "hr <hr@examplee-corp.com>",  # extra letter
         "Subject": "kickoff",
     }, "agenda"))
     rc, out = _run(p, "--legit", "example-corp.com")
@@ -187,7 +187,7 @@ def _multipart(name: str, content: bytes) -> bytes:
     msg = MIMEMultipart()
     msg["From"] = "x <x@example.com>"
     msg["Subject"] = "att"
-    msg.attach(MIMEText("lihat lampiran", "plain"))
+    msg.attach(MIMEText("see attachment", "plain"))
     att = MIMEApplication(content, Name=name)
     att.add_header("Content-Disposition", "attachment", filename=name)
     msg.attach(att)
@@ -232,7 +232,7 @@ def test_fail_closed_inputs(tmp_path):
     rc, out = _run(p)
     assert rc == 2 and out is None
 
-    p2 = _tmp(tmp_path, "garbage.eml", b"baris teks biasa tanpa header\n")
+    p2 = _tmp(tmp_path, "garbage.eml", b"plain text line without headers\n")
     rc2, out2 = _run(p2)
     assert rc2 == 2 and out2 is None
 
@@ -258,7 +258,7 @@ def test_parse_auth_worst():
         "mx1; spf=pass; dkim=pass; dmarc=pass",
         "mx2; spf=fail; dkim=none",
     ])
-    assert verdicts["spf"] == "fail"  # terburuk menang
+    assert verdicts["spf"] == "fail"  # the worst wins
     assert verdicts["dkim"] == "none"
     assert verdicts["dmarc"] == "pass"
     assert len(sources) == 2

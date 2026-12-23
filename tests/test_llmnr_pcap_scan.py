@@ -1,17 +1,17 @@
-"""Test llmnr_pcap_scan — ZERO network, pcap dibangun sintetis di
-memori (byte Ethernet II + IPv4 + UDP + LLMNR RFC 4795 / NBT-NS
-RFC 1002); tidak ada capture file asli dan tidak ada trafik.
+"""Test llmnr_pcap_scan — ZERO network, pcaps are built synthetically in
+memory (Ethernet II + IPv4 + UDP + LLMNR RFC 4795 / NBT-NS RFC 1002
+bytes); there are no real capture files and no traffic.
 
 Contracts locked in:
-  - clean: satu query LLMNR + satu responder (pemilik nama sah)
-    -> 0 temuan, verdict CLEAN, exit 0;
-  - poisoning: satu nama dijawab 2 IP -> llmnr-multiple-responders
+  - clean: one LLMNR query + one responder (the legitimate name owner)
+    -> 0 findings, verdict CLEAN, exit 0;
+  - poisoning: one name answered by 2 IPs -> llmnr-multiple-responders
     (high), exit 1 via main (fail-on high);
-  - wildcard: satu IP menjawab >= 8 nama -> llmnr-wildcard-claim;
-  - NBT-NS: nama encoded RFC 1001 ter-decode, poisoning terdeteksi;
-  - fail-closed: capture tanpa LLMNR/NBT-NS sama sekali -> exit 2;
-    magic pcap tidak dikenal -> 2; missing file -> 2;
-  - paket terpotong -> truncated tercatat.
+  - wildcard: one IP answers >= 8 names -> llmnr-wildcard-claim;
+  - NBT-NS: RFC 1001 encoded names are decoded, poisoning is detected;
+  - fail-closed: a capture without any LLMNR/NBT-NS -> exit 2;
+    unknown pcap magic -> 2; missing file -> 2;
+  - truncated packets -> truncated is recorded.
 """
 from __future__ import annotations
 
@@ -143,7 +143,7 @@ class LlmnrPcapScanTest(unittest.TestCase):
                   if f["check"] == "llmnr-wildcard-claim")
         self.assertEqual(wf["responder"], RESP2)
         self.assertEqual(wf["names_claimed"], 8)
-        # tidak ada multiple-responders (tiap nama satu responder)
+        # no multiple-responders (one responder per name)
         self.assertNotIn("llmnr-multiple-responders", checks)
 
     def test_nbtns_poisoning(self):
@@ -164,14 +164,14 @@ class LlmnrPcapScanTest(unittest.TestCase):
         pcap = pcap_bytes([
             eth_udp(MAC_A, CLIENT, 5355, 5355, llmnr_query(0x44, "wpad")),
         ])
-        # record header baru yang mengklaim 100 byte tanpa isi lengkap
+        # a new record header that claims 100 bytes without the full content
         pcap += struct.pack("<IIII", 5, 0, 100, 100)
         r = lps.scan(pcap)
         self.assertTrue(r["truncated"])
         self.assertEqual(r["findings"], [])
 
     def test_fail_closed_no_llmnr_at_all(self):
-        # frame IPv4 UDP ke port lain (bukan 5355/137)
+        # IPv4 UDP frame to another port (not 5355/137)
         pkt = eth_udp(MAC_A, CLIENT, 9999, 80, b"\x00" * 8)
         with tempfile.TemporaryDirectory() as td:
             src = Path(td) / "c.pcap"

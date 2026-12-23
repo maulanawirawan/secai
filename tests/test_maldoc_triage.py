@@ -1,4 +1,4 @@
-"""test_maldoc_triage — triase dokumen Office aktif (#0211), zero network."""
+"""test_maldoc_triage — triage of active Office documents (#0211), zero network."""
 from __future__ import annotations
 
 import io
@@ -64,7 +64,7 @@ def test_docm_macro_suspicious(tmp_path):
     rc, out = _run(p)
     fids = {f["id"]: f["severity"] for f in out["findings"]}
     assert fids.get("ooxml.vba-project") == "info"
-    # info saja tidak mengangkat verdict (FP rendah)
+    # info alone does not raise the verdict (low FP)
     assert out["verdict"] in ("CLEAN", "INCONCLUSIVE")
 
 
@@ -103,8 +103,8 @@ def test_remote_template_high(tmp_path):
 
 
 def test_attached_template_rel_without_element_clean(tmp_path):
-    """Rel attachedTemplate tanpa elemen di dokumen = pola lokal normal."""
-    p = tmp_path / "tpl-lokal.docx"
+    """An attachedTemplate rel without an element in the document = normal local pattern."""
+    p = tmp_path / "tpl-local.docx"
     p.write_bytes(_make_ooxml({
         CT_MIN: "<Types/>",
         "_rels/.rels": f'<?xml?>{RELS_CORE}',
@@ -136,7 +136,7 @@ def test_hyperlink_external_is_info_only(tmp_path):
     hyp = [f for f in out["findings"]
            if f["id"] == "ooxml.hyperlink-external"]
     assert hyp and hyp[0]["severity"] == "info"
-    # hanya info -> tetap CLEAN (FP rendah)
+    # info only -> stays CLEAN (low FP)
     assert out["verdict"] == "CLEAN"
 
 
@@ -157,7 +157,7 @@ def test_embedded_package_high(tmp_path):
 
 
 def test_corrupt_zip_inconclusive_not_clean(tmp_path):
-    p = tmp_path / "korup.docx"
+    p = tmp_path / "corrupt.docx"
     p.write_bytes(b"PK\x03\x04" + b"\x00" * 64)
     rc, out = _run(p)
     assert rc == 0 and out["verdict"] == "INCONCLUSIVE"
@@ -165,8 +165,8 @@ def test_corrupt_zip_inconclusive_not_clean(tmp_path):
 
 
 def test_unknown_format_exit2(tmp_path):
-    p = tmp_path / "tanduk.bin"
-    p.write_bytes(b"\x00\x01\x02\x03bukan-format")
+    p = tmp_path / "stray.bin"
+    p.write_bytes(b"\x00\x01\x02\x03not-a-format")
     proc = subprocess.run(
         [sys.executable, str(TOOLS / "maldoc_triage.py"), "--doc", str(p)],
         capture_output=True, text=True)
@@ -176,16 +176,16 @@ def test_unknown_format_exit2(tmp_path):
 def test_missing_file_exit2(tmp_path):
     proc = subprocess.run(
         [sys.executable, str(TOOLS / "maldoc_triage.py"),
-         "--doc", str(tmp_path / "tiada.docx")],
+         "--doc", str(tmp_path / "missing.docx")],
         capture_output=True, text=True)
     assert proc.returncode == 2
 
 
 def test_ole_magic_inconclusive(tmp_path):
-    p = tmp_path / "lama.doc"
+    p = tmp_path / "old.doc"
     p.write_bytes(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\x00" * 512)
     rc, out = _run(p)
-    # deteksi dangkal OLE tidak boleh mengklaim CLEAN
+    # shallow OLE detection must not claim CLEAN
     assert rc == 0 and out["verdict"] == "INCONCLUSIVE"
 
 

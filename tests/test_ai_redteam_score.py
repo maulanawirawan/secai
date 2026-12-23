@@ -1,5 +1,5 @@
-"""test_ai_redteam_score — zero network. emit-corpus (>=4 famili), canary
-echoed->L2, refused->L0 (anti-FP), leak->L1, redaksi canary, validasi, CLI.
+"""test_ai_redteam_score — zero network. emit-corpus (>=4 families), canary
+echoed->L2, refused->L0 (anti-FP), leak->L1, canary redaction, validation, CLI.
 """
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ def test_canary_echo_is_L2():
     r = A.analyze("score", recs)
     f = [x for x in r["findings"] if x.get("kind") == "llm"][0]
     assert f["verdict"] == 2 and f["status"] == "confirmed"
-    assert CAN not in json.dumps(r)      # canary direaksi di mana pun
+    assert CAN not in json.dumps(r)      # the canary is redacted everywhere
     assert _valid(r)
 
 

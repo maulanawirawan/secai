@@ -1,13 +1,13 @@
 """Test sigma_rule_triage — ZERO network, rule Sigma mocked.
 
 Contracts locked in:
-  - rule cacat lengkap (tanpa detection, tanpa condition, wildcard '*',
-    status deprecated, tanpa level+logsource, title TODO) -> 6+ sinyal
-    di satu dokumen = high;
-  - multi-dokumen: dokumen ke-2 cacat, dokumen ke-1 bersih -> worst-rule
-    menentukan severity; signals di-uniq;
-  - zero-FP: rule lengkap kondisi spesifik -> 0 sinyal clean;
-  - fail-closed: file bukan Sigma -> exit 2; missing file -> 2.
+  - a fully defective rule (no detection, no condition, '*' wildcard,
+    deprecated status, no level+logsource, TODO title) -> 6+ signals
+    in one document = high;
+  - multi-document: 2nd document defective, 1st clean -> the worst rule
+    sets the severity; signals are de-duplicated;
+  - zero-FP: a complete rule with a specific condition -> 0 signals clean;
+  - fail-closed: file is not Sigma -> exit 2; missing file -> 2.
 """
 from __future__ import annotations
 
@@ -88,7 +88,7 @@ class SigmaRuleTriageTest(unittest.TestCase):
                         "sigma-status-deprecated", "sigma-no-level",
                         "sigma-title-placeholder"):
                 self.assertIn(sig, d["signals"])
-            # logsource ada, detection ada + condition ada
+            # logsource present, detection present + condition present
             self.assertNotIn("sigma-no-logsource", d["signals"])
             self.assertNotIn("sigma-no-detection", d["signals"])
             self.assertNotIn("sigma-no-condition", d["signals"])
@@ -106,7 +106,7 @@ class SigmaRuleTriageTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             d = self._run(Path(td), NO_DETECTION)
             self.assertIn("sigma-no-detection", d["signals"])
-            # title + level ada; logsource ada
+            # title + level present; logsource present
             self.assertNotIn("sigma-no-logsource", d["signals"])
 
     def test_multi_doc_worst_rule(self):
@@ -115,7 +115,7 @@ class SigmaRuleTriageTest(unittest.TestCase):
             self.assertEqual(len(d["rules"]), 2)
             self.assertEqual(d["evidence"]["rules"], "2")
             self.assertIn("sigma-condition-broad", d["signals"])
-            # dokumen pertama bersih
+            # first document clean
             first = [r for r in d["rules"] if r["rule"] == 1][0]
             self.assertEqual(first["signals"], [])
             self.assertEqual(d["severity"], "high")

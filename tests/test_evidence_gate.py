@@ -1,8 +1,8 @@
-"""Gerbang bukti (Evidence Gate) — kontrak L3 wajib bukti nyata.
+"""Evidence Gate — the L3 contract requires real evidence.
 
-Audit 2026-10: temuan unconfirmed bisa membawa verdict L3 + reportable
-hanya dengan mengisi metadata; validator tidak mengecek keberadaan bukti.
-Fix: aturan status-verdict-bukti sinkron findings.py <-> contract.rs.
+2026-10 audit: unconfirmed findings could carry an L3 verdict + reportable
+just by filling in metadata; the validator did not check that evidence exists.
+Fix: the status-verdict-evidence rules are in sync findings.py <-> contract.rs.
 """
 import sys
 import unittest
@@ -14,7 +14,7 @@ from findings import make_finding, validate_finding  # noqa: E402
 
 def _confirmed_l3(**over):
     base = dict(
-        tool="t", title="uji", severity="high",
+        tool="t", title="test", severity="high",
         description="d", target_url="http://x",
         request="GET / HTTP/1.1",
         response="HTTP/1.1 200",
@@ -27,7 +27,7 @@ def _confirmed_l3(**over):
 
 class TestMakeFindingGate(unittest.TestCase):
     def test_unconfirmed_strong_kind_derives_l1_not_l3(self):
-        # dulu: unconfirmed + evidence_kind request-response -> L3 reportable
+        # before: unconfirmed + evidence_kind request-response -> L3 reportable
         f = make_finding(
             tool="t", title="x", severity="high", description="d",
             evidence_kind="request-response", status="unconfirmed",
@@ -58,7 +58,7 @@ class TestMakeFindingGate(unittest.TestCase):
                 tool="t", title="x", severity="critical", description="d",
                 evidence_kind="request-response", status="confirmed", verdict=3,
             )
-        # bukti whitespace bukan bukti
+        # whitespace evidence is not evidence
         with self.assertRaises(ValueError):
             _confirmed_l3(request="   ", response="", poc=None)
 
@@ -66,12 +66,12 @@ class TestMakeFindingGate(unittest.TestCase):
         f = _confirmed_l3()
         self.assertEqual(f["verdict"], 3)
         self.assertTrue(f["reportable"])
-        # cukup satu field bukti
+        # one evidence field is enough
         f2 = _confirmed_l3(request=None, response="HTTP/1.1 200 OK")
         self.assertTrue(f2["reportable"])
 
     def test_confirmed_low_verdict_without_evidence_allowed(self):
-        # posture inventory: confirmed L0 tanpa bukti request/response
+        # posture inventory: confirmed L0 without request/response evidence
         f = make_finding(
             tool="t", title="x", severity="info", description="d",
             status="confirmed", verdict=0,
@@ -108,8 +108,8 @@ class TestValidateFindingGate(unittest.TestCase):
         self.assertTrue(any("false-positive" in e for e in errs), errs)
 
     def test_confidence_string_rejected_like_rust(self):
-        # sync: serde f64 di contract.rs menolak "0.5" string saat parse;
-        # python validator tidak boleh lebih longgar (drift dua-bahasa)
+        # sync: serde f64 in contract.rs rejects the string "0.5" at parse time;
+        # the python validator must not be more lenient (two-language drift)
         f = _confirmed_l3(confidence=0.9)
         f["confidence"] = "0.9"
         errs = validate_finding(f)

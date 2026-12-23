@@ -1,7 +1,7 @@
-"""test_packer_scan — deteksi packer PE (#0229), zero network.
+"""test_packer_scan — PE packer detection (#0229), zero network.
 
-Fixtures = PE sintetis dibangun byte-per-byte (spesifikasi PE/COFF
-Microsoft terbuka): DOS header + PE + COFF + optional PE32 + section
+Fixtures = synthetic PEs built byte by byte (Microsoft's open PE/COFF
+specification): DOS header + PE + COFF + optional PE32 + section
 table + import directory.
 """
 from __future__ import annotations
@@ -42,11 +42,11 @@ def _mk_pe(sections: list[dict], imports: list[tuple[str, list[str]]]
     struct.pack_into("<I", opt, 60, 0x200)           # FileAlignment
     dd_base = 96
     struct.pack_into("<I", opt, 92, 16)   # NumberOfRvaAndSizes = 16
-    # import directory (index 1) diisi di bawah kalau ada imports
+    # the import directory (index 1) is filled below when there are imports
     body = bytearray()
-    file_off = 0x200  # semua section mulai di file offset 0x200 + kumulatif
+    file_off = 0x200  # every section starts at file offset 0x200 + cumulative
 
-    # susun konten section dulu agar RVA diketahui
+    # lay out the section content first so the RVAs are known
     placed = []          # (sec, rva, file_off, raw)
     rva = 0x1000
     foff = 0x200
@@ -57,7 +57,7 @@ def _mk_pe(sections: list[dict], imports: list[tuple[str, list[str]]]
 
     import_rva = 0
     if imports is not None:
-        # bangun struktur import di section terakhir (data)
+        # build the import structure in the last section (data)
         imp = bytearray()
         desc_size = 20 * (len(imports) + 1)
         name_blob = bytearray()
@@ -68,18 +68,18 @@ def _mk_pe(sections: list[dict], imports: list[tuple[str, list[str]]]
             thunk_off = len(thunk_blob)
             thunk_blob += struct.pack("<I", name_rva + len(name_blob)
                                       + 2 + (len(imp) and 0))  # placeholder
-            # sederhanakan: IAT entry menunjuk IMAGE_IMPORT_BY_NAME
+            # simplified: the IAT entry points at IMAGE_IMPORT_BY_NAME
             for fn in funcs:
                 hint_rva = name_rva + len(name_blob) + len(name_blob) * 0
                 hint_rva = name_rva + len(name_blob) + 2 * 0
                 hint_rva = name_rva + len(name_blob)
-                # tulis hint+name
+                # write hint+name
                 name_blob += struct.pack("<H", 0) + fn.encode() + b"\x00"
-                # pastikan align 2
+                # make sure of align 2
                 if len(name_blob) % 2:
                     name_blob += b"\x00"
-            # perbaiki thunk placeholder setelah blob final
-        # -- versi sederhana & benar: bangun ulang dengan posisi pasti
+            # fix the thunk placeholders after the final blob
+        # -- simple & correct version: rebuild with fixed positions
         imp = bytearray()
         name_blob = bytearray()
         thunk_entries: list[list[int]] = []
@@ -115,7 +115,7 @@ def _mk_pe(sections: list[dict], imports: list[tuple[str, list[str]]]
         for entries in thunk_entries:
             for e in entries:
                 iat += struct.pack("<I", e)
-            # terminator 0 sudah termasuk di entries
+            # the 0 terminator is already included in entries
         # DLL names
         dllnames = bytearray()
         dll_name_offsets = []
@@ -123,7 +123,7 @@ def _mk_pe(sections: list[dict], imports: list[tuple[str, list[str]]]
             dll_name_offsets.append(dllname_rva + len(dllnames))
             dllnames += dll.encode() + b"\x00"
 
-        # tulis name blob (hint+function) ke imp juga — urutan:
+        # write the name blob (hint+function) into imp too — order:
         imp += bytes(name_blob)
         imp += b"\x00" * ((4 - len(imp) % 4) % 4)
         imp += iat
@@ -133,7 +133,7 @@ def _mk_pe(sections: list[dict], imports: list[tuple[str, list[str]]]
         import_rva = base_desc_rva
         struct.pack_into("<II", opt, dd_base + 8, import_rva,
                          len(imp))
-        # tempel imp ke section terakhir di offset 0x100
+        # place imp in the last section at offset 0x100
         last = placed[-1]
         raw = bytearray(last[3])
         while len(raw) < 0x100 + len(imp):
@@ -161,7 +161,7 @@ def _mk_pe(sections: list[dict], imports: list[tuple[str, list[str]]]
 
 
 def _normal_raw(seed: int, size: int = 0x400) -> bytes:
-    """Data section 'normal' entropi rendah (pola kode mesin khas)."""
+    """A 'normal' low-entropy data section (typical machine code pattern)."""
     base = [0x55, 0x48, 0x8B, 0xEC, 0x90, 0x00, 0x74, 0x1F]
     out = bytearray()
     for i in range(size):
@@ -170,7 +170,7 @@ def _normal_raw(seed: int, size: int = 0x400) -> bytes:
 
 
 def _high_entropy(size: int = 0x800) -> bytes:
-    # bukan acak murni — gunakan pola yang entropi-nya > 7.0
+    # not purely random — use a pattern whose entropy is > 7.0
     out = bytearray()
     x = 0x12345678
     for _ in range(size):
@@ -239,7 +239,7 @@ def test_high_entropy_few_imports_packed(tmp_path):
 
 
 def test_normal_entropy_many_imports_clean(tmp_path):
-    p = tmp_path / "besar.exe"
+    p = tmp_path / "large.exe"
     data = _normal_raw(7)
     p.write_bytes(_mk_pe(
         [{"name": ".text", "vsize": 0x400, "raw": data[:0x200],
@@ -251,18 +251,18 @@ def test_normal_entropy_many_imports_clean(tmp_path):
 
 
 def test_no_import_dir_inconclusive(tmp_path):
-    """Tanpa import directory sama sekali — tidak boleh CLEAN."""
+    """Without any import directory at all — must not be CLEAN."""
     p = tmp_path / "noimp.exe"
     p.write_bytes(_mk_pe(
         [{"name": ".text", "vsize": 0x400, "raw": _normal_raw(9)[:0x200],
           "exec": True}], imports=[]))
     rc, out = _run(p)
-    # import_rva=0 dianggap ok (binary statis tbs) — verdict tidak PACKED
+    # import_rva=0 is treated as ok (such a static binary) — the verdict is not PACKED
     assert out["verdict"] in ("CLEAN", "INCONCLUSIVE", "SUSPICIOUS")
 
 
 def test_broken_pe_exit2(tmp_path):
-    p = tmp_path / "rusak.exe"
+    p = tmp_path / "broken.exe"
     p.write_bytes(b"MZ" + b"\x00" * 58 + struct.pack("<I", 0x9999)
                   + b"\x00" * 32)
     proc = subprocess.run(
@@ -272,7 +272,7 @@ def test_broken_pe_exit2(tmp_path):
 
 
 def test_not_pe_exit2(tmp_path):
-    p = tmp_path / "bukan.exe"
+    p = tmp_path / "not.exe"
     p.write_bytes(b"#!/bin/sh\necho hi\n")
     proc = subprocess.run(
         [sys.executable, str(TOOLS / "packer_scan.py"), "--pe", str(p)],
@@ -283,7 +283,7 @@ def test_not_pe_exit2(tmp_path):
 def test_missing_file_exit2(tmp_path):
     proc = subprocess.run(
         [sys.executable, str(TOOLS / "packer_scan.py"),
-         "--pe", str(tmp_path / "tiada.exe")],
+         "--pe", str(tmp_path / "missing.exe")],
         capture_output=True, text=True)
     assert proc.returncode == 2
 

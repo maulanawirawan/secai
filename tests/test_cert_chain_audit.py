@@ -1,8 +1,8 @@
-"""Zero network — test cert_chain_audit (auditor rantai sertifikat X.509 offline).
+"""Zero network — test cert_chain_audit (offline X.509 certificate chain auditor).
 
-Fixture = sertifikat lab statis di tests/fixtures/b12/ (dibuat sekali via
-lib cryptography + openssl saat dev; tool-nya sendiri stdlib murni dan
-hanya membaca file). --now dipatok agar deterministik.
+Fixture = static lab certificates in tests/fixtures/b12/ (made once with the
+cryptography lib + openssl during development; the tool itself is pure stdlib and
+only reads files). --now is pinned for determinism.
 """
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import cert_chain_audit as cca  # noqa: E402
 
 FIX = ROOT / "tests" / "fixtures" / "b12"
-NOW = "2026-11-08T13:00:00Z"  # setelah notBefore semua fixture
+NOW = "2026-11-08T13:00:00Z"  # after the notBefore of every fixture
 
 
 def _iso_now(iso: str) -> datetime.datetime:
@@ -38,7 +38,7 @@ def checks(fnds):
 
 
 class TestChain(unittest.TestCase):
-    """Zero network — cek level rantai."""
+    """Zero network — chain-level checks."""
 
     def test_clean_only_reasonable_info(self):
         fnds, meta = lint_bytes(pem("leaf.pem", "inter.pem", "root.pem"))
@@ -47,14 +47,14 @@ class TestChain(unittest.TestCase):
         self.assertEqual(meta["certs"], 3)
         self.assertNotIn("no-revocation", checks(fnds))
 
-    def test_pathlen_langgar(self):
+    def test_pathlen_violated(self):
         fnds, _ = lint_bytes(pem("leaf_p0.pem", "inter_p0.pem", "root_p0.pem"))
         self.assertIn("pathlen-violated", checks(fnds))
         self.assertTrue(any(f["severity"] == "high" and f["check"] == "pathlen-violated"
                             for f in fnds))
 
     def test_broken_chain_order(self):
-        # leaf diikuti root langsung (intermediate hilang)
+        # the leaf is followed directly by the root (missing intermediate)
         fnds, _ = lint_bytes(pem("leaf.pem", "root.pem"))
         self.assertIn("chain-order", checks(fnds))
 
@@ -71,7 +71,7 @@ class TestChain(unittest.TestCase):
 
 
 class TestPerCert(unittest.TestCase):
-    """Zero network — cek per sertifikat."""
+    """Zero network — per-certificate checks."""
 
     def test_expired(self):
         fnds, _ = lint_bytes(pem("expired.pem", "inter.pem", "root.pem"))
@@ -88,7 +88,7 @@ class TestPerCert(unittest.TestCase):
         self.assertTrue(any("sha1" in f["message"].lower() for f in fnds))
 
     def test_weak_sig_self_signed_info(self):
-        # SHA-1 pada self-signature root: tidak divalidasi dalam jalur chain
+        # SHA-1 on the root's self-signature: not validated within the chain path
         fnds, _ = lint_bytes(pem("sha1_self.pem"))
         self.assertIn("sig-weak", checks(fnds))
         self.assertTrue(all(f["severity"] == "info"
@@ -112,7 +112,7 @@ class TestPerCert(unittest.TestCase):
     def test_no_revocation_info(self):
         fnds, _ = lint_bytes(pem("leaf_nocrl.pem", "inter.pem", "root.pem"))
         self.assertIn("no-revocation", checks(fnds))
-        # leaf dengan CRL DP + OCSP tidak di-flag
+        # a leaf with CRL DP + OCSP is not flagged
         fnds2, _ = lint_bytes(pem("leaf.pem", "inter.pem", "root.pem"))
         self.assertNotIn("no-revocation", checks(fnds2))
 
@@ -122,21 +122,21 @@ class TestPerCert(unittest.TestCase):
         self.assertTrue(any(f["severity"] == "medium" for f in fnds))
 
     def test_negative_serial_via_der_patch(self):
-        # patch serial INTEGER 12345 (0x3039) -> nilai negatif (high bit set)
+        # patch the serial INTEGER 12345 (0x3039) -> negative value (high bit set)
         der_text = (FIX / "short_serial.pem").read_text()
         import base64
         body = "".join(l for l in der_text.splitlines() if "-----" not in l)
         der = bytearray(base64.b64decode(body))
         cert = cca.Cert(bytes(der), "s")
         self.assertFalse(cert.serial_neg)
-        # cari TLV serial: anak kedua TBS (setelah [0] version)
+        # find the serial TLV: second child of the TBS (after [0] version)
         tag, vpos, vlen = cca._read_tlv(der, 0)
         kids = cca._children(der, vpos, vpos + vlen)
         tbs = kids[0]
         tkids = cca._children(der, tbs[1], tbs[1] + tbs[2])
         stag, spos, slen = tkids[1]
         self.assertEqual(stag, 0x02)
-        der[spos] |= 0x80  # set bit tanda -> negatif
+        der[spos] |= 0x80  # set the sign bit -> negative
         pem_txt = ("-----BEGIN CERTIFICATE-----\n"
                    + base64.encodebytes(bytes(der)).decode()
                    + "-----END CERTIFICATE-----")
@@ -146,7 +146,7 @@ class TestPerCert(unittest.TestCase):
 
 
 class TestFailClosed(unittest.TestCase):
-    """Zero network — parse gagal tidak pernah dihitung bersih."""
+    """Zero network — a failed parse is never counted as clean."""
 
     def test_truncated_pem(self):
         fnds, meta = lint_bytes(b"-----BEGIN CERTIFICATE-----\nMIIB\n")
@@ -163,7 +163,7 @@ class TestFailClosed(unittest.TestCase):
         self.assertIn("file-unparsed", checks(fnds))
 
     def test_unknown_key_info(self):
-        # DSA (di luar peta RSA/EC) -> info kunci-tak-dikenal, bukan temuan pasti
+        # DSA (outside the RSA/EC map) -> key-unknown info, not a firm finding
         fnds, _ = lint_bytes(pem("dsa.pem"))
         self.assertIn("key-unknown", checks(fnds))
         self.assertTrue(all(f["severity"] == "info"
@@ -171,7 +171,7 @@ class TestFailClosed(unittest.TestCase):
 
 
 class TestCLI(unittest.TestCase):
-    """Zero network — exit codes + JSON out + direktori."""
+    """Zero network — exit codes + JSON out + directory."""
 
     def _run(self, argv):
         return cca.main(argv)
@@ -182,16 +182,16 @@ class TestCLI(unittest.TestCase):
 
     def test_exit_fail_on_medium(self):
         chain = self._tmp_chain("leaf.pem", "inter.pem", "root.pem")
-        # rantai bersih hanya info -> fail-on medium tetap 0
+        # a clean chain only has info -> fail-on medium stays 0
         self.assertEqual(self._run(["--source", str(chain), "--now", NOW,
                                     "--fail-on", "medium"]), 0)
         broken = self._tmp_chain("leaf.pem", "root.pem")
         self.assertEqual(self._run(["--source", str(broken), "--now", NOW]), 1)
 
     def test_exit_input_error(self):
-        self.assertEqual(self._run(["--source", str(FIX / "tidak-ada.pem")]), 2)
-        self.assertEqual(self._run(["--source", str(FIX / "tidak-ada.pem"),
-                                    "--now", "bukan-iso"]), 2)
+        self.assertEqual(self._run(["--source", str(FIX / "missing.pem")]), 2)
+        self.assertEqual(self._run(["--source", str(FIX / "missing.pem"),
+                                    "--now", "not-iso"]), 2)
 
     def test_json_out_and_directory(self):
         import tempfile

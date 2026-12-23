@@ -109,7 +109,7 @@ class SecurityTxtTest(unittest.TestCase):
             rows, meta = st.audit("example.id")
         self.assertFalse(meta["found"])
         self.assertEqual(rows[0]["verdict"], 1)
-        self.assertEqual(meta["requests"], 2)  # dua path standar saja
+        self.assertEqual(meta["requests"], 2)  # only the two standard paths
 
 
 if __name__ == "__main__":

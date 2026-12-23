@@ -1,7 +1,7 @@
-"""Zero network — test zeek_beacon_scan (kandidat beacon dari conn.log).
+"""Zero network — test zeek_beacon_scan (beacon candidates from conn.log).
 
-Log Zeek sintetis dibangun di memori: TSV dengan header #fields dan
-JSON lines. Tidak ada file capture nyata, tidak ada jaringan.
+Synthetic Zeek logs are built in memory: TSV with a #fields header and
+JSON lines. No real capture files, no network.
 """
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import zeek_beacon_scan as zb  # noqa: E402
 
 BEACONER = "10.0.0.66"
-C2 = "198.51.100.7"  # TEST-NET-2 — lab, tidak dirutekan
+C2 = "198.51.100.7"  # TEST-NET-2 — lab, not routed
 VICTIM = "10.0.0.20"
 SQUID = "10.0.0.30"
 
@@ -54,7 +54,7 @@ def beacon_rows(n: int = 20, period: float = 60.0, jitter: float = 0.0,
 
 
 class TestScan(unittest.TestCase):
-    """Zero network — agregat interval + ambang."""
+    """Zero network — interval aggregation + thresholds."""
 
     def test_regular_beacon_detected(self):
         conns, bad = zb.parse_conn_log(tsv_log(beacon_rows()))
@@ -70,7 +70,7 @@ class TestScan(unittest.TestCase):
         self.assertAlmostEqual(c["mean_interval_s"], 60.0, delta=1.0)
 
     def test_random_traffic_not_detected(self):
-        # interval berosilasi lebar -> CV besar
+        # widely oscillating interval -> large CV
         rows = [(1_700_000_000.0 + i * (5 if i % 3 else 120),
                  BEACONER, C2, 443) for i in range(30)]
         r = _scan(tsv_log(rows))
@@ -97,7 +97,7 @@ class TestScan(unittest.TestCase):
         self.assertEqual(r2["candidates"][0]["severity"], "medium")
 
     def test_other_pair_not_affected(self):
-        # beacon ke C2 + traffic tak beraturan host lain -> 1 kandidat
+        # beacon to the C2 + irregular traffic from another host -> 1 candidate
         rows = beacon_rows() + [(1_700_000_000.0 + i * (3 if i % 2 else 11),
                                  SQUID, VICTIM, 8080) for i in range(15)]
         r = _scan(tsv_log(rows))
@@ -112,7 +112,7 @@ class TestScan(unittest.TestCase):
         self.assertEqual(len(r["candidates"]), 1)
 
     def test_broken_line_recorded(self):
-        txt = tsv_log(beacon_rows(n=12)) + "baris-sampah\n"
+        txt = tsv_log(beacon_rows(n=12)) + "junk-line\n"
         conns, bad = zb.parse_conn_log(txt)
         self.assertEqual(len(conns), 12)
         self.assertEqual(len(bad), 1)
@@ -149,12 +149,12 @@ class TestCLI(unittest.TestCase):
             self.assertEqual(r0.returncode, 0)
             self.assertIn("CLEAN_NO_REGULAR_PAIR", r0.stdout)
 
-            r2 = self._run("--log", str(Path(td) / "tak-ada.log"))
+            r2 = self._run("--log", str(Path(td) / "missing.log"))
             self.assertEqual(r2.returncode, 2)
 
-            kosong = Path(td) / "kosong.log"
-            kosong.write_text("hanya-baris-rusak\n", encoding="utf-8")
-            r3 = self._run("--log", str(kosong))
+            empty = Path(td) / "empty.log"
+            empty.write_text("only-broken-lines\n", encoding="utf-8")
+            r3 = self._run("--log", str(empty))
             self.assertEqual(r3.returncode, 2)
 
     def test_fail_on_high_medium_does_not_fail(self):

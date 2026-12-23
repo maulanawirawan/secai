@@ -1,5 +1,5 @@
-"""Zero network — test win_audit_coverage (cakupan kebijakan audit + ukuran
-log Windows, dari file). Format mengikuti output nyata auditpol/wevtutil.
+"""Zero network — test win_audit_coverage (audit policy coverage + Windows
+log sizes, from files). The format follows real auditpol/wevtutil output.
 """
 from __future__ import annotations
 
@@ -55,7 +55,7 @@ logging:
 
 
 class TestAuditPolicy(unittest.TestCase):
-    """Zero network — cek kebijakan audit."""
+    """Zero network — audit policy checks."""
 
     def test_mixed_findings(self):
         subcats, leads = wa.parse_auditpol(SAMPLE, "auditpol.csv")
@@ -65,17 +65,17 @@ class TestAuditPolicy(unittest.TestCase):
         self.assertIn("audit-off", checks)              # Process Creation
         self.assertIn("audit-success-only", checks)      # Kerberos SVC Ticket
         self.assertIn("audit-undefined", checks)   # Sensitive Priv Use
-        # Credential Validation S+F & Logon S+F tidak di-flag
+        # Credential Validation S+F & Logon S+F are not flagged
         items = {f["item"] for f in fnds}
         self.assertNotIn("credential validation", items)
         self.assertNotIn("logon", items)
 
     def test_non_english_locale_no_fp_storm(self):
-        # nama subkategori lokal (valid GUID tetap ada) -> satu info saja
+        # localised subcategory names (the valid GUIDs are still there) -> one info only
         rows = [
-            ("Audit Validasi Kredensial", "0CCE923F-69AE-11D9-BED3-505054503030",
+            ("Localised Credential Validation", "0CCE923F-69AE-11D9-BED3-505054503030",
              "Success and Failure"),
-            ("Audit Masuk", "0CCE9215-69AE-11D9-BED3-505054503030", "Success"),
+            ("Localised Logon", "0CCE9215-69AE-11D9-BED3-505054503030", "Success"),
         ]
         subcats, leads = wa.parse_auditpol(auditpol_csv(rows), "a.csv")
         self.assertEqual(leads, [])
@@ -85,14 +85,14 @@ class TestAuditPolicy(unittest.TestCase):
         self.assertEqual(fnds[0]["severity"], "info")
 
     def test_csv_broken_fail_closed(self):
-        subcats, leads = wa.parse_auditpol("baris acak tanpa guid\n", "a.csv")
+        subcats, leads = wa.parse_auditpol("random line without a guid\n", "a.csv")
         self.assertEqual(subcats, {})
         self.assertEqual(leads[0]["check"], "file-unparsed")
         self.assertEqual(leads[0]["severity"], "high")
 
 
 class TestWevtutil(unittest.TestCase):
-    """Zero network — cek konfigurasi channel event log."""
+    """Zero network — event log channel configuration checks."""
 
     def test_small_size_and_autobackup(self):
         channels, leads = wa.parse_wevtutil(WEVT_SMALL, "wevt.txt")
@@ -124,7 +124,7 @@ class TestWevtutil(unittest.TestCase):
                             and f["severity"] == "info" for f in fnds))
 
     def test_garbage_fail_closed(self):
-        channels, leads = wa.parse_wevtutil("tidak ada blok di sini", "wevt.txt")
+        channels, leads = wa.parse_wevtutil("there is no block here", "wevt.txt")
         self.assertEqual(channels, [])
         self.assertEqual(leads[0]["check"], "file-unparsed")
 
@@ -153,7 +153,7 @@ class TestCLI(unittest.TestCase):
 
     def test_exit_input_error(self):
         self.assertEqual(wa.main([]), 2)
-        self.assertEqual(wa.main(["--auditpol", "T:/tidak-ada.csv"]), 2)
+        self.assertEqual(wa.main(["--auditpol", "T:/missing.csv"]), 2)
 
     def test_json_out(self):
         import tempfile

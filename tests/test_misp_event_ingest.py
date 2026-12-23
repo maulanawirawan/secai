@@ -54,7 +54,7 @@ def test_in_scope_flagged_high(tmp_path):
     code, out = _run(p, "--scope", s)
     assert code == 0
     hi = [f for f in out["findings"] if f["type"] == "ioc-in-scope"]
-    assert len(hi) == 3  # ip-dst + domain + url (host-nya di scope)
+    assert len(hi) == 3  # ip-dst + domain + url (its host is in scope)
     assert hi[0]["evidence"]["misp_event"] == "4242"
 
 

@@ -1,11 +1,11 @@
-"""Test F38 — skill antibot-posture (posisi pertahanan anti-bot).
+"""Test F38 — antibot-posture skill (anti-bot defence position).
 
 ZERO network (probe mocked). Locked in:
-  - vendor edge terdeteksi (cf-mitigated/__cf_bm) = AMAN L0 inventaris;
-  - header rate-limit ada = AMAN; tidak ada = L1 BOT-DEFENSE (CWE-770);
-  - 2 GET identik persis = L1 determinisme (CWE-330); beda = bukan lead;
-  - error jaringan = unconfirmed (tanpa klaim);
-  - vendor di /login ikut terhitung; budget GET = 3.
+  - edge vendor detected (cf-mitigated/__cf_bm) = CLEAR L0 inventory;
+  - rate-limit header present = CLEAR; absent = L1 BOT-DEFENSE (CWE-770);
+  - 2 exactly identical GETs = L1 determinism (CWE-330); different = no lead;
+  - network error = unconfirmed (no claim);
+  - a vendor on /login counts too; GET budget = 3.
 """
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ sys.path.insert(0, str(ROOT / "core"))
 import antibot_posture as ab  # noqa: E402
 from findings import validate_finding  # noqa: E402
 
-URL = "https://toko.example/"
+URL = "https://shop.example/"
 
 
 def one(rows, needle):
@@ -38,8 +38,8 @@ def R(status, body="", headers=None, error=None):
 
 class DeterminismTest(unittest.TestCase):
     def test_deterministic_is_l1_bot_defense(self):
-        res = {"main": R(200, "<html>tokosama</html>"),
-               "main_repeat": R(200, "<html>tokosama</html>"),
+        res = {"main": R(200, "<html>sameshop</html>"),
+               "main_repeat": R(200, "<html>sameshop</html>"),
                "login": None, "gets": 2}
         rows, meta = ab.audit(URL, res)
         self.assertTrue(all(validate_finding(r) == [] for r in rows))
@@ -71,8 +71,8 @@ class VendorTest(unittest.TestCase):
         self.assertEqual(meta["vendors"], ["cloudflare"])
 
     def test_login_page_vendor_counted(self):
-        res = {"main": R(200, "<html>tanpa sinyal</html>"),
-               "main_repeat": R(200, "<html>tanpa sinyal</html>"),
+        res = {"main": R(200, "<html>no signal</html>"),
+               "main_repeat": R(200, "<html>no signal</html>"),
                "login": R(200, "<script src='https://challenges."
                                "cloudflare.com/turnstile/v0/api.js'>"),
                "gets": 3}
@@ -115,7 +115,7 @@ class FailClosedTest(unittest.TestCase):
 
 
 def ntrial_res(statuses, retry_after=None):
-    """results dict dgn N-trial sintetis (tanpa jaringan)."""
+    """results dict with synthetic N trials (no network)."""
     trials = []
     for i, st in enumerate(statuses, start=1):
         t = {"i": i, "status": st, "retry_after": None,
@@ -130,9 +130,9 @@ def ntrial_res(statuses, retry_after=None):
 
 
 class NtrialTest(unittest.TestCase):
-    """F75 — upgrade bukti N-trial (pola F59): unthrottled = L2
-    reproduced dgn bukti tersimpan; 429/retry-after = pertahanan
-    terbukti (AMAN); inkonklusif = kembali L1 (fail-closed)."""
+    """F75 — N-trial evidence upgrade (F59 pattern): unthrottled = L2
+    reproduced with stored evidence; 429/retry-after = defence
+    proven (CLEAR); inconclusive = back to L1 (fail-closed)."""
 
     def test_unthrottled_l2_reproduced(self):
         rows, meta = ab.audit(URL, ntrial_res([200, 200, 200, 200]))
@@ -142,11 +142,11 @@ class NtrialTest(unittest.TestCase):
         self.assertEqual(f["verdict"], 2)
         self.assertEqual(f["cwe"], "CWE-770")
         self.assertEqual(f["status"], "confirmed")
-        # bukti N-trial tersimpan di baris (bukan stdout)
+        # the N-trial evidence is stored in the row (not stdout)
         self.assertIn("4x sequential GET", f["request"])
         self.assertIn("[200,200,200,200]", f["response"])
         self.assertEqual(meta["ntrial"]["outcome"], "unthrottled")
-        # baris L1 absensi-header TIDAK ikut terbit (naik kelas)
+        # the L1 absent-header row is NOT emitted too (it was upgraded)
         self.assertIsNone(one(rows, "No rate-limit headers"))
 
     def test_throttled_429_is_clear(self):
@@ -178,7 +178,7 @@ class NtrialTest(unittest.TestCase):
         self.assertEqual(meta["ntrial"]["outcome"], "error")
 
     def test_unthrottled_with_vendor_stays_l1(self):
-        # vendor WAF terdeteksi: klaim unthrottled kontradiktif
+        # WAF vendor detected: an unthrottled claim is contradictory
         res = ntrial_res([200, 200, 200, 200])
         res["main"]["headers"]["cf-mitigated"] = "challenge"
         rows, meta = ab.audit(URL, res)
@@ -200,7 +200,7 @@ class NtrialTest(unittest.TestCase):
             ab._ntrial_verdict({"trials": []})["outcome"], "empty")
 
     def test_probe_ntrial_budget_bounded(self):
-        # probe() dengan _get dipalsukan: N dibatasi 3..10, gets dihitung
+        # probe() with a faked _get: N limited to 3..10, gets counted
         calls = []
 
         def fake_get(url, timeout=15.0):

@@ -60,7 +60,7 @@ class LogChainVerifyTest(unittest.TestCase):
             e2 = [(e["content_hash"], e["chain_hash"])
                   for e in _entries(led2)]
             self.assertEqual(e1, e2)
-            # formula eksplisit: sha256(prev|content)
+            # explicit formula: sha256(prev|content)
             self.assertEqual(e1[1][1], hashlib.sha256(
                 f"{e1[0][1]}|{e1[1][0]}".encode("ascii")).hexdigest())
 
@@ -71,7 +71,7 @@ class LogChainVerifyTest(unittest.TestCase):
             led = tdp / "l.jsonl"
             lcv.main(["chain", "--logs", str(log), "--out", str(led)])
             ents = _entries(led)
-            ents[1]["content_hash"] = "0" * 64  # entri tengah diubah
+            ents[1]["content_hash"] = "0" * 64  # the middle entry is modified
             raw = json.dumps({"schema": lcv.SCHEMA, "type": "ledger",
                               "entries": 3}) + "\n" + \
                 "\n".join(json.dumps(e) for e in ents) + "\n"
@@ -122,7 +122,7 @@ class LogChainVerifyTest(unittest.TestCase):
             led = tdp / "l.jsonl"
             lcv.main(["chain", "--logs", str(log), "--out", str(led)])
             led.write_text(led.read_text(encoding="utf-8") +
-                           "BUKAN-JSON\n", encoding="utf-8")
+                           "NOT-JSON\n", encoding="utf-8")
             import io
             buf = io.StringIO()
             old = sys.stdout
@@ -143,7 +143,7 @@ class LogChainVerifyTest(unittest.TestCase):
             led = tdp / "l.jsonl"
             lcv.main(["chain", "--logs", str(log), "--out", str(led)])
             ents = _entries(led)
-            del ents[1]  # entri tengah dibuang
+            del ents[1]  # the middle entry is removed
             led.write_text(json.dumps({"schema": lcv.SCHEMA,
                                        "type": "ledger"}) + "\n" +
                            "\n".join(json.dumps(e) for e in ents) + "\n",
@@ -229,7 +229,7 @@ class LogChainVerifyTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             tdp = Path(td)
             log = tdp / "empty.log"
-            log.write_text("", encoding="utf-8")  # nol baris
+            log.write_text("", encoding="utf-8")  # zero rows
             import io
             buf = io.StringIO()
             old = sys.stderr

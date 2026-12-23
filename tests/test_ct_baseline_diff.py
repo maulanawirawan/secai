@@ -1,4 +1,4 @@
-"""Zero network — test ct_baseline_diff (mesin diff baseline CT)."""
+"""Zero network — test ct_baseline_diff (CT baseline diff engine)."""
 from __future__ import annotations
 
 import json
@@ -46,7 +46,7 @@ class TestRecord(unittest.TestCase):
 
     def test_bad_timestamp_is_malformed(self):
         with self.assertRaises(ValueError):
-            cbd.normalize_record(rec("x.com", na="nanti"))
+            cbd.normalize_record(rec("x.com", na="later"))
 
     def test_parse_ts_variants(self):
         for s in ("2026-01-02T03:04:05Z", "2026-01-02 03:04:05",
@@ -67,8 +67,8 @@ class TestPermutations(unittest.TestCase):
         self.assertIn("3xample.com", out)          # homoglyph
 
     def test_deterministic_and_capped(self):
-        a = cbd.generate_permutations("contoh.example-domain.com", cap=50)
-        b = cbd.generate_permutations("contoh.example-domain.com", cap=50)
+        a = cbd.generate_permutations("sample.example-domain.com", cap=50)
+        b = cbd.generate_permutations("sample.example-domain.com", cap=50)
         self.assertEqual(a, b)
         self.assertLessEqual(len(a), 50)
 
@@ -147,7 +147,7 @@ class TestDiffRules(unittest.TestCase):
         edge = rec("edge.example.com", serial="0111", na=ts(30))
         res3 = self.run_diff([edge], [edge])
         self.assertIn("expiring-soon", self.codes(res3))
-        # sudah kedaluwarsa -> bukan expiring-soon
+        # already expired -> not expiring-soon
         past = rec("past.example.com", serial="0112", na=ts(-1))
         res4 = self.run_diff([past], [past])
         self.assertNotIn("expiring-soon", self.codes(res4))
@@ -157,7 +157,7 @@ class TestDiffRules(unittest.TestCase):
             [rec("www.example.com")],
             [rec("secure-login.exarnple.com", issuer="Let's Encrypt",
                  serial="0113")], typosquat=True)
-        # exarnple = homoglyph tidak ada; pakai omission exmple
+        # exarnple = no such homoglyph; use the omission exmple
         self.assertNotIn("typosquat-cert", self.codes(res))
         res2 = self.run_diff(
             [rec("www.example.com")],
@@ -203,7 +203,7 @@ class TestCli(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             base = self._write(tmp, "base.json", [rec("www.example.com")])
             rc = cbd.main(["--baseline", base, "--current",
-                           str(Path(tmp) / "tidakada.json")])
+                           str(Path(tmp) / "missing.json")])
             self.assertEqual(rc, 2)
             bad = Path(tmp) / "bad.json"
             bad.write_text("{not json", encoding="utf-8")
@@ -245,7 +245,7 @@ class TestCli(unittest.TestCase):
                            "--now", NOW.isoformat()])
             self.assertEqual(rc, 0)
             rc = cbd.main(["--baseline", base, "--current", rogue,
-                           "--now", "besok"])
+                           "--now", "tomorrow"])
             self.assertEqual(rc, 2)
 
 

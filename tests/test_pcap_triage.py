@@ -1,9 +1,9 @@
-"""test_pcap_triage — triase pcap offline (#0855 #0856 #0857), nol
-jaringan, tanpa capture nyata.
+"""test_pcap_triage — offline pcap triage (#0855 #0856 #0857), zero
+network, without real captures.
 
-Fixture = bytes pcap disintesis dgn struct (writer helper di file ini)
-mengikuti spesifikasi publik libpcap/Ethernet/IPv4/TCP/UDP/DNS/TLS;
-bukan salinan kode alat sumber dan bukan capture pihak ketiga.
+Fixture = pcap bytes synthesised with struct (writer helper in this file)
+following the public libpcap/Ethernet/IPv4/TCP/UDP/DNS/TLS specifications;
+not a copy of the source tool's code and not a third-party capture.
 """
 from __future__ import annotations
 
@@ -47,7 +47,7 @@ def _ipv4(src: str, dst: str, proto: int, l4: bytes) -> bytes:
 
 def _tcp(sport: int, dport: int, flags: int = 0x18,
          payload: bytes = b"") -> bytes:
-    # header TCP penuh 20 byte: sport dport seq ack off|res flags win cks urg
+    # full 20-byte TCP header: sport dport seq ack off|res flags win cks urg
     return struct.pack(">HHIIBBHHH", sport, dport, 1, 1, 5 << 4, flags,
                        65535, 0, 0) + payload
 
@@ -131,7 +131,7 @@ def test_empty_pcap_exit2(tmp_path):
     assert rc == 2 and "zero packets" in err
 
 
-# ------------------------------------------------------- statistik
+# ------------------------------------------------------- statistics
 def test_protocol_counts_and_conversations(tmp_path):
     frames = [
         _eth(_ipv4("10.0.0.1", "10.0.0.2", 6, _tcp(1000, 80))),
@@ -151,7 +151,7 @@ def test_protocol_counts_and_conversations(tmp_path):
     assert conv[("10.0.0.1", "10.0.0.2")]["packets"] == 2
 
 
-# ------------------------------------------------------- kredensial
+# ------------------------------------------------------- credentials
 def test_http_basic_creds(tmp_path):
     cred = base64.b64encode(b"admin:S3cretPw!").decode()
     req = (b"GET /admin HTTP/1.1\r\nHost: intranet.lab.corp\r\n"
@@ -167,8 +167,8 @@ def test_http_basic_creds(tmp_path):
     assert len(f) == 1 and f[0]["severity"] == "high"
     assert f[0]["source_ip"] == "10.0.0.9"
     blob = json.dumps(out)
-    assert "S3cretPw!" not in blob          # nilai penuh TIDAK bocor
-    assert "len=9" in f[0]["message"]       # hanya panjang
+    assert "S3cretPw!" not in blob          # the full value does NOT leak
+    assert "len=9" in f[0]["message"]       # only the length
     assert out["http"]["hosts"]["intranet.lab.corp"] == 1
 
 
@@ -211,7 +211,7 @@ def test_dns_queries_and_tunnel(tmp_path):
     assert "example.com" in names
     f = [x for x in out["findings"] if x["check"] == "dns-tunnel-candidate"]
     assert len(f) == 1
-    assert "evil.tk" in f[0]["message"]  # domain dasar = 2 label terakhir
+    assert "evil.tk" in f[0]["message"]  # base domain = the last 2 labels
 
 
 def test_sni_extracted(tmp_path):
@@ -228,7 +228,7 @@ def test_sni_extracted(tmp_path):
 # ------------------------------------------------------- beacon & scan
 def test_beacon_detected(tmp_path):
     frames = []
-    for i in range(6):  # SYN tiap ~60s, jitter kecil
+    for i in range(6):  # SYN every ~60s, small jitter
         frames.append(_eth(_ipv4(
             "10.0.0.20", "185.53.10.9", 6,
             _tcp(50000, 443, flags=0x02))))
@@ -244,7 +244,7 @@ def test_beacon_detected(tmp_path):
 def test_jittery_traffic_no_beacon(tmp_path):
     frames = []
     t = 1000.0
-    offsets = [0, 10, 47, 61, 118, 240, 301]  # acak
+    offsets = [0, 10, 47, 61, 118, 240, 301]  # random
     for off in offsets:
         frames.append(_eth(_ipv4(
             "10.0.0.21", "203.0.113.80", 6, _tcp(50001, 443,
@@ -258,7 +258,7 @@ def test_jittery_traffic_no_beacon(tmp_path):
 
 def test_portscan_detected(tmp_path):
     frames = []
-    for port in range(60, 120):  # 60 port SYN-only unik
+    for port in range(60, 120):  # 60 unique SYN-only ports
         frames.append(_eth(_ipv4(
             "10.0.0.30", "10.0.0.99", 6,
             _tcp(50002, port, flags=0x02))))
@@ -279,7 +279,7 @@ def test_few_syns_no_scan(tmp_path):
 
 # ------------------------------------------------------- fail-closed
 def test_truncated_counted(tmp_path):
-    # orig_len lebih besar dari caplen -> truncated
+    # orig_len larger than caplen -> truncated
     hdr = _pcap_header()
     frame = _eth(_ipv4("10.0.0.1", "10.0.0.2", 6, _tcp(1, 80)))
     rec = struct.pack("<IIII", 1000, 0, len(frame), len(frame) + 50) + \

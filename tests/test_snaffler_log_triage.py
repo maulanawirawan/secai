@@ -1,8 +1,8 @@
 """Test snaffler_log_triage — ZERO network, output Snaffler mocked.
 
-Kontrak: {RED}/{BLACK} -> snaffler-black-red high tier; cred marker ->
-penguat; file-class path -> lead; hanya {GREEN} -> low-tier inventory;
-tanpa tag warna -> exit 2.
+Contract: {RED}/{BLACK} -> snaffler-black-red high tier; cred marker ->
+booster; file-class path -> lead; only {GREEN} -> low-tier inventory;
+no colour tag -> exit 2.
 """
 from __future__ import annotations
 

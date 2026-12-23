@@ -1,8 +1,8 @@
 """Test upload_surface_check — ZERO network, GET mocked.
 
-Kontrak: form multipart + input file -> inventori verdict 0; input
-tanpa accept -> catatan klien-side; tanpa form -> clean; network fail
--> fail-closed. NOL upload (verdict selalu 0).
+Contract: multipart form + file input -> inventory verdict 0; input
+without accept -> client-side note; no form -> clean; network fail
+-> fail-closed. ZERO uploads (the verdict is always 0).
 """
 from __future__ import annotations
 
@@ -55,7 +55,7 @@ class UploadSurfaceCheckTest(unittest.TestCase):
         self.assertTrue(all(r["verdict"] == 0 for r in rows))
 
     def test_never_claims_vulnerability(self):
-        # kontrak: tool read-only inventori — TIDAK ada verdict 1
+        # contract: a read-only inventory tool — there is NO verdict 1
         rows, meta = us.audit("https://t.example", [res(200, UPLOAD_PAGE)])
         self.assertTrue(all(r["verdict"] == 0 for r in rows))
 

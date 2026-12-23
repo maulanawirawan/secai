@@ -1,6 +1,6 @@
 """test_ssrf_metadata_map — zero network. aws+plain-get->L1(+unreachable L0),
-gcp+plain-get->gated L0 (butuh header), gcp+header-control->L1, provider tak
-dikenal->fail-closed, validasi, CLI, determinisme.
+gcp+plain-get->gated L0 (needs a header), gcp+header-control->L1, unknown
+provider->fail-closed, validation, CLI, determinism.
 """
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ def test_aws_plain_get_reaches_imdsv1_L1():
     reach = [f for f in r["findings"] if f.get("kind") == "ssrf"]
     assert any("imdsv1" in f["param"] for f in reach)
     assert all(f["verdict"] == 1 and f["lab_only"] for f in reach)
-    # imdsv2 (needs PUT+header) harus masuk unreachable (L0), bukan L1
+    # imdsv2 (needs PUT+header) must land in unreachable (L0), not L1
     assert any(f["verdict"] == 0 and "imdsv2" in f["description"]
                for f in r["findings"])
     assert _valid(r)

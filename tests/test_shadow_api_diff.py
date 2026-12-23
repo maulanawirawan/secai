@@ -1,5 +1,5 @@
-"""test_shadow_api_diff — diff OFFLINE endpoint teramati vs
-terdokumentasi OpenAPI utk shadow/zombie API (#0458), zero network.
+"""test_shadow_api_diff — OFFLINE diff of observed endpoints vs the
+documented OpenAPI for shadow/zombie APIs (#0458), zero network.
 """
 from __future__ import annotations
 
@@ -48,7 +48,7 @@ def _run(*args: str) -> tuple[int, dict | None, str]:
     return proc.returncode, out, proc.stderr
 
 
-# ------------------------------------------------------- normalisasi
+# ------------------------------------------------------- normalisation
 def test_normalize_dynamic_segments():
     assert sad.normalize_observed("/api/users/123") == \
         "/api/users/{var}"
@@ -76,15 +76,15 @@ def test_parse_clf_and_jsonl(tmp_path):
 
 
 def test_parse_log_unparsed_recorded(tmp_path):
-    mixed = _clf("10.0.0.1", "GET", "/api/users") + "\nbaris sampah\n"
+    mixed = _clf("10.0.0.1", "GET", "/api/users") + "\njunk line\n"
     reqs, unparsed = sad.parse_log(mixed, "x")
     assert len(reqs) == 1 and unparsed
     try:
-        sad.parse_log("baris sampah\n", "x")
+        sad.parse_log("junk line\n", "x")
     except ValueError as exc:
         assert "zero access log lines" in str(exc)
     else:
-        raise AssertionError("harusnya ValueError (fail-closed)")
+        raise AssertionError("expected ValueError (fail-closed)")
 
 
 # ------------------------------------------------------- shadow
@@ -125,8 +125,8 @@ def test_zombie_documented_listed(tmp_path):
 
 
 def test_risk_score_volume_and_auth(tmp_path):
-    # 101 request tanpa auth (JSON log auth=no), 1 IP:
-    # 3 (tanpa auth) + 1 (volume>100) + 0 (1 IP) + 1 (2xx) = 5 -> high
+    # 101 requests without auth (JSON log auth=no), 1 IP:
+    # 3 (no auth) + 1 (volume>100) + 0 (1 IP) + 1 (2xx) = 5 -> high
     lines = [json.dumps({"method": "GET", "path": "/api/hidden",
                          "status": 200, "ip": "10.9.0.1",
                          "authorization": ""})
@@ -140,7 +140,7 @@ def test_risk_score_volume_and_auth(tmp_path):
 
 
 def test_risk_score_unique_ips(tmp_path):
-    # 12 IP berbeda tanpa auth, 2xx: 3+0(2 req)+2(>10 ip)+1 = 6 -> high
+    # 12 different IPs without auth, 2xx: 3+0(2 req)+2(>10 ip)+1 = 6 -> high
     lines = [json.dumps({"method": "GET", "path": "/api/hidden",
                          "status": 200, "ip": f"10.9.{i}.1",
                          "authorization": ""})
@@ -153,7 +153,7 @@ def test_risk_score_unique_ips(tmp_path):
 
 
 def test_clf_auth_unknown_score(tmp_path):
-    # CLF: auth tak diketahui -> +1; 2 request sukses -> +1 -> 2 = low
+    # CLF: auth unknown -> +1; 2 successful requests -> +1 -> 2 = low
     log = _log_file(tmp_path, [
         _clf("10.0.0.1", "GET", "/api/lowkey", 200),
         _clf("10.0.0.2", "GET", "/api/lowkey", 404),
@@ -180,7 +180,7 @@ def test_prefix_filter(tmp_path):
 # ------------------------------------------------------- fail-closed
 def test_missing_log_exit2(tmp_path):
     rc, out, err = _run("--spec", str(_spec_file(tmp_path)),
-                        "--log", "TIDAK-ADA.log")
+                        "--log", "MISSING.log")
     assert rc == 2 and out is None
 
 
@@ -200,7 +200,7 @@ def test_spec_no_paths_exit2(tmp_path):
 
 def test_zero_parsed_log_exit2(tmp_path):
     p = tmp_path / "bad.log"
-    p.write_text("sampah\nsampah2\n", encoding="utf-8")
+    p.write_text("junk\njunk2\n", encoding="utf-8")
     rc, out, err = _run("--spec", str(_spec_file(tmp_path)),
                         "--log", str(p))
     assert rc == 2 and "zero access log lines" in err

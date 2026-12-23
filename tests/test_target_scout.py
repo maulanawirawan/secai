@@ -1,8 +1,8 @@
-"""Test tools/target_scout.py — scout murah, tier tenaga berbukti.
+"""Test tools/target_scout.py — cheap scout, evidence-based effort tiers.
 
-Zero network: fetcher disuntik; aturan klasifikasi diuji murni dari
-bukti (status/latency/error). Live-verify dilakukan manual ke
-tools/lab_target.py (lihat commit message).
+Zero network: the fetcher is injected; classification rules are tested purely
+from evidence (status/latency/error). Live verification is done by hand against
+tools/lab_target.py (see the commit message).
 """
 from __future__ import annotations
 
@@ -70,22 +70,22 @@ class ScoutSweepTest(unittest.TestCase):
             return (b"forbidden", 403, {"Server": "pytest"})
         if "dead.local" in url:
             raise ConnectionError("connection refused")
-        raise AssertionError("URL tak terduga: " + url)
+        raise AssertionError("unexpected URL: " + url)
 
     def test_sweep_tiers_and_report_shape(self):
         report = scout.scout(
             ["https://soft.local", "https://guarded.local",
-             "dead.local", "://bukan-url"],
+             "dead.local", "://not-a-url"],
             fetch=self.fake_fetch)
         tiers = {r["evidence"]["origin"]: r["tier"]
                  for r in report["results"]}
         self.assertEqual(tiers["https://soft.local"], "SOFT")
         self.assertEqual(tiers["https://guarded.local"], "GUARDED")
         self.assertEqual(tiers["http://dead.local"], "UNREACHABLE")
-        self.assertEqual(len(report["skipped"]), 1)  # ://bukan-url
+        self.assertEqual(len(report["skipped"]), 1)  # ://not-a-url
         self.assertEqual(report["tier_counts"],
                          {"SOFT": 1, "GUARDED": 1, "UNREACHABLE": 1})
-        json.dumps(report)  # JSON-able tanpa TypeError
+        json.dumps(report)  # JSON-able without TypeError
 
     def test_unreachable_does_not_stop_sweep(self):
         report = scout.scout(["dead.local", "soft.local"],
@@ -101,7 +101,7 @@ class ScoutSweepTest(unittest.TestCase):
 
 
 class urllib_error_404(Exception):
-    """Simulasi 404 — robots.txt memang boleh absen di banyak server."""
+    """Simulate a 404 — robots.txt is legitimately absent on many servers."""
 
 
 if __name__ == "__main__":

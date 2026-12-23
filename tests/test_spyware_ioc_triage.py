@@ -1,6 +1,6 @@
-"""test_spyware_ioc_triage — pencocokan indikator spyware lintas sumber,
-zero network. Fixture sintetis: SQLite Chromium/Firefox, log teks, file
-untuk hash, dan set indikator TSV/STIX/MISP/teks (termasuk ter-defang)."""
+"""test_spyware_ioc_triage — cross-source spyware indicator matching,
+zero network. Synthetic fixtures: Chromium/Firefox SQLite, text logs, files
+to hash, and TSV/STIX/MISP/text indicator sets (defanged ones included)."""
 from __future__ import annotations
 
 import hashlib
@@ -183,7 +183,7 @@ def test_errors_exit_2(tmp_path):
 
 
 def test_non_ascii_output_survives_legacy_console(tmp_path):
-    """Path/isi non-ASCII tidak boleh membuat stdout cp1252 crash."""
+    """A non-ASCII path/content must not crash a cp1252 stdout."""
     import os
     log = tmp_path / "лог.log"  # 'лог'
     log.write_text("conn 203.0.113.7\n", encoding="utf-8")

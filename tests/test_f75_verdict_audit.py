@@ -1,16 +1,16 @@
-"""Test F75 — verdict_audit (audit distribusi verdict, NOL request).
+"""Test F75 — verdict_audit (verdict distribution audit, ZERO requests).
 
 Locked in:
-  - SEMUA skill di registry.json wajib punya kurasi strategi (tanpa
-    "not curated yet") — invariant anti-tebakan;
-  - nilai strategi hanya A-F atau "-" (menu operator);
-  - bucket_of pemetaan ladder benar termasuk L-x;
-  - static_max_verdicts membaca literal verdict=<int> per file skill
-    (fixture root sementara, bukan repo asli);
-  - iter_observed_rows mengenali output skill ({findings:[rows]}) dan
-    kontrak findings.json, me-skip baris tanpa tool/verdict;
-  - urutan tabel: berpotensi naik (strategi != "-") di atas;
-  - NOL request (tool murni baca file).
+  - EVERY skill in registry.json must have a curated strategy (no
+    "not curated yet") — the anti-guessing invariant;
+  - strategy values are only A-F or "-" (operator menu);
+  - bucket_of maps the ladder correctly, including L-x;
+  - static_max_verdicts reads literal verdict=<int> per skill file
+    (temporary root fixture, not the real repo);
+  - iter_observed_rows recognises skill output ({findings:[rows]}) and
+    the findings.json contract, and skips rows without tool/verdict;
+  - table order: upgradable (strategy != "-") on top;
+  - ZERO requests (the tool only reads files).
 """
 from __future__ import annotations
 
@@ -26,24 +26,24 @@ sys.path.insert(0, str(ROOT / "tools"))
 import verdict_audit as va  # noqa: E402
 
 
-class KurasiTest(unittest.TestCase):
+class CurationTest(unittest.TestCase):
     def test_every_registry_skill_is_curated(self):
         reg = va.load_registry()
         self.assertGreater(len(reg), 80)
-        tanpa = [n for n in reg if n not in va.STRATEGY]
-        self.assertEqual(tanpa, [],
-                         "skill registry tanpa kurasi strategi "
-                         "(WAJIB dikurasi eksplisit, bukan tebakan): "
-                         f"{tanpa}")
+        missing = [n for n in reg if n not in va.STRATEGY]
+        self.assertEqual(missing, [],
+                         "registry skills without a curated strategy "
+                         "(MUST be curated explicitly, not guessed): "
+                         f"{missing}")
 
     def test_strategy_values_only_from_operator_menu(self):
         menu = {"A", "B", "C", "D", "E", "F", "-"}
-        for name, (strat, _alasan) in va.STRATEGY.items():
+        for name, (strat, _reason) in va.STRATEGY.items():
             self.assertIn(strat, menu, name)
-            self.assertTrue(_alasan.strip(), name)
+            self.assertTrue(_reason.strip(), name)
 
     def test_pure_posture_marked_minus(self):
-        # LANGKAH N: absensi header/DNS = fakta, bukan kerentanan
+        # STEP N: absent header/DNS = a fact, not a vulnerability
         for n in ("http-security-headers", "email-sender-surface",
                   "security-txt", "spf-dmarc-posture"):
             self.assertEqual(va.STRATEGY[n][0], "-", n)
@@ -73,12 +73,12 @@ class StaticScanTest(unittest.TestCase):
                 encoding="utf-8")
             (root / "skills" / "beta_skill.py").write_text(
                 "make_finding(verdict=0)\n", encoding="utf-8")
-            (root / "skills" / "kosong.py").write_text(
+            (root / "skills" / "empty.py").write_text(
                 "x = 1\n", encoding="utf-8")
             out = va.static_max_verdicts(root)
             self.assertEqual(out["alpha-skill"], 3)
             self.assertEqual(out["beta-skill"], 0)
-            self.assertNotIn("kosong", out)
+            self.assertNotIn("empty", out)
 
 
 class ObservedRowsTest(unittest.TestCase):
@@ -104,7 +104,7 @@ class ObservedRowsTest(unittest.TestCase):
             (root / "findings" / "reports" / "x" / "drift.json").write_text(
                 json.dumps({"findings": [{"tool": "zz", "verdict": 1}]}),
                 encoding="utf-8")
-            (root / "findings" / "reports" / "x" / "rusak.json").write_text(
+            (root / "findings" / "reports" / "x" / "broken.json").write_text(
                 "{not json", encoding="utf-8")
             rows = list(va.iter_observed_rows([], root=root))
             tools = [r["tool"] for _s, r in rows]
@@ -114,15 +114,15 @@ class ObservedRowsTest(unittest.TestCase):
 class SortingTest(unittest.TestCase):
     def test_upgradable_sorts_above_non_upgradable(self):
         entries = [
-            {"skill": "postur", "strategy": "-", "obs_l1_confirmed": 99,
+            {"skill": "posture", "strategy": "-", "obs_l1_confirmed": 99,
              "obs_l1_unconfirmed": 0},
-            {"skill": "naik", "strategy": "D", "obs_l1_confirmed": 2,
+            {"skill": "upgradable", "strategy": "D", "obs_l1_confirmed": 2,
              "obs_l1_unconfirmed": 0},
         ]
         entries.sort(key=lambda e: (0 if e["strategy"] != "-" else 1,
                                     -e["obs_l1_confirmed"],
                                     -e["obs_l1_unconfirmed"], e["skill"]))
-        self.assertEqual(entries[0]["skill"], "naik")
+        self.assertEqual(entries[0]["skill"], "upgradable")
 
 
 if __name__ == "__main__":

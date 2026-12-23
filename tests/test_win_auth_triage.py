@@ -1,11 +1,11 @@
-"""test_win_auth_triage — triase log Windows Security XML utk lateral
+"""test_win_auth_triage — triage of Windows Security XML logs for lateral
 movement / NTLM abuse (#0425 #0426 #0440 #0442), zero network.
 
-Fixture = ekspor Windows Security XML sintetis (4624/4625/4648/4776/7045)
-sesuai spesifikasi internal: NTLM type-3 multi-host (pass-the-hash),
+Fixture = synthetic Windows Security XML export (4624/4625/4648/4776/7045)
+per the internal specification: NTLM type-3 multi-host (pass-the-hash),
 NTLMv1 downgrade, relay mismatch (WorkstationName vs inventory), pivot
-RDP, service PsExec, akun svc- interaktif. Brute force/4625-spray sengaja
-TIDAK diduplikasi (ranah win_logon_triage #0452, B16) — diuji sebagai
+RDP, PsExec service, interactive svc- account. Brute force/4625 spray is
+deliberately NOT duplicated (win_logon_triage #0452 domain, B16) — tested as a
 domain split.
 """
 from __future__ import annotations
@@ -83,7 +83,7 @@ def test_bad_xml_fails_closed(tmp_path):
     assert rc == 2 and "invalid XML" in err
 
 
-# ------------------------------------------------------- cek
+# ------------------------------------------------------- checks
 def test_pth_spray_multi_host(tmp_path):
     evs = [_ntlm4624("alice", f"SRV-{i:02d}", t=f"2026-03-18T01:{i:02d}:00Z")
            for i in range(6)]
@@ -158,13 +158,13 @@ def test_psexec_and_suspicious_service(tmp_path):
     checks = [f["check"] for f in out["findings"]]
     assert "psexec-service" in checks
     assert "suspicious-service" in checks
-    # service sah (system32, bukan dir writable) tidak ditandai
+    # a legitimate service (system32, not a writable dir) is not flagged
     assert not any("WSearch" in f["detail"] for f in out["findings"])
 
 
 def test_4625_delegated_to_win_logon_triage(tmp_path):
-    # brute force/spray = ranah win_logon_triage (#0452, B16) — di sini
-    # 4625 hanya masuk stats + catatan eksplisit, NOL temuan duplikat
+    # brute force/spray = win_logon_triage domain (#0452, B16) — here
+    # 4625 only goes to stats + an explicit note, ZERO duplicate findings
     evs = [_ev(4625, TargetUserName=f"user{i}", IpAddress="10.5.5.5",
                LogonType="3") for i in range(12)]
     rc, out, _ = _run("--log", str(_file(tmp_path, *evs)))

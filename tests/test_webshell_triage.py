@@ -1,8 +1,8 @@
-"""test_webshell_triage — triase webshell dari access log (#0565), nol
-jaringan.
+"""test_webshell_triage — webshell triage from access logs (#0565), zero
+network.
 
-Fixture = access log CLF/combined sintetis. Pembagian ranah diuji:
-sqli/lfi/xss di URI = web_log_intrusion (B07) — tool ini hanya webshell.
+Fixture = synthetic CLF/combined access logs. The domain split is tested:
+sqli/lfi/xss in the URI = web_log_intrusion (B07) — this tool is webshells only.
 """
 from __future__ import annotations
 
@@ -42,7 +42,7 @@ def _findings(out, check):
     return [x for x in out["findings"] if x["check"] == check]
 
 
-# ------------------------------------------------------- cek per-request
+# ------------------------------------------------------- per-request checks
 def test_cmd_param_high(tmp_path):
     p = _file(tmp_path, [_line("203.0.113.5", "GET",
                                "/uploads/img.php?cmd=whoami")])
@@ -135,7 +135,7 @@ def test_tomcat_manager_200_high_403_medium(tmp_path):
     assert len(f2) == 1 and f2[0]["severity"] == "medium"
 
 
-# ------------------------------------------------------- agregasi burst
+# ------------------------------------------------------- burst aggregation
 def test_post_burst(tmp_path):
     t0 = "18/Mar/2026:02:00:0"
     lines = [_line("203.0.113.9", "POST", "/app/api.php?a=1", 200,
@@ -224,7 +224,7 @@ def test_dir_mode_determinism_out(tmp_path):
 
 
 def test_sqli_not_duplicated_here(tmp_path):
-    # ranah web_log_intrusion B07: sqli/lfi/xss tidak ditandai di sini
+    # web_log_intrusion B07 domain: sqli/lfi/xss are not flagged here
     p = _file(tmp_path, [_line("203.0.113.5", "GET",
                                "/index.php?id=1%20union%20select%20*%20"
                                "from%20users")])

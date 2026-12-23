@@ -1,12 +1,12 @@
 """Zero network — test secret_report_ingest (ingest gitleaks/trufflehog
 + diff baseline).
 
-Fixture dibangun inline mengikuti format JSON natif gitleaks (array
-dgn RuleID/File/StartLine/Secret/Fingerprint) dan trufflehog (JSONL
-dgn SourceMetadata/DetectorName/Raw/Verified). Dua fokus: (1) nilai
-rahasia TIDAK PERNAH muncul penuh di output (redaksi + param non-
-rahasia), (2) baseline diff hanya menembuskan temuan BARU. Tidak ada
-request jaringan.
+Fixtures are built inline in the native gitleaks JSON format (an array
+with RuleID/File/StartLine/Secret/Fingerprint) and trufflehog (JSONL
+with SourceMetadata/DetectorName/Raw/Verified). Two focuses: (1) secret
+values NEVER appear in full in the output (redaction + non-secret
+params), (2) the baseline diff lets only NEW findings through. No
+network requests.
 """
 from __future__ import annotations
 
@@ -75,7 +75,7 @@ class TestNormalize(unittest.TestCase):
         self.assertEqual(n["file_path"], "src/config/aws.py")
         self.assertEqual(n["line_start"], 23)
         self.assertEqual(n["param"], _gitleaks_entry()["Fingerprint"])
-        # nilai rahasia tidak penuh di mana pun
+        # the secret value is not shown in full anywhere
         blob = json.dumps(n)
         self.assertNotIn(SECRET, blob)
         self.assertIn("***", n["poc"])
@@ -85,8 +85,8 @@ class TestNormalize(unittest.TestCase):
         self.assertEqual(n["severity"], "critical")
         self.assertEqual(n["title"], "trufflehog:GitHub (verified)")
         self.assertEqual(n["param"], "3")
-        # nilai rahasia penuh tidak ada; prefix skema (ghp_) = bagian
-        # redaksi by-design (prefix+panjang)
+        # the full secret value is absent; the scheme prefix (ghp_) = part of
+        # the by-design redaction (prefix+length)
         blob = json.dumps(n)
         self.assertNotIn(SECRET[:20], blob)
         self.assertNotIn(SECRET, blob)
@@ -185,17 +185,17 @@ class TestMain(unittest.TestCase):
         self.assertEqual(len(doc["findings"]), 1)
 
     def test_garbage_exit2(self):
-        f1 = _tmpfile("not json sama sekali", ".json")
+        f1 = _tmpfile("not json at all", ".json")
         rc, _ = self._run(["--report", str(f1)])
         self.assertEqual(rc, 2)
 
     def test_missing_file_exit2(self):
-        rc, _ = self._run(["--report", "tidak-ada.json"])
+        rc, _ = self._run(["--report", "missing.json"])
         self.assertEqual(rc, 2)
 
     def test_bad_baseline_exit2(self):
         f1 = _tmpfile(json.dumps([_gitleaks_entry()]), ".json")
-        b = _tmpfile('{"tidak": "valid"}', ".json")
+        b = _tmpfile('{"not": "valid"}', ".json")
         rc, _ = self._run(["--report", str(f1), "--baseline", str(b)])
         self.assertEqual(rc, 2)
 

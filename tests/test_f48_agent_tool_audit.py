@@ -1,11 +1,11 @@
-"""Test F48 — agent-tooling safety audit (statis, NOL request).
+"""Test F48 — agent-tooling safety audit (static, ZERO requests).
 
 Locked in:
-  - pola berbahaya spesifik terdeteksi: exec-template-literal, eval,
-    shell:true, Math.random dekat token, curl|bash di installer;
-  - anti-FP: baris komentar tidak dipindai; file test bukan permukaan;
-  - kode bersih = satu baris AMAN; repo tidak ada = exit 2 fail-closed;
-  - kontrak (rows, meta), semua baris valid.
+  - specific dangerous patterns are detected: exec-template-literal, eval,
+    shell:true, Math.random near a token, curl|bash in installers;
+  - anti-FP: comment lines are not scanned; test files are not the surface;
+  - clean code = one CLEAR row; missing repo = exit 2 fail-closed;
+  - (rows, meta) contract, every row valid.
 """
 from __future__ import annotations
 
@@ -81,8 +81,8 @@ class AntiFalsePositiveTest(unittest.TestCase):
     def test_comment_lines_never_match(self):
         with tempfile.TemporaryDirectory() as td:
             td = _mk(Path(td), {"src/doc.ts":
-                                "// eval(userInput) contoh di komentar\n"
-                                "/* spawn(`x ${y}`) juga komentar */\n"})
+                                "// eval(userInput) example in a comment\n"
+                                "/* spawn(`x ${y}`) also a comment */\n"})
             rows, meta = ata.audit_codebase(td)
         self.assertEqual(meta["findings"], 0)
 
@@ -114,7 +114,7 @@ class AntiFalsePositiveTest(unittest.TestCase):
 
 class FailClosedTest(unittest.TestCase):
     def test_missing_repo_returns_error_meta(self):
-        rows, meta = ata.audit_codebase(Path("Z:/tidak/ada"))
+        rows, meta = ata.audit_codebase(Path("Z:/missing/none"))
         self.assertEqual(rows, [])
         self.assertIn("error", meta)
 
@@ -124,7 +124,7 @@ class FailClosedTest(unittest.TestCase):
         import subprocess
         r = subprocess.run(
             [sys.executable, str(ROOT / "tools" / "agent_tool_audit.py"),
-             "--repo", "Z:/tidak/ada", "--out",
+             "--repo", "Z:/missing/none", "--out",
              str(Path(td) / "x.json")], capture_output=True, text=True)
         self.assertEqual(r.returncode, 2)
 

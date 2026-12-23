@@ -1,7 +1,7 @@
-"""Riset oss-scanner — threat_model loader per program SecAI.
+"""oss-scanner research — threat_model loader per SecAI program.
 
-Fail-closed: opsional (tidak ada = None), bounded 64 KB, path WAJIB di
-dalam programs/ (symlink/traversal keluar = ditolak), output ber-hash.
+Fail-closed: optional (absent = None), bounded to 64 KB, the path MUST be
+inside programs/ (symlink/traversal outside = rejected), hashed output.
 """
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ import threat_model  # noqa: E402
 
 
 def make_programs(tmp: Path, layout: dict):
-    """Bangun folder programs/ sementara dgn index + file opsional."""
+    """Build a temporary programs/ folder with an index + optional files."""
     pdir = tmp / "programs"
     pdir.mkdir()
     index = {"version": 1, "programs": layout.get("programs", [])}
@@ -27,7 +27,7 @@ def make_programs(tmp: Path, layout: dict):
     for rel, content in layout.get("files", {}).items():
         f = pdir / rel
         f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_bytes(content.encode("utf-8"))  # tanpa newline translation
+        f.write_bytes(content.encode("utf-8"))  # no newline translation
     return pdir
 
 
@@ -40,7 +40,7 @@ class ThreatModelTest(unittest.TestCase):
             {"id": "p1", "name": "P1"}]})
         out = threat_model.load_for_program(
             {"id": "p1"}, programs_dir=pdir, root=self.tmp)
-        self.assertIsNone(out)  # opsional — bukan error
+        self.assertIsNone(out)  # optional — not an error
 
     def test_load_normal_with_hash_and_sections(self):
         content = ("# Threat model: P2\n\n"
@@ -69,9 +69,9 @@ class ThreatModelTest(unittest.TestCase):
 
     def test_field_path_outside_programs_rejected(self):
         pdir = make_programs(self.tmp, {"programs": [
-            {"id": "p4", "threat_model": "findings/rahasia/tm.md"}]})
+            {"id": "p4", "threat_model": "findings/secret/tm.md"}]})
         out = threat_model.load_for_program(
-            {"id": "p4", "threat_model": "findings/rahasia/tm.md"},
+            {"id": "p4", "threat_model": "findings/secret/tm.md"},
             programs_dir=pdir, root=self.tmp)
         self.assertIsNotNone(out)
         self.assertIn("outside programs/", out.get("rejected", ""))
@@ -79,7 +79,7 @@ class ThreatModelTest(unittest.TestCase):
     def test_escaping_traversal_rejected(self):
         pdir = make_programs(self.tmp, {"programs": [
             {"id": "p5", "threat_model": "programs/../secrets/tm.md"}]})
-        # buat file target outside programs/
+        # create the target file outside programs/
         target = self.tmp / "secrets"
         target.mkdir()
         (target / "tm.md").write_text("# secret", encoding="utf-8")
@@ -92,13 +92,13 @@ class ThreatModelTest(unittest.TestCase):
     def test_escaping_symlink_rejected(self):
         pdir = make_programs(self.tmp, {"programs": [{"id": "p6"}]})
         target = self.tmp / "outside.md"
-        target.write_text("# rahasia", encoding="utf-8")
+        target.write_text("# secret", encoding="utf-8")
         link = pdir / "p6"
         link.mkdir()
         try:
             (link / "threat_model.md").symlink_to(target)
         except OSError:
-            self.skipTest("symlink tidak didukung di lingkungan ini")
+            self.skipTest("symlinks are not supported in this environment")
         out = threat_model.load_for_program({"id": "p6"}, programs_dir=pdir,
                                             root=self.tmp)
         self.assertIn("outside programs/", out.get("rejected", ""))

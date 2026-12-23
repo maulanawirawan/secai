@@ -849,7 +849,7 @@ def check_ordering_mev(rel: str, mlines: list[str],
     return out
 
 
-# ── Orkestrasi scan per file ─────────────────────────────────────────────────
+# ── Per-file scan orchestration ─────────────────────────────────────────────────
 
 def scan_source(rel: str, source: str) -> tuple[list[dict], dict]:
     stripped = strip_comments_strings(source)

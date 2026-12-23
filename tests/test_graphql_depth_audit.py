@@ -1,8 +1,8 @@
-"""Zero network — test graphql_depth_audit (analisis introspection JSON).
+"""Zero network — test graphql_depth_audit (introspection JSON analysis).
 
-Fixture skema dibangun inline: siklus User<->Post, rantai aciklis,
-field root LIST, mutation; bentuk wrapper data.__schema & __schema
-langsung. No network requests.
+Schema fixtures are built inline: User<->Post cycle, acyclic chain,
+root LIST fields, mutation; both the data.__schema wrapper & a direct
+__schema. No network requests.
 """
 from __future__ import annotations
 
@@ -57,7 +57,7 @@ def cyclic_schema() -> dict:
 
 
 def acyclic_schema() -> dict:
-    """Query -> A -> B -> C (scalar leaf); tanpa siklus."""
+    """Query -> A -> B -> C (scalar leaf); no cycles."""
     types = [
         obj("Query", [("a", ref("A", non_null=True))]),
         obj("A", [("b", ref("B"))]),
@@ -121,19 +121,19 @@ class GraphqlDepthAuditTest(unittest.TestCase):
 
     def test_fail_closed_cases(self) -> None:
         out = self.tmp / "bad.json"
-        # bukan introspection
+        # not an introspection result
         p1 = self.tmp / "s1.json"
         p1.write_text('{"foo": 1}', encoding="utf-8")
         self.assertEqual(gda.main(["--schema", str(p1), "--out",
                                    str(out)]), 2)
-        # types kosong
+        # empty types
         p2 = self.tmp / "s2.json"
         p2.write_text(json.dumps({"__schema": {"queryType": {"name": "Q"},
                                                "types": []}}),
                       encoding="utf-8")
         self.assertEqual(gda.main(["--schema", str(p2), "--out",
                                    str(out)]), 2)
-        # ref LIST tanpa ofType
+        # LIST ref without ofType
         p3 = self.tmp / "s3.json"
         p3.write_text(json.dumps({"__schema": {
             "queryType": {"name": "Q"},
@@ -143,13 +143,13 @@ class GraphqlDepthAuditTest(unittest.TestCase):
                       encoding="utf-8")
         self.assertEqual(gda.main(["--schema", str(p3), "--out",
                                    str(out)]), 2)
-        # tipe terpotong
+        # truncated type
         partial = cyclic_schema()
         partial["__schema"]["types"] = [
             t for t in partial["__schema"]["types"] if t["name"] != "Post"]
         self.assertEqual(gda.main(["--schema", str(self._write(partial)),
                                    "--out", str(out)]), 2)
-        # missing file / JSON rusak
+        # missing file / broken JSON
         self.assertEqual(gda.main(["--schema", str(self.tmp / "no.json"),
                                    "--out", str(out)]), 2)
         p4 = self.tmp / "s4.json"
@@ -163,7 +163,7 @@ class GraphqlDepthAuditTest(unittest.TestCase):
         lst = gda.list_root_fields(schema, "Query", {})
         self.assertEqual(lst, ["users"])
         m = gda.list_root_fields(schema, "Mutation", {})
-        self.assertEqual(m, [])  # createPost -> Post tunggal, bukan LIST
+        self.assertEqual(m, [])  # createPost -> a single Post, not a LIST
 
 
 if __name__ == "__main__":

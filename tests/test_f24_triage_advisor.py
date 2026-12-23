@@ -1,6 +1,6 @@
-"""Test F24 — triage advisor (learning loop). READ-ONLY terhadap data
-learning; fixture sintetis tests/fixtures/outcomes-fixture.json. NOL
-jaringan."""
+"""Test F24 — triage advisor (learning loop). READ-ONLY towards the learning
+data; synthetic fixture tests/fixtures/outcomes-fixture.json. ZERO
+network."""
 from __future__ import annotations
 
 import json
@@ -53,7 +53,7 @@ class StatsTest(unittest.TestCase):
         self.assertIn("ACCEPTED_RESOLVED", stats["x"]["other_outcomes"])
 
     def test_load_outcomes_fail_soft_with_notes(self):
-        o, notes = ta.load_outcomes([Path("TIDAK/ADA.json"), FIXTURE])
+        o, notes = ta.load_outcomes([Path("MISSING/FILE.json"), FIXTURE])
         self.assertGreater(len(o), 0)
         self.assertTrue(any("missing" in n for n in notes))
 
@@ -77,7 +77,7 @@ class AdviseTest(unittest.TestCase):
         self.assertIn("accepted by triage", adv["hint_extra"])
 
     def test_unknown_class_is_not_green(self):
-        adv = ta.advise("kelas-asing", _outcomes())
+        adv = ta.advise("unknown-class", _outcomes())
         self.assertEqual(adv["seen"], 0)
         self.assertTrue(any("no history" in w
                             for w in adv["warnings"]))
@@ -101,7 +101,7 @@ class EnrichNarrativeTest(unittest.TestCase):
 
     def test_no_learning_data_leaves_narrative_untouched(self):
         data = inp.build("ssrf-amplification", "x.example")
-        out = ta.enrich_narrative(data, [Path("TIDAK/ADA.json")])
+        out = ta.enrich_narrative(data, [Path("MISSING/FILE.json")])
         self.assertNotIn("learning", out)
 
 
@@ -158,12 +158,12 @@ class ReportPdfIntegrationTest(unittest.TestCase):
         doc = json.loads(f.read_text(encoding="utf-8"))
         outcomes = _outcomes()
         rows = ta.class_history_rows(outcomes)
-        data = rp.build_data([doc], None, "Judul", "Sub",
+        data = rp.build_data([doc], None, "Title", "Sub",
                              class_history=rows)
         self.assertEqual(len(data["class_history"]), 5)
         self.assertEqual(data["class_history"][0]["finding_class"],
-                         "debug-page-exposure")  # tie seen=1 -> alfabetis
-        data2 = rp.build_data([doc], None, "Judul", "Sub")
+                         "debug-page-exposure")  # tie seen=1 -> alphabetical
+        data2 = rp.build_data([doc], None, "Title", "Sub")
         self.assertEqual(data2["class_history"], [])
 
     @unittest.skipUnless(TYPST_OK, "typst not available")
@@ -174,7 +174,7 @@ class ReportPdfIntegrationTest(unittest.TestCase):
             out = Path(td) / "r.pdf"
             old_argv = sys.argv
             sys.argv = ["report_pdf.py", "--findings", str(f), "--out",
-                        str(out), "--title", "Riwayat Uji",
+                        str(out), "--title", "Test History",
                         "--learning", str(FIXTURE)]
             try:
                 rc = rp.main()
@@ -184,7 +184,7 @@ class ReportPdfIntegrationTest(unittest.TestCase):
             d = fitz.open(str(out))
             txt = "\n".join(d[i].get_text() for i in range(d.page_count))
             d.close()
-            self.assertIn("Riwayat Kelas (Learning Loop)", txt)
+            self.assertIn("Class History (Learning Loop)", txt)
             self.assertIn("ssrf-amplification", txt)
             self.assertIn("email-posture", txt)
 

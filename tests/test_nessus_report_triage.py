@@ -1,10 +1,10 @@
-"""Test nessus_report_triage — ZERO network, laporan .nessus mocked.
+"""Test nessus_report_triage — ZERO network, mocked .nessus reports.
 
 Contracts locked in:
-  - report dgn critical (sev 4) + high dense + uncredentialed + 50 host
-    -> 4 sinyal (high); agregasi per severity akurat;
-  - zero-FP: report bersih credentialed -> 0 sinyal clean;
-  - --min-high threshold arg; fail-closed: bukan XML Nessus -> exit 2;
+  - a report with critical (sev 4) + dense high + uncredentialed + 50 hosts
+    -> 4 signals (high); accurate per-severity aggregation;
+  - zero-FP: a clean credentialed report -> 0 signals, clean;
+  - --min-high threshold arg; fail-closed: not Nessus XML -> exit 2;
     missing file -> 2.
 """
 from __future__ import annotations

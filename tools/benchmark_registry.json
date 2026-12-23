@@ -15,7 +15,7 @@
       ],
       "safety_class": "read-only",
       "needs": "target",
-      "desc": "analytics-tracker-surface — defensif read-only",
+      "desc": "analytics-tracker-surface — defensive read-only",
       "requires_evidence": true
     },
     {
@@ -32,7 +32,7 @@
       ],
       "safety_class": "read-only",
       "needs": "target",
-      "desc": "api-docs-surface — defensif read-only",
+      "desc": "api-docs-surface — defensive read-only",
       "requires_evidence": true
     },
     {
@@ -49,7 +49,7 @@
       ],
       "safety_class": "read-only",
       "needs": "target",
-      "desc": "clickjacking-protection-checker — defensif read-only",
+      "desc": "clickjacking-protection-checker — defensive read-only",
       "requires_evidence": true
     },
     {
@@ -66,7 +66,7 @@
       ],
       "safety_class": "read-only",
       "needs": "target",
-      "desc": "cookie-flags-aggregate — defensif read-only",
+      "desc": "cookie-flags-aggregate — defensive read-only",
       "requires_evidence": true
     },
     {
@@ -97,7 +97,7 @@
       ],
       "safety_class": "read-only",
       "needs": "target",
-      "desc": "debug-page-detector — defensif read-only",
+      "desc": "debug-page-detector — defensive read-only",
       "requires_evidence": true
     },
     {
@@ -114,7 +114,7 @@
       ],
       "safety_class": "read-only",
       "needs": "target",
-      "desc": "directory-listing-detector — defensif read-only",
+      "desc": "directory-listing-detector — defensive read-only",
       "requires_evidence": true
     },
     {
@@ -148,7 +148,7 @@
       ],
       "safety_class": "read-only",
       "needs": "target",
-      "desc": "http2-support-checker — defensif read-only",
+      "desc": "http2-support-checker — defensive read-only",
       "requires_evidence": true
     },
     {
@@ -179,7 +179,7 @@
       ],
       "safety_class": "read-only",
       "needs": "target",
-      "desc": "server-version-disclosure — defensif read-only",
+      "desc": "server-version-disclosure — defensive read-only",
       "requires_evidence": true
     },
     {
@@ -196,7 +196,7 @@
       ],
       "safety_class": "read-only",
       "needs": "target",
-      "desc": "swagger-ui-surface — defensif read-only",
+      "desc": "swagger-ui-surface — defensive read-only",
       "requires_evidence": true
     },
     {

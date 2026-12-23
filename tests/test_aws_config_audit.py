@@ -1,7 +1,7 @@
 """Zero network — test aws_config_audit (configuration-item/snapshot AWS
-Config). Fixture dibangun inline mengikuti struktur configuration-item
-(resourceType/configuration/supplementaryConfiguration); perilaku rule
-diuji terhadap konsep managed rule CIS + custom required-tags sumber.
+Config). Fixtures are built inline from the configuration-item structure
+(resourceType/configuration/supplementaryConfiguration); rule behaviour is
+tested against the CIS managed rule concepts + the source's custom required-tags.
 No network requests.
 """
 from __future__ import annotations
@@ -27,7 +27,7 @@ def _s3_bad() -> dict:
             "configuration": {
                 "publicAccessBlockConfiguration": {
                     "blockPublicAcls": True, "ignorePublicAcls": True,
-                    "blockPublicPolicy": False,  # lubang
+                    "blockPublicPolicy": False,  # gap
                     "restrictPublicBuckets": True},
                 "bucketPolicy": json.dumps({"Statement": [
                     {"Effect": "Allow", "Principal": "*",
@@ -84,13 +84,13 @@ class TestFailClosed(unittest.TestCase):
 
     def test_cli_missing_file_exit_2(self):
         r = subprocess.run([sys.executable, str(TOOL), "--item",
-                            "TIDAK-ADA.json"], capture_output=True, text=True)
+                            "MISSING.json"], capture_output=True, text=True)
         self.assertEqual(r.returncode, 2)
 
     def test_cli_not_json_exit_2(self):
         with tempfile.TemporaryDirectory() as td:
             p = Path(td) / "x.json"
-            p.write_text("{bukan", encoding="utf-8")
+            p.write_text("{not", encoding="utf-8")
             r = subprocess.run([sys.executable, str(TOOL), "--item", str(p)],
                                capture_output=True, text=True)
             self.assertEqual(r.returncode, 2)
@@ -152,7 +152,7 @@ class TestIamChecks(unittest.TestCase):
                     "minimumPasswordLength": 8}}}
         findings, _, _ = _audit([item])
         pp = [f for f in findings if f["check"] == "password-policy"]
-        self.assertEqual(len(pp), 2)  # numbers + panjang
+        self.assertEqual(len(pp), 2)  # numbers + length
         self.assertTrue(any("minimumPasswordLength" in f["message"]
                             for f in pp))
 
@@ -198,7 +198,7 @@ class TestEncryptionAndTags(unittest.TestCase):
         items = [{"resourceType": "AWS::EC2::VPC", "resourceId": "vpc-7",
                   "configuration": {"state": "available"}},
                  {"resourceType": "AWS::EC2::FlowLog", "resourceId": "fl-1",
-                  "configuration": {"resourceId": "vpc-lain"}}]
+                  "configuration": {"resourceId": "vpc-other"}}]
         findings, _, _ = _audit(items)
         hit = [f for f in findings if f["check"] == "vpc-flow-logs-off"]
         self.assertEqual(len(hit), 1)

@@ -1,5 +1,5 @@
 """test_smuggling_desync_analyzer — zero network. CL+TE->L1, dup CL->L1,
-front/back divergence->L2, bersih->L0 (anti-FP), validasi, CLI, determinisme.
+front/back divergence->L2, clean->L0 (anti-FP), validation, CLI, determinism.
 """
 from __future__ import annotations
 

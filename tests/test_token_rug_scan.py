@@ -1,8 +1,8 @@
-"""Zero network — test token_rug_scan (postur rug dari sumber kontrak;
-lead maks L2 + note LP-lock jujur; fail-closed; tanpa klaim harga/likuiditas).
+"""Zero network — test token_rug_scan (rug posture from the contract source;
+leads up to L2 + an honest LP-lock note; fail-closed; no price/liquidity claims).
 
-Fixture kontrak ditulis runtime ke tmp (inline di file ini) — tanpa
-kompilasi Solidity, tanpa jaringan, deterministik.
+Contract fixtures are written to tmp at runtime (inline in this file) — no
+Solidity compilation, no network, deterministic.
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT / "core"))
 import token_rug_scan as trs  # noqa: E402
 from findings import verdict_tag  # noqa: E402
 
-# ── Fixture: token bergaya rug menyentuh 8 vektor + note LP ─────────────────
+# ── Fixture: a rug-style token touching 8 vectors + LP note ─────────────────
 
 RUG_TOKEN = """\
 // SPDX-License-Identifier: MIT
@@ -71,11 +71,11 @@ contract RugToken {
         return true;
     }
 
-    // LP akan dikunci 1 tahun di PinkLock setelah launch (janji tim).
+    // LP will be locked for 1 year on PinkLock after launch (team promise).
 }
 """
 
-# ── Fixture: token bersih — harus nol temuan ────────────────────────────────
+# ── Fixture: a clean token — must give zero findings ────────────────────────
 
 CLEAN_TOKEN = """\
 // SPDX-License-Identifier: MIT
@@ -113,23 +113,23 @@ def _run_main(tmp: Path, target: Path, *extra: str):
                   if out.exists() else None)
 
 
-class DeteksiVektorRug(unittest.TestCase):
+class RugVectorDetection(unittest.TestCase):
     def test_eight_vectors_detected(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
             (tmp / "RugToken.sol").write_text(RUG_TOKEN, encoding="utf-8")
             code, res = _run_main(tmp, tmp / "RugToken.sol")
             self.assertEqual(code, 0)
-            for vektor in ("MINT_UNBOUNDED", "BLACKLIST_CONTROL",
+            for vector in ("MINT_UNBOUNDED", "BLACKLIST_CONTROL",
                            "PROXY_UPGRADEABILITY", "FEE_UNBOUNDED",
                            "WHALE_GUARD_BYPASSABLE",
                            "HONEYPOT_SELL_PATTERN",
                            "FAKE_RENOUNCE_SIGNALS", "LP_CONTROL"):
-                self.assertTrue(res["vectors"][vektor],
-                                f"vektor {vektor} tidak terdeteksi")
+                self.assertTrue(res["vectors"][vector],
+                                f"vector {vector} not detected")
 
     def test_mint_with_cap_marked_low(self) -> None:
-        # mint DENGAN cap -> hanya lead low "verifikasi kelengkapan"
+        # mint WITH a cap -> only a low "verify completeness" lead
         capped = RUG_TOKEN.replace(
             "function mint(address to, uint256 amount) external {",
             "function mint(address to, uint256 amount) external {\n"
@@ -154,7 +154,7 @@ class DeteksiVektorRug(unittest.TestCase):
             self.assertEqual(len(notes), 1)
             note = notes[0]
             self.assertEqual(note["verdict"], 0)
-            # tag dari satu pintu core: L0 lead ber-sufiks - LEAD
+            # tag from the single core entry point: L0 leads carry the suffix - LEAD
             self.assertEqual(note["verdict_tag"], "L0 OBSERVED - LEAD")
             self.assertIn("NOT VERIFIED", note["title"])
             self.assertIn("on-chain proof", note["rationale"] +
@@ -170,7 +170,7 @@ class DeteksiVektorRug(unittest.TestCase):
             self.assertFalse(any(res["vectors"].values()))
 
     def test_standard_transfer_not_treated_as_mint(self) -> None:
-        # _balances[to] += di transfer standar BUKAN manipulasi langsung
+        # _balances[to] += in a standard transfer is NOT direct manipulation
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
             (tmp / "CleanToken.sol").write_text(CLEAN_TOKEN, encoding="utf-8")
@@ -179,7 +179,7 @@ class DeteksiVektorRug(unittest.TestCase):
                              {f["class_id"] for f in res["findings"]})
 
 
-class KontrakVerdict(unittest.TestCase):
+class VerdictContract(unittest.TestCase):
     def test_all_findings_lead_max_l2_with_evidence(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
@@ -193,7 +193,7 @@ class KontrakVerdict(unittest.TestCase):
                 self.assertEqual(f["verdict_tag"], verdict_tag(f["verdict"]))
                 self.assertTrue(0.0 <= f["confidence"] <= 1.0)
                 self.assertGreaterEqual(f["line"], 1)
-                # note L0 boleh snippet kosong; lead wajib bukti
+                # an L0 note may have an empty snippet; a lead must have evidence
                 if f["verdict"] >= 1:
                     self.assertTrue(f["snippet"].strip())
 
@@ -227,7 +227,7 @@ class FailClosed(unittest.TestCase):
     def test_dir_without_sol_exit_2(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
-            (tmp / "notes.txt").write_text("bukan kontrak")
+            (tmp / "notes.txt").write_text("not a contract")
             self.assertEqual(trs.main([str(tmp)]), 2)
 
     def test_fail_on_high_exit_1(self) -> None:
@@ -249,8 +249,8 @@ class FailClosed(unittest.TestCase):
 pragma solidity 0.8.24;
 contract Anti {
     mapping(address => uint256) public _balances;
-    // setFees(99) dan removeLimits() hanya komentar
-    // upgradeTo + delegatecall juga hanya komentar
+    // setFees(99) and removeLimits() are only comments
+    // upgradeTo + delegatecall are only comments too
     function transfer(address to, uint256 a) public returns (bool) {
         _balances[msg.sender] -= a;
         _balances[to] += a;
@@ -262,10 +262,10 @@ contract Anti {
             tmp = Path(td)
             (tmp / "Anti.sol").write_text(anti, encoding="utf-8")
             _, res = _run_main(tmp, tmp / "Anti.sol")
-            kelas = {f["class_id"] for f in res["findings"]}
-            self.assertNotIn("FEE_UNBOUNDED", kelas)
-            self.assertNotIn("WHALE_GUARD_BYPASSABLE", kelas)
-            self.assertNotIn("PROXY_UPGRADEABILITY", kelas)
+            classes = {f["class_id"] for f in res["findings"]}
+            self.assertNotIn("FEE_UNBOUNDED", classes)
+            self.assertNotIn("WHALE_GUARD_BYPASSABLE", classes)
+            self.assertNotIn("PROXY_UPGRADEABILITY", classes)
 
 
 if __name__ == "__main__":

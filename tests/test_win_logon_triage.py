@@ -1,8 +1,8 @@
-"""test_win_logon_triage — brute force logon RDP/NLA dari XML Security
+"""test_win_logon_triage — RDP/NLA logon brute force from Security XML
 4625/4624 (#0452), zero network.
 
-Fixture = ekspor Windows Security XML sintetis dari spesifikasi konsep
-sumber (LogonType 10/3, SubStatus 0xC0000064/0xC000006A, 4624 sukses).
+Fixture = synthetic Windows Security XML export from the source concept
+specification (LogonType 10/3, SubStatus 0xC0000064/0xC000006A, 4624 success).
 """
 from __future__ import annotations
 
@@ -91,8 +91,8 @@ def test_below_threshold_info_only(tmp_path):
 
 
 def test_outside_window_not_burst(tmp_path):
-    # 12 kegagalan tapi tersebar 30 menit dgn window default 600s ->
-    # burst maks 2/menit < ambang 10
+    # 12 failures but spread over 30 minutes with the default 600s window ->
+    # burst of at most 2/minute < threshold 10
     evs = [_ev(4625, "admin", "10.0.0.5", 10, "0xC000006A",
                time=f"2026-01-01T{10 + m // 30:02d}:{m % 30:02d}:00.000Z")
            for m in range(0, 30, 1)]
@@ -103,7 +103,7 @@ def test_outside_window_not_burst(tmp_path):
 
 
 def test_logon_type_filter(tmp_path):
-    # 12 kegagalan type 2 (interactive lokal) — di luar cakupan default
+    # 12 type 2 failures (local interactive) — outside the default coverage
     evs = [_ev(4625, "admin", "10.0.0.5", 2, "0xC000006A",
                time=_min_secd(m)) for m in range(12)]
     rc, out, _ = _run("--log", str(_file(tmp_path, *evs)))
@@ -122,7 +122,7 @@ def test_username_spray(tmp_path):
     assert "username-spray" in _checks(out) and rc == 1
 
 
-# ------------------------------------------------------- kompromi
+# ------------------------------------------------------- compromise
 def test_success_after_fail(tmp_path):
     evs = [_ev(4625, "admin", "10.0.0.9", 10, "0xC000006A",
                time=_min_secd(m)) for m in range(11)]
@@ -162,7 +162,7 @@ def test_account_not_found_low(tmp_path):
 
 # ------------------------------------------------------- fail-closed
 def test_missing_file_exit2():
-    rc, out, err = _run("--log", "TIDAK-ADA.xml")
+    rc, out, err = _run("--log", "MISSING.xml")
     assert rc == 2 and out is None
 
 

@@ -1,5 +1,5 @@
-"""test_lfi_rce_playbook — zero network. php/linux ladder->L1 lab_only tanpa
-token destruktif, generic->L1, stack tak dikenal->fail-closed, validasi, CLI.
+"""test_lfi_rce_playbook — zero network. php/linux ladder->L1 lab_only without
+destructive tokens, generic->L1, unknown stack->fail-closed, validation, CLI.
 """
 from __future__ import annotations
 
@@ -68,7 +68,7 @@ def _cli(tmp, *argv):
 
 
 def test_cli_bad_stack_exit2(tmp_path):
-    # argparse choices menolak -> exit 2
+    # argparse choices reject it -> exit 2
     assert _cli(tmp_path, "--stack", "cobol").returncode == 2
 
 

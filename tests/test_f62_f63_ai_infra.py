@@ -1,15 +1,15 @@
-"""Test F62+F63 — mcp-exposure + ollama-posture + rantai KB Probllama.
+"""Test F62+F63 — mcp-exposure + ollama-posture + Probllama KB chain.
 
 ZERO network (urlopen mocked). Locked in:
   - mcp-exposure: /sse endpoint-event = L1; /mcp JSON-RPC error shape =
-    L1; token 'mcp' word-boundary dihitum, tanpa marker = AMAN; semua
-    probe gagal jaringan = tanpa klaim AMAN;
-  - ollama-posture: /api/version + /api/tags = L1 + fakta "ollama
-    <versi>" bersebelahan; shape /api/tags tanpa token = kandidat;
-    nama model TIDAK dimuat (jumlah saja); tanpa marker = AMAN;
-  - rantai KB Probllama CVE-2024-37032: ollama 0.1.33 in-range = lead
-    terikat versi; 0.1.34 / 0.3.4 patched = tanpa klaim KB (zero-FP);
-  - kontrak findings.json valid di SEMUA baris.
+    L1; the 'mcp' token counts on word boundaries, no marker = CLEAR; every
+    probe failing on the network = no CLEAR claim;
+  - ollama-posture: /api/version + /api/tags = L1 + "ollama
+    <version>" fact side by side; /api/tags shape without the token = candidate;
+    model names are NOT included (count only); no marker = CLEAR;
+  - Probllama KB chain CVE-2024-37032: ollama 0.1.33 in range = version-bound
+    lead; 0.1.34 / 0.3.4 patched = no KB claim (zero-FP);
+  - valid findings.json contract on EVERY row.
 """
 from __future__ import annotations
 
@@ -146,9 +146,9 @@ class OllamaPostureTest(_UrlOpenMixin, unittest.TestCase):
         self.assertEqual(meta["versions"], ["0.1.33"])
         self.assertEqual(meta["models_count"], 1)
         self.assertEqual(rows[0]["verdict"], 1)
-        # fakta bersebelahan utk version_near_token
+        # facts side by side for version_near_token
         self.assertIn("ollama 0.1.33", rows[1]["title"].lower())
-        # nama model TIDAK dimuat (jumlah saja)
+        # model names are NOT included (count only)
         self.assertNotIn("llama3", rows[0]["title"])
         self.assertNotIn("llama3", rows[0]["description"])
         self.assertTrue(all(validate_finding(r) == [] for r in rows))
@@ -176,13 +176,13 @@ class OllamaPostureTest(_UrlOpenMixin, unittest.TestCase):
 
         def probe(version):
             rows = [_fact_row("ollama-posture",
-                              f"ollama {version} API terdeteksi di t")]
+                              f"ollama {version} API detected at t")]
             out, _ = cm.match_cves(rows, [], valid)
             return [r for r in out if r.get("via") == "operator-kb"]
 
-        self.assertEqual(len(probe("0.1.33")), 1)   # rentan
+        self.assertEqual(len(probe("0.1.33")), 1)   # vulnerable
         self.assertEqual(probe("0.1.34"), [])       # fix zero-FP
-        self.assertEqual(probe("0.3.4"), [])        # fix jauh di atas
+        self.assertEqual(probe("0.3.4"), [])        # far above the fix
         self.assertEqual(len(probe("0.0.1")), 1)    # legacy
 
 

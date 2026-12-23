@@ -1,5 +1,5 @@
-"""test_androidqf_triage — triase folder AndroidQF sintetis, zero network.
-Fixture: packages.json (app sistem, app Play, app sideload), settings,
+"""test_androidqf_triage — triage of synthetic AndroidQF folders, zero network.
+Fixture: packages.json (system app, Play app, sideloaded app), settings,
 getprop, selinux, root_binaries, processes, dumpsys."""
 from __future__ import annotations
 
@@ -92,7 +92,7 @@ def test_spy_and_posture_findings(tmp_path):
     assert c["ioc-apk-hash"][0]["hash"] == APK_SHA
     assert c["ioc-process"][0]["process"] == "evild"
     assert c["ioc-artifact-text"][0]["severity"] in ("low", "medium", "high")
-    # aksesibilitas: sideload = high, app Play = medium
+    # accessibility: sideload = high, Play app = medium
     acc = {f["package"]: (f["check"], f["severity"])
            for f in c["accessibility-sideloaded"] +
            c["accessibility-thirdparty"]}
@@ -103,7 +103,7 @@ def test_spy_and_posture_findings(tmp_path):
                  "selinux-permissive", "root-present", "build-insecure",
                  "patch-old"):
         assert name in c, name
-    # app sistem & app Play tidak dihitung sideload
+    # system apps & Play apps are not counted as sideloads
     side = {f["package"] for f in c["sideloaded-app"]}
     assert side == {"com.flashlight.free", "com.evil.spy"}
     assert data["verdict"] == "lead"
@@ -114,7 +114,7 @@ def test_clean_device_exit_zero(tmp_path):
     rc, data, err = _run("--dir", str(acq), "--no-default-iocs",
                          "--iocs", str(_iocs(tmp_path)))
     checks = set(_checks(data))
-    # tinggal inventaris sideload (low) — bukan alarm
+    # only the sideload inventory (low) remains — not an alarm
     assert checks <= {"sideloaded-app"}, checks
     assert rc == 0, err
     assert data["verdict"] == "no-known-indicators"

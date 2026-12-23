@@ -1,8 +1,8 @@
 """Test F25d — exploit sandbox Docker.
 
-Unit test: pure builder argv + gerbang fail-closed + dry-run (NOL docker).
-Integration: e2e lab-in-docker di jaringan internal — skipUnless docker
-daemon jalan (hasil test tetap hijau di mesin tanpa Docker).
+Unit tests: pure argv builder + fail-closed gate + dry-run (ZERO docker).
+Integration: e2e lab-in-docker on an internal network — skipUnless the docker
+daemon is running (the suite stays green on machines without Docker).
 """
 from __future__ import annotations
 
@@ -43,11 +43,11 @@ class BuildArgsTest(unittest.TestCase):
         mounts = [j for j in pre if j.count(":") >= 1 and j.startswith(
             ("/", "D:", "C:"))]
         self.assertTrue(any(m.endswith(":/work:ro") for m in mounts),
-                        "repo wajib read-only")
+                        "the repo must be read-only")
         self.assertTrue(any(m.endswith(":/out:rw") for m in mounts),
-                        "folder output rw (di luar rootfs ro)")
+                        "output folder rw (outside the ro rootfs)")
         self.assertTrue(any("exploit.json:ro" in m for m in mounts),
-                        "config wajib read-only")
+                        "the config must be read-only")
         self.assertIn("PYTHONDONTWRITEBYTECODE=1",
                       [j for j in pre if j.startswith("PYTHONDONT")])
         self.assertEqual(cmd[0], "python:3.12-slim")
@@ -72,7 +72,7 @@ class GateTest(unittest.TestCase):
 
     def test_missing_config_exit_2(self):
         self.assertEqual(sb.main_with_args(
-            ["--config", "TIDAK/ADA.json", "--out", "x"]), 2)
+            ["--config", "MISSING/FILE.json", "--out", "x"]), 2)
 
 
 class DryRunTest(unittest.TestCase):
@@ -84,30 +84,30 @@ class DryRunTest(unittest.TestCase):
                 "targets": [{"id": "lab", "base_url": "http://127.0.0.1:1",
                              "exploit_allowed": True, "mode": "proof"}],
                 "playbooks": ["idor-orders"]}), encoding="utf-8")
-            # dry-run WAJIB tidak memanggil docker sama sekali
+            # dry-run MUST NOT call docker at all
             with unittest.mock.patch.object(sb.subprocess, "run",
                                             side_effect=AssertionError(
-                                                "docker dipanggil di dry-run")):
+                                                "docker was called in dry-run")):
                 rc = sb.main_with_args(["--config", str(cfg),
                                         "--out", str(tmp / "o"),
                                         "--dry-run"])
             self.assertEqual(rc, 0)
 
 
-@unittest.skipUnless(_docker_daemon_ok(), "docker daemon tidak jalan")
+@unittest.skipUnless(_docker_daemon_ok(), "docker daemon is not running")
 @unittest.skipIf(os.environ.get("CI") in ("true", "1"),
-                 "docker E2E berat = ritual lokal (38/38 terbukti lokal); "
-                 "runner CI lambat bikin flaky — bukan unit test")
+                 "the heavy docker E2E = a local ritual (38/38 proven locally); "
+                 "slow CI runners make it flaky — not a unit test")
 class IntegrationTest(unittest.TestCase):
-    """E2E sesungguhnya: lab + engine dua kontainer di jaringan internal
-    Docker — TANPA internet, tanpa akses host network."""
+    """The real E2E: lab + engine in two containers on an internal Docker
+    network — WITHOUT internet, without host network access."""
 
     @classmethod
     def setUpClass(cls):
-        # pull image bila belum ada (sekali, supaya timeout test stabil)
+        # pull the image if missing (once, so the test timeout is stable)
         r = sb._docker(["pull", sb.DEFAULT_IMAGE], timeout=600)
         if r.returncode != 0:
-            raise unittest.SkipTest(f"image tidak bisa ditarik: "
+            raise unittest.SkipTest(f"image cannot be pulled: "
                                     f"{r.stderr[-120:]}")
 
     def test_lab_in_docker_e2e_all_playbooks(self):
@@ -273,9 +273,9 @@ class IntegrationTest(unittest.TestCase):
             doc = json.loads(findings.read_text(encoding="utf-8"))
             reportable = [r for r in doc["findings"] if r["verdict"] >= 3]
             self.assertEqual(len(reportable), 38,
-                             "38/38 playbook harus terbukti dari dalam "
-                             "kontainer")
-            # target_url harus menunjuk nama kontainer lab (jaringan internal)
+                             "38/38 playbooks must be proven from inside "
+                             "the container")
+            # target_url must point at the lab container's name (internal network)
             self.assertTrue(all("secai-lab-" in r["target_url"]
                                 for r in doc["findings"]))
 

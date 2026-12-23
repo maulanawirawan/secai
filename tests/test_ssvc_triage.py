@@ -1,5 +1,5 @@
-"""Zero network — test ssvc_triage (tabel deployer SSVC v2.0 resmi +
-sub-tabel human impact + derivasi titik keputusan; fail-closed).
+"""Zero network — test ssvc_triage (official SSVC v2.0 deployer table +
+human impact sub-table + decision point derivation; fail-closed).
 """
 from __future__ import annotations
 
@@ -41,7 +41,7 @@ class Tables(unittest.TestCase):
             self.assertTrue(sla)
 
     def test_deployer_monotonic(self) -> None:
-        # menaikkan SATU titik keputusan tak pernah menurunkan prioritas
+        # raising ONE decision point never lowers the priority
         order = {"defer": 0, "scheduled": 1, "out-of-cycle": 2,
                  "immediate": 3}
         axes = {"exploitation": st.EXPLOITATION, "exposure": st.EXPOSURE,
@@ -78,7 +78,7 @@ class Tables(unittest.TestCase):
 
     def test_human_table_complete_and_official(self) -> None:
         self.assertEqual(len(st.HUMAN_TABLE), 16)
-        # sampel baris resmi (human_impact_1_0_0.csv, CMU SEI)
+        # sample of official rows (human_impact_1_0_0.csv, CMU SEI)
         self.assertEqual(st.human_impact("negligible", "degraded"),
                          "low")
         self.assertEqual(st.human_impact("critical",
@@ -94,7 +94,7 @@ class Tables(unittest.TestCase):
 
 class KnownRows(unittest.TestCase):
     def test_official_key_rows(self) -> None:
-        # nilai resmi dari CSV deployer (CMU SEI) — dipakai apa adanya
+        # official values from the deployer CSV (CMU SEI) — used as they are
         self.assertEqual(st.ssvc_outcome("active", "open", "yes",
                                          "very high"), "immediate")
         self.assertEqual(st.ssvc_outcome("none", "small", "no", "low"),
@@ -129,12 +129,12 @@ class CvssDerivation(unittest.TestCase):
             "CVSS:3.1/AV:N/AC:L/PR:L/UI:R/S:U/C:L/I:L/A:L"))
 
     def test_malformed_rejected(self) -> None:
-        for bad in ("CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N",  # metrik v4.0
-                    "AV:N/AC:L/UI:N",                     # tanpa prefix
-                    "CVSS:3.1/AV:N/AC:L",                 # tanpa UI
-                    "CVSS:3.1/AV:N/AC:L/UI:N/XX:H",       # metrik asing
-                    "CVSS:3.1/AV:N/AV:N/UI:N",            # duplikat
-                    "CVSS:3.1/gibberish",                 # tanpa colon
+        for bad in ("CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N",  # v4.0 metrics
+                    "AV:N/AC:L/UI:N",                     # no prefix
+                    "CVSS:3.1/AV:N/AC:L",                 # no UI
+                    "CVSS:3.1/AV:N/AC:L/UI:N/XX:H",       # foreign metric
+                    "CVSS:3.1/AV:N/AV:N/UI:N",            # duplicate
+                    "CVSS:3.1/gibberish",                 # no colon
                     ""):
             with self.assertRaises(ValueError, msg=bad):
                 st.parse_cvss_automatable(bad)
@@ -150,7 +150,7 @@ class ResolvePoints(unittest.TestCase):
         }, {}, None, None, 0.5)
         self.assertEqual(row["decision"], "act")
         self.assertEqual(row["ssvc_outcome"], "immediate")
-        # (critical, mef-failure) = high di tabel resmi
+        # (critical, mef-failure) = high in the official table
         self.assertEqual(row["human_impact"], "high")
         dp = row["decision_points"]
         self.assertEqual(dp["exploitation"]["source"], "explicit")
@@ -166,7 +166,7 @@ class ResolvePoints(unittest.TestCase):
         self.assertEqual(dp["exploitation"]["source"], "derived:kev")
 
     def test_epss_threshold(self) -> None:
-        # epss 0.94 > 0.5 -> poc (heuristik internal)
+        # epss 0.94 > 0.5 -> poc (internal heuristic)
         row = st.resolve_points({"id": "V-3", "cve": "CVE-X",
                                  "epss": 0.94}, DEFAULTS, set(),
                                 {"CVE-X": 0.94}, 0.5)
@@ -174,14 +174,14 @@ class ResolvePoints(unittest.TestCase):
         self.assertEqual(dp["exploitation"]["value"], "poc")
         self.assertTrue(dp["exploitation"]["source"].startswith(
             "derived:epss"))
-        # epss 0.2 <= 0.5 -> none dgn sumber tercatat
+        # epss 0.2 <= 0.5 -> none with the source recorded
         row = st.resolve_points({"id": "V-4", "cve": "CVE-Y"},
                                 DEFAULTS, set(), {"CVE-Y": 0.2}, 0.5)
         self.assertEqual(row["decision_points"]["exploitation"]["value"],
                          "none")
 
     def test_none_without_cve_rejected(self) -> None:
-        # fail-closed: tanpa cve & tanpa flag = tidak boleh dinilai
+        # fail-closed: no cve & no flag = must not be evaluated
         with self.assertRaises(ValueError):
             st.resolve_points({"id": "V-5", "epss": 0.1}, DEFAULTS,
                               None, None, 0.5)
@@ -226,13 +226,13 @@ class ResolvePoints(unittest.TestCase):
             st.resolve_points({"id": "V-11", "exposure": "internet"},
                               DEFAULTS, None, None, 0.5)
         with self.assertRaises(ValueError):
-            st.resolve_points({"id": "V-12", "safety": "apokaliptik"},
+            st.resolve_points({"id": "V-12", "safety": "apocalyptic"},
                               DEFAULTS, None, None, 0.5)
         with self.assertRaises(ValueError):
-            st.resolve_points({"id": "V-13", "mission": "rusak"},
+            st.resolve_points({"id": "V-13", "mission": "broken"},
                               DEFAULTS, None, None, 0.5)
         with self.assertRaises(ValueError):
-            st.resolve_points({"id": "V-14", "automatable": "mungkin"},
+            st.resolve_points({"id": "V-14", "automatable": "maybe"},
                               DEFAULTS, None, None, 0.5)
 
     def test_without_id_rejected(self) -> None:
@@ -247,11 +247,11 @@ class Assess(unittest.TestCase):
             {"id": "B", "cve": "CVE-B", "exploitation": "active",
              "exposure": "open", "automatable": "yes",
              "safety": "critical", "mission": "mission-failure"},
-            {"id": "A", "cve": "CVE-A"},  # default semua -> rendah
-            {"id": "", "cve": "CVE-X"},   # tanpa id -> error
-            # eksplisit exploitation sah tanpa cve -> attend
+            {"id": "A", "cve": "CVE-A"},  # all defaults -> low
+            {"id": "", "cve": "CVE-X"},   # no id -> error
+            # explicit exploitation is valid without a cve -> attend
             {"id": "C", "exploitation": "active"},
-            "bukan-dict",
+            "not-a-dict",
         ]
         res = st.assess(entries, set(), None, 0.5, DEFAULTS)
         ranked = res["ranked"]
@@ -308,10 +308,10 @@ class Loaders(unittest.TestCase):
             p.write_text(json.dumps({"data": [
                 {"cve": "CVE-1", "epss": "0.94"},
                 {"cve": "CVE-2", "epss": 0.3},
-                {"cve": "", "epss": 0.5},          # dilewati
-                {"cve": "CVE-3", "epss": "bukan"},  # dilewati
-                {"cve": "CVE-4", "epss": 1.5},      # dilewati (luar 0-1)
-                "bukan-dict",
+                {"cve": "", "epss": 0.5},          # skipped
+                {"cve": "CVE-3", "epss": "not"},  # skipped
+                {"cve": "CVE-4", "epss": 1.5},      # skipped (outside 0-1)
+                "not-a-dict",
             ]}), encoding="utf-8")
             scores = st.load_epss_map(p)
             self.assertEqual(scores, {"CVE-1": 0.94, "CVE-2": 0.3})
@@ -322,7 +322,7 @@ class Loaders(unittest.TestCase):
             p.write_text('{"data": []}', encoding="utf-8")
             with self.assertRaises(ValueError):
                 st.load_epss_map(p)
-            p.write_text('{"salah": 1}', encoding="utf-8")
+            p.write_text('{"wrong": 1}', encoding="utf-8")
             with self.assertRaises(ValueError):
                 st.load_epss_map(p)
 
@@ -389,12 +389,12 @@ class Cli(unittest.TestCase):
     def test_broken_source_exit2(self) -> None:
         with tempfile.TemporaryDirectory() as d:
             src = Path(d) / "v.json"
-            src.write_text("{{{bukan", encoding="utf-8")
+            src.write_text("{{{not", encoding="utf-8")
             rc = st.main(["--source", str(src),
                           "--default-exposure", "open",
                           "--default-safety", "marginal",
                           "--default-mission", "degraded"])
-            self.assertEqual(rc, 2)  # --default-automatable kurang
+            self.assertEqual(rc, 2)  # --default-automatable missing
 
     def test_epss_threshold_out_of_scale_exit2(self) -> None:
         with tempfile.TemporaryDirectory() as d:

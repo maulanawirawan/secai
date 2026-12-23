@@ -1,4 +1,4 @@
-"""test_qr_payload_triage — skor payload QR terdekodenya, zero network."""
+"""test_qr_payload_triage — scores decoded QR payloads, zero network."""
 from __future__ import annotations
 
 import json
@@ -51,12 +51,12 @@ def test_score_punycode():
 
 
 def test_score_benign_clean():
-    r = qpt.score_payload("https://www.wikipedia.org/Lembah_Baliem")
+    r = qpt.score_payload("https://www.wikipedia.org/Grand_Canyon")
     assert r["score"] == 0 and r["severity"] == "info"
 
 
 def test_non_http_scheme():
-    r = qpt.score_payload("sms:+6281100000000?body=Klik bit.ly/xyz")
+    r = qpt.score_payload("sms:+6281100000000?body=Click bit.ly/xyz")
     assert "non-http-scheme" in r["signals"]
     assert "shortener" in r["signals"]
 

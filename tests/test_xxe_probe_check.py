@@ -1,7 +1,7 @@
 """Test xxe_probe_check — ZERO network, POST mocked.
 
-Kontrak: canary echoed / parser-error diff -> lead; respons identik ->
-clean zero-FP; tanpa --lab -> DITOLAK exit 3; network fail -> fail-
+Contract: canary echoed / parser-error diff -> lead; identical responses ->
+clean zero-FP; without --lab -> REFUSED exit 3; network fail -> fail-
 closed.
 """
 from __future__ import annotations
@@ -54,7 +54,7 @@ class XxeProbeCheckTest(unittest.TestCase):
         self.assertTrue(any("no CLEAR claim" in r["title"] for r in rows))
 
     def test_lab_gate_refusal(self):
-        # tanpa --lab dan env LAB tidak '1' -> exit 3 (fail-closed)
+        # without --lab and with env LAB not '1' -> exit 3 (fail-closed)
         assert os.environ.get("LAB") != "1"
         buf = io.StringIO()
         with redirect_stderr(buf):

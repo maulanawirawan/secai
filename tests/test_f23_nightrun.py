@@ -1,6 +1,6 @@
 """Test F23 — night-run orchestrator + drift detection. ZERO network:
-`secai scan` disimulasikan lewat mock run_cmd yang menulis
-findings.json kontrak ke --out yang diminta (pola test orchestrator).
+`secai scan` is simulated by a mock run_cmd that writes a contract
+findings.json to the requested --out (the orchestrator test pattern).
 """
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ def _finding(i: str, title: str, verdict: int = 1) -> dict:
 
 
 class _FakeScan:
-    """Simulasi `secai scan`: tulis findings.json ke dir --out."""
+    """Simulate `secai scan`: write findings.json to the --out dir."""
 
     def __init__(self, per_domain: dict[str, list[dict]], fail_domains=()):
         self.per_domain = per_domain
@@ -53,7 +53,7 @@ def _config(tmp: Path, progs: list[dict]) -> Path:
 
 
 class ArchiveCompareEgressTest(unittest.TestCase):
-    """F37 — arsip findings per run + --compare otomatis + preflight."""
+    """F37 — per-run findings archive + automatic --compare + preflight."""
 
     def test_second_run_archives_and_compares(self):
         with tempfile.TemporaryDirectory() as td:
@@ -61,10 +61,10 @@ class ArchiveCompareEgressTest(unittest.TestCase):
             cfg = _config(tmp, [{"id": "a", "domain": "a.example",
                                  "budget": 10}])
             out = tmp / "nr"
-            f1 = [_finding("id-1", "temuan lama", 1),
-                  _finding("id-2", "temuan aman", 0)]
-            f2 = [_finding("id-1", "temuan lama", 1),
-                  _finding("id-3", "temuan baru", 2)]
+            f1 = [_finding("id-1", "old finding", 1),
+                  _finding("id-2", "safe finding", 0)]
+            f2 = [_finding("id-1", "old finding", 1),
+                  _finding("id-3", "new finding", 2)]
             fake = _FakeScan({"a.example": f1})
             with patch.object(nr, "run_cmd", fake),                  patch.object(nr, "resolve_exe", lambda: Path("scan.exe")),                  patch.object(nr, "render_pdf",
                               return_value={"ok": True}) as rpdf,                  patch.object(nr.egress_preflight, "run_preflight",
@@ -73,12 +73,12 @@ class ArchiveCompareEgressTest(unittest.TestCase):
                                             "note": "ok"}):
                 nr.main_with_args(["--config", str(cfg), "--out", str(out),
                                    "--run-id", "2026-10-20"])
-            # arsip run pertama
+            # archive of the first run
             a1 = out / "state" / "a" / "runs" / "2026-10-20.json"
             self.assertTrue(a1.exists())
             self.assertEqual(len(json.loads(a1.read_text(
                 encoding="utf-8"))["findings"]), 2)
-            # run kedua: state findings.json sudah tertimpa scan baru
+            # second run: the state findings.json is already overwritten by the new scan
             fake2 = _FakeScan({"a.example": f2})
             with patch.object(nr, "run_cmd", fake2),                  patch.object(nr, "resolve_exe", lambda: Path("scan.exe")),                  patch.object(nr, "render_pdf",
                               return_value={"ok": True}) as rpdf2,                  patch.object(nr.egress_preflight, "run_preflight",
@@ -89,7 +89,7 @@ class ArchiveCompareEgressTest(unittest.TestCase):
                                    "--run-id", "2026-10-21"])
             a2 = out / "state" / "a" / "runs" / "2026-10-21.json"
             self.assertTrue(a2.exists())
-            # render dipanggil dengan --compare gabungan dokumen lama
+            # render is called with --compare over the merged old documents
             kw = rpdf2.call_args.kwargs
             self.assertIsNotNone(kw.get("compare_path"))
             cold = json.loads(kw["compare_path"].read_text(
@@ -148,7 +148,7 @@ class ConfigValidationTest(unittest.TestCase):
             with self.assertRaises(nr.ConfigError):
                 nr.load_config(_config(Path(td), [
                     {"id": "a", "domain": "a.example", "bugdet": 10}]))
-            # dan key top-level tak dikenal:
+            # and an unknown top-level key:
             p = Path(td) / "c.json"
             p.write_text(json.dumps({"program": []}), encoding="utf-8")
             with self.assertRaises(nr.ConfigError):
@@ -156,7 +156,7 @@ class ConfigValidationTest(unittest.TestCase):
 
     def test_missing_config_file_hard_error(self):
         with self.assertRaises(nr.ConfigError):
-            nr.load_config(Path("TIDAK/ADA.json"))
+            nr.load_config(Path("MISSING/FILE.json"))
 
 
 class DriftDiffTest(unittest.TestCase):
@@ -168,16 +168,16 @@ class DriftDiffTest(unittest.TestCase):
 
     def test_added_removed_verdict_up_down(self):
         old = {"mtime": 100, "ids": {
-            "persist1": _finding("persist1", "tetap", 1),
-            "gone1": _finding("gone1", "hilang", 1),
-            "up1": _finding("up1", "menguat", 1),
-            "down1": _finding("down1", "melemah", 3),
+            "persist1": _finding("persist1", "steady", 1),
+            "gone1": _finding("gone1", "gone", 1),
+            "up1": _finding("up1", "stronger", 1),
+            "down1": _finding("down1", "weaker", 3),
         }}
         new_doc = {"findings": [
-            _finding("persist1", "tetap", 1),
-            _finding("new1", "baru", 3),
-            _finding("up1", "menguat", 3),   # naik 1 -> 3
-            _finding("down1", "melemah", 0),  # turun 3 -> 0
+            _finding("persist1", "steady", 1),
+            _finding("new1", "new", 3),
+            _finding("up1", "stronger", 3),   # up 1 -> 3
+            _finding("down1", "weaker", 0),  # down 3 -> 0
         ]}
         d = nr.drift_diff(old, new_doc)
         self.assertEqual(d["added_count"], 1)
@@ -204,15 +204,15 @@ class OrchestrationTest(unittest.TestCase):
                 {"id": "p0", "domain": "p0.example", "budget": 0},  # skip
             ])
             fake = _FakeScan({
-                "p1.example": [_finding("f1", "satu", 1)],
+                "p1.example": [_finding("f1", "one", 1)],
             })
             with patch.object(nr, "run_cmd", fake), \
                  patch.object(nr, "resolve_exe", lambda: Path("fake-exe")):
                 rc = nr.main_with_args(["--config", str(cfg), "--out",
                                         str(tmp / "nr"), "--no-pdf"])
             self.assertEqual(rc, 0)
-            # skip budget 0 tercatat dengan baris audit, bukan senyap
-            # run-id default = hari ini; baca satu-satunya run dir
+            # a budget-0 skip is recorded with an audit row, not silent
+            # the default run-id = today; read the only run dir
             run_dirs = [d for d in (tmp / "nr").iterdir() if d.is_dir()]
             self.assertEqual(len(run_dirs), 2)  # state/ + <run-id>/
             run_dir = next(d for d in run_dirs if d.name != "state")
@@ -228,14 +228,14 @@ class OrchestrationTest(unittest.TestCase):
             self.assertTrue((st / "findings.json").exists())
             drift = json.loads((st / "drift.json").read_text(encoding="utf-8"))
             self.assertEqual(drift["added_count"], 0)  # first run = baseline
-            # weekly terakumulasi
+            # weekly accumulates
             wk = json.loads((tmp / "nr" / "weekly-summary.json")
                             .read_text(encoding="utf-8"))
             self.assertEqual(list(wk["weeks"].values())[0]["runs"], 1)
-            # run kedua: temuan baru -> drift added_count == 1
+            # second run: a new finding -> drift added_count == 1
             fake2 = _FakeScan({
-                "p1.example": [_finding("f1", "satu", 1),
-                               _finding("f2", "dua", 3)],
+                "p1.example": [_finding("f1", "one", 1),
+                               _finding("f2", "two", 3)],
             })
             with patch.object(nr, "run_cmd", fake2), \
                  patch.object(nr, "resolve_exe", lambda: Path("fake-exe")):
@@ -297,7 +297,7 @@ class OrchestrationTest(unittest.TestCase):
                     nr.main_with_args(["--config", str(cfg), "--out",
                                        str(tmp / "nr"), "--no-pdf"])
             self.assertEqual(fake.calls, [])
-            # CLI entry memetakan ConfigError -> exit 2 (fail-closed)
+            # the CLI entry maps ConfigError -> exit 2 (fail-closed)
             with patch.object(sys, "argv",
                               ["nightrun.py", "--config", str(cfg),
                                "--out", str(tmp / "nr2"), "--no-pdf"]):

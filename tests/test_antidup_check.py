@@ -1,11 +1,11 @@
 """Test tools/antidup_check.py — pre-flight anti-dup v2.
 
-Zero network: AntidupClient menerima fetcher/search tersuntik; semua cek
-diuji dengan respons GitHub API sintetis. Pencocokan suntikan pakai
-SUBSTRING query (bukan kunci persis) supaya tanggal `merged:>=` dinamis
-tidak bikin test rapuh. Yang dijamin: fail-closed (error = UNKNOWN, bukan
-PASS), verdict tersusun (STOP > UNKNOWN > CAUTION > GO), dan sinyal niat
-author terdeteksi.
+Zero network: AntidupClient takes an injected fetcher/search; every check
+is tested with synthetic GitHub API responses. Injected matching uses a
+query SUBSTRING (not an exact key) so the dynamic `merged:>=` date does
+not make the test brittle. Guaranteed: fail-closed (error = UNKNOWN, not
+PASS), ordered verdicts (STOP > UNKNOWN > CAUTION > GO), and the author's
+intent signal is detected.
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ import antidup_check  # noqa: E402
 
 
 def pr_item(number, title, state="closed", kind="pr"):
-    """Item search API sintetis."""
+    """Synthetic search API item."""
     item = {"number": number, "title": title, "state": state,
             "html_url": f"https://github.com/a/b/{'pull' if kind == 'pr' else 'issues'}/{number}",
             "closed_at": "2026-11-06T00:00:00Z"}
@@ -32,7 +32,7 @@ def pr_item(number, title, state="closed", kind="pr"):
 
 
 class FakeClient(antidup_check.AntidupClient):
-    """Client suntik: pencocokan substring query/url, jaringan nol."""
+    """Injected client: query/url substring matching, zero network."""
 
     def __init__(self, search_map=None, fetch_map=None):
         self.search_map = search_map or {}
@@ -40,8 +40,8 @@ class FakeClient(antidup_check.AntidupClient):
         self.search_calls: list[str] = []
         self.fetch_calls: list[str] = []
         super().__init__(token="fake-token")
-        # super().__init__ memasang lambda instance yang menutupi method —
-        # timpa kembali dengan fungsi suntik di sini (urutan penting).
+        # super().__init__ sets instance lambdas that shadow the methods —
+        # override them again with the injected functions here (order matters).
         self._search = self._injected_search
         self._fetch_json = self._injected_fetch
 
@@ -80,7 +80,7 @@ class RecentMergedTest(unittest.TestCase):
             '"kroki" type:pr repo:a/b': [pr_item(10, "Add kroki template")]})
         check = client.check_recent_merged("a/b", ["kroki"])
         self.assertEqual(check["verdict"], "STOP")
-        # query harus memuat batas tanggal merged (protokol 14 hari)
+        # the query must contain the merged date limit (14-day protocol)
         self.assertIn("merged:>=", client.search_calls[0])
 
     def test_dedup_between_keywords(self):
@@ -193,9 +193,9 @@ class MergeVerdictTest(unittest.TestCase):
         self.assertEqual(final, "UNKNOWN")
 
     def test_unknown_verdict_string_fails_closed(self):
-        # verdict tak dikenal (mis. data korup) TIDAK boleh dianggap aman
+        # an unknown verdict (e.g. corrupt data) must NOT be treated as safe
         final, _ = antidup_check.merge_verdict(
-            [{"check": "a", "verdict": "hujan"}])
+            [{"check": "a", "verdict": "rain"}])
         self.assertEqual(final, "UNKNOWN")
 
 
@@ -203,7 +203,7 @@ class RunTest(unittest.TestCase):
     def test_error_check_becomes_unknown_not_pass(self):
         class BoomClient(antidup_check.AntidupClient):
             def _search(self, query):
-                raise RuntimeError("simulasi jaringan mati")
+                raise RuntimeError("simulated dead network")
 
         report = antidup_check.run("a/b", ["CVE-2026-1"], None, None,
                                    "main", "fake-token",

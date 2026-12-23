@@ -1,7 +1,7 @@
-"""Fase 2-B — net_guard: penegakan budget SEBELUM koneksi (skeleton).
+"""Phase 2-B — net_guard: budget enforcement BEFORE connecting (skeleton).
 
-Semua test pakai server lokal 127.0.0.1 dan SELALU uninstall patch di
-finally — patch global tidak boleh bocor ke test lain.
+Every test uses a local 127.0.0.1 server and ALWAYS uninstalls the patch in
+finally — a global patch must not leak into other tests.
 """
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ import net_guard  # noqa: E402
 
 
 class EchoServer:
-    """Listener TCP lokal penghitung koneksi yang BENAR-BENAR diterima."""
+    """Local TCP listener that counts the connections ACTUALLY accepted."""
 
     def __init__(self):
         self.accepted = 0
@@ -51,7 +51,7 @@ class EchoServer:
         self._srv.close()
 
     def wait_accepted(self, n: int, timeout: float = 3.0) -> int:
-        """Poll sampai n koneksi di-accept atau timeout — hindari race
+        """Poll until n connections are accepted or timeout — avoids a race
         assert vs thread accept."""
         import time
         deadline = time.time() + timeout
@@ -72,8 +72,8 @@ class NetGuardTest(unittest.TestCase):
                                encoding="utf-8")
 
     def tearDown(self):
-        # uninstall ada — patch tidak boleh bocor ke test lain
-        pass  # uninstall dipanggil eksplisit di tiap test (finally)
+        # uninstall exists — the patch must not leak into other tests
+        pass  # uninstall is called explicitly in every test (finally)
 
     def _audit_rows(self) -> list[dict]:
         if not self.audit.exists():
@@ -102,17 +102,17 @@ class NetGuardTest(unittest.TestCase):
         srv = EchoServer()
         un = net_guard.install(self.budget, self.audit)
         try:
-            # token 1: lolos
+            # token 1: passes
             s = socket.create_connection(("127.0.0.1", srv.port), timeout=3)
             s.close()
-            # token 2: habis
+            # token 2: used up
             s = socket.create_connection(("127.0.0.1", srv.port), timeout=3)
             s.close()
             self.assertEqual(srv.wait_accepted(2), 2)
-            # token 3: DITOLAK — server TIDAK menerima koneksi ke-3
+            # token 3: DENIED — the server does NOT receive a 3rd connection
             with self.assertRaises(OSError):
                 socket.create_connection(("127.0.0.1", srv.port), timeout=3)
-            self.assertEqual(srv.wait_accepted(2), 2)  # tetap 2 = ditolak SEBELUM connect
+            self.assertEqual(srv.wait_accepted(2), 2)  # still 2 = denied BEFORE connect
             self.assertEqual(
                 json.loads(self.budget.read_text(encoding="utf-8"))["used"], 2)
         finally:
@@ -154,8 +154,8 @@ class NetGuardTest(unittest.TestCase):
             s.sendto(b"ping", ("127.0.0.1", rxport))  # token 1
             data, _ = rx.recvfrom(1024)
             self.assertEqual(data, b"ping")
-            socket.create_connection  # no-op agar linter senang
-            # token 2 lalu ditolak
+            socket.create_connection  # no-op to keep the linter happy
+            # token 2, then denied
             s2 = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             s2.sendto(b"p2", ("127.0.0.1", rxport))
             rx.recvfrom(1024)
@@ -169,14 +169,14 @@ class NetGuardTest(unittest.TestCase):
     def test_connect_ex_returns_error_not_raise(self):
         srv = EchoServer()
         self.budget.write_text(json.dumps({"limit": 1, "used": 1}),
-                               encoding="utf-8")  # langsung habis
+                               encoding="utf-8")  # used up right away
         un = net_guard.install(self.budget, self.audit)
         try:
             s = socket.socket()
             rc = s.connect_ex(("127.0.0.1", srv.port))
             self.assertNotEqual(rc, 0)
             import time
-            time.sleep(0.3)  # beri kesempatan bila (salah) lolos
+            time.sleep(0.3)  # give it a chance in case it (wrongly) gets through
             self.assertEqual(srv.accepted, 0)
             s.close()
         finally:
@@ -188,10 +188,10 @@ class NetGuardTest(unittest.TestCase):
         un1 = net_guard.install(self.budget, self.audit)
         un2 = net_guard.install(self.budget, self.audit)
         try:
-            self.assertIs(un1, un2)  # tidak menumpuk patch
+            self.assertIs(un1, un2)  # does not stack patches
         finally:
             un1()
-        # setelah uninstall: koneksi bebas, tanpa audit baru
+        # after uninstall: connections are free, no new audit rows
         before = len(self._audit_rows())
         s = socket.create_connection(("127.0.0.1", srv.port), timeout=3)
         s.close()
@@ -200,9 +200,9 @@ class NetGuardTest(unittest.TestCase):
         srv.close()
 
     def test_sitecustomize_fires_via_subprocess_env(self):
-        """Integrasi mirip runner: subprocess Python dengan
-        SECAI_NET_GUARD=1 + PYTHONPATH root + tools/net_guard harus
-        ter-gate (budget habis -> connect ditolak)."""
+        """Runner-like integration: a Python subprocess with
+        SECAI_NET_GUARD=1 + PYTHONPATH root + tools/net_guard must
+        be gated (budget used up -> connect denied)."""
         self.budget.write_text(json.dumps({"limit": 0, "used": 0}),
                                encoding="utf-8")
         code = (

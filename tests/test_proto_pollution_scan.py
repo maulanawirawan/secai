@@ -1,6 +1,6 @@
 """test_proto_pollution_scan — static JS prototype-pollution, zero network.
-Mencakup: sink kuat tak-berpenjaga->L2 (+nomor baris), berpenjaga->L1,
-kandidat lemah->L1 low, bersih->L0 (anti-FP), validasi kontrak, CLI exit-code.
+Covers: strong unguarded sink->L2 (+line number), guarded->L1,
+weak candidate->L1 low, clean->L0 (anti-FP), contract validation, CLI exit codes.
 """
 from __future__ import annotations
 
@@ -51,7 +51,7 @@ def test_unguarded_sink_is_L2_with_lineno():
     f = [x for x in r["findings"] if x.get("kind") == "proto"][0]
     assert f["verdict"] == 2 and f["status"] == "confirmed"
     assert f["severity"] == "high" and f["cwe"] == "CWE-1321"
-    assert f["line_start"] == 2       # baris sink nyata
+    assert f["line_start"] == 2       # the real sink line
     assert _valid(r)
 
 

@@ -1,4 +1,4 @@
-"""Zero network — test asset_criticality_score (model kritikalitas aset,
+"""Zero network — test asset_criticality_score (asset criticality model,
 tier 1-5, modifier SLA; fail-closed)."""
 from __future__ import annotations
 
@@ -83,7 +83,7 @@ class ScoreAsset(unittest.TestCase):
             acs.score_asset("a", {"data_sensitivity": 6},
                             dict(acs.FACTORS))
         with self.assertRaises(ValueError):
-            acs.score_asset("a", {"data_sensitivity": "tinggi"},
+            acs.score_asset("a", {"data_sensitivity": "very-high"},
                             dict(acs.FACTORS))
         with self.assertRaises(ValueError):
             acs.score_asset("a", {"data_sensitivity": True},
@@ -99,7 +99,7 @@ class AdjustedSla(unittest.TestCase):
     def _join(self, tier: int, severity: str) -> int | None:
         entry = next(t for t in acs.TIERS if t[1] == tier)
         recs = [{"asset_id": "a", "severity": severity}]
-        assets = [{f: entry[0] for f in acs.FACTORS}]  # skor persis ambang
+        assets = [{f: entry[0] for f in acs.FACTORS}]  # score exactly at the threshold
         assets[0]["asset_id"] = "a"
         out = acs.assess(assets, recs, dict(acs.FACTORS))
         return out["vulns"][0]["adjusted_sla_days"]
@@ -218,7 +218,7 @@ class CliAssess(unittest.TestCase):
             checks = {f["check"] for f in out["findings"]}
             self.assertIn("vuln-asset-unmapped", checks)
             self.assertIn("vuln-severity-unknown", checks)
-            # 3/5 aset tier 1-2 = 60% -> tidak ada catatan saturasi
+            # 3/5 assets in tier 1-2 = 60% -> no saturation note
             self.assertNotIn("tiering-saturation", checks)
 
     def test_csv_roundtrip(self) -> None:
@@ -244,9 +244,9 @@ class CliAssess(unittest.TestCase):
             tmp = Path(td)
             assets = [
                 {"asset_id": "a1", "data_sensitivity": 2},
-                {"asset_id": "a1", "data_sensitivity": 5},  # duplikat
-                {"asset_id": "", "data_sensitivity": 3},    # tanpa id
-                {"asset_id": "a2", "data_sensitivity": 9},  # tak valid
+                {"asset_id": "a1", "data_sensitivity": 5},  # duplicate
+                {"asset_id": "", "data_sensitivity": 3},    # without id
+                {"asset_id": "a2", "data_sensitivity": 9},  # invalid
             ]
             apath, _ = self._files(tmp, assets, None)
             code, out, _ = _run_cli(["--assets", apath])
@@ -254,7 +254,7 @@ class CliAssess(unittest.TestCase):
             assert out is not None
             self.assertEqual(len(out["assets"]), 1)
             self.assertEqual(out["assets"][0]["asset_id"], "a1")
-            # data_sensitivity=2, sisanya default 3:
+            # data_sensitivity=2, the rest default to 3:
             # 3*.25 + 2*.25 + 3*.15 + 3*.15 + 3*.10 + 3*.10 = 2.75
             self.assertEqual(out["assets"][0]["score"], 2.75)
             checks = {f["check"] for f in out["findings"]}
@@ -272,7 +272,7 @@ class CliAssess(unittest.TestCase):
                 {"asset_id": "t2", **{f: 5 for f in acs.FACTORS}},
                 {"asset_id": "t3", **{f: 4.6 for f in acs.FACTORS}},
                 {"asset_id": "t4", **{f: 4.5 for f in acs.FACTORS}},
-                {"asset_id": "rendah", **{f: 1 for f in acs.FACTORS}},
+                {"asset_id": "low", **{f: 1 for f in acs.FACTORS}},
             ]
             apath, _ = self._files(tmp, assets, None)
             code, out, _ = _run_cli(["--assets", apath])
@@ -309,7 +309,7 @@ class CliAssess(unittest.TestCase):
             bad.write_text("{not json", encoding="utf-8")
             code, _, _ = _run_cli(["--assets", str(bad)])
             self.assertEqual(code, 2)
-            # weights tidak valid (jumlah 0.6) -> exit 2
+            # invalid weights (sum 0.6) -> exit 2
             wbad = tmp / "wb.json"
             wbad.write_text(json.dumps({f: 0.1 for f in acs.FACTORS}),
                             encoding="utf-8")

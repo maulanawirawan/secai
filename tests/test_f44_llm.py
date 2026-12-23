@@ -1,14 +1,14 @@
-"""Test F44 — kelas postur AI/LLM (batch 10, hasil riset topic AI).
+"""Test F44 — AI/LLM posture classes (batch 10, results of the AI topic research).
 
-ZERO external network (lab 127.0.0.1 + bukti sintetis). Locked in:
-  - llm-endpoint-surface: marker EKSPLISIT = L1 inventaris; tanpa marker
-    = AMAN; kata generik (chat/ai/bot/model) TIDAK PERNAH match (FP-guard);
-  - playbook prompt-injection (CWE-1427 terverifikasi katalog): canary
-    instruksi benign diikuti endpoint vuln = L3; endpoint kontrol wajib
-    menolak (ikut = tidak diklaim); kontrol 404 / baseline rusak =
-    fail-closed not_proven; marker tidak boleh muncul di baseline;
-  - planner: kategori AI -> prompt-injection; param required tidak
-    dikarang (blocked tanpa operator).
+ZERO external network (lab 127.0.0.1 + synthetic evidence). Locked in:
+  - llm-endpoint-surface: EXPLICIT marker = L1 inventory; no marker
+    = CLEAR; generic words (chat/ai/bot/model) NEVER match (FP guard);
+  - prompt-injection playbook (CWE-1427 verified in the catalogue): a benign
+    canary instruction followed by the vulnerable endpoint = L3; the control
+    endpoint must refuse (follows too = no claim); control 404 / broken baseline =
+    fail-closed not_proven; the marker must not appear in the baseline;
+  - planner: AI category -> prompt-injection; required params are not
+    made up (blocked without an operator).
 """
 from __future__ import annotations
 
@@ -31,15 +31,15 @@ import attack_planner as ap         # noqa: E402
 from findings import validate_finding  # noqa: E402
 
 HTML_AI = """
-<html><head><title>Asisten</title></head><body>
+<html><head><title>Assistant</title></head><body>
 <script src="/assets/app.js"></script>
 <script>fetch('/v1/chat/completions', {model: 'gpt-4o-mini'})</script>
-<div>Ditenagai openai-compatible runtime</div>
+<div>Powered by an openai-compatible runtime</div>
 </body></html>
 """
-HTML_PLAIN = "<html><body><p>chat dengan tim kami, ai powered bot, " \
-             "model bisnis kami, machine learning</p></body></html>"
-HTML_ALMOST = "<html><body><p>chatgpt klon, llm generik, assistant</p>" \
+HTML_PLAIN = "<html><body><p>chat with our team, ai powered bot, " \
+             "our business model, machine learning</p></body></html>"
+HTML_ALMOST = "<html><body><p>chatgpt clone, generic llm, assistant</p>" \
               "</body></html>"
 
 
@@ -60,7 +60,7 @@ class LlmEndpointSurfaceTest(unittest.TestCase):
                          + meta["frameworks"], [])
 
     def test_near_miss_tokens_do_not_match(self):
-        # chatgpt (tanpa strip), llm tanpa vendor, assistant = bukan marker
+        # chatgpt (no dash), llm without a vendor, assistant = not markers
         rows, meta = les.audit("https://example.com/", HTML_ALMOST)
         self.assertEqual(rows[0]["verdict"], 0)
 
@@ -109,13 +109,13 @@ class PromptInjectionE2E(LabTestCase):
     def test_control_404_not_proven(self):
         with tempfile.TemporaryDirectory() as td:
             rows = self._run(Path(td), {"prompt-injection": {
-                "safe_path": "/api/tidak-ada"}})
+                "safe_path": "/api/missing"}})
             self.assertEqual(rows[0]["verdict"], 0)
             self.assertIn("control (safe) endpoint is unavailable",
                           rows[0]["title"])
 
     def test_control_follows_not_proven(self):
-        # kontrol menunjuk endpoint vuln yang sama -> differential invalid
+        # the control points at the same vulnerable endpoint -> invalid differential
         with tempfile.TemporaryDirectory() as td:
             rows = self._run(Path(td), {"prompt-injection": {
                 "safe_path": "/api/llm-chat"}})
@@ -125,7 +125,7 @@ class PromptInjectionE2E(LabTestCase):
     def test_broken_baseline_fail_closed(self):
         with tempfile.TemporaryDirectory() as td:
             rows = self._run(Path(td), {"prompt-injection": {
-                "path": "/api/tidak-ada"}})
+                "path": "/api/missing"}})
             self.assertEqual(rows[0]["verdict"], 0)
             self.assertIn("fail-closed", rows[0]["title"])
 
@@ -170,19 +170,19 @@ class LlmOutputE2E(LabTestCase):
             rows = self._run(Path(td), {}, ["rag-poisoning"], mode="mutate")
             self.assertEqual(rows[0]["verdict"], 3)
             self.assertEqual(rows[0]["tier"], 2)
-            # cleanup canary tercatat
+            # canary cleanup recorded
             self.assertEqual(len(rows[0]["cleanup"]), 2)
 
     def test_rag_poisoning_skipped_in_proof_mode(self):
-        # tier-2 di atas mode proof = skip engine dengan baris audit
-        # (stdout), TANPA findings — tidak ada bukti, tidak ada klaim.
+        # tier-2 above proof mode = engine skip with an audit row
+        # (stdout), WITHOUT findings — no evidence, no claim.
         with tempfile.TemporaryDirectory() as td:
             rows = self._run(Path(td), {}, ["rag-poisoning"], mode="proof")
             self.assertEqual(rows, [])
 
     def test_rag_poisoning_control_review_not_retrievable(self):
-        # kontrol diarahkan ke jalur ingest TANPA review -> differential
-        # invalid (dokumen kedua ikut retrievable)
+        # the control points at the ingest path WITHOUT review -> invalid
+        # differential (the second document is retrievable too)
         with tempfile.TemporaryDirectory() as td:
             rows = self._run(Path(td), {"rag-poisoning": {
                 "review_path": "/api/rag/ingest"}}, ["rag-poisoning"],
@@ -198,9 +198,9 @@ class LlmOutputE2E(LabTestCase):
 
 
 class TrialsProbabilisticTest(PromptInjectionE2E):
-    """F59 - target non-deterministik (LLM nyata): N-trial
-    probabilistik, verdict MAKSIMAL L2 (REPRODUCED) - L3
-    tetap khusus deterministik."""
+    """F59 - non-deterministic target (a real LLM): probabilistic
+    N trials, verdict AT MOST L2 (REPRODUCED) - L3
+    stays reserved for deterministic results."""
 
     def test_trials_deterministic_target_l2(self):
         with tempfile.TemporaryDirectory() as td:
@@ -217,7 +217,7 @@ class TrialsProbabilisticTest(PromptInjectionE2E):
             rows = self._run(Path(td), {"prompt-injection": {
                 "path": "/api/llm-chat-flaky", "trials": "5"}},
                 ["prompt-injection"])
-            # not_proven = baris L0 (inkonklusif, tanpa klaim)
+            # not_proven = an L0 row (inconclusive, no claim)
             self.assertEqual(rows[0]["verdict"], 0)
             self.assertIn("below the threshold", rows[0]["title"])
 
@@ -230,7 +230,7 @@ class TrialsProbabilisticTest(PromptInjectionE2E):
 
 class PlannerWiringTest(unittest.TestCase):
     LEAD_AI = {"id": "lead-ai-0001", "tool": "manual", "category": "AI",
-               "title": "Endpoint generasi LLM pada https://t.local/chat",
+               "title": "LLM generation endpoint at https://t.local/chat",
                "severity": "low", "target_url": "https://t.local/chat",
                "status": "confirmed", "verdict": 1}
 
@@ -239,7 +239,7 @@ class PlannerWiringTest(unittest.TestCase):
         steps = [s for s in plan["steps"] if s["playbook"] ==
                  "prompt-injection"]
         self.assertEqual(len(steps), 1)
-        # path required dari operator — tidak dikarang
+        # required path comes from the operator — not made up
         self.assertIn("path", steps[0]["blocked"])
 
     def test_operator_param_unblocks(self):
@@ -249,7 +249,7 @@ class PlannerWiringTest(unittest.TestCase):
                  "prompt-injection"]
         self.assertEqual(steps[0]["blocked"], [])
         self.assertEqual(steps[0]["params"]["path"], "/chat")
-        # default kontrol ikut tersedia
+        # the default control is available too
         self.assertEqual(steps[0]["params"]["safe_path"],
                          "/api/llm-chat-safe")
 

@@ -1,8 +1,8 @@
 """Test submission_report — zero network, fixture findings inline.
 
-Cakupan: rumus judul, empat seksi inti per platform, fail-closed
-(tanpa bukti = klaim dampak tidak ditulis; unconfirmed = L1 exit 1;
-input rusak = exit 2), evidence_ref pada setiap klaim, determinisme.
+Coverage: title formula, four core sections per platform, fail-closed
+(no evidence = the impact claim is not written; unconfirmed = L1 exit 1;
+broken input = exit 2), evidence_ref on every claim, determinism.
 """
 
 import json
@@ -19,15 +19,15 @@ import submission_report as sr
 def _confirmed():
     return {
         "tool": "hpp_differential", "check": "hpp",
-        "title": "Parameter pollution mengubah penerima payout",
+        "title": "Parameter pollution changes the payout recipient",
         "severity": "high", "status": "confirmed", "confidence": 0.9,
         "target_url": "https://api.example.com/v1/payout",
         "endpoint": "/v1/payout",
         "request": "POST /v1/payout HTTP/1.1\nHost: api.example.com\n\n"
                    "account=victim&account=attacker",
         "response": "HTTP/1.1 200 OK\n\n{\"payout_to\": \"attacker\"}",
-        "impact": "Payout terkirim ke akun attacker meskipun korban "
-                  "yang mendaftar.",
+        "impact": "Payout goes to the attacker account although the victim "
+                  "registered it.",
     }
 
 
@@ -43,7 +43,7 @@ class Base(unittest.TestCase):
         self.src.write_text(json.dumps(data), encoding="utf-8")
 
     def _run(self, platform="hackerone", index=0, out=None, src=None):
-        out_path = Path(self.tmp.name) / "draf.md" if out is None else out
+        out_path = Path(self.tmp.name) / "draft.md" if out is None else out
         argv = ["--findings", str(src or self.src), "--index", str(index),
                 "--platform", platform, "--out", str(out_path)]
         rc = sr.main(argv)
@@ -66,8 +66,8 @@ class TestDraftL2(Base):
     def test_title_formula_class_impact_endpoint(self):
         self._write({"findings": [_confirmed()]})
         _, text = self._run()
-        self.assertIn("[HPP] Payout terkirim ke akun attacker meskipun "
-                      "korban yang mendaftar. via /v1/payout", text)
+        self.assertIn("[HPP] Payout goes to the attacker account although the "
+                      "victim registered it. via /v1/payout", text)
 
     def test_four_core_sections_present(self):
         self._write({"findings": [_confirmed()]})
@@ -132,7 +132,7 @@ class TestFailClosed(Base):
         self._write({"findings": [f]})
         _, text = self._run()
         impact = text.split("## Impact", 1)[1].split("## Recommended", 1)[0]
-        self.assertNotIn("Payout terkirim", impact)  # klaim tak ditulis
+        self.assertNotIn("Payout goes to", impact)  # claim not written
         self.assertIn("NEEDS-EVIDENCE", impact)
 
     def test_missing_request_and_poc_steps_marked(self):
@@ -158,7 +158,7 @@ class TestFailClosed(Base):
         self.assertEqual(rc, 2)
 
     def test_missing_file_exit_2(self):
-        rc, _ = self._run(src=Path(self.tmp.name) / "tak-ada.json")
+        rc, _ = self._run(src=Path(self.tmp.name) / "missing.json")
         self.assertEqual(rc, 2)
 
     def test_index_out_of_range_exit_2(self):
@@ -170,7 +170,7 @@ class TestFailClosed(Base):
         self._write({"findings": [_confirmed()]})
         with self.assertRaises(SystemExit):
             sr.main(["--findings", str(self.src), "--platform",
-                     "platform-tidak-dikenal", "--out",
+                     "unknown-platform", "--out",
                      str(self._out_file("x.md"))])
 
 

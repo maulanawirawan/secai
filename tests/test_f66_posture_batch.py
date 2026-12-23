@@ -1,18 +1,18 @@
-"""Test F66 — batch agresif pasca-Black October (5 skill baru).
+"""Test F66 — aggressive post-Black October batch (5 new skills).
 
 ZERO network (urlopen mocked). Locked in:
-  - php-posture: versi PHP = L1 + fakta tech; easter-egg GIF89a = L1;
-    phpinfo tiga-signature = L2; bukan PHP = AMAN; network = no-claim.
+  - php-posture: PHP version = L1 + tech fact; GIF89a easter egg = L1;
+    three-signature phpinfo = L2; not PHP = CLEAR; network = no-claim.
   - brotli-stack-surface: Content-Encoding br = L0; marker Express =
-    L1 stack Node.js (token watchlist); tanpa marker = AMAN.
-  - wp-plugin-surface: readme bricksforge = fakta versi + ringkasan L1;
-    bukan WP = AMAN; network = no-claim.
-  - magento-surface: /magento_version = versi + L1; tanpa marker =
-    AMAN; network = no-claim.
+    L1 Node.js stack (watchlist token); no marker = CLEAR.
+  - wp-plugin-surface: bricksforge readme = version fact + L1 summary;
+    not WP = CLEAR; network = no-claim.
+  - magento-surface: /magento_version = version + L1; no marker =
+    CLEAR; network = no-claim.
   - agent-instruction-exposure: AGENTS.md/.mcp.json = L2; fallback HTML
-    ditolak; tanpa marker = AMAN; network = no-claim.
-  - registry: 5 entri baru (count 88) + cve-matcher allowlist memuat
-    tool baru dan watchlist token bricksforge ter-match.
+    rejected; no marker = CLEAR; network = no-claim.
+  - registry: 5 new entries (count 88) + the cve-matcher allowlist includes
+    the new tools and the bricksforge watchlist token matches.
 """
 from __future__ import annotations
 
@@ -57,7 +57,7 @@ class _FakeResp:
 
 
 def _patch(module, routes):
-    """routes: {path: (status, body, headers)} atau 'boom'."""
+    """routes: {path: (status, body, headers)} or 'boom'."""
     def fake_urlopen(req, timeout=None):
         full = req.full_url
         rest = full.split("://", 1)[1]
@@ -290,7 +290,7 @@ class RegistryAndMatcherTest(unittest.TestCase):
                "_tokens": ["bricksforge"], "_product": "bricksforge",
                "source_url": "https://example.com/bricksforge"}]
         rows = [{"tool": "wp-plugin-surface",
-                 "title": "Plugin bricksforge 3.1.8.9 terdeteksi",
+                 "title": "Plugin bricksforge 3.1.8.9 detected",
                  "response": "", "status": "confirmed",
                  "target_url": "http://t.local", "extra": {}}]
         out, meta = cm.match_cves(rows, [], [], [], None, wl)

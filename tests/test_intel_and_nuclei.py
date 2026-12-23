@@ -1,7 +1,7 @@
 """Test F7 — intel sync (manifest/delta/TTL) + adapter nuclei.
 
-Semua jaringan mocked; fokus pada logika keputusan segar, delta,
-pemetaan JSONL -> kontrak, dan fail-closed tanpa --lab.
+All network is mocked; the focus is the freshness decision logic, delta,
+the JSONL -> contract mapping, and fail-closed without --lab.
 """
 from __future__ import annotations
 
@@ -37,9 +37,9 @@ class IntelSyncTest(unittest.TestCase):
     def test_should_sync_fresh_by_ttl(self):
         import time
         now = time.time()
-        self.assertTrue(isl.should_sync(None, 24))               # belum pernah
-        self.assertFalse(isl.should_sync({"synced_at": now}, 24))  # segar
-        self.assertTrue(isl.should_sync({"synced_at": now - 25 * 3600}, 24))  # basi
+        self.assertTrue(isl.should_sync(None, 24))               # never synced
+        self.assertFalse(isl.should_sync({"synced_at": now}, 24))  # fresh
+        self.assertTrue(isl.should_sync({"synced_at": now - 25 * 3600}, 24))  # stale
 
     def test_kev_sync_writes_manifest_with_delta(self):
         fake = {"dateReleased": "2026-10-01", "catalogVersion": "12.0",
@@ -48,8 +48,8 @@ class IntelSyncTest(unittest.TestCase):
             r = isl.sync_kev(force=True)
         self.assertTrue(r["synced"])
         self.assertEqual(r["entry_count"], 2)
-        self.assertIsNone(r["delta_from_prev"])  # sync pertama
-        # sync kedua: entri bertambah -> delta terukur
+        self.assertIsNone(r["delta_from_prev"])  # first sync
+        # second sync: entries were added -> measurable delta
         fake2 = {**fake, "vulnerabilities": [{"cveID": f"CVE-{i}"} for i in range(5)]}
         with patch.object(isl, "fetch", return_value=json.dumps(fake2).encode()):
             r2 = isl.sync_kev(force=True)
@@ -60,7 +60,7 @@ class IntelSyncTest(unittest.TestCase):
     def test_nuclei_templates_version_unchanged_skips_download(self):
         api = {"sha": "abc123def456", "commit": {"committer": {"date": "2026-10-01"}}}
         prev_entry = {"version": "abc123def456", "template_count": 9000,
-                      "synced_at": 0.0}  # basi (TTL lewat) tapi versi sama
+                      "synced_at": 0.0}  # stale (TTL passed) but the same version
         isl.INTEL.mkdir(parents=True, exist_ok=True)
         isl.MANIFEST.write_text(json.dumps(
             {"components": {"nuclei-templates": prev_entry}, "history": []}),
@@ -75,7 +75,7 @@ class IntelSyncTest(unittest.TestCase):
             r = isl.sync_nuclei_templates()
         self.assertTrue(r.get("skipped"))
         self.assertEqual(r.get("reason"), "same version")
-        # hanya API commit yang diakses — tarball TIDAK diunduh
+        # only the commit API is accessed — the tarball is NOT downloaded
         self.assertEqual(len([u for u in calls if "codeload" in u]), 0)
 
 
@@ -88,24 +88,24 @@ class NucleiRunnerTest(unittest.TestCase):
         '"curl-command":"curl -i http://lab/api/v1","type":"http"}\n'
         '{"template-id":"panel-x","info":{"name":"Login Panel","severity":"info",'
         '"tags":["panel"]},"host":"http://lab/","matcher-status":true}\n'
-        '{"template-id":"no-match","info":{"name":"Gagal","severity":"high"},'
+        '{"template-id":"no-match","info":{"name":"Failed","severity":"high"},'
         '"host":"http://lab/","matcher-status":false}\n'
-        'bukan-json\n'
+        'not-json\n'
     )
 
     def test_parse_jsonl_skips_bad_lines(self):
         rows, bad = nr.parse_jsonl(self.FIXTURE)
-        self.assertEqual(len(rows), 3)  # 3 json valid, 1 sampah dilewati
-        self.assertEqual(len(bad), 1)   # baris rusak dilaporkan, bukan senyap
+        self.assertEqual(len(rows), 3)  # 3 valid json lines, 1 junk line skipped
+        self.assertEqual(len(bad), 1)   # broken lines are reported, not silent
 
     def test_matcher_false_not_finding(self):
         rows, _ = nr.parse_jsonl(self.FIXTURE)
         findings = nr.to_findings(rows)
-        self.assertEqual(len(findings), 2)  # baris no-match tidak jadi temuan
+        self.assertEqual(len(findings), 2)  # the no-match line does not become a finding
         by_id = {f["template_id"]: f for f in findings}
         self.assertNotIn("no-match", by_id)
-        # match nuclei = CANDIDATES (L1, unconfirmed) — bukan L3: mesin pihak
-        # ketiga tidak menaikkan verdict, verifikasi independen yang naik
+        # a nuclei match = CANDIDATES (L1, unconfirmed) — not L3: a third-party
+        # engine does not raise the verdict, independent verification does
         self.assertEqual(by_id["CVE-2024-1234"]["verdict"], 1)
         self.assertFalse(by_id["CVE-2024-1234"]["reportable"])
         self.assertEqual(by_id["CVE-2024-1234"]["status"], "unconfirmed")

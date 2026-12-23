@@ -1,7 +1,7 @@
 """Test okta_posture — ZERO network, probe mocked.
 
-Kontrak: issuer okta.com di discovery -> inventori verdict 0; /admin
-200 tanpa indikasi login -> lead medium; frasa generik "identity" ->
+Contract: okta.com issuer in discovery -> inventory, verdict 0; /admin
+200 without login indications -> medium lead; the generic phrase "identity" ->
 zero-FP; network fail -> fail-closed.
 """
 from __future__ import annotations
@@ -50,7 +50,7 @@ class OktaPostureTest(unittest.TestCase):
         self.assertTrue(meta["admin_open"])
 
     def test_admin_login_redirect_clean(self):
-        # /admin 200 tapi isi halaman login -> terlindungi, bukan lead
+        # /admin 200 but the content is a login page -> protected, not a lead
         rows, meta = ok.audit("https://t.example", [
             res("/.well-known/openid-configuration", 200, DISC),
             res("/admin", 200, "<html>Sign in to login.okta.com</html>"),
@@ -60,7 +60,7 @@ class OktaPostureTest(unittest.TestCase):
         self.assertTrue(all(r["verdict"] == 0 for r in rows))
 
     def test_generic_idp_zero_fp(self):
-        # IdP non-okta -> marker tidak menyala
+        # non-okta IdP -> the marker does not fire
         rows, meta = ok.audit("https://t.example", [
             res("/.well-known/openid-configuration", 200, GENERIC_DISC),
             res("/admin", 401, ""),

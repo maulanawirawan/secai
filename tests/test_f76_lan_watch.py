@@ -1,16 +1,16 @@
-"""Test F76 — lan_watch (inventaris LAN milik sendiri, ZERO network).
+"""Test F76 — lan_watch (inventory of your own LAN, ZERO network).
 
-Yang dikunci (fungsi murni, subprocess mocked):
-  - parse_arp: output `arp -a` Windows -> {ip: mac}, buang broadcast/
-    invalid, normalisasi '-' -> ':';
-  - oui_vendor: OUI kurasi, MAC acak (bit lokal) dikenali;
+Locked in (pure functions, mocked subprocess):
+  - parse_arp: Windows `arp -a` output -> {ip: mac}, drops broadcast/
+    invalid, normalises '-' -> ':';
+  - oui_vendor: curated OUIs, random MACs (local bit) recognised;
   - subnet_of / local boundary;
-  - diff_state: perangkat baru vs baseline (first_seen dipertahankan),
-    perangkat hilang tercatat;
-  - finding_rows: perangkat baru = lead L1 kontrak-valid (fakta, bukan
-    klaim penyerang);
-  - block_guide: URL router + kriteria lulus/gagal + larangan ARP-cut.
-DISIPLIN: tool TIDAK memblokir, TIDAK ARP-spoof — panduan router saja.
+  - diff_state: new devices vs the baseline (first_seen is kept),
+    gone devices are recorded;
+  - finding_rows: a new device = contract-valid L1 lead (a fact, not an
+    attacker claim);
+  - block_guide: router URL + pass/fail criteria + no ARP cutting.
+DISCIPLINE: the tool does NOT block and does NOT ARP-spoof — router guide only.
 """
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ sys.path.insert(0, str(ROOT / "core"))
 
 import lan_watch as lw  # noqa: E402
 from findings import validate_finding  # noqa: E402
-
+# Output of `arp -a` on an Indonesian-language Windows (the parser must not depend on the locale).
 ARP_SAMPLE = """
 Antarmuka: 192.168.1.188 --- 0xb
   alamat internet           alamat fisik            jenis
@@ -41,7 +41,7 @@ class ParseArpTest(unittest.TestCase):
         out = lw.parse_arp(ARP_SAMPLE)
         self.assertEqual(out["192.168.1.1"], "98:3f:a4:01:2b:b8")
         self.assertEqual(out["192.168.1.204"], "5e:6c:db:11:eb:21")
-        # broadcast/multicast dibuang
+        # broadcast/multicast are dropped
         self.assertNotIn("192.168.1.255", out)
         self.assertNotIn("224.0.0.22", out)
 
@@ -50,15 +50,15 @@ class ParseArpTest(unittest.TestCase):
         self.assertEqual(lw.oui_vendor("30:cb:f8:ef:33:6f"), "Samsung")
         self.assertEqual(lw.oui_vendor("06:be:bf:4c:c2:c9"),
                          "Randomized")
-        # MAC acak perangkat modern (bit lokal 0x02 octet pertama),
-        # OUI tidak ada di tabel kurasi -> fallback
+        # random MAC of a modern device (local bit 0x02 in the first octet),
+        # OUI not in the curated table -> fallback
         self.assertIn("random", (lw.oui_vendor("b6:50:ac:00:00:01")
                                or "").lower())
         self.assertEqual(lw.oui_vendor("ae:c9:d6:74:39:6a"), "Randomized")
 
     def test_subnet_of(self):
         self.assertEqual(lw.subnet_of("192.168.1.188"), "192.168.1")
-        self.assertIsNone(lw.subnet_of("bukan-ip"))
+        self.assertIsNone(lw.subnet_of("not-an-ip"))
 
 
 class DiffStateTest(unittest.TestCase):
@@ -78,12 +78,12 @@ class DiffStateTest(unittest.TestCase):
         self.assertEqual(diff["new_keys"], [])
         self.assertIn("aa:aa:aa:aa:aa:aa", diff["known"])
         self.assertEqual(diff["known"]["aa:aa:aa:aa:aa:aa"]["first_seen"],
-                         1000)  # dipertahankan
-        # perangkat baru
+                         1000)  # kept
+        # new device
         scan2 = self._scan("192.168.1.204", "5e:6c:db:11:eb:21", 3000)
         diff2 = lw.diff_state(scan2, {"devices": diff["known"]})
         self.assertEqual(diff2["new_keys"], ["5e:6c:db:11:eb:21"])
-        # perangkat lama hilang
+        # old device gone
         self.assertEqual(diff2["gone_keys"], ["aa:aa:aa:aa:aa:aa"])
 
 
@@ -103,7 +103,7 @@ class FindingRowsTest(unittest.TestCase):
         self.assertEqual(r["verdict"], 1)
         self.assertEqual(r["status"], "confirmed")
         self.assertIn("192.168.1.204", r["title"])
-        # fakta kebaruan, bukan klaim penyerang
+        # a fact about novelty, not an attacker claim
         self.assertIn("NOT an attacker claim", r["description"])
         self.assertEqual(validate_finding(r), [])
 
@@ -121,7 +121,7 @@ class BlockGuideTest(unittest.TestCase):
         self.assertIn("Fail criteria:", g)
 
     def test_no_arp_cut(self):
-        # disiplin: tool tidak menawarkan ARP-spoofing
+        # discipline: the tool does not offer ARP spoofing
         g = lw.block_guide("192.168.1.204", None)
         self.assertIn("not an ARP cut", g)
 

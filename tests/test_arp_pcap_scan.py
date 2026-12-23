@@ -1,7 +1,7 @@
-"""Zero network — test arp_pcap_scan (deteksi ARP poisoning dari pcap).
+"""Zero network — test arp_pcap_scan (ARP poisoning detection from pcap).
 
-Fixture = frame ARP sintetis yang dibangun langsung di memori (byte
-Ethernet II + ARP RFC 826); tidak ada file capture dan tidak ada trafik.
+Fixture = synthetic ARP frames built directly in memory (Ethernet II
+bytes + ARP RFC 826); no capture files and no traffic.
 """
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ def _mac(s: str) -> bytes:
 
 def eth_arp(oper: int, sha: str, spa: str, tha: str = "00:00:00:00:00:00",
             tpa: str | None = None, extra_len: int = 0) -> bytes:
-    """Frame Ethernet II berisi ARP standar (htype=1, ptype=IPv4)."""
+    """Ethernet II frame carrying standard ARP (htype=1, ptype=IPv4)."""
     t = _ip(tpa) if tpa is not None else _ip(spa)  # default: gratuitous
     eth = _mac(tha if oper == 2 else "ff:ff:ff:ff:ff:ff") + _mac(sha) \
         + struct.pack(">H", 0x0806)
@@ -60,10 +60,10 @@ def checks(fnds: "list[dict]") -> "set[str]":
 
 
 class TestScan(unittest.TestCase):
-    """Zero network — pipeline scan pcap ARP sintetis."""
+    """Zero network — scan pipeline over a synthetic ARP pcap."""
 
     def test_healthy_traffic_clean(self):
-        # request + reply normal gateway<->host, bergantian cukup jauh
+        # normal gateway<->host request + reply, alternating far enough apart
         pkts = []
         t = 1.0
         for _ in range(5):
@@ -92,7 +92,7 @@ class TestScan(unittest.TestCase):
     def test_flip_flop_alternating(self):
         pkts = []
         t = 1.0
-        for i in range(8):  # 7 transisi A->B->A->...
+        for i in range(8):  # 7 transitions A->B->A->...
             mac = GW_MAC if i % 2 == 0 else ATK
             pkts.append((t, eth_arp(2, mac, GW, tha=HOST_MAC, tpa=HOST)))
             t += 1.0
@@ -102,7 +102,7 @@ class TestScan(unittest.TestCase):
         self.assertEqual(f["transitions"], 7)
 
     def test_no_alternation_no_flip(self):
-        # satu MAC saja berulang -> tidak ada flip-flop maupun duplicate
+        # only one repeated MAC -> no flip-flop and no duplicate
         pkts = [(1.0 + i, eth_arp(2, GW_MAC, GW, tha=HOST_MAC, tpa=HOST))
                 for i in range(6)]
         r = aps.scan(pcap_bytes(pkts))
@@ -133,7 +133,7 @@ class TestScan(unittest.TestCase):
                  if f["check"] == "arp-volume-spike")
         self.assertEqual(f["severity"], "medium")
         self.assertEqual(f["count"], 60)
-        # hanya spike medium -> SUSPICIOUS, bukan MALICIOUS
+        # only a medium spike -> SUSPICIOUS, not MALICIOUS
         self.assertEqual(r["verdict"], "SUSPICIOUS")
 
     def test_gateway_mac_change(self):
@@ -151,22 +151,22 @@ class TestScan(unittest.TestCase):
     def test_non_arp_and_malformed_recorded(self):
         raw_http = _mac("ff:ff:ff:ff:ff:ff") + _mac(GW_MAC) \
             + struct.pack(">H", 0x0800) + b"\x45\x00" + b"\x00" * 30
-        arp_pendek = _mac("ff:ff:ff:ff:ff:ff") + _mac(GW_MAC) \
+        arp_short = _mac("ff:ff:ff:ff:ff:ff") + _mac(GW_MAC) \
             + struct.pack(">H", 0x0806) + b"\x00\x01" + b"\x00" * 8
-        r = aps.scan(pcap_bytes([(1.0, raw_http), (2.0, arp_pendek)]))
+        r = aps.scan(pcap_bytes([(1.0, raw_http), (2.0, arp_short)]))
         self.assertEqual(r["non_arp_frames"], 1)
         self.assertEqual(r["arp_malformed"], 1)
-        # frame ARP (termasuk malformed) terhitung; frame IP tidak
+        # ARP frames (including malformed) are counted; IP frames are not
         self.assertEqual(r["arp_frames"], 1)
 
     def test_fail_closed_not_pcap(self):
         with self.assertRaises(ValueError):
-            aps.scan(b"bukan pcap sama sekali" * 4)
+            aps.scan(b"not a pcap at all" * 4)
 
     def test_truncated_last_packet(self):
         full = eth_arp(1, HOST_MAC, HOST, tpa=GW)
         data = pcap_bytes([(1.0, full), (2.0, full)])
-        r = aps.scan(data[:-6])  # potong 6 byte paket terakhir
+        r = aps.scan(data[:-6])  # cut 6 bytes off the last packet
         self.assertTrue(r["truncated"])
         self.assertEqual(r["packets_scanned"], 2)
 
@@ -208,7 +208,7 @@ class TestCLI(unittest.TestCase):
             self.assertIn("CLEAN_NO_POISONING", r0.stdout)
             r2 = subprocess.run(
                 [sys.executable, str(ROOT / "tools" / "arp_pcap_scan.py"),
-                 "--pcap", p + ".tidak-ada"],
+                 "--pcap", p + ".missing"],
                 capture_output=True, text=True, timeout=60)
             self.assertEqual(r2.returncode, 2)
         finally:

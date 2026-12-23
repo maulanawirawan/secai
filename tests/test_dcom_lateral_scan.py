@@ -1,9 +1,9 @@
-"""test_dcom_lateral_scan — triase Sysmon EID 1/3 utk DCOM lateral
+"""test_dcom_lateral_scan — triage of Sysmon EID 1/3 for DCOM lateral
 movement (#0540), zero network.
 
-Fixture = ekspor Sysmon XML sintetis dari pola artefak DCOM publik
-(MMC20.Application / ShellWindows / COM surrogate / port 135); bukan
-salinan kode alat sumber.
+Fixture = synthetic Sysmon XML exports from public DCOM artefact patterns
+(MMC20.Application / ShellWindows / COM surrogate / port 135); not a
+copy of the source tool's code.
 """
 from __future__ import annotations
 
@@ -99,7 +99,7 @@ def test_explorer_shell_spawn_medium_and_allowlist(tmp_path):
         "Image": "C:\\Windows\\system32\\cmd.exe",
         "ParentImage": "C:\\Windows\\explorer.exe"}))
     rc, out, _ = _run("--log", str(p))
-    assert rc == 0  # medium di bawah default high
+    assert rc == 0  # medium is below the default high
     rc2, out2, _ = _run("--log", str(p), "--fail-on", "medium")
     assert "dcom-explorer-shell" in _checks(out2) and rc2 == 1
     rc3, out3, _ = _run("--log", str(p), "--fail-on", "medium",
@@ -127,7 +127,7 @@ def test_http_egress_not_flagged(tmp_path):
     assert out["findings"] == []
 
 
-# ------------------------------------------------------- korelasi chain
+# ------------------------------------------------------- chain correlation
 def test_chain_high_on_same_host(tmp_path):
     p = _file(
         tmp_path,

@@ -1,14 +1,14 @@
-"""Zero network eksternal — test audit_phases (lawan = lab_target lokal).
+"""Zero external network — test audit_phases (opponent = local lab_target).
 
 Locked in:
-  - fase surface: target hidup = LIVE; target mati = exit 2 + report tetap;
-  - probe: playbook registry jalan end-to-end di lab (IDOR terbukti L3+);
-  - error satu playbook tidak membunuh audit (tercatat di ledger);
-  - verify: confirmed TANPA bukti diturunkan unconfirmed (fail-closed);
-  - tier-2 butuh flag; tier-3 TIDAK PERNAH dijalankan;
-  - non-loopback tanpa --confirm-external = refuse sebelum request;
-  - coverage PARTIAL dengan gaps tercatat jujur;
-  - semua baris findings lulus kontrak validate_finding.
+  - surface phase: live target = LIVE; dead target = exit 2 + report still written;
+  - probe: the playbook registry runs end-to-end in the lab (IDOR proven L3+);
+  - an error in one playbook does not kill the audit (recorded in the ledger);
+  - verify: confirmed WITHOUT evidence is downgraded to unconfirmed (fail-closed);
+  - tier-2 needs a flag; tier-3 is NEVER run;
+  - non-loopback without --confirm-external = refused before any request;
+  - PARTIAL coverage with gaps recorded honestly;
+  - every findings row passes the validate_finding contract.
 """
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ class BaseLab(unittest.TestCase):
 
     def _audit(self, playbooks, **kw):
         tmp = Path(tempfile.mkdtemp())
-        self.addCleanup(lambda: None)  # tmp di tempdir sistem, biarkan
+        self.addCleanup(lambda: None)  # tmp lives in the system tempdir, leave it
         params = {
             "idor-orders": {"own_id": "1001", "other_id": "1002",
                             "other_owner_email": "bob@example.com"},
@@ -55,13 +55,13 @@ class BaseLab(unittest.TestCase):
 
 
 class TestAuditPhases(BaseLab):
-    """Zero network — audit end-to-end di lab lokal."""
+    """Zero network — end-to-end audit in the local lab."""
 
     def test_idor_proven_and_coverage_partial(self):
         res = self._audit(["idor-orders"])
         l3 = [f for f in res["findings"] if f.get("verdict") == 3
               or (f.get("verdict") == 4)]
-        self.assertTrue(l3, "IDOR harus terbukti di lab")
+        self.assertTrue(l3, "IDOR must be proven in the lab")
         cov = res["coverage"]
         self.assertEqual(cov["status"], "PARTIAL")
         self.assertIn("admin-access", cov["gaps"])
@@ -69,8 +69,8 @@ class TestAuditPhases(BaseLab):
             self.assertEqual(validate_finding(f), [])
 
     def test_two_playbook_errors_still_continue(self):
-        # playbook dengan params kosong = KeyError di dalam run -> error
-        # tercatat di ledger, audit TIDAK crash, findings playbook lain tetap.
+        # a playbook with empty params = KeyError inside run -> the error
+        # is recorded in the ledger, the audit does NOT crash, other playbooks' findings stay.
         res = self._audit(["idor-orders", "admin-access"],
                           params={"idor-orders": {}})
         ledger = {m["playbook"]: m["status"] for m in
@@ -80,22 +80,22 @@ class TestAuditPhases(BaseLab):
         self.assertIn("error", ledger["idor-orders"] or "error")
 
     def test_unknown_playbook_recorded(self):
-        res = self._audit(["idor-orders", "playbook-fantasi"])
+        res = self._audit(["idor-orders", "playbook-fantasy"])
         cov = res["coverage"]
-        self.assertIn("playbook-fantasi", cov["unknown_requested"])
+        self.assertIn("playbook-fantasy", cov["unknown_requested"])
 
     def test_surface_live(self):
         res = self._audit([])
         self.assertTrue(res["surface_live"])
-        # lab merespons / dengan 404 — cukup bukti server hidup
+        # the lab answers / with 404 — enough proof that the server is alive
         self.assertTrue(res["surface_detail"].startswith("GET / -> "))
 
 
 class TestVerifyPhase(unittest.TestCase):
-    """Zero network — fase verify fail-closed pada bukti."""
+    """Zero network — the verify phase is fail-closed on evidence."""
 
     def test_confirmed_without_evidence_downgraded(self):
-        finding = {"tool": "x", "title": "tanpa bukti", "severity": "high",
+        finding = {"tool": "x", "title": "without evidence", "severity": "high",
                    "status": "confirmed", "verdict": 4,
                    "evidence_kind": "poc-exploit", "request": "",
                    "response": "", "poc": ""}
@@ -105,7 +105,7 @@ class TestVerifyPhase(unittest.TestCase):
         self.assertIn("fail-closed", out["extra"]["audit_verify_note"])
 
     def test_confirmed_with_evidence_kept(self):
-        finding = {"tool": "x", "title": "dengan bukti", "severity": "high",
+        finding = {"tool": "x", "title": "with evidence", "severity": "high",
                    "status": "confirmed", "verdict": 3,
                    "evidence_kind": "request-response",
                    "request": "GET / -> 200", "response": "marker",
@@ -119,12 +119,12 @@ class TestVerifyPhase(unittest.TestCase):
                    "status": "confirmed", "verdict": 0,
                    "evidence_kind": "poc-exploit"}
         out = ap._verify_phase([dict(finding)])[0]
-        self.assertEqual(out["status"], "confirmed")  # verdict 0 < 2 → biarkan
+        self.assertEqual(out["status"], "confirmed")  # verdict 0 < 2 → leave it
         self.assertEqual(out["verdict"], 0)
 
 
 class TestTierGate(unittest.TestCase):
-    """Zero network — tangga tier fail-closed."""
+    """Zero network — the tier ladder is fail-closed."""
 
     def _dummy(self, t):
         from exploit_playbooks import BasePlaybook
@@ -153,7 +153,7 @@ class TestTierGate(unittest.TestCase):
 
 
 class TestGateExternal(unittest.TestCase):
-    """Zero network — gerbang non-loopback."""
+    """Zero network — the non-loopback gate."""
 
     def test_non_loopback_rejected_without_flag(self):
         rc = ap.main(["--target", "https://example.com", "--out",
@@ -167,10 +167,10 @@ class TestGateExternal(unittest.TestCase):
 
 
 class TestTargetDown(unittest.TestCase):
-    """Zero network — target mati: exit 2, report tetap ditulis."""
+    """Zero network — dead target: exit 2, the report is still written."""
 
     def test_dead_target(self):
-        # port di 127.0.0.1 yang pasti tidak terpakai
+        # a port on 127.0.0.1 that is certainly unused
         tmp = Path(tempfile.mkdtemp())
         rc = ap.main(["--target", "http://127.0.0.1:1", "--out", str(tmp)])
         self.assertEqual(rc, 2)

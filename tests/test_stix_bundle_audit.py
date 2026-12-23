@@ -1,10 +1,10 @@
-"""Zero network — test stix_bundle_audit (validasi bundle STIX 2.1 +
-ekstraksi IOC).
+"""Zero network — test stix_bundle_audit (STIX 2.1 bundle validation +
+IOC extraction).
 
-Fixture dibangun inline mengikuti struktur bundle STIX 2.1 sah dan
-berbagai bentuk tidak patuh (id bukan uuidv4, ref menggantung,
-modified < created, pattern rusak, type asing, versi stale).
-No request jaringan; tidak memakai library stix2.
+Fixtures are built inline following the valid STIX 2.1 bundle structure and
+various non-compliant shapes (id is not a uuidv4, dangling ref,
+modified < created, broken pattern, foreign type, stale version).
+No network requests; does not use the stix2 library.
 """
 from __future__ import annotations
 
@@ -109,7 +109,7 @@ class TestIdGrammar(unittest.TestCase):
 
     def test_id_malformed(self):
         obj = _sdo("malware", "x")
-        obj["id"] = "bukan-id-stix"
+        obj["id"] = "not-a-stix-id"
         f = _tmpfile(_bundle([obj]))
         findings, _, _ = sba.audit_bundle(f)
         codes = {x.get("code") for x in findings}
@@ -142,7 +142,7 @@ class TestPropsAndRefs(unittest.TestCase):
                "relationship_type": "uses",
                "source_ref": "malware--c9e04a1d-5b2c-4a3f-9e1b-"
                              "7d2f0a6b8c41",
-               "target_ref": "attack-pattern--tidak-ada-di-bundle"}
+               "target_ref": "attack-pattern--not-in-the-bundle"}
         f = _tmpfile(_bundle([
             _sdo("malware", "x"), rel]))
         findings, _, _ = sba.audit_bundle(f)
@@ -202,13 +202,13 @@ class TestIndicator(unittest.TestCase):
         f = _tmpfile(_bundle([ind]))
         _, iocs, _ = sba.audit_bundle(f)
         self.assertFalse(iocs[0]["hash_valid"])
-        # tak valid tetap diekstrak (dilaporkan, bukan dibuang)
+        # invalid ones are still extracted (reported, not dropped)
         self.assertEqual(iocs[0]["value"], "abcd")
 
 
 class TestVersions(unittest.TestCase):
     def test_stale_version_counted_newest_kept(self):
-        # versi lama: modified >= created (created=2026-01-15)
+        # old version: modified >= created (created=2026-01-15)
         old = _sdo("malware", "old", modified="2026-01-20T00:00:00.000Z")
         new = dict(old)
         new["name"] = "new"
@@ -227,7 +227,7 @@ class TestMainContract(unittest.TestCase):
 
     def test_invalid_bundle_exit1_contract(self):
         obj = _sdo("malware", "x")
-        obj["id"] = "bukan-stix"
+        obj["id"] = "not-stix"
         b = _tmpfile(_bundle([obj]))
         rc, out = self._run(["--bundle", str(b)])
         self.assertEqual(rc, 1)
@@ -242,7 +242,7 @@ class TestMainContract(unittest.TestCase):
         self.assertEqual(rc, 0)
 
     def test_not_bundle_exit2(self):
-        b = _tmpfile('{"type": "tiada", "objects": []}')
+        b = _tmpfile('{"type": "nothing", "objects": []}')
         rc, _ = self._run(["--bundle", str(b)])
         self.assertEqual(rc, 2)
 

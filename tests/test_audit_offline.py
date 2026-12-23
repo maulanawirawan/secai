@@ -1,5 +1,5 @@
-"""F74 — audit_offline: audit sumber lokal dengan jaringan DITOLAK
-sebelum koneksi (net-guard budget 0, deny-all enforced)."""
+"""F74 — audit_offline: audits local source with the network DENIED
+before connecting (net-guard budget 0, deny-all enforced)."""
 from __future__ import annotations
 
 import json
@@ -40,7 +40,7 @@ class BuildEnvTest(unittest.TestCase):
         import tempfile
         with tempfile.TemporaryDirectory() as td:
             base = {"PATH": "x",
-                    "PYTHONPATH": str(ROOT) + os.pathsep + "sudah-ada"}
+                    "PYTHONPATH": str(ROOT) + os.pathsep + "already-there"}
             env, _, _ = audit_offline.build_env(Path(td), Path(td) / "o",
                                                 base_env=base)
             pp = env["PYTHONPATH"].split(os.pathsep)
@@ -49,8 +49,8 @@ class BuildEnvTest(unittest.TestCase):
 
 class EnforceTest(unittest.TestCase):
     def test_subprocess_with_env_rejected_before_connect(self):
-        """End-to-end pola net-guard: python + env audit-offline ->
-        koneksi apapun ditolak SEBELUM connect (server tak menerima)."""
+        """End-to-end net-guard pattern: python + audit-offline env ->
+        any connection is denied BEFORE connect (the server receives nothing)."""
         import tempfile
         with tempfile.TemporaryDirectory() as td:
             out = Path(td) / "out"
@@ -76,7 +76,7 @@ class EnforceTest(unittest.TestCase):
             audit.write_text(
                 '{"allowed": true, "kind": "tcp-connect"}\n'
                 '{"allowed": false, "kind": "tcp-connect"}\n'
-                'baris-rusak\n'
+                'broken-line\n'
                 '{"allowed": false, "kind": "udp-sendto"}\n',
                 encoding="utf-8")
             self.assertEqual(audit_offline.denied_count(audit), 2)
@@ -89,10 +89,10 @@ class MainFailClosedTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             rc = audit_offline.main.__wrapped__() if hasattr(
                 audit_offline.main, "__wrapped__") else None
-            # panggil main dengan argv terarah ke source yang tidak ada
+            # call main with argv pointed at a source that does not exist
             old_argv = sys.argv
             sys.argv = ["audit_offline.py", "--source",
-                        str(Path(td) / "tidak-ada"), "--out", str(Path(td) / "o")]
+                        str(Path(td) / "missing"), "--out", str(Path(td) / "o")]
             try:
                 rc = audit_offline.main()
             finally:
@@ -116,8 +116,8 @@ class MainFailClosedTest(unittest.TestCase):
 
 
 class EndToEndTest(unittest.TestCase):
-    """Scan sumber fixture mini dgn enforcement — butuh binary release
-    (dibangun cargo build --release; CI ubuntu: binary `secai`)."""
+    """Scan a mini source fixture with enforcement — needs the release binary
+    (built with cargo build --release; CI ubuntu: the `secai` binary)."""
 
     def _binary(self) -> Path | None:
         exe = "secai.exe" if sys.platform == "win32" else "secai"
@@ -128,7 +128,7 @@ class EndToEndTest(unittest.TestCase):
         import tempfile
         b = self._binary()
         if b is None:
-            self.skipTest("binary release belum dibangun")
+            self.skipTest("release binary not built yet")
         with tempfile.TemporaryDirectory() as td:
             src = Path(td) / "proj"
             src.mkdir()
@@ -146,7 +146,7 @@ class EndToEndTest(unittest.TestCase):
             summary = json.loads((Path(td) / "out" / "offline-summary.json")
                                  .read_text(encoding="utf-8"))
             self.assertTrue(summary["offline_enforced"])
-            self.assertEqual(summary["requests"], 0)  # NOL request ke target
+            self.assertEqual(summary["requests"], 0)  # ZERO requests to the target
             self.assertIn("repo-secret-scan", summary["skills_run"])
             self.assertIn("infra-config-audit", summary["skills_run"])
 

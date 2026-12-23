@@ -1,8 +1,8 @@
-"""Zero network — test rust_binary_triage (#0942, identifikasi biner Rust
-+ inventaris crate + kapabilitas).
+"""Zero network — test rust_binary_triage (#0942, Rust binary identification
++ crate inventory + capabilities).
 
-Fixtures = blob sintetis dibangun runtime (string runtime Rust, jalur
-registry, simbol legacy-mangled yang didekode manual).
+Fixtures = synthetic blobs built at runtime (Rust runtime strings, registry
+paths, legacy-mangled symbols decoded by hand).
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ import rust_binary_triage as rbt  # noqa: E402
 
 
 def _scan_tmp(data: bytes):
-    """Tulis blob ke berkas sementara, scan, kembalikan (result, path)."""
+    """Write the blob to a temporary file, scan it, return (result, path)."""
     with tempfile.NamedTemporaryFile(delete=False) as fh:
         fh.write(data)
         p = Path(fh.name)
@@ -41,7 +41,7 @@ def _rust_blob() -> bytes:
         b"6f17d22bba15001f/reqwest-0.12.5/src/async_impl/client.rs",
         b"/home/user/.cargo/registry/src/index.crates.io-"
         b"6f17d22bba15001f/aes-0.8.4/src/aes.rs",
-        # simbol legacy (dipisah NUL — seperti tabel simbol biner nyata)
+        # legacy symbols (NUL separated, like a real binary's symbol table)
         b"_ZN5tokio3net5lookup17h0123456789abcdefE\x00",
         b"_ZN4core6result13unwrap_failed17hdeadbeefcafebabeE\x00",
         b"_ZN7stealer4keys4grab17h00ff00ff00ff00ffE\x00",
@@ -74,8 +74,8 @@ class TestVerdict(unittest.TestCase):
             p.unlink()
 
     def test_registry_paths_threshold_becomes_indicator(self):
-        # >= 3 crate registry = indikator kompilasi; dgn panic string
-        # (total 2 indikator) -> RUST-LIKELY meski tanpa versi rustc
+        # >= 3 registry crates = a compilation indicator; with a panic string
+        # (2 indicators in total) -> RUST-LIKELY even without a rustc version
         data = (b"panicked at src/x.rs:1\x00"
                 b"crates.io-6f17d22bba15001f/tokio-1.38.0/src/lib.rs\x00"
                 b"crates.io-6f17d22bba15001f/hyper-1.0.0/src/x.rs\x00"
@@ -89,7 +89,7 @@ class TestVerdict(unittest.TestCase):
             p.unlink()
 
     def test_few_registry_paths_not_indicator(self):
-        # < 3 crate: TIDAK jadi indikator (anti-FP dokumen teks)
+        # < 3 crates: NOT an indicator (anti-FP for text documents)
         data = (b"panicked at src/x.rs:1\x00"
                 b"crates.io-6f17d22bba15001f/tokio-1.38.0/src/lib.rs\x00")
         r, p = _scan_tmp(data)
@@ -117,9 +117,9 @@ class TestCrates(unittest.TestCase):
             self.assertEqual(r["crates"]["tokio"], "1.38.0")
             self.assertEqual(r["crates"]["reqwest"], "0.12.5")
             self.assertEqual(r["crates"]["aes"], "0.8.4")
-            # crate dari simbol: stealer (tokio/core sudah dari registry)
+            # crate from a symbol: stealer (tokio/core already come from the registry)
             self.assertIn("stealer", r["crates_from_symbols"])
-            # core/std TIDAK masuk crate (runtime segment difilter)
+            # core/std are NOT listed as crates (runtime segments are filtered)
             self.assertNotIn("core", r["crates_from_symbols"])
             self.assertNotIn("std", r["crates_from_symbols"])
         finally:
@@ -128,7 +128,7 @@ class TestCrates(unittest.TestCase):
     def test_legacy_decode(self):
         segs = rbt._decode_legacy_mangle(b"7stealer4keys4grab")
         self.assertEqual(segs, ["stealer", "keys", "grab"])
-        # malformed: length melebihi payload -> None
+        # malformed: length exceeds the payload -> None
         self.assertIsNone(rbt._decode_legacy_mangle(b"99ab"))
         # length 0 -> None
         self.assertIsNone(rbt._decode_legacy_mangle(b"0x"))
@@ -149,7 +149,7 @@ class TestCapabilities(unittest.TestCase):
             caps = {c["crate"]: c["class"] for c in r["capabilities"]}
             self.assertEqual(caps.get("aes"), "crypto")
             self.assertEqual(caps.get("reqwest"), "network")
-            # semua lead low
+            # every lead is low
             for f in r["findings"]:
                 if f["id"].startswith("capability."):
                     self.assertEqual(f["severity"], "low")
@@ -163,7 +163,7 @@ class TestStrings(unittest.TestCase):
         try:
             texts = [s["text"] for s in r["strings"]]
             self.assertTrue(any("c2[.]example[.]net" in t for t in texts))
-            # URL di-defang: tidak ada http:// aktif di output
+            # URLs are defanged: no live http:// in the output
             for t in texts:
                 self.assertNotIn("http://", t)
                 self.assertNotIn("https://", t)

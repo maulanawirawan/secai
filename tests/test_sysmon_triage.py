@@ -1,8 +1,8 @@
-"""test_sysmon_triage — triase OFFLINE log Sysmon XML utk T1003/T1055/
+"""test_sysmon_triage — OFFLINE triage of Sysmon XML logs for T1003/T1055/
 T1548.002/T1546.003 (#0466 #0467 #0468 #0471), zero network.
 
-Fixture = ekspor Sysmon XML sintetis dari spesifikasi internal
-(access mask Windows, event ID Sysmon, token cmdline alat dump).
+Fixture = synthetic Sysmon XML export from the internal specification
+(Windows access masks, Sysmon event IDs, dump tool cmdline tokens).
 """
 from __future__ import annotations
 
@@ -258,7 +258,7 @@ def test_invalid_xml_exit2(tmp_path):
 
 
 def test_missing_file_exit2():
-    rc, out, err = _run("--log", "TIDAK-ADA.xml")
+    rc, out, err = _run("--log", "MISSING.xml")
     assert rc == 2 and out is None
 
 

@@ -1,8 +1,8 @@
-"""test_docker_audit — audit konfigurasi Docker offline (#0526 #0527),
-zero network, tanpa daemon.
+"""test_docker_audit — offline Docker configuration audit (#0526 #0527),
+zero network, no daemon.
 
-Fixture = Dockerfile/daemon.json/compose sintetis dari kontrol hardening
-kelas CIS Docker; bukan salinan kode alat sumber.
+Fixture = synthetic Dockerfile/daemon.json/compose from CIS Docker-class
+hardening controls; not a copy of the source tool's code.
 """
 from __future__ import annotations
 
@@ -102,7 +102,7 @@ ENTRYPOINT ["/app"]
     p = _write(tmp_path, "Dockerfile", content)
     rc, out, _ = _run("--dockerfile", str(p))
     assert "runs-as-root" in _checks(out)
-    # USER ada di stage builder saja -> tetap root di final.
+    # USER only in the builder stage -> still root in the final one.
     content2 = content + "USER nobody\n"
     p2 = _write(tmp_path, "D2", content2)
     rc2, out2, _ = _run("--dockerfile", str(p2))

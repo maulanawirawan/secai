@@ -58,7 +58,7 @@ class TestVariantExtension(unittest.TestCase):
         out = Path(self.tmp.name) / "o.json"
         rc = rat.main(["--listing", str(self.lp), "--out", str(out)])
         rep = json.loads(out.read_text(encoding="utf-8"))
-        self.assertEqual(rc, 0)  # satu .enc saja = bukan temuan apa pun
+        self.assertEqual(rc, 0)  # a single .enc = not a finding at all
         self.assertEqual(rep["summary"]["variants"], {})
         self.assertEqual(rep["findings"], [])
 
@@ -97,7 +97,7 @@ class TestMassEncrypted(unittest.TestCase):
         rc, rep = self._run_listing(
             [{"path": f"C:/a/f{i}.crypt"} for i in range(15)]
             + [{"path": f"C:/b/f{i}.crypt"} for i in range(15)])
-        self.assertEqual(rc, 0, "15+15 lintas dua direktori = tidak melewati ambang per-dir")
+        self.assertEqual(rc, 0, "15+15 across two directories = does not cross the per-dir threshold")
         self.assertEqual(rep["findings"], [])
 
     def test_allow_ext_whitelist(self):
@@ -117,7 +117,7 @@ class TestMassEncrypted(unittest.TestCase):
         rc, rep = self._run_listing([{"path": "C:/x/report.enc"}])
         self.assertEqual(rc, 0)
         self.assertIn("window", " ".join(rep["notes"]).lower()
-                      or "window")  # catatan keterbatasan mtime ada
+                      or "window")  # the mtime limitation note is present
 
 
 class TestNoteFilename(unittest.TestCase):
@@ -214,7 +214,7 @@ class TestNoteContent(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertEqual([f for f in rep["findings"]
                           if f["check"] == "note-content-ransom-iocs"], [])
-        # email tetap dikumpulkan sbg informasi
+        # e-mails are still collected as information
         self.assertEqual(rep["summary"]["iocs"]["emails"],
                          ["support@example.com"])
 
@@ -248,7 +248,7 @@ class TestFailClosed(unittest.TestCase):
         self.assertEqual(rc, 2)
 
     def test_json_object_without_files_key_exit_2(self):
-        self.lp.write_text('{"bukan": 1}', encoding="utf-8")
+        self.lp.write_text('{"not": 1}', encoding="utf-8")
         rc = rat.main(["--listing", str(self.lp)])
         self.assertEqual(rc, 2)
 
@@ -264,7 +264,7 @@ class TestFailClosed(unittest.TestCase):
 
     def test_odd_mtime_recorded_as_error(self):
         self.lp.write_text(_listing([{"path": "C:/a.akira",
-                                      "mtime": "besok"}]),
+                                      "mtime": "tomorrow"}]),
                            encoding="utf-8")
         out = Path(self.tmp.name) / "o.json"
         rc = rat.main(["--listing", str(self.lp), "--out", str(out)])
@@ -278,7 +278,7 @@ class TestFailClosed(unittest.TestCase):
         self.assertEqual(rc, 2)
 
     def test_text_listing_one_path_per_line(self):
-        self.lp.write_text("C:/a/one.lockbit\n# komentar\n\nC:/b/two.txt\n",
+        self.lp.write_text("C:/a/one.lockbit\n# comment\n\nC:/b/two.txt\n",
                            encoding="utf-8")
         out = Path(self.tmp.name) / "o.json"
         rc = rat.main(["--listing", str(self.lp), "--out", str(out)])

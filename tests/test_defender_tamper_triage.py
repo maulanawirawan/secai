@@ -1,14 +1,14 @@
 """Test defender_tamper_triage — ZERO network, dump mocked.
 
 Contracts locked in:
-  - dump tampering lengkap (RTP off + Set-MpPreference + exclusion +
-    tamper-protection off) terskor high;
+  - a full tampering dump (RTP off + Set-MpPreference + exclusion +
+    tamper-protection off) scores high;
   - zero-FP: log Defender normal (scan completed, signature update
-    sukses, RTP enabled) -> 0 sinyal, clean;
-  - tiap sinyal deterministik (rtp-disabled/config-tamper/exclusion-add/
+    succeeded, RTP enabled) -> 0 signals, clean;
+  - every signal is deterministic (rtp-disabled/config-tamper/exclusion-add/
     av-suspend/sig-store-removed/tamper-protect-off);
-  - fail-closed: dump tanpa konteks Defender -> exit 2 via main; file
-    hilang -> 2.
+  - fail-closed: a dump without Defender context -> exit 2 via main; missing
+    file -> 2.
 """
 from __future__ import annotations
 

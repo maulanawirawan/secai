@@ -1,7 +1,7 @@
-"""Zero network — test etcd_config_audit (audit konfigurasi etcd +
-EncryptionConfiguration dari file statis).
+"""Zero network — test etcd_config_audit (audit of etcd configuration +
+EncryptionConfiguration from static files).
 
-Fixture manifest dibangun inline sesuai bentuk kubeadm nyata (YAML
+Manifest fixtures are built inline in the real kubeadm shape (YAML
 subset). No network requests.
 """
 from __future__ import annotations
@@ -24,7 +24,7 @@ from findings import validate_finding  # noqa: E402
 K32 = base64.b64encode(b"k" * 32).decode()
 K8 = base64.b64encode(b"k" * 8).decode()
 
-# static pod etcd ala kubeadm — versi LEMAH (tanpa mTLS peer, http)
+# kubeadm-style etcd static pod — WEAK version (no peer mTLS, http)
 ETCD_WEAK = """apiVersion: v1
 kind: Pod
 metadata:
@@ -44,7 +44,7 @@ spec:
         - --data-dir=/var/lib/etcd
 """
 
-# etcd yang benar: mTLS penuh, https
+# correct etcd: full mTLS, https
 ETCD_STRONG = """apiVersion: v1
 kind: Pod
 metadata:
@@ -66,7 +66,7 @@ spec:
         - --peer-key-file=/etc/kubernetes/pki/etcd/peer.key
 """
 
-# kube-apiserver: etcd https tapi tanpa encryption-provider-config
+# kube-apiserver: https etcd but without encryption-provider-config
 APISERVER_WEAK = """apiVersion: v1
 kind: Pod
 metadata:
@@ -207,7 +207,7 @@ class EtcdConfigAuditTest(unittest.TestCase):
         titles = " || ".join(f["title"] for f in doc["findings"])
         self.assertIn("FIRST provider identity", titles)
         self.assertIn("PLAINTEXT", titles)
-        # nilai kunci TIDAK PERNAH muncul di output
+        # key values NEVER appear in the output
         self.assertNotIn(K32, json.dumps(doc))
 
     def test_aescbc_short_key_and_identity_fallback_ok(self) -> None:
@@ -216,7 +216,7 @@ class EtcdConfigAuditTest(unittest.TestCase):
         self.assertEqual(rc, 1)
         titles = " || ".join(f["title"] for f in doc["findings"])
         self.assertIn("length 8 bytes", titles)
-        # identity SETELAH aescbc = fallback sah (info, bukan high)
+        # identity AFTER aescbc = legitimate fallback (info, not high)
         self.assertFalse(any(
             f["severity"] == "high"
             for f in doc["findings"] if "identity" in f["title"]))
@@ -231,13 +231,13 @@ class EtcdConfigAuditTest(unittest.TestCase):
 
     def test_fail_closed(self) -> None:
         out = self.tmp / "x.json"
-        # tanpa input
+        # without input
         self.assertEqual(eca.main(["--out", str(out)]), 2)
         # missing file
         self.assertEqual(eca.main(["--etcd-manifest",
                                    str(self.tmp / "no.yaml"),
                                    "--out", str(out)]), 2)
-        # file tanpa flag dikenali
+        # a file without recognised flags
         p = self._write("hello: world\nfoo:\n  - bar", "noise.yaml")
         self.assertEqual(eca.main(["--etcd-manifest", str(p),
                                    "--out", str(out)]), 2)

@@ -1,10 +1,10 @@
-"""Test F52 — audit arsip kemasan: asar (Electron) + APK/zip.
+"""Test F52 — packaged archive audit: asar (Electron) + APK/zip.
 
-ZERO network; arsip dibangun sendiri di fixture. Locked in:
-  - asar: header pickle diurai (fail-closed), entri teks + sourcemap
-    di dalam arsip ter-audit dgn provenance #entry;
-  - apk/zip: entri teks + classes.dex via strings surface;
-  - arsip bersih = satu baris AMAN; format tak dikenal = error meta.
+ZERO network; the archives are built in the fixture. Locked in:
+  - asar: the pickle header is parsed (fail-closed), text entries + sourcemaps
+    inside the archive are audited with #entry provenance;
+  - apk/zip: text entries + classes.dex via the strings surface;
+  - clean archive = one CLEAR row; unknown format = error meta.
 """
 from __future__ import annotations
 
@@ -27,8 +27,8 @@ NL = chr(10)
 
 
 def _build_asar(entries: dict[str, bytes]) -> bytes:
-    """Asar minimal — layout disk chromium pickle ASLI (sama dgn
-    yang diurai _asar_parse): header_buf = [uint32 json_size][json]
+    """Minimal asar — the REAL chromium pickle disk layout (the same one
+    that _asar_parse parses): header_buf = [uint32 json_size][json]
     [pad4]; disk = [uint32 4+header_buf_len][header_buf][payload]."""
     header = {"files": {}}
     payload = b""
@@ -66,7 +66,7 @@ class AsarTest(unittest.TestCase):
         self.assertIn("api_paths", kinds)
         self.assertIn("secret-literal", kinds)
         self.assertIn("sourcemap", kinds)
-        # endpoint dari source asli sourcemap terlihat dgn provenance
+        # the endpoint from the original sourcemap source is visible with provenance
         api_row = next(r for r in rows if r.get("kind") == "api_paths")
         self.assertTrue(any("/internal/reset" in i
                             for i in api_row["items"]))
@@ -77,7 +77,7 @@ class AsarTest(unittest.TestCase):
     def test_corrupt_header_fail_closed(self):
         with tempfile.TemporaryDirectory() as td:
             f = Path(td) / "broken.asar"
-            f.write_bytes(b"bukan asar sama sekali")
+            f.write_bytes(b"not an asar at all")
             rows, meta = be.audit_archive(f)
         self.assertEqual(rows, [])
         self.assertIn("error", meta)
@@ -100,7 +100,7 @@ class ApkTest(unittest.TestCase):
         kinds = {r.get("kind") for r in rows}
         self.assertIn("urls", kinds)
         self.assertIn("secret-literal", kinds)
-        # dex ikut lewat strings surface (URL + AKIA secret)
+        # the dex goes through the strings surface too (URL + AKIA secret)
         secret = next(r for r in rows
                       if r.get("kind") == "secret-literal")
         self.assertEqual(secret["verdict"], 1)
@@ -110,7 +110,7 @@ class ApkTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             f = Path(td) / "clean.zip"
             with zipfile.ZipFile(f, "w") as zf:
-                zf.writestr("readme.txt", "tidak ada apa apa")
+                zf.writestr("readme.txt", "nothing at all")
             rows, meta = be.audit_archive(f)
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["verdict"], 0)

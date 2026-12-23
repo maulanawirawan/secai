@@ -1,8 +1,8 @@
-"""F71 — rdap-enrichment: drift deteksi dari snapshot RDAP.
+"""F71 — rdap-enrichment: drift detection from RDAP snapshots.
 
-Semua uji TANPA jaringan: fetch_rdap mocked; state pakai tmp dir
-(ditunjuk lewat monkeypatch STATE_DIR). Fokus: snapshot deterministik,
-aturan drift (registrar/NS/hold/expiry), dan L0 postur.
+Every test runs WITHOUT a network: fetch_rdap is mocked; state uses a tmp dir
+(pointed to by monkeypatching STATE_DIR). Focus: deterministic snapshots,
+drift rules (registrar/NS/hold/expiry), and the L0 posture.
 """
 from __future__ import annotations
 
@@ -49,15 +49,15 @@ class RdapEnrichmentTest(unittest.TestCase):
 
     def test_snapshot_deterministic_normalized(self):
         snap = self._snap()
-        # NS dinormalisasi lowercase + urut — konsisten antar-run
+        # NS are normalised to lowercase + sorted — consistent across runs
         self.assertEqual(snap["nameservers"], ["ns1.example.com", "ns2.example.com"])
         self.assertEqual(snap["registrar"], "Registrar A")
         self.assertEqual(snap["statuses"], ["clientTransferProhibited"])
 
     def test_first_run_baseline_no_drift(self):
-        # audit() memanggil jaringan — uji drift_findings langsung
+        # audit() calls the network — test drift_findings directly
         rows = re_mod.drift_findings("example.id", None, self._snap(), "rdap:example.id")
-        self.assertEqual(rows, [], "run pertama = baseline, bukan temuan drift")
+        self.assertEqual(rows, [], "first run = baseline, not a drift finding")
 
     def test_registrar_change_flagged(self):
         old = self._snap()
@@ -66,7 +66,7 @@ class RdapEnrichmentTest(unittest.TestCase):
         rows = re_mod.drift_findings("example.id", old, new, "rdap:example.id")
         self.assertEqual(len(rows), 1)
         self.assertIn("Registrar A -> Registrar B", rows[0]["title"])
-        self.assertEqual(rows[0]["verdict"], 0)  # fakta, bukan klaim kerentanan
+        self.assertEqual(rows[0]["verdict"], 0)  # a fact, not a vulnerability claim
 
     def test_nameserver_change_flagged(self):
         old = self._snap()
@@ -81,7 +81,7 @@ class RdapEnrichmentTest(unittest.TestCase):
         new["statuses"] = ["clientTransferProhibited", "serverHold"]
         rows = re_mod.drift_findings("example.id", old, new, "rdap:example.id")
         self.assertTrue(any("serverHold" in r["title"] for r in rows))
-        # hold yang sudah ada sebelumnya TIDAK dianggap drift baru
+        # a hold that already existed is NOT treated as new drift
         rows2 = re_mod.drift_findings("example.id", new, self._snap(**{
             "statuses": ["clientTransferProhibited", "serverHold"]}), "rdap:example.id")
         self.assertFalse(any("serverHold" in r["title"] for r in rows2))
@@ -89,7 +89,7 @@ class RdapEnrichmentTest(unittest.TestCase):
     def test_expiry_proximity_flagged(self):
         old = self._snap()
         new = self._snap()
-        new["expiration"] = "2026-11-10T00:00:00Z"  # < 30 hari dari 2026-10-30
+        new["expiration"] = "2026-11-10T00:00:00Z"  # < 30 days from 2026-10-30
         rows = re_mod.drift_findings("example.id", old, new, "rdap:example.id")
         self.assertTrue(any("expir" in r["title"] for r in rows))
 
@@ -97,7 +97,7 @@ class RdapEnrichmentTest(unittest.TestCase):
         re_mod.save_state("example.id", self._snap())
         loaded = re_mod.load_state("example.id")
         self.assertEqual(loaded["registrar"], "Registrar A")
-        (re_mod.STATE_DIR / "example.id.json").write_text("{rusak", encoding="utf-8")
+        (re_mod.STATE_DIR / "example.id.json").write_text("{broken", encoding="utf-8")
         self.assertIsNone(re_mod.load_state("example.id"))
 
 

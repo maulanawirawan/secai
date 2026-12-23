@@ -1,4 +1,4 @@
-"""Test submission_gate — zero network, fixture finding + profil inline."""
+"""Test submission_gate — zero network, inline finding + profile fixtures."""
 
 import json
 import sys
@@ -13,10 +13,10 @@ import submission_gate as sg
 GOOD_FINDING = {
     "tool": "oauth_redirect_audit", "check": "redirect-uri-foreign",
     "severity": "high", "status": "confirmed",
-    "title": "redirect_uri OAuth menerima domain asing",
+    "title": "redirect_uri OAuth accepts a foreign domain",
     "request": "GET /oauth/authorize?redirect_uri=https://evil.test",
     "response": "HTTP/1.1 302 Location: https://evil.test/?code=...",
-    "poc": "klik tautan -> code di domain penyerang",
+    "poc": "click the link -> code on the attacker domain",
     "target_url": "https://auth.target.com/oauth/authorize",
 }
 
@@ -184,7 +184,7 @@ class TestFailClosed(unittest.TestCase):
 
     def test_bad_finding_json_exit2(self):
         fp = Path(self.tmp.name) / "f.json"
-        fp.write_text("{rusak", encoding="utf-8")
+        fp.write_text("{broken", encoding="utf-8")
         pp = Path(self.tmp.name) / "p.json"
         pp.write_text("{}", encoding="utf-8")
         rc = sg.main(["--finding", str(fp), "--program", str(pp)])

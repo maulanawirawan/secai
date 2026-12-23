@@ -1,6 +1,6 @@
 """test_netflow_parse — parser NetFlow v5 (#0222), zero network.
 
-Fixtures = datagram NetFlow v5 sintetis dibangun dari spesifikasi
+Fixtures = synthetic NetFlow v5 datagrams built from the specification
 header 24B + record 48B (Cisco NetFlow export format v5).
 """
 from __future__ import annotations
@@ -74,12 +74,12 @@ def test_parse_basic_fields(tmp_path):
 def test_absolute_start_time(tmp_path):
     """start_ms = unix_secs*1000 - (uptime - first)."""
     p = tmp_path / "nf.bin"
-    # uptime 100000ms, flow first=90000 -> mulai 10000ms sebelum export
+    # uptime 100000ms, flow first=90000 -> starts 10000ms before the export
     p.write_bytes(_mk_packet([_mk_flow(first=90_000)],
                              uptime=100_000,
                              unix_secs=1_700_000_000))
     rc, out = _run(p)
-    # flows ada di anomalies-check saja; cek lewat modul langsung
+    # flows only exist in anomalies-check; check through the module directly
     flows, _ = netflow_parse.parse_datagram(p.read_bytes(), 0)
     assert flows[0]["start_ms"] == 1_700_000_000_000 - 10_000
 
@@ -105,7 +105,7 @@ def test_port_scan_detected(tmp_path):
 
 
 def test_beacon_detected_regular_interval(tmp_path):
-    # 6 flow, interval 60.0s teratur (stdev 0)
+    # 6 flows, regular 60.0s interval (stdev 0)
     recs = []
     for i in range(6):
         recs.append(_mk_flow(dst="198.51.100.7", dst_port=8443,
@@ -121,7 +121,7 @@ def test_beacon_detected_regular_interval(tmp_path):
 
 def test_beacon_not_flagged_irregular(tmp_path):
     recs = []
-    gaps = [5_000, 61_000, 9_000, 120_000, 33_000]  # acak
+    gaps = [5_000, 61_000, 9_000, 120_000, 33_000]  # random
     first = 1_000
     for i, g in enumerate(gaps):
         recs.append(_mk_flow(dst="198.51.100.7", dst_port=8443,
@@ -154,7 +154,7 @@ def test_clean_traffic_no_anomaly(tmp_path):
 def test_truncated_tail_reported(tmp_path):
     good = _mk_packet([_mk_flow()])
     p = tmp_path / "tail.bin"
-    p.write_bytes(good + b"\x00" * 10)  # sisa < header
+    p.write_bytes(good + b"\x00" * 10)  # remainder < header
     rc, out = _run(p)
     assert rc == 0
     assert "packet_malformed_tail" in out
@@ -162,21 +162,21 @@ def test_truncated_tail_reported(tmp_path):
 
 
 def test_not_netflow_exit2(tmp_path):
-    p = tmp_path / "bukan.bin"
+    p = tmp_path / "not.bin"
     p.write_bytes(b"\x00\x09" + b"\x00" * 100)  # version=9
     rc, out = _run(p)
     assert rc == 2 and out is None
 
 
 def test_empty_exit2(tmp_path):
-    p = tmp_path / "kosong.bin"
+    p = tmp_path / "empty.bin"
     p.write_bytes(b"")
     rc, out = _run(p)
     assert rc == 2
 
 
 def test_missing_file_exit2(tmp_path):
-    rc, out = _run(tmp_path / "tiada.bin")
+    rc, out = _run(tmp_path / "missing.bin")
     assert rc == 2
 
 
@@ -190,7 +190,7 @@ def test_out_file(tmp_path):
 
 
 def test_two_datagrams_sequential(tmp_path):
-    p = tmp_path / "dua.bin"
+    p = tmp_path / "two.bin"
     p.write_bytes(_mk_packet([_mk_flow()], seq=1)
                   + _mk_packet([_mk_flow(dst_port=53)], seq=2))
     rc, out = _run(p)

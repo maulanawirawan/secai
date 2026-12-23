@@ -1,21 +1,21 @@
 """Test F75e — cloud-bucket verify reproduced + sourcemap verify L2/L3.
 
-cloud-bucket-exposure (strategi D, atribusi = caveat):
-  - listable + re-GET signature sama -> L2 REPRODUCED dgn bukti
-    capture-1/capture-2; ownership_verified TETAP False; L3 tidak
-    diberikan (atribusi tak terverifikasi);
-  - listable tanpa verify (backward compat) -> tetap L1;
-  - re-GET tidak cocok -> tetap L1 + catatan jujur;
-  - tidak ada listable -> verify_listable() = {} (NOL request tambahan).
+cloud-bucket-exposure (strategy D, attribution = caveat):
+  - listable + re-GET with the same signature -> L2 REPRODUCED with
+    capture-1/capture-2 evidence; ownership_verified STAYS False; L3 is not
+    given (attribution not verified);
+  - listable without verify (backward compat) -> stays L1;
+  - re-GET does not match -> stays L1 + an honest note;
+  - nothing listable -> verify_listable() = {} (ZERO extra requests).
 
-sourcemap-exposure-checker (strategi D, map = file di host target):
-  - map valid "version"+"sources" ter-fetch -> L2;
-  - map + sourcesContent tidak kosong -> L3 CWE-540 (source asli
-    terbaca; isi TIDAK disimpan — hanya jumlah + path pertama);
-  - fetch gagal / bukan map -> tetap L1 (fail-closed);
-  - sinkron kontrak verdict_tag + reportable;
-  - map_url dari evidence: sourceMappingURL diutamakan; urljoin
-    relative -> absolut.
+sourcemap-exposure-checker (strategy D, map = a file on the target host):
+  - valid map "version"+"sources" fetched -> L2;
+  - map + non-empty sourcesContent -> L3 CWE-540 (the original source is
+    readable; the content is NOT stored — only the count + first path);
+  - fetch failed / not a map -> stays L1 (fail-closed);
+  - in sync with the verdict_tag + reportable contract;
+  - map_url from evidence: sourceMappingURL takes priority; urljoin
+    relative -> absolute.
 """
 from __future__ import annotations
 
@@ -57,9 +57,9 @@ class CloudBucketVerifyTest(unittest.TestCase):
         self.assertEqual(f["verdict"], 2)
         self.assertIn("capture-2", f["response"])
         self.assertIn("REPRODUCED", f["description"])
-        # make_finding me-flatten extra ke top-level (pelajaran F45)
+        # make_finding flattens extra to the top level (the F45 lesson)
         self.assertFalse(f["ownership_verified"],
-                         "atribusi tetap caveat — tidak pernah L3")
+                         "attribution stays a caveat — never L3")
         self.assertTrue(meta["verify"])
 
     def test_verify_mismatch_stays_l1(self):
@@ -98,8 +98,8 @@ class SourcemapVerifyTest(unittest.TestCase):
         self.assertEqual(info["n_sources"], 1)
         self.assertEqual(info["n_sources_content"], 1)
         self.assertIn("a.ts", info["first_source"])
-        self.assertIsNone(smap.strict_map("<html>bukan map</html>"))
-        self.assertIsNone(smap.strict_map('{"version": 3}'))  # tanpa sources
+        self.assertIsNone(smap.strict_map("<html>not a map</html>"))
+        self.assertIsNone(smap.strict_map('{"version": 3}'))  # without sources
 
     def test_map_url_from_evidence(self):
         html = '//# sourceMappingURL=app.min.js.map"'
@@ -108,7 +108,7 @@ class SourcemapVerifyTest(unittest.TestCase):
         html2 = '<script src="/static/bundle.js.map"></script>'
         self.assertEqual(smap.map_url_from_evidence(html2),
                          "/static/bundle.js.map")
-        self.assertIsNone(smap.map_url_from_evidence("<html>bersih</html>"))
+        self.assertIsNone(smap.map_url_from_evidence("<html>clean</html>"))
 
     def test_verify_sources_content_rises_l3(self):
         rows, meta = smap.audit(URL, '//# sourceMappingURL=app.min.js.map"')
@@ -125,7 +125,7 @@ class SourcemapVerifyTest(unittest.TestCase):
         self.assertEqual(lead["cwe"], "CWE-540")
         self.assertTrue(lead["reportable"])
         self.assertIn("2/2", lead["description"])
-        # zero-retention: isi source tidak disimpan di bukti
+        # zero retention: the source content is not stored in the evidence
         self.assertNotIn("const x=1;", lead["response"])
         self.assertIn("n_sources_content", lead["response"])
         self.assertEqual(validate_finding(lead), [])
@@ -156,7 +156,7 @@ class SourcemapVerifyTest(unittest.TestCase):
         self.assertEqual(rows2[0]["verdict"], 1)
 
     def test_verify_without_lead_noop(self):
-        rows, meta = smap.audit(URL, "<html>bersih</html>")
+        rows, meta = smap.audit(URL, "<html>clean</html>")
         rows, meta = smap.apply_verify(rows, meta, URL + "/a.map",
                                        {"status": 200, "body": "{}"})
         self.assertEqual(meta["verify"]["outcome"], "no-lead")

@@ -29,7 +29,7 @@ error details) on EVERY operation. Broken lines cannot collide with dedup
 (their key is unreadable), so add still runs — but the count is
 always reported.
 
-Subkomando:
+Subcommands:
   add    --target T --vuln-class K --technique Q [--tech-stack a,b]
          [--outcome accepted] --evidence-ref R [--db F] [--max-bytes N]
          [--keep N]      -> 0 stored; 1 duplicate; 2 broken input
