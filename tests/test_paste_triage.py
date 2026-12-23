@@ -1,5 +1,5 @@
 """test_paste_triage — triase isi paste/dump tersimpan offline (#0868),
-nol jaringan.
+zero network.
 
 Fixture = isi paste sintetis dgn kredensial PALSU (nilai dummy jelas
 bukan kredensial nyata); pola mengikuti konsep publik, bukan salinan
@@ -70,7 +70,7 @@ def test_no_args_error():
 
 def test_missing_file_exit2(tmp_path):
     rc, out, err = _run("--paste", str(tmp_path / "no.txt"))
-    assert rc == 2 and out is None and "tidak ada" in err
+    assert rc == 2 and out is None and "not found" in err
 
 
 # ------------------------------------------------------- deteksi pola
@@ -160,7 +160,7 @@ def test_redaction_no_full_secret(tmp_path):
         assert secret not in blob, f"bocor: {secret}"
     leak = [f for f in out["findings"]
             if f["check"] == "credential-leak"]
-    assert all("DIREDAKSI" in f["message"] for f in leak)
+    assert all("REDACTED" in f["message"] for f in leak)
 
 
 # ------------------------------------------------------- fail-closed
@@ -188,7 +188,7 @@ def test_multiple_pastes(tmp_path):
     assert len(vb) == 1 and vb[0]["severity"] == "high"
 
 
-# ------------------------------------------------------- kontrak
+# ------------------------------------------------------- contract
 def test_schema_sorted_notes(tmp_path):
     p = _write(tmp_path, "dump.txt", DUMP_ORG)
     _, out, _ = _run("--paste", str(p), "--keyword", "corp.example.id")
@@ -197,7 +197,7 @@ def test_schema_sorted_notes(tmp_path):
     assert sevs == sorted(sevs, reverse=True)
     assert any("leak_triage" in n for n in out["notes"])
     assert out["stats"]["redaction"] is True if "redaction" in \
-        out["stats"] else any("REDAKSI" in n for n in out["notes"])
+        out["stats"] else any("REDACTION" in n for n in out["notes"])
     assert all({"check", "severity", "paste", "message"}
                <= set(f) for f in out["findings"])
 

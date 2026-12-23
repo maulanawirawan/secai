@@ -1,62 +1,62 @@
-r"""[AUDIT: read-only] killswitch_triage — triase OFFLINE telemetri
-terkumpul vs database indikator kill-switch ransomware
-(mutex/named-pipe, domain kill-switch), plus render manifest "vaksinasi"
-mutex & kandidat sinkhole.
+r"""[AUDIT: read-only] killswitch_triage — OFFLINE triage of collected
+telemetry against a database of ransomware kill-switch indicators
+(mutexes/named pipes, kill-switch domains), plus rendering of a mutex "vaccination"
+manifest & sinkhole candidates.
 
-Premis sumber yang diekstrak: sebagian keluarga ransomware MEMERIKSA
-kondisi luar sebelum mengenkripsi (kill switch) — mutex bernama sudah
-ada, domain tertentu TERRESOLV (WannaCry-style), key/berkas penanda
-ada. Sisi deteksi: kemunculan indikator itu di telemetri terkumpul
-adalah lead kuat "ransomware X sedang/bubar mencoba jalan"; sisi
-defensi: pre-create mutex (vaksinasi) dan register/sinkhole domain
-mengaktifkan kill switch-nya. Keduanya deterministik dan OFFLINE
-(bukan alat detonasi malware — sandbox dinamis tetap di luar kelas).
+Source premise extracted: some ransomware families CHECK
+external conditions before encrypting (kill switches) — a named mutex already
+exists, a certain domain RESOLVES (WannaCry-style), a marker key/file
+exists. Detection side: the appearance of those indicators in collected telemetry
+is a strong lead that "ransomware X is/was trying to run"; the
+defence side: pre-creating the mutex (vaccination) and registering/sinkholing the domain
+activates its kill switch. Both are deterministic and OFFLINE
+(not a malware detonation tool — dynamic sandboxes stay outside this class).
 
-Ranah dibagi eksplisit:
-  - dns_log_triage   : DGA/entropi/beacon/volume DNS (analisis pola);
-    tool ini HANYA pencocokan DOMAIN EXACT dari DB (zero-FP) — pola
-    generik tetap ranah dns_log_triage.
-  - sysmon_triage    : triase EID proses/akses umum; tool ini fokus
-    EID 17/18 (PipeCreated/Connected) + cmdline/scriptblock utk
-    indikator mutex/pipe bernama dari DB.
-  - packer_scan/win_persist_triage: sisi biner/persistensi, bukan
+Explicit scope split:
+  - dns_log_triage   : DNS DGA/entropy/beacon/volume (pattern analysis);
+    this tool ONLY does EXACT DOMAIN matching from the DB (zero-FP) — generic
+    patterns stay in dns_log_triage's scope.
+  - sysmon_triage    : general process/access EID triage; this tool focuses on
+    EID 17/18 (PipeCreated/Connected) + cmdline/scriptblock for
+    named mutex/pipe indicators from the DB.
+  - packer_scan/win_persist_triage: the binary/persistence side, not
     kill-switch.
 
-Input -> mekanisme -> output:
-  - Input : --events FILE  — ekspor Windows Event XML (Sysmon/
-            PowerShell; satu file boleh banyak blok <Event>). Field
-            yang dibaca: EventID 17/18 -> PipeName; EventID 1 ->
+Input -> mechanism -> output:
+  - Input : --events FILE  — a Windows Event XML export (Sysmon/
+            PowerShell; one file may hold many <Event> blocks). Fields
+            read: EventID 17/18 -> PipeName; EventID 1 ->
             CommandLine; EventID 4104 -> ScriptBlockText.
-            --dns FILE    — log kueri DNS teks (baris bebas; token
-            domain diekstrak dari tiap baris, qname=xxx juga didukung).
-            --db FILE     — DB indikator tambahan (JSON), APPEND ke
-            benih bawaan; dedup (family,type,value).
-  - Mekanisme: pencocokan EXACT/substring-eksotik — nama mutex/pipe
-    dicocokkan exact (normalisasi prefix \??\ dan case-insensitive)
-    pada PipeName, dan substring pada CommandLine/ScriptBlockText
-    (string DB eksotis; FP praktis nol); domain kill-switch dicocokkan
-    EXACT case-insensitive (tanpa trailing dot) pada token DNS.
-            Indikator bertipe registry/file dihitung sebagai
-    "tanpa-kanal" (dilaporkan, TIDAK pernah dianggap bersih).
-  - Output: findings.json (kontrak secai) + vaccination_manifest
-    (mutex utk di-pre-create per keluarga) + sinkhole_candidates
-    (domain); meta menghitung event/baris ter-parse, indikator
-    tanpa-kanal, DB bawaan vs tambahan.
+            --dns FILE    — a text DNS query log (free-form lines; domain
+            tokens are extracted from each line, qname=xxx is supported too).
+            --db FILE     — an extra indicator DB (JSON), APPENDED to the
+            built-in seed; dedup (family,type,value).
+  - Mechanism: EXACT/exotic-substring matching — mutex/pipe names
+    are matched exactly (\??\ prefix normalised, case-insensitive)
+    on PipeName, and as substrings on CommandLine/ScriptBlockText
+    (exotic DB strings; practical FPs are zero); kill-switch domains are matched
+    EXACTLY case-insensitive (without a trailing dot) on DNS tokens.
+            Registry/file indicators are counted as
+    "no-channel" (reported, NEVER treated as clean).
+  - Output: findings.json (secai contract) + vaccination_manifest
+    (mutexes to pre-create per family) + sinkhole_candidates
+    (domains); meta counts parsed events/lines, no-channel
+    indicators, built-in vs extra DB.
 
-Verdict: kecocokan = bukti string ADA di artefak terkumpul ->
-status confirmed, verdict L2 REPRODUCED (bukti baris/event; klaim
-"serangan aktif" butuh konteks, bukan L3). Nilai tak pernah dicetak
-penuh bila terlihat seperti kredensial (semua indikator DB publik).
+Verdict: a match = proof the string EXISTS in the collected artefacts ->
+status confirmed, verdict L2 REPRODUCED (line/event evidence; an
+"active attack" claim needs context, not L3). Values are never printed
+in full when they look like credentials (all DB indicators are public).
 
-Fail-closed: file tidak ada / XML & log tak ter-parse sama sekali ->
-exit 2; blok event rusak dihitun di meta, tidak dibuang diam-diam;
-tanpa --events dan --dns -> exit 2 (tidak ada telemetri = tidak ada
-kesimpulan).
+Fail-closed: missing file / XML & logs not parseable at all ->
+exit 2; broken event blocks are counted in meta, not silently dropped;
+without --events and --dns -> exit 2 (no telemetry = no
+conclusion).
 
-Pemakaian:
+Usage:
   python tools/killswitch_triage.py --events sysmon.xml --out f.json
   python tools/killswitch_triage.py --dns queries.log --db ext.json
-Exit: 0 bersih (dengan catatan), 1 ada kecocokan, 2 error input.
+Exit: 0 clean (with notes), 1 matches present, 2 input error.
 """
 from __future__ import annotations
 
@@ -73,10 +73,10 @@ from findings import make_finding, write_findings  # noqa: E402
 SCHEMA = "secai.killswitch-triage/1"
 MAX_FILE_BYTES = 16 * 1024 * 1024
 
-# Benih bawaan — konstanta IOC publik (atribusi konsep #0691, skill
-# sumber Apache-2.0; string mutex/domain = fakta teknis publik yang
-# dikutip skill + malware-mutex albertzsigovits). MINIMAL, bukan
-# komprehensif.
+# Built-in seed — public IOC constants (concept attribution #0691, source skill
+# Apache-2.0; mutex/domain strings = public technical facts
+# quoted by the skill + albertzsigovits malware-mutex). MINIMAL, not
+# comprehensive.
 SEED_DB = {
     "families": [
         {"family": "WannaCry", "indicators": [
@@ -114,15 +114,15 @@ RE_XML_UNESCAPE = re.compile(r"&(lt|gt|quot|apos);")
 
 
 def _xml_unescape(text: str) -> str:
-    """Unescape entitas XML dasar (amp terakhir, urutan aman)."""
+    """Unescape basic XML entities (amp last, safe order)."""
     table = {"lt": "<", "gt": ">", "quot": '"', "apos": "'"}
     out = RE_XML_UNESCAPE.sub(lambda m: table[m.group(1)], text)
     return out.replace("&amp;", "&")
 
 
 def _data_field(xml: str, name: str) -> str:
-    """Ambil nilai <Data Name="name">...</Data> (konvensi Windows Event
-    XML); self-closing = string kosong."""
+    """Take the value of <Data Name="name">...</Data> (Windows Event
+    XML convention); self-closing = an empty string."""
     m = re.search(
         r"<Data\s+Name=[\"']" + re.escape(name) + r"[\"']\s*/?>"
         r"(?:(.*?)</Data>)?", xml, re.S | re.I)
@@ -132,8 +132,8 @@ def _data_field(xml: str, name: str) -> str:
 
 
 def _tag_text(xml: str, tag: str) -> str:
-    """Ambil teks <Tag> pertama (tanpa dependensi xml.etree agar blok
-    event semi-rusak tetap bisa dipindai per-regex)."""
+    """Take the text of the first <Tag> (no xml.etree dependency so
+    semi-broken event blocks can still be scanned per regex)."""
     pat = re.compile(
         r"<" + tag + r"(?:\s[^>]*)?>(.*?)</" + tag + r">", re.S | re.I)
     m = pat.search(xml)
@@ -143,7 +143,7 @@ def _tag_text(xml: str, tag: str) -> str:
 
 
 def _norm_obj_name(value: str) -> str:
-    """Normalisasi nama objek kernel: buang prefix device-path Windows."""
+    """Normalise kernel object names: drop the Windows device-path prefix."""
     v = value.strip().strip('"')
     for pref in ("\\??\\", "\\\\.\\", "\\Device\\"):
         if v.lower().startswith(pref.lower()):
@@ -152,8 +152,8 @@ def _norm_obj_name(value: str) -> str:
 
 
 def load_db(extra_path: str | None) -> tuple[list[dict], dict]:
-    """Gabungkan benih + DB ekstra; keluarga sama = menimpa (replace).
-    Return (entries, meta). Entry: {family, type, value}."""
+    """Merge the seed + the extra DB; the same family = overwritten (replace).
+    Returns (entries, meta). Entry: {family, type, value}."""
     families: dict[str, list[dict]] = {}
     meta = {"seed_families": 0, "extra_families": 0,
             "extra_invalid": 0, "dup_dropped": 0}
@@ -186,9 +186,9 @@ def load_db(extra_path: str | None) -> tuple[list[dict], dict]:
     seen: set[tuple[str, str]] = set()
     for family, inds in families.items():
         for ind in inds:
-            # dedup per (type, value) lintas famili — nilai sama dua kali
-            # = dua temuan noise untuk satu kejadian; famili pertama
-            # (benih) menang
+            # dedup per (type, value) across families — the same value twice
+            # = two noise findings for one event; the first family
+            # (the seed) wins
             key = (ind["type"], ind["value"].lower())
             if key in seen:
                 meta["dup_dropped"] += 1
@@ -203,7 +203,7 @@ def load_db(extra_path: str | None) -> tuple[list[dict], dict]:
 
 
 def parse_dns_file(path: str) -> tuple[list[str], dict]:
-    """Ekstrak token domain dari baris log DNS bebas (deterministik)."""
+    """Extract domain tokens from free-form DNS log lines (deterministic)."""
     raw = Path(path).read_bytes()
     if len(raw) > MAX_FILE_BYTES:
         raise SystemExit(2)
@@ -223,7 +223,7 @@ def parse_dns_file(path: str) -> tuple[list[str], dict]:
             hit = m.group(1)
         else:
             for tok in RE_DOMAIN_TOKEN.findall(line):
-                # token domain terpanjang di baris = kandidat qname
+                # the longest domain token in a line = the qname candidate
                 if len(tok) > len(hit):
                     hit = tok
         if hit:
@@ -234,7 +234,7 @@ def parse_dns_file(path: str) -> tuple[list[str], dict]:
 
 
 def parse_events_file(path: str) -> tuple[list[dict], dict]:
-    """Parse blok <Event> XML Windows; kembalikan observasi per event."""
+    """Parse Windows XML <Event> blocks; returns observations per event."""
     raw = Path(path).read_bytes()
     if len(raw) > MAX_FILE_BYTES:
         raise SystemExit(2)
@@ -267,14 +267,14 @@ def parse_events_file(path: str) -> tuple[list[dict], dict]:
         meta["events_parsed"] += 1
         events.append(ev)
     if meta["blocks"] == 0:
-        # bukan ekspor XML Windows sama sekali -> input error (fail-closed)
+        # not a Windows XML export at all -> input error (fail-closed)
         raise SystemExit(2)
     return events, meta
 
 
 def match(events: list[dict], domains: list[str],
           entries: list[dict]) -> tuple[list[dict], dict]:
-    """Cocokkan DB vs telemetri. Return (matches, notes_meta)."""
+    """Match the DB vs telemetry. Returns (matches, notes_meta)."""
     matches: list[dict] = []
     no_channel = []
     domain_set = set(domains)
@@ -322,19 +322,19 @@ def build_output(matches: list[dict], entries: list[dict],
                       f"mode {m['mode']}")
         findings.append(make_finding(
             tool="killswitch_triage",
-            title=f"kill-switch {m['type']} keluarga {m['family']}",
+            title=f"kill-switch {m['type']} of family {m['family']}",
             severity="high",
             description=(
-                f"Indikator kill-switch ransomware {m['family']} "
-                f"({m['type']}: {m['value']}) ditemukan di telemetri "
-                f"({where}). Kecocokan exact/eksotik vs DB — lead kuat "
-                f"'keluarga ini berjalan/mencoba'; verifikasi konteks "
-                f"(proses, host, waktu) sebelum respons."),
+                f"Ransomware kill-switch indicator of {m['family']} "
+                f"({m['type']}: {m['value']}) found in telemetry "
+                f"({where}). An exact/exotic match vs the DB — a strong lead "
+                f"that 'this family is running/trying'; verify the context "
+                f"(process, host, time) before responding."),
             recommendation=(
-                "Konfirmasi host/proses sumber; bila benar: isolasi "
-                "sebelum enkripsi massal. Sisi defensi: mutex tipe ini "
-                "bisa di-pre-create (vaksinasi), domain tipe ini bisa "
-                "disinkhole — lihat vaccination_manifest."),
+                "Confirm the source host/process; if real: isolate it "
+                "before mass encryption. Defence side: mutexes of this type "
+                "can be pre-created (vaccination), domains of this type can "
+                "be sinkholed — see vaccination_manifest."),
             file_path=None,
             param=m["value"],
             status="confirmed",
@@ -353,9 +353,9 @@ def build_output(matches: list[dict], entries: list[dict],
         "sinkhole_candidates": sorted({
             e["value"] for e in entries if e["type"] == "domain"
         }),
-        "note": ("mutex tak bertahan reboot — re-apply saat startup; "
-                 "vaksinasi = lapisan SUPLEMEN, bukan pertahanan utama "
-                 "(tidak semua keluarga punya kill switch)"),
+        "note": ("mutexes do not survive a reboot — re-apply at startup; "
+                 "vaccination = a SUPPLEMENTARY layer, not the main defence "
+                 "(not every family has a kill switch)"),
     }
     meta = {
         "schema": SCHEMA,
@@ -367,10 +367,10 @@ def build_output(matches: list[dict], entries: list[dict],
         "events_meta": ev_meta,
         "dns_meta": dns_meta,
         "db_indicators": len(entries),
-        "indicators_without_channel": None,  # diisi pemanggil
+        "indicators_without_channel": None,  # filled in by the caller
         "no_channel_types": None,
         "matches": len(matches),
-        "verdict_note": "L2 REPRODUCED — string terbukti ada di artefak",
+        "verdict_note": "L2 REPRODUCED — the string is proven to exist in the artefacts",
     }
     meta["vaccination_manifest"] = manifest
     return findings, meta
@@ -378,24 +378,24 @@ def build_output(matches: list[dict], entries: list[dict],
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
-        description="triase kill-switch ransomware (offline, DB-based)")
-    ap.add_argument("--events", help="ekspor XML Windows (Sysmon/PS)")
-    ap.add_argument("--dns", help="log kueri DNS (teks)")
-    ap.add_argument("--db", help="JSON DB indikator tambahan (append)")
+        description="ransomware kill-switch triage (offline, DB-based)")
+    ap.add_argument("--events", help="Windows XML export (Sysmon/PS)")
+    ap.add_argument("--dns", help="DNS query log (text)")
+    ap.add_argument("--db", help="extra indicator DB JSON (append)")
     ap.add_argument("--out", default="findings.json")
     args = ap.parse_args(argv)
 
     if not args.events and not args.dns:
-        print("[killswitch_triage] tanpa --events/--dns: tidak ada "
-              "telemetri -> tidak ada kesimpulan (fail-closed)",
+        print("[killswitch_triage] no --events/--dns: no "
+              "telemetry -> no conclusion (fail-closed)",
               file=sys.stderr)
         return 2
 
     try:
         entries, db_meta = load_db(args.db)
     except (SystemExit, OSError):
-        print("[killswitch_triage] --db tidak valid (bukan JSON DB "
-              "families/indicators atau terlalu besar)", file=sys.stderr)
+        print("[killswitch_triage] invalid --db (not a JSON DB of "
+              "families/indicators or too large)", file=sys.stderr)
         return 2
 
     events: list[dict] = []
@@ -408,8 +408,8 @@ def main(argv: list[str] | None = None) -> int:
             events, ev_meta = parse_events_file(args.events)
             ok = True
         except (SystemExit, OSError):
-            print(f"[killswitch_triage] --events {args.events} tidak "
-                  "ter-parse sebagai XML Windows (fail-closed)",
+            print(f"[killswitch_triage] --events {args.events} could not "
+                  "be parsed as Windows XML (fail-closed)",
                   file=sys.stderr)
             return 2
     if args.dns:
@@ -417,8 +417,8 @@ def main(argv: list[str] | None = None) -> int:
             domains, dns_meta = parse_dns_file(args.dns)
             ok = True
         except (SystemExit, OSError):
-            print(f"[killswitch_triage] --dns {args.dns} tidak terbaca "
-                  "atau terlalu besar (fail-closed)",
+            print(f"[killswitch_triage] --dns {args.dns} unreadable "
+                  "or too large (fail-closed)",
                   file=sys.stderr)
             return 2
     if not ok:
@@ -431,12 +431,12 @@ def main(argv: list[str] | None = None) -> int:
     meta["no_channel_types"] = nc_meta["no_channel_types"]
     write_findings(args.out, findings, meta)
     if matches:
-        print(f"[killswitch_triage] {len(matches)} kecocokan kill-switch "
+        print(f"[killswitch_triage] {len(matches)} kill-switch matches "
               f"-> {args.out}")
         return 1
-    print(f"[killswitch_triage] bersih ({len(entries)} indikator DB, "
+    print(f"[killswitch_triage] clean ({len(entries)} DB indicators, "
           f"{ev_meta.get('events_parsed', 0)} event + "
-          f"{len(domains)} kueri DNS dipindai) -> {args.out}")
+          f"{len(domains)} DNS queries scanned) -> {args.out}")
     return 0
 
 

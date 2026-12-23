@@ -1,25 +1,25 @@
-"""Redaksi kredensial sebelum data menulis ke disk/output (pola dari
-review bridge: dump fingerprint ter-redaksi — nama kredensial tampil,
-nilainya hanya hash agar masih bisa dibandingkan deterministik).
+"""Credential redaction before data is written to disk/output (pattern from
+the review bridge: redacted fingerprint dump — credential names are shown,
+their values only as a hash so they can still be compared deterministically).
 
-Dipakai skill/tool yang menyimpan header/URL hasil observasi. Bukti
-mentah yang memang sengaja disimpan utuh (mis. evidence sweep
---save-raw) TIDAK melewati modul ini — rantai bukti tidak boleh
-disanitasi diam-diam.
+Used by skills/tools that store observed headers/URLs. Raw evidence
+that is deliberately stored intact (e.g. evidence sweep
+--save-raw) does NOT pass through this module — the evidence chain must not
+be silently sanitised.
 """
 from __future__ import annotations
 
 import hashlib
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-# header yang nilainya kredensial — selalu direduksi
+# headers whose values are credentials — always redacted
 SENSITIVE_HEADERS = frozenset({
     "authorization", "proxy-authorization", "cookie", "set-cookie",
     "x-api-key", "api-key", "x-goog-api-key", "x-auth-token",
     "x-csrf-token", "x-xsrf-token",
 })
 
-# nama query param yang nilainya kredensial
+# query param names whose values are credentials
 SENSITIVE_QUERY = frozenset({
     "token", "access_token", "refresh_token", "key", "api_key", "apikey",
     "secret", "password", "passwd", "session", "sessionid", "sid", "auth",
@@ -27,15 +27,15 @@ SENSITIVE_QUERY = frozenset({
 
 
 def _marker(value: str) -> str:
-    """Penanda deterministik: hash pendek memungkinkan diff antar-run
-    tanpa membocorkan nilai."""
+    """Deterministic marker: a short hash allows cross-run diffs
+    without leaking the value."""
     h = hashlib.sha256(value.encode()).hexdigest()[:8]
     return f"[REDACTED sha256:{h}]"
 
 
 def redact_headers(headers: dict | list[tuple]) -> dict:
-    """Header ter-redaksi: nilai header sensitif -> penanda hash;
-    sisanya dipertahankan apa adanya."""
+    """Redacted headers: sensitive header values -> hash marker;
+    everything else is kept as-is."""
     out: dict[str, str] = {}
     items = (headers.items() if isinstance(headers, dict)
              else headers)
@@ -46,12 +46,12 @@ def redact_headers(headers: dict | list[tuple]) -> dict:
 
 
 def redact_url(url: str) -> str:
-    """URL ter-redaksi: userinfo (user:pass@) dan query param kredensial
-    diganti penanda; host/path tidak disentuh."""
+    """Redacted URL: userinfo (user:pass@) and credential query params
+    are replaced with markers; host/path are untouched."""
     try:
         parts = urlsplit(url)
     except ValueError:
-        return "[REDACTED url-tidak-valid]"
+        return "[REDACTED invalid-url]"
     if parts.username or parts.password:
         host = parts.hostname or ""
         if parts.port:

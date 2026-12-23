@@ -1,59 +1,59 @@
-"""[SAFETY: read-only] win_auth_triage — triase OFFLINE log Windows
-Security (XML) untuk indikasi LATERAL MOVEMENT / NTLM abuse: pass-the-
-hash spray, downgrade NTLMv1, mismatch workstation-IP (relay), rantai
-RDP, service PsExec, akun service interaktif, reuse kredensial
-eksplisit.
+"""[SAFETY: read-only] win_auth_triage — OFFLINE triage of Windows
+Security (XML) logs for signs of LATERAL MOVEMENT / NTLM abuse: pass-the-
+hash spray, NTLMv1 downgrade, workstation-IP mismatch (relay), RDP
+chains, PsExec services, interactive service accounts, explicit credential
+reuse.
 
-Pembagian ranah dgn alat secai lain (anti-duplikasi):
+Scope split with other secai tools (anti-duplication):
   - Event Kerberos 4768/4769/4771  -> tools/kerberos_log_triage.py (B14)
   - Brute force 4625 / password-spray / success-after-fail
-    -> tools/win_logon_triage.py (#0452, B16) — di sini TIDAK diulang;
-       4625 tetap dihitung di stats saja.
-  - Proses Sysmon (LOLBin/dump/injection) -> tools/lolbin_scan.py +
+    -> tools/win_logon_triage.py (#0452, B16) — NOT repeated here;
+       4625 is still counted in stats only.
+  - Sysmon processes (LOLBin/dump/injection) -> tools/lolbin_scan.py +
     tools/sysmon_triage.py.
 
-Input -> mekanisme -> output:
-  - Input : file XML Windows Security berisi banyak elemen <Event> (atau
-            direktori --dir berisi beberapa file), plus opsional
-            --inventory CSV (hostname,ip) utk cek mismatch relay.
-  - Mekanisme: parse event 4624/4625/4648/4776/7045 -> indeks per
-            user/sumber -> cek deterministik.
-  - Output: temuan {check, severity, host/user/src, detail} + stats +
-            notes (JSON deterministik terurut). SEMUA temuan = LEAD
-            "teramati di log", bukan klaim kompromi.
+Input -> mechanism -> output:
+  - Input : a Windows Security XML file with many <Event> elements (or
+            a --dir directory with several files), plus an optional
+            --inventory CSV (hostname,ip) for the relay mismatch check.
+  - Mechanism: parse events 4624/4625/4648/4776/7045 -> index per
+            user/source -> deterministic checks.
+  - Output: findings {check, severity, host/user/src, detail} + stats +
+            notes (deterministic sorted JSON). ALL findings = LEADs
+            "observed in the log", not compromise claims.
 
-Cek (verdict LEAD; ambang di-echo di meta):
-  pth-spray          (high)  : 4624 LogonType=3 NTLM, satu user logon ke
-                               >= --min-hosts host TUJUAN unik (pass-the-
-                               hash menyapu banyak host dgn kredensial
-                               sama; akun mesin `*$` dikecualikan).
-  ntlm-v1            (high)  : 4624 NTLM dgn LmPackageName "NTLM V1" —
-                               downgrade dari NTLMv2 = indikator relay/
-                               alat ofensif.
-  relay-mismatch     (high)  : 4624 LogonType=3 NTLM dgn WorkstationName
-                               tercatat tapi IpAddress != IP inventory utk
-                               hostname tsb — HANYA bila --inventory
-                               diberikan; tanpa inventory = catatan
-                               eksplisit (tidak pernah menebak).
-  rdp-chain          (medium): 4624 LogonType=10, satu IP sumber ke
-                               >= --rdp-hosts host unik (pivot RDP).
-  psexec-service     (high)  : 7045 dgn ServiceName/ImagePath berpola
+Checks (verdict LEAD; thresholds are echoed in meta):
+  pth-spray          (high)  : 4624 LogonType=3 NTLM, one user logging on to
+                               >= --min-hosts unique DESTINATION hosts (pass-the-
+                               hash sweeping many hosts with the same
+                               credentials; machine accounts `*$` are excluded).
+  ntlm-v1            (high)  : 4624 NTLM with LmPackageName "NTLM V1" —
+                               a downgrade from NTLMv2 = a relay/
+                               offensive tool indicator.
+  relay-mismatch     (high)  : 4624 LogonType=3 NTLM with a recorded WorkstationName
+                               but IpAddress != the inventory IP for
+                               that hostname — ONLY when --inventory
+                               is given; without an inventory = an explicit
+                               note (never guessed).
+  rdp-chain          (medium): 4624 LogonType=10, one source IP to
+                               >= --rdp-hosts unique hosts (RDP pivot).
+  psexec-service     (high)  : 7045 with a ServiceName/ImagePath matching
                                PSEXESVC (T1569.002).
-  suspicious-service (medium): 7045 ImagePath dari UNC (\\\\...) atau
-                               direktori user-writable (Temp/Public/
+  suspicious-service (medium): 7045 ImagePath from UNC (\\\\...) or a
+                               user-writable directory (Temp/Public/
                                AppData/ProgramData).
-  svc-interactive    (medium): 4624 LogonType 2/10 utk akun berawalan
+  svc-interactive    (medium): 4624 LogonType 2/10 for accounts starting with
                                --svc-prefix (default "svc").
   expl-cred-burst    (medium): 4648 >= --expl-count per (user, server
-                               target) — reuse kredensial eksplisit.
+                               target) — explicit credential reuse.
 
-Fail-closed: XML tidak valid / nol event relevan (4624/4625/4648/4776/
-7045) -> exit 2. Akun mesin (`$`) & ANONYMOUS LOGON dikeluarkan dari cek
+Fail-closed: invalid XML / zero relevant events (4624/4625/4648/4776/
+7045) -> exit 2. Machine accounts (`$`) & ANONYMOUS LOGON are excluded from
 per-user.
 
-Exit: 0 selesai (temuan tetap exit 0); 2 input error.
+Exit: 0 done (findings still exit 0); 2 input error.
 
-Pemakaian:
+Usage:
   python tools/win_auth_triage.py --log security-events.xml
   python tools/win_auth_triage.py --dir ev/ --inventory dns_inv.csv
   python tools/win_auth_triage.py --log ev.xml --min-hosts 5 --out t.json
@@ -82,7 +82,7 @@ def _local(tag: str) -> str:
 
 
 def _bare(user: str) -> str:
-    """'CORP\\alice' -> 'alice'; akun mesin tak diubah (dipanggil dgn cek $)."""
+    """'CORP\\alice' -> 'alice'; machine accounts unchanged (called with a $ check)."""
     return user.rsplit("\\", 1)[-1].strip().lower()
 
 
@@ -96,14 +96,14 @@ def _is_machine(user: str) -> bool:
 
 
 def _has_prefix(name: str, prefix: str) -> bool:
-    """'svc_backup'/'svc-backup'/'svc.backup' cocok dgn prefix 'svc'."""
+    """'svc_backup'/'svc-backup'/'svc.backup' match the prefix 'svc'."""
     p = prefix.rstrip("-_.").lower()
     return (name.startswith(p) and len(name) > len(p)
             and name[len(p)] in "-_.") or name == p
 
 
 def parse_events(xml_text: str, src: str) -> "tuple[list[dict], int]":
-    """Parse XML -> (events relevan terurut waktu, jumlah total <Event>)."""
+    """Parse XML -> (relevant events sorted by time, total <Event> count)."""
     wrapped = xml_text
     if not wrapped.lstrip().startswith("<?xml") and "<Event" in wrapped \
             and "<Events" not in wrapped and "<root" not in wrapped:
@@ -111,7 +111,7 @@ def parse_events(xml_text: str, src: str) -> "tuple[list[dict], int]":
     try:
         root = ET.fromstring(wrapped)
     except ET.ParseError as exc:
-        raise ValueError(f"{src}: XML tidak valid ({exc})") from None
+        raise ValueError(f"{src}: invalid XML ({exc})") from None
 
     events: list[dict] = []
     total = 0
@@ -155,7 +155,7 @@ def parse_events(xml_text: str, src: str) -> "tuple[list[dict], int]":
 
 
 def _load_inventory(path: Path) -> dict[str, str]:
-    """CSV (hostname,ip) -> {hostname-lower: ip}. Fail-closed di pemanggil."""
+    """CSV (hostname,ip) -> {hostname-lower: ip}. Fail-closed in the caller."""
     with path.open(encoding="utf-8-sig", errors="replace", newline="") as fh:
         reader = csv.DictReader(fh)
         cols = [c.lower() for c in (reader.fieldnames or [])]
@@ -164,7 +164,7 @@ def _load_inventory(path: Path) -> dict[str, str]:
         ipc = next((c for c in ("ip", "ipaddress", "ip_address", "address")
                     if c in cols), None)
         if hn is None or ipc is None:
-            raise ValueError("inventory butuh kolom hostname+ip")
+            raise ValueError("the inventory needs hostname+ip columns")
         inv: dict[str, str] = {}
         for rec in reader:
             host = (rec.get(reader.fieldnames[cols.index(hn)]) or "").strip().lower()
@@ -181,9 +181,9 @@ def triage(events: "list[dict]", *, min_hosts: int, rdp_hosts: int,
     stats = {f"eid_{e}": 0 for e in sorted(RELEVANT_EIDS)}
     findings: list[dict] = []
 
-    # indeks
-    pth: dict[str, set[str]] = defaultdict(set)      # user -> host tujuan
-    rdp: dict[str, set[str]] = defaultdict(set)      # ip sumber -> host
+    # indexes
+    pth: dict[str, set[str]] = defaultdict(set)      # user -> destination hosts
+    rdp: dict[str, set[str]] = defaultdict(set)      # source ip -> hosts
     expl_pairs: Counter[tuple[str, str]] = Counter()
     svc_inter: list[dict] = []
     mismatches: list[dict] = []
@@ -202,11 +202,11 @@ def triage(events: "list[dict]", *, min_hosts: int, rdp_hosts: int,
                             "check": "ntlm-v1", "severity": "high",
                             "host": ev["host"], "user": user_bare,
                             "src": ev["ip"],
-                            "detail": "logon network pakai NTLMv1 "
+                            "detail": "network logon using NTLMv1 "
                                       "(LmPackageName "
                                       f"'{ev['lm_pkg']}') — downgrade "
-                                      "dari NTLMv2, indikator relay/"
-                                      "alat ofensif",
+                                      "from NTLMv2, a relay/"
+                                      "offensive tool indicator",
                         })
                     if ev["ws"] and inventory is not None:
                         expected = inventory.get(ev["ws"].lower())
@@ -216,11 +216,11 @@ def triage(events: "list[dict]", *, min_hosts: int, rdp_hosts: int,
                                 "severity": "high",
                                 "host": ev["host"],
                                 "user": user_bare, "src": ev["ip"],
-                                "detail": f"4624 LogonType 3 NTLM utk "
+                                "detail": f"4624 LogonType 3 NTLM for "
                                           f"workstation '{ev['ws']}' "
-                                          f"harusnya dari {expected} "
-                                          f"(inventory), nyatanya "
-                                          f"{ev['ip']} — pola relay "
+                                          f"should come from {expected} "
+                                          f"(inventory), but came from "
+                                          f"{ev['ip']} — relay pattern "
                                           "T1557.001",
                                 "expected_ip": expected,
                             })
@@ -232,13 +232,13 @@ def triage(events: "list[dict]", *, min_hosts: int, rdp_hosts: int,
                         "check": "svc-interactive", "severity": "medium",
                         "host": ev["host"], "user": user_bare,
                         "src": ev["ip"] or "-",
-                        "detail": f"akun service '{ev['user']}' logon "
-                                  f"interaktif (LogonType "
-                                  f"{ev['logon_type']}) — akun service "
-                                  "seharusnya network-only",
+                        "detail": f"service account '{ev['user']}' logged on "
+                                  f"interactively (LogonType "
+                                  f"{ev['logon_type']}) — service accounts "
+                                  "should be network-only",
                     })
         elif eid == 4625:
-            pass  # brute force/spray dilayani win_logon_triage (#0452, B16)
+            pass  # brute force/spray is handled by win_logon_triage (#0452, B16)
         elif eid == 4648:
             if not _is_machine(ev["user"]):
                 expl_pairs[(user_bare,
@@ -261,8 +261,8 @@ def triage(events: "list[dict]", *, min_hosts: int, rdp_hosts: int,
                     "host": ev["host"], "user": _bare(
                         ev["data"].get("AccountName", "")),
                     "src": "",
-                    "detail": f"service baru '{ev['svc']}' dari path "
-                              f"mencurigakan: {ev['img'][:120]}",
+                    "detail": f"new service '{ev['svc']}' from a suspicious "
+                              f"path: {ev['img'][:120]}",
                 })
 
     for u in sorted(pth):
@@ -270,8 +270,8 @@ def triage(events: "list[dict]", *, min_hosts: int, rdp_hosts: int,
             findings.append({
                 "check": "pth-spray", "severity": "high",
                 "host": "", "user": u, "src": "",
-                "detail": f"{len(pth[u])} host tujuan unik utk logon "
-                          f"network NTLM (>= {min_hosts}) — pola "
+                "detail": f"{len(pth[u])} unique destination hosts for network "
+                          f"NTLM logons (>= {min_hosts}) — "
                           "pass-the-hash T1550.002 / lateral spray",
                 "unique_hosts": len(pth[u]),
             })
@@ -280,8 +280,8 @@ def triage(events: "list[dict]", *, min_hosts: int, rdp_hosts: int,
             findings.append({
                 "check": "rdp-chain", "severity": "medium",
                 "host": "", "user": "", "src": src,
-                "detail": f"{len(rdp[src])} host di-RDP dari IP sumber "
-                          f"ini (>= {rdp_hosts}) — pivot RDP berantai",
+                "detail": f"{len(rdp[src])} hosts RDP'd into from this source "
+                          f"IP (>= {rdp_hosts}) — chained RDP pivot",
                 "unique_hosts": len(rdp[src]),
             })
     for (u, srv), cnt in sorted(expl_pairs.items()):
@@ -289,8 +289,8 @@ def triage(events: "list[dict]", *, min_hosts: int, rdp_hosts: int,
             findings.append({
                 "check": "expl-cred-burst", "severity": "medium",
                 "host": "", "user": u, "src": srv,
-                "detail": f"{cnt} event 4648 (kredensial eksplisit) ke "
-                          f"server sama (>= {expl_count})",
+                "detail": f"{cnt} 4648 events (explicit credentials) to the "
+                          f"same server (>= {expl_count})",
             })
     findings.extend(mismatches)
     findings.extend(svc_inter)
@@ -300,16 +300,16 @@ def triage(events: "list[dict]", *, min_hosts: int, rdp_hosts: int,
                                  f["host"], f["user"], f["src"]))
 
     if stats["eid_4624"] == 0:
-        notes.append("tidak ada Event 4624 di log — cek pth/rdp/svc "
-                     "tidak dapat disimpulkan dari telemetri ini")
+        notes.append("no Event 4624 in the log — the pth/rdp/svc checks "
+                     "cannot be concluded from this telemetry")
     if inventory is None:
-        notes.append("tanpa --inventory (hostname,ip): deteksi "
-                     "relay-mismatch DILEWATI — butuh pemetaan IP->"
-                     "hostname (DHCP/DNS/CMDB), tidak ditebak")
+        notes.append("no --inventory (hostname,ip): relay-mismatch "
+                     "detection SKIPPED — needs an IP->"
+                     "hostname mapping (DHCP/DNS/CMDB), not guessed")
     if stats["eid_4625"]:
-        notes.append(f"{stats['eid_4625']} event 4625 ada di log — "
-                     "brute force/spray dilayani win_logon_triage "
-                     "(#0452), di sini tidak diulang")
+        notes.append(f"{stats['eid_4625']} 4625 events in the log — "
+                     "brute force/spray is handled by win_logon_triage "
+                     "(#0452), not repeated here")
     return {
         "schema": SCHEMA, "stats": stats, "notes": notes,
         "inventory_size": len(inventory or {}),
@@ -321,40 +321,40 @@ def triage(events: "list[dict]", *, min_hosts: int, rdp_hosts: int,
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Triase offline log Windows Security XML utk lateral "
+        description="Offline Windows Security XML log triage for lateral "
                     "movement / NTLM abuse (LEAD).")
     ap.add_argument("--log", help="file XML Windows Security")
-    ap.add_argument("--dir", help="direktori berisi file XML (alt --log)")
-    ap.add_argument("--inventory", help="CSV hostname,ip utk deteksi "
+    ap.add_argument("--dir", help="directory containing XML files (alt to --log)")
+    ap.add_argument("--inventory", help="hostname,ip CSV for "
                                         "relay-mismatch")
     ap.add_argument("--min-hosts", type=int, default=5,
-                    help="min host tujuan unik utk pth-spray (default 5)")
+                    help="min unique destination hosts for pth-spray (default 5)")
     ap.add_argument("--rdp-hosts", type=int, default=3,
-                    help="min host unik utk rdp-chain (default 3)")
+                    help="min unique hosts for rdp-chain (default 3)")
     ap.add_argument("--svc-prefix", default="svc",
-                    help="awalan akun service (default svc; cocok utk "
+                    help="service account prefix (default svc; matches "
                          "svc-*/svc_*/svc.*)")
     ap.add_argument("--expl-count", type=int, default=20,
                     help="min 4648 per (user,server) (default 20)")
-    ap.add_argument("--out", help="tulis JSON ke file (selain stdout)")
+    ap.add_argument("--out", help="write JSON to a file (in addition to stdout)")
     args = ap.parse_args(argv)
 
     files: list[Path] = []
     if args.dir:
         d = Path(args.dir)
         if not d.is_dir():
-            print(f"[win-auth-triage] input error: bukan direktori: {d}",
+            print(f"[win-auth-triage] input error: not a directory: {d}",
                   file=sys.stderr)
             return 2
         files = sorted(d.glob("*.xml")) + sorted(d.glob("*.evtx.xml"))
         if not files:
-            print("[win-auth-triage] input error: nol file XML di "
-                  f"direktori: {d}", file=sys.stderr)
+            print("[win-auth-triage] input error: zero XML files in "
+                  f"directory: {d}", file=sys.stderr)
             return 2
     elif args.log:
         files = [Path(args.log)]
     else:
-        print("[win-auth-triage] input error: --log atau --dir wajib",
+        print("[win-auth-triage] input error: --log or --dir is required",
               file=sys.stderr)
         return 2
 
@@ -372,15 +372,15 @@ def main(argv: "list[str] | None" = None) -> int:
     try:
         for f in files:
             if f.stat().st_size > MAX_FILE_BYTES:
-                raise ValueError(f"{f} melebihi {MAX_FILE_BYTES} byte")
+                raise ValueError(f"{f} exceeds {MAX_FILE_BYTES} bytes")
             parsed, total = parse_events(
                 f.read_text(encoding="utf-8", errors="replace"), f.name)
             events.extend(parsed)
             total_events += total
         if not events:
             raise ValueError(
-                f"nol event relevan ({', '.join(map(str, sorted(RELEVANT_EIDS)))}) "
-                "ter-parse — pastikan ini ekspor XML Windows Security")
+                f"zero relevant events ({', '.join(map(str, sorted(RELEVANT_EIDS)))}) "
+                "parsed — make sure this is a Windows Security XML export")
     except (OSError, ValueError) as exc:
         print(f"[win-auth-triage] input error: {exc}", file=sys.stderr)
         return 2

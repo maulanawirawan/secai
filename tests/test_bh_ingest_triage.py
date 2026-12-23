@@ -1,4 +1,4 @@
-"""Triase OFFLINE (stdlib-only, NOL jaringan).
+"""Triase OFFLINE (stdlib-only, ZERO network).
 """
 from __future__ import annotations
 

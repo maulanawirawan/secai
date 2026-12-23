@@ -1,15 +1,15 @@
-"""[SAFETY: bounded-requests] openwebui-posture — deteksi Open WebUI
-(antarmuka web untuk Ollama/OpenAI-compatible) yang terbuka dari
-target URL (F64b; latar: recon infra AI — Open WebUI sering ter-expose
-publik membawa riwayat chat + kunci API provider di konfigurasi).
+"""[SAFETY: bounded-requests] openwebui-posture: detects an open Open WebUI
+(a web interface for Ollama/OpenAI-compatible backends) from the
+target URL (F64b; background: AI infra recon: Open WebUI is often exposed
+in public, carrying chat history + provider API keys in its configuration).
 
-Bounded MAKS 3 GET: /api/config, /api/version, /health.
-Deteksi zero-FP: L1 lead HANYA bila token eksplisit "open-webui" /
-"openwebui" / "open webui" di header/body. Shape {"version":"x.y.z"}
-generik TIDAK PERNAH jadi marker sendirian (dipakai Ollama/Open WebUI
-— anti-FP antar-gateway). Versi eksplisit dari /api/version dicatat
-sebagai fakta utk cve-matcher. Bukan eksploitasi — deteksi postur
-infra AI milik sendiri/program terotorisasi.
+Bounded to MAX 3 GETs: /api/config, /api/version, /health.
+Zero-FP detection: an L1 lead ONLY with an explicit "open-webui" /
+"openwebui" / "open webui" token in the header/body. A generic
+{"version":"x.y.z"} shape is NEVER a marker on its own (Ollama/Open WebUI
+both use it: anti-FP across gateways). An explicit version from /api/version
+is recorded as a fact for cve-matcher. Not exploitation: posture detection
+of AI infra that is our own or in an authorised program.
 """
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ _RE_VERSION = re.compile(r'[\"\']?version[\"\']?\s*:\s*'
 
 
 def audit(url: str) -> tuple[list[dict], dict]:
-    """Murni(ish): 3 GET (bounded) -> (rows, meta) kontrak."""
+    """Pure(ish): 3 GETs (bounded) -> (rows, meta) contract."""
     base = url.rstrip("/")
     if base and not base.startswith(("http://", "https://")):
         base = "https://" + base
@@ -70,69 +70,69 @@ def audit(url: str) -> tuple[list[dict], dict]:
     rows: list[dict] = []
     if detected:
         paths = ", ".join(p["path"] for p in detected)
-        ver_s = (f" versi eksplisit: {', '.join(versions)}"
+        ver_s = (f" explicit version: {', '.join(versions)}"
                  if versions else
-                 " versi TIDAK terdeteksi eksplisit (verifikasi manual)")
+                 " version NOT explicitly detected (verify manually)")
         rows.append(make_finding(
             tool="openwebui-posture",
-            title=f"Open WebUI terdeteksi di {base} ({paths})",
+            title=f"Open WebUI detected on {base} ({paths})",
             severity="medium",
-            description=f"Token eksplisit 'open-webui' di respons "
-                        f"{paths}.{ver_s} Open WebUI ter-expose membawa "
-                        "riwayat chat multi-user + konfigurasi koneksi "
-                        "ke provider LLM (kunci API di sisi server). "
-                        "L1 lead — verifikasi paparan + auth manual.",
-            recommendation="Jangan ekspos Open WebUI tanpa auth ke "
-                           "internet (ENABLE_SIGNUP=false, auth wajib); "
-                           "pantau CVE Open WebUI utk versi terpasang.",
+            description=f"Explicit 'open-webui' token in the "
+                        f"{paths} response.{ver_s} An exposed Open WebUI carries "
+                        "multi-user chat history + the connection config "
+                        "for LLM providers (API keys on the server side). "
+                        "L1 lead: verify the exposure + auth manually.",
+            recommendation="Do not expose Open WebUI to the internet "
+                           "without auth (ENABLE_SIGNUP=false, auth required); "
+                           "track Open WebUI CVEs for the installed version.",
             cwe=None, target_url=base,
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=1,
             extra={"category": "AI", "safety_class": "bounded-requests",
                    "probe_paths": [p["path"] for p in detected],
                    "versions": versions}))
-        # fakta utk cve-matcher (allowlist += openwebui-posture):
+        # fact for cve-matcher (allowlist += openwebui-posture):
         rows.append(make_finding(
             tool="openwebui-posture",
-            title=f"open-webui {versions[0]} terdeteksi di {base}"
+            title=f"open-webui {versions[0]} detected on {base}"
                   if versions else
-                  f"open-webui kandidat di {base} (versi belum eksplisit)",
+                  f"open-webui candidate on {base} (version not explicit yet)",
             severity="info",
             description=f"open webui {versions[0]} instance"
                         if versions else
-                        "open webui instance (versi tidak eksplisit)",
+                        "open webui instance (version not explicit)",
             target_url=base,
             evidence_kind="file-manifest", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
             extra={"category": "AI", "safety_class": "bounded-requests",
                    "kind": "version-fact"}))
     elif not responded:
-        # Semua probe gagal jaringan — TIDAK ADA klaim AMAN (fail-closed).
+        # Every probe failed at the network level: NO CLEAR claim (fail-closed).
         rows.append(make_finding(
             tool="openwebui-posture",
-            title=f"Gagal jaringan pada {base} — tanpa klaim AMAN",
+            title=f"Network failure on {base}: no CLEAR claim",
             severity="info",
-            description=f"{MAX_GETS} GET ke {', '.join(PROBES)} semua "
-                        "gagal jaringan; kegagalan koneksi BUKAN bukti "
-                        "tidak-ada-OpenWebUI (fail-closed).",
+            description=f"All {MAX_GETS} GETs to {', '.join(PROBES)} "
+                        "failed at the network level; a connection failure is NOT "
+                        "evidence that there is no Open WebUI (fail-closed).",
             target_url=base,
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN", "safety_class":
+            extra={"category": "CLEAR", "safety_class":
                    "bounded-requests", "network_error": True}))
     else:
         rows.append(make_finding(
             tool="openwebui-posture",
-            title=f"Tidak ada marker Open WebUI pada {base}",
+            title=f"No Open WebUI marker on {base}",
             severity="info",
-            description=f"{MAX_GETS} GET ke {', '.join(PROBES)} tanpa "
-                        "token eksplisit 'open-webui' di header/body "
-                        "(AMAN/inventaris, signature ketat — shape "
-                        "version generik tidak dihitung).",
+            description=f"{MAX_GETS} GETs to {', '.join(PROBES)} without an "
+                        "explicit 'open-webui' token in the header/body "
+                        "(CLEAR/inventory, strict signature: the generic "
+                        "version shape is not counted).",
             target_url=base,
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN", "safety_class":
+            extra={"category": "CLEAR", "safety_class":
                    "bounded-requests"}))
     meta = {"url": base, "requests": len(probes),
             "detected": bool(detected), "versions": versions}

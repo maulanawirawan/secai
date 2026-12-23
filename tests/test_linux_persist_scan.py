@@ -1,5 +1,5 @@
 """test_linux_persist_scan — audit lokasi persistensi Linux offline
-(#0849), nol jaringan, tanpa host nyata.
+(#0849), zero network, tanpa host nyata.
 
 Fixture = tree rootfs sintetis di tmp_path mengikuti format publik
 crontab/systemd/authorized_keys/pam.d; bukan salinan kode alat sumber
@@ -62,7 +62,7 @@ def test_no_args_error():
 
 def test_missing_root_exit2(tmp_path):
     rc, out, err = _run("--root", str(tmp_path / "nope"))
-    assert rc == 2 and out is None and "tidak ada" in err
+    assert rc == 2 and out is None and "missing" in err
 
 
 def test_empty_root_collection_incomplete(tmp_path):

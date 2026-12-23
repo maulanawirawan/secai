@@ -1,6 +1,6 @@
 """Test F49 — bundle exposure audit (sisi defensif kelas tool RE).
 
-NOL jaringan. Yang dikunci: URL/path API/secret ber-format/flag debug
+ZERO network. Locked in: URL/path API/secret ber-format/flag debug
 terdeteksi; kode bersih = satu baris AMAN; fail-closed file tidak ada;
 kontrak valid semua baris.
 """
@@ -46,7 +46,7 @@ class BundleExposureTest(unittest.TestCase):
         # L0 inventaris utk URL/path; L1 lead utk secret/flag
         self.assertTrue(any(r["verdict"] == 1 for r in rows))
 
-    def test_clean_code_single_aman(self):
+    def test_clean_code_single_clear(self):
         import tempfile
         with tempfile.TemporaryDirectory() as td:
             f = _write(Path(td), "export function add(a, b) {\n"
@@ -131,7 +131,7 @@ class TreeAuditTest(unittest.TestCase):
         self.assertEqual(secret["files"], ["app.js"])
         self.assertTrue(all(validate_finding(r) == [] for r in rows))
 
-    def test_tree_clean_single_aman(self):
+    def test_tree_clean_single_clear(self):
         import tempfile
         with tempfile.TemporaryDirectory() as td:
             dist = Path(td) / "dist"
@@ -211,7 +211,7 @@ class BinarySurfaceTest(unittest.TestCase):
         self.assertEqual(secret["cwe"], "CWE-798")
         self.assertTrue(all(validate_finding(r) == [] for r in rows))
 
-    def test_clean_binary_single_aman(self):
+    def test_clean_binary_single_clear(self):
         import tempfile
         import binary_strings_surface as bs
         with tempfile.TemporaryDirectory() as td:

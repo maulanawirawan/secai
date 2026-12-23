@@ -1,4 +1,4 @@
-"""Test browser_history_triage (#0516) — nol jaringan, fixture SQLite dibuat
+"""Test browser_history_triage (#0516) — zero network, fixture SQLite dibuat
 sendiri (skema Chromium/Firefox minimal), tanpa menyentuh profil asli."""
 
 import json

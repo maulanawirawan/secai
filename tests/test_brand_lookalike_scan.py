@@ -1,4 +1,4 @@
-"""Nol jaringan — test brand_lookalike_scan (klasifikasi domain lookalike
+"""Zero network — test brand_lookalike_scan (klasifikasi domain lookalike
 merek OFFLINE; fail-closed; metadata risiko hanya bila ada di input)."""
 from __future__ import annotations
 

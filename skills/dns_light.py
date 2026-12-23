@@ -1,16 +1,16 @@
-"""Klien DNS minimal (stdlib murni) — query read-only TXT/NS/A + AXFR.
+"""Minimal DNS client (pure stdlib) — read-only TXT/NS/A queries + AXFR.
 
-Dibangun clean-room untuk batch 6 (konsep RFC 1035/5936, tanpa kode
-dari proyek lain). Dipakai skills/spf_dmarc_posture.py (TXT) dan
-skills/dns_axfr_check.py (NS + AXFR via TCP).
+Built clean-room for batch 6 (RFC 1035/5936 concepts, no code from any
+other project). Used by skills/spf_dmarc_posture.py (TXT) and
+skills/dns_axfr_check.py (NS + AXFR over TCP).
 
-Disiplin fail-closed:
-  - HANYA query baca (TXT/NS/A/AXFR) — bukan resolver umum.
-  - NOL retry otomatis; timeout ketat per request.
-  - Kegagalan network/parse = None (pemanggil wajib menulis baris
-    unconfirmed, BUKAN klaim).
-  - RCODE != 0 bukan exception — balik sebagai jawaban faktual
-    (NXDOMAIN/NXRRSET = "tidak ada record"), pemanggil yang menilai.
+Fail-closed discipline:
+  - READ queries ONLY (TXT/NS/A/AXFR) — not a general resolver.
+  - ZERO automatic retries; strict per-request timeout.
+  - A network/parse failure = None (the caller must then write an
+    unconfirmed row, NOT a claim).
+  - RCODE != 0 is not an exception — it comes back as a factual answer
+    (NXDOMAIN/NXRRSET = "no record"); the caller judges it.
 """
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ QTYPE_TXT = 16
 QTYPE_AXFR = 252
 CLASS_IN = 1
 
-# pembatasan ukuran supaya parse tidak pernah loop tanpa ujung
+# size limits so parsing can never loop forever
 MAX_MESSAGE = 65535
 MAX_NAME_JUMPS = 16
 
@@ -36,30 +36,30 @@ def _encode_name(name: str) -> bytes:
     for label in name.rstrip(".").split("."):
         raw = label.encode("ascii")
         if not 0 < len(raw) <= 63:
-            raise ValueError(f"label DNS tidak valid: {label!r}")
+            raise ValueError(f"invalid DNS label: {label!r}")
         out += bytes([len(raw)]) + raw
     return out + b"\x00"
 
 
 def build_query(name: str, qtype: int) -> bytes:
-    """Pesan query standar: RD=1, satu pertanyaan (RFC 1035 §4.1)."""
+    """Standard query message: RD=1, one question (RFC 1035 §4.1)."""
     ident = random.getrandbits(16)
     header = struct.pack(">HHHHHH", ident, 0x0100, 1, 0, 0, 0)
     return header + _encode_name(name) + struct.pack(">HH", qtype, CLASS_IN)
 
 
 def read_name(msg: bytes, off: int) -> tuple[str, int]:
-    """Baca nama (dengan dekompresi pointer RFC 1035 §4.1.4).
+    """Read a name (decompressing pointers, RFC 1035 §4.1.4).
 
-    Return (nama, offset sesudah nama di posisi awal — pada pointer,
-    offset sesudah 2 byte pointer)."""
+    Returns (name, offset just past the name at the start position — for
+    a pointer, the offset just past its 2 pointer bytes)."""
     labels: list[str] = []
     jumps = 0
     pos = off
     end: int | None = None
     while True:
         if pos >= len(msg):
-            raise ValueError("nama melewati batas pesan")
+            raise ValueError("name runs past the end of the message")
         ln = msg[pos]
         if ln == 0:
             if end is None:
@@ -67,13 +67,13 @@ def read_name(msg: bytes, off: int) -> tuple[str, int]:
             break
         if ln & 0xC0 == 0xC0:
             if pos + 1 >= len(msg):
-                raise ValueError("pointer terpotong")
+                raise ValueError("truncated pointer")
             if end is None:
                 end = pos + 2
             pos = ((ln & 0x3F) << 8) | msg[pos + 1]
             jumps += 1
             if jumps > MAX_NAME_JUMPS:
-                raise ValueError("loop pointer nama")
+                raise ValueError("name pointer loop")
             continue
         labels.append(msg[pos + 1:pos + 1 + ln].decode("ascii", "replace"))
         pos += 1 + ln
@@ -81,7 +81,7 @@ def read_name(msg: bytes, off: int) -> tuple[str, int]:
 
 
 def txt_strings(rdata: bytes) -> list[str]:
-    """RDATA TXT = deret character-string (len-byte + data)."""
+    """TXT RDATA = a sequence of character-strings (len byte + data)."""
     out: list[str] = []
     i = 0
     while i < len(rdata):
@@ -92,12 +92,12 @@ def txt_strings(rdata: bytes) -> list[str]:
 
 
 def parse_message(msg: bytes) -> dict:
-    """Parse pesan DNS → {"id", "rcode", "answers": [dict]}.
+    """Parse a DNS message -> {"id", "rcode", "answers": [dict]}.
 
-    answer dict: name, type, ttl, rdata (bytes), val (interpretasi:
-    A = IP dotted, NS/CNAME = nama, TXT = list string, SOA = mname)."""
+    answer dict: name, type, ttl, rdata (bytes), val (interpretation:
+    A = dotted IP, NS/CNAME = name, TXT = list of strings, SOA = mname)."""
     if len(msg) < 12:
-        raise ValueError("pesan lebih pendek dari header")
+        raise ValueError("message shorter than the header")
     ident, flags, qd, an, _ns, _ar = struct.unpack(">HHHHHH", msg[:12])
     off = 12
     for _ in range(qd):
@@ -107,7 +107,7 @@ def parse_message(msg: bytes) -> dict:
     for _ in range(an):
         name, off = read_name(msg, off)
         if off + 10 > len(msg):
-            raise ValueError("record terpotong")
+            raise ValueError("truncated record")
         rtype, rclass, ttl, rdlen = struct.unpack(">HHIH", msg[off:off + 10])
         off += 10
         rdata = msg[off:off + rdlen]
@@ -118,7 +118,7 @@ def parse_message(msg: bytes) -> dict:
             val = socket.inet_ntoa(rdata)
         elif rtype in (QTYPE_NS, 5, 12):  # NS / CNAME / PTR
             val = read_name(msg, rd_off)[0]
-        elif rtype == 6:  # SOA — cukup mname (primary NS)
+        elif rtype == 6:  # SOA — mname is enough (primary NS)
             val = read_name(msg, rd_off)[0]
         elif rtype == QTYPE_TXT:
             val = txt_strings(rdata)
@@ -129,8 +129,8 @@ def parse_message(msg: bytes) -> dict:
 
 def udp_query(server: str, name: str, qtype: int, timeout: float = 5.0,
               port: int = 53) -> dict | None:
-    """Satu query UDP. Gagal network/parse = None (fail-closed).
-    RCODE != 0 = jawaban faktual (answers kosong)."""
+    """One UDP query. Network/parse failure = None (fail-closed).
+    RCODE != 0 = a factual answer (empty answers)."""
     try:
         query = build_query(name, qtype)
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
@@ -139,7 +139,7 @@ def udp_query(server: str, name: str, qtype: int, timeout: float = 5.0,
             data, _addr = s.recvfrom(MAX_MESSAGE)
         msg = parse_message(data)
         if msg["id"] != (struct.unpack(">H", query[:2])[0]):
-            return None  # id tidak cocok — buang, jangan tebak
+            return None  # id mismatch — drop it, never guess
         return msg
     except (OSError, ValueError):
         return None
@@ -147,11 +147,12 @@ def udp_query(server: str, name: str, qtype: int, timeout: float = 5.0,
 
 def axfr(ns_ip: str, zone: str, timeout: float = 5.0,
          max_messages: int = 16, port: int = 53) -> dict | None:
-    """Zone transfer TCP (RFC 5936) — read-only, satu koneksi.
+    """TCP zone transfer (RFC 5936) — read-only, a single connection.
 
-    Berhenti: koneksi tutup / SOA kedua terlihat / batas pesan.
-    Return None bila gagal koneksi/parse. Zona VALID ditandai caller
-    via answers[0] dan answers[-1] bertipe SOA (disiplin RFC)."""
+    Stops on: connection close / second SOA seen / message cap.
+    Returns None on a connection/parse failure. A VALID zone is marked
+    by the caller via answers[0] and answers[-1] being SOA (RFC
+    discipline)."""
     try:
         query = build_query(zone, QTYPE_AXFR)
         records: list[dict] = []
@@ -186,7 +187,7 @@ def axfr(ns_ip: str, zone: str, timeout: float = 5.0,
         return None
 
 
-# --- helper tingkat tinggi (dipakai skill) --------------------------------
+# --- high-level helpers (used by the skills) ------------------------------
 
 def ns_lookup(server: str, domain: str,
               timeout: float = 5.0) -> list[str] | None:

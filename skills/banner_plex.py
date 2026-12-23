@@ -1,28 +1,28 @@
 """[SAFETY: max-2-request] Plex Media Server banner audit.
 
-Skill v2 (produk SecAI). Melengkapi antrian F66: seed watchlist
-Plex2Shell sudah ada di `assets/intel/watchlist-seeds.json`, deteksi
-banner-nya belum — skill ini mengisi celah itu.
+Skill v2 (SecAI product). Completes the F66 queue: the Plex2Shell
+watchlist seed already exists in `assets/intel/watchlist-seeds.json`, but
+its banner detection did not — this skill fills that gap.
 
-Batas keras: MAKSIMAL DUA GET:
-  1. GET root '/' — Plex Media Server menandai setiap respons HTTP-nya
-     dengan header khas `X-Plex-Protocol` (tidak dipakai produk lain)
-     dan `X-Plex-Version`;
-  2. hanya bila (1) tidak memuat penanda Plex, GET /web/ (antarmuka web
-     bawaan — sering di-serve di bawah reverse proxy yang menyaring
-     header). Tidak ada probing parameter.
+Hard limit: AT MOST TWO GETs:
+  1. GET root '/' — Plex Media Server marks every HTTP response of its
+     own with the distinctive header `X-Plex-Protocol` (not used by any
+     other product) and `X-Plex-Version`;
+  2. only if (1) carries no Plex marker, GET /web/ (the built-in web
+     interface — often served behind a reverse proxy that filters
+     headers). No parameter probing.
 
-Marker produk (ketat, anti-FP): header `x-plex-protocol` ATAU frasa
-"plex media server" (word-boundary, case-insensitive). Kata "plex"
-polos / "multiplex" TIDAK dianggap cukup.
+Product marker (strict, anti-FP): header `x-plex-protocol` OR the phrase
+"plex media server" (word-boundary, case-insensitive). A bare "plex" /
+"multiplex" is NOT considered enough.
 
-Marker versi: header `X-Plex-Version` (format 1.41.2.9054-...) atau
-format serupa di body. Versi yang TIDAK terekspos => pemetaan CVE
-TIDAK diklaim (fail-closed, zero-FP).
+Version marker: header `X-Plex-Version` (format 1.41.2.9054-...) or a
+similar format in the body. A version that is NOT exposed => CVE mapping
+is NOT claimed (fail-closed, zero-FP).
 
-Pemakaian:
+Usage:
   python skills/banner_plex.py --url http://media.example.lan:32400/ \
-      --out findings/tier0-contoh/banner_plex.json
+      --out findings/tier0-example/banner_plex.json
 """
 from __future__ import annotations
 
@@ -48,7 +48,7 @@ MAX_REQUESTS = 2
 
 
 def fetch_once(url: str, timeout: float = 30.0) -> dict:
-    """SATU GET, tanpa retry (retry = permintaan ekstra, melanggar batas)."""
+    """ONE GET, no retry (a retry = an extra request, breaking the limit)."""
     req = urllib.request.Request(url, headers={"User-Agent": UA})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -62,13 +62,13 @@ def fetch_once(url: str, timeout: float = 30.0) -> dict:
 
 
 def _hdrs(result: dict) -> dict:
-    """Header dinormalisasi lowercase (fetch_once sudah; input manual juga
-    diterima — defensif)."""
+    """Headers normalised to lowercase (fetch_once already does this;
+    manual input is accepted too — defensive)."""
     return {k.lower(): v for k, v in result.get("headers", {}).items()}
 
 
 def _product_hit(result: dict) -> bool:
-    """True bila respons ini memuat penanda Plex yang cukup (token ketat)."""
+    """True if this response carries a sufficient Plex marker (strict)."""
     if result.get("status") is None or not (200 <= result["status"] < 400):
         return False
     if PRODUCT_HEADER in _hdrs(result):
@@ -79,7 +79,7 @@ def _product_hit(result: dict) -> bool:
 
 
 def _version_marker(result: dict) -> str | None:
-    """Versi eksplisit dari header (utama) atau body (fallback)."""
+    """Explicit version from the header (primary) or body (fallback)."""
     v = _hdrs(result).get(VERSION_HEADER)
     if v:
         return v[:80]
@@ -88,7 +88,7 @@ def _version_marker(result: dict) -> str | None:
 
 
 def probe(base_url: str, timeout: float = 30.0) -> tuple[list[dict], int]:
-    """Jalankan 1-2 GET sesuai batas. Kembalikan (results, requests_used)."""
+    """Run 1-2 GETs within the limit. Returns (results, requests_used)."""
     base = base_url.rstrip("/")
     r1 = fetch_once(base + "/", timeout=timeout)
     results = [r1]
@@ -98,8 +98,8 @@ def probe(base_url: str, timeout: float = 30.0) -> tuple[list[dict], int]:
 
 
 def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
-    """Audit murni dari hasil fetch (dipakai CLI dan test — NOL jaringan
-    di sisi audit). results = [root, web?] sesuai probe()."""
+    """Audit purely from fetch results (used by the CLI and by tests —
+    ZERO network on the audit side). results = [root, web?] from probe()."""
     rows: list[dict] = []
     viewed = [r for r in results if r]
     best = next((r for r in viewed if _product_hit(r)), viewed[-1])
@@ -130,39 +130,39 @@ def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
     if hit:
         via = ("header X-Plex-Protocol"
                if PRODUCT_HEADER in _hdrs(best)
-               else "frasa 'Plex Media Server' di body")
+               else "the phrase 'Plex Media Server' in the body")
         finding(f"Plex Media Server banner observed on {url}",
                 "info",
-                f"Server media Plex terekspos publik (terdeteksi lewat "
-                f"{via}; halaman: {best['url']}). Data yang dilihat siapa "
-                "pun yang membuka alamat ini.",
+                f"Plex media server exposed publicly (detected via "
+                f"{via}; page: {best['url']}). The data is visible to "
+                "anyone who opens this address.",
                 category="SURFACE", verdict=0,
                 response=f"GET {best['url']} -> {best['status']}")
         if marker:
             finding(f"Plex version exposed on {url}: {marker}",
                     "low",
-                    "X-Plex-Version / marker versi terekspos di halaman "
-                    "publik — fakta masukan cve-matcher (watchlist "
-                    "Plex2Shell). Versi eksplisit = pemetaan CVE boleh "
-                    "dilakukan lapis berikutnya.",
-                    rec="Sembunyikan X-Plex-Version dari respons "
-                        "tanpa autentikasi (bila server tidak perlu "
-                        "ditemukan klien LAN).",
+                    "X-Plex-Version / version marker exposed on a public "
+                    "page — an input fact for cve-matcher (Plex2Shell "
+                    "watchlist). An explicit version = the next layer may "
+                    "do CVE mapping.",
+                    rec="Hide X-Plex-Version from unauthenticated "
+                        "responses (if the server does not need to be "
+                        "discovered by LAN clients).",
                     category="SURFACE", verdict=1,
                     response=f"version={marker}")
         else:
             finding(f"Version not exposed on {url} (CVE mapping NOT claimed)",
                     "info",
-                    "Produk Plex terdeteksi tetapi versi tidak terekspos; "
-                    "pemetaan CVE tidak dilakukan (fail-closed — tanpa "
-                    "versi, tanpa klaim).",
+                    "Plex product detected but the version is not "
+                    "exposed; no CVE mapping is done (fail-closed — no "
+                    "version, no claim).",
                     category="SURFACE", verdict=0,
                     response=f"GET {best['url']} -> {best['status']}")
     else:
         finding(f"No Plex banner on {url}",
                 "info",
-                "Tidak ada penanda Plex pada root maupun /web/ "
-                "(maks 2 GET). Tidak diklaim apa pun.",
+                "No Plex marker on root or on /web/ "
+                "(max 2 GETs). Nothing is claimed.",
                 category="MISC", verdict=0,
                 response=f"GET {results[0]['url']} -> "
                          f"{results[0]['status']}")
@@ -180,7 +180,7 @@ def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--url", required=True,
-                    help="basis URL Plex (MAKS 2 GET otomatis)")
+                    help="base Plex URL (AT MOST 2 automatic GETs)")
     ap.add_argument("--out", default="banner_plex.json")
     args = ap.parse_args()
 
@@ -188,7 +188,7 @@ def main() -> int:
     rows, meta = audit(args.url, results)
     meta["requests"] = used
     write_findings(args.out, rows, {**meta, "safety_class": "2-request"})
-    print(f"banner-plex: {len(rows)} temuan "
+    print(f"banner-plex: {len(rows)} findings "
           f"({used}/{MAX_REQUESTS} request) -> {args.out}")
     return 0
 

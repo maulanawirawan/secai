@@ -1,4 +1,4 @@
-"""Nol jaringan — test ioc_defang (ekstraksi/defang/refang IOC)."""
+"""Zero network — test ioc_defang (ekstraksi/defang/refang IOC)."""
 from __future__ import annotations
 
 import json

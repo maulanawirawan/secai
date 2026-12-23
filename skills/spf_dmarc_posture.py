@@ -1,10 +1,11 @@
-"""[SAFETY: read-only] spf-dmarc-posture — postur anti-spoofing email
-domain via DNS TXT pasif (postur konfigurasi): dua query baca
-  - TXT apex      -> record "v=spf1" (siapa yang boleh mengirim)
-  - TXT _dmarc.*  -> record "v=DMARC1" (kebijakan atas spoofing)
-Temuan = FAKTUAL dari isi record (SPF hilang / DMARC hilang / DMARC
-p=none = monitoring-only), verdict maksimum L1 lead — bukan klaim
-reportable. Kegagalan DNS = baris unconfirmed (tanpa klaim).
+"""[SAFETY: read-only] spf-dmarc-posture — email anti-spoofing posture of
+a domain via passive DNS TXT (configuration posture): two read queries
+  - TXT apex      -> "v=spf1" record (who is allowed to send)
+  - TXT _dmarc.*  -> "v=DMARC1" record (policy on spoofing)
+Findings are FACTUAL, from the record contents (SPF missing / DMARC
+missing / DMARC p=none = monitoring-only), verdict at most an L1 lead —
+not a reportable claim. A DNS failure yields an unconfirmed row (no
+claim).
 """
 from __future__ import annotations
 
@@ -28,10 +29,10 @@ def probe(domain: str, resolver: str = dns_light.DEFAULT_RESOLVER,
         out["txt"] = dns_light.txt_lookup(resolver, domain, timeout)
         out["dmarc_txt"] = dns_light.txt_lookup(
             resolver, f"_dmarc.{domain}", timeout)
-    except Exception as exc:  # pragma: no cover - dns_light sudah menelan
+    except Exception as exc:  # pragma: no cover - dns_light already swallows
         out["error"] = f"{type(exc).__name__}"
     if out["txt"] is None or out["dmarc_txt"] is None:
-        out["error"] = out["error"] or "dns-gagal"
+        out["error"] = out["error"] or "dns-failed"
     return out
 
 
@@ -52,10 +53,10 @@ def audit(domain: str, result: dict) -> tuple[list[dict], dict]:
     if result.get("error"):
         rows.append(make_finding(
             tool="spf-dmarc-posture",
-            title=f"SPF/DMARC posture on {domain} — tidak dapat dinilai",
+            title=f"SPF/DMARC posture on {domain} — cannot be assessed",
             severity="info",
-            description=f"Query DNS gagal ({result['error']}) — postur "
-                        "email tidak dinilai (tanpa klaim, fail-closed).",
+            description=f"DNS query failed ({result['error']}) — email "
+                        "posture not assessed (no claim, fail-closed).",
             target_url=f"dns:{domain}",
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="unconfirmed", verdict=1,
@@ -73,44 +74,44 @@ def audit(domain: str, result: dict) -> tuple[list[dict], dict]:
     if spf is None:
         rows.append(_lead_row(domain,
             f"SPF absent on {domain}",
-            "Tidak ada record 'v=spf1' pada apex domain — server email "
-            "penerima tidak punya panduan resmi tentang pengirim sah, "
-            "mempermudah spoofing alamat domain (faktual: TXT apex tanpa "
-            "record SPF).",
-            "Terbitkan record SPF yang mencantumkan pengirim sah + "
-            "-all/all pada akhirnya."))
+            "No 'v=spf1' record on the domain apex — receiving mail "
+            "servers have no authoritative guidance on legitimate "
+            "senders, which makes address spoofing easier (factual: apex "
+            "TXT without an SPF record).",
+            "Publish an SPF record listing the legitimate senders, ending "
+            "in -all/~all."))
     if dmarc is None:
         rows.append(_lead_row(domain,
             f"DMARC absent on {domain}",
-            "Tidak ada record 'v=DMARC1' pada _dmarc.<domain> — kebijakan "
-            "penanganan spoofing tidak dideklarasikan (faktual: TXT "
-            "_dmarc tanpa record DMARC).",
-            "Terbitkan record DMARC (mulai p=quarantine/p=reject setelah "
-            "monitoring rua)."))
+            "No 'v=DMARC1' record on _dmarc.<domain> — no declared "
+            "policy for handling spoofing (factual: _dmarc TXT without a "
+            "DMARC record).",
+            "Publish a DMARC record (move to p=quarantine/p=reject after "
+            "monitoring rua reports)."))
     elif dmarc is not None:
         m = _P_TAG.search(dmarc)
         if m and m.group(1).lower() == "none":
             rows.append(_lead_row(domain,
                 f"DMARC p=none on {domain}",
-                "Record DMARC ada tapi kebijakan p=none (monitoring-only) "
-                "— spoofing tidak ditolak maupun dikarantina (faktual dari "
-                "isi record).",
-                "Naikkan ke p=quarantine lalu p=reject setelah analisis "
-                "laporan rua."))
+                "A DMARC record exists but the policy is p=none "
+                "(monitoring-only) — spoofing is neither rejected nor "
+                "quarantined (factual, from the record contents).",
+                "Raise it to p=quarantine, then p=reject after analysing "
+                "the rua reports."))
 
     if not rows:
         rows.append(make_finding(
             tool="spf-dmarc-posture",
             title=f"SPF/DMARC posture on {domain}",
             severity="info",
-            description="SPF ada dan DMARC ada dengan kebijakan penolakan "
-                        "(bukan p=none) — postur anti-spoofing dasar "
-                        "terpasang (AMAN/inventaris).",
+            description="SPF present and DMARC present with a rejecting "
+                        "policy (not p=none) — the basic anti-spoofing "
+                        "posture is in place (CLEAR/inventory).",
             target_url=f"dns:{domain}",
             response=(f"spf={spf[:120]}\ndmarc={dmarc[:120]}"),
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN", "safety_class": "read-only"}))
+            extra={"category": "CLEAR", "safety_class": "read-only"}))
     return rows, {"domain": domain, "spf": bool(spf),
                   "dmarc": bool(dmarc), "requests": 2}
 
@@ -125,7 +126,7 @@ def main() -> int:
     result = probe(args.domain, args.resolver, args.timeout)
     rows, meta = audit(args.domain, result)
     write_findings(args.out, rows, {**meta, "safety_class": "read-only"})
-    print(f"spf-dmarc-posture: {len(rows)} baris -> {args.out}")
+    print(f"spf-dmarc-posture: {len(rows)} rows -> {args.out}")
     return 0
 
 

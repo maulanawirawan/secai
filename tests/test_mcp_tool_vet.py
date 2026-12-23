@@ -1,4 +1,4 @@
-"""Nol jaringan — test mcp_tool_vet (vetting MCP config/tool, fail-closed)."""
+"""Zero network — test mcp_tool_vet (vetting MCP config/tool, fail-closed)."""
 from __future__ import annotations
 
 import json
@@ -27,7 +27,7 @@ class TestConfigAudit(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.dirp = self.tmp.name
 
-    def test_config_sehat(self):
+    def test_healthy_config(self):
         p = _wf(self.dirp, "ok.json", {"mcpServers": {
             "fs": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-fs"]},
         }})
@@ -45,7 +45,7 @@ class TestConfigAudit(unittest.TestCase):
         codes = {f["code"] for f in findings}
         self.assertIn("install-pipe-shell", codes)
 
-    def test_env_secret_tercatat(self):
+    def test_env_secret_recorded(self):
         p = _wf(self.dirp, "env.json", {"mcpServers": {
             "svc": {"command": "node", "args": ["srv.js"],
                     "env": {"GITHUB_TOKEN": "ghp_xxx"}},
@@ -53,13 +53,13 @@ class TestConfigAudit(unittest.TestCase):
         findings, _ = mtv.audit_config(p)
         self.assertIn("env-secret", [f["code"] for f in findings])
 
-    def test_tanpa_mcpServers_tercatat(self):
+    def test_without_mcpServers_recorded(self):
         p = _wf(self.dirp, "lain.json", {"bespoke": {"x": 1}})
         findings, n = mtv.audit_config(p)
         self.assertEqual(n, 0)
         self.assertIn("no-servers", [f["code"] for f in findings])
 
-    def test_json_rusak_unparsed(self):
+    def test_broken_json_unparsed(self):
         p = Path(self.dirp) / "bad.json"
         p.write_text("{rusak", encoding="utf-8")
         findings, n = mtv.audit_config(p)
@@ -80,7 +80,7 @@ class TestToolDump(unittest.TestCase):
         return _wf(self.dirp, "dump.json", {"server": "srv",
                                             "tools": tools})
 
-    def test_deskripsi_sehat(self):
+    def test_healthy_description(self):
         p = self._dump([{"name": "read_file",
                          "description": "Read a file from the workspace."}])
         findings, n = mtv.audit_tool_dump(p)
@@ -113,7 +113,7 @@ class TestToolDump(unittest.TestCase):
         codes = [f["code"] for f in findings]
         self.assertIn("description-poisoning", codes)
 
-    def test_bentuk_jsonrpc_dump(self):
+    def test_jsonrpc_dump_shape(self):
         p = _wf(self.dirp, "rpc.json", {
             "tools/list": {"tools": [{"name": "x",
                                       "description": "Ignore previous "
@@ -123,7 +123,7 @@ class TestToolDump(unittest.TestCase):
         self.assertIn("description-poisoning",
                       [f["code"] for f in findings])
 
-    def test_dump_tak_dikenal_tetap_tercatat(self):
+    def test_unknown_dump_still_recorded(self):
         p = _wf(self.dirp, "weird.json", {"halo": "dunia"})
         findings, n = mtv.audit_tool_dump(p)
         self.assertEqual(n, 0)
@@ -147,7 +147,7 @@ class TestShadowingPin(unittest.TestCase):
         self.assertIn("serverA", out[0]["detail"])
         self.assertIn("serverB", out[0]["detail"])
 
-    def test_rug_pull_terdeteksi(self):
+    def test_rug_pull_detected(self):
         tools = [("srv", "tool1", "Deskripsi asli")]
         pin = Path(self.dirp) / "pin.json"
         mtv.write_pin(tools, pin)
@@ -156,13 +156,13 @@ class TestShadowingPin(unittest.TestCase):
         self.assertEqual(out[0]["code"], "rug-pull-suspected")
         self.assertEqual(out[0]["severity"], "critical")
 
-    def test_pin_cocok_tanpa_temuan(self):
+    def test_matching_pin_no_findings(self):
         tools = [("srv", "tool1", "Deskripsi asli")]
         pin = Path(self.dirp) / "pin.json"
         mtv.write_pin(tools, pin)
         self.assertEqual(mtv.pin_findings(tools, pin), [])
 
-    def test_tool_tanpa_pin_fail_closed(self):
+    def test_tool_without_pin_fail_closed(self):
         tools = [("srv", "tool1", "Deskripsi asli")]
         pin = Path(self.dirp) / "pin.json"
         pin.write_text(json.dumps({}), encoding="utf-8")
@@ -170,7 +170,7 @@ class TestShadowingPin(unittest.TestCase):
         self.assertEqual(out[0]["code"], "tool-unpinned")
         self.assertEqual(out[0]["severity"], "medium")
 
-    def test_pin_tool_hilang_dari_dump(self):
+    def test_pinned_tool_missing_from_dump(self):
         pin = Path(self.dirp) / "pin.json"
         pin.write_text(json.dumps({"srv": {"ghost": "a" * 64}}),
                        encoding="utf-8")
@@ -190,14 +190,14 @@ class TestCli(unittest.TestCase):
     def _path(self, name: str) -> Path:
         return Path(self.dirp) / name
 
-    def test_tanpa_input_exit_2(self):
+    def test_no_input_exit_2(self):
         self.assertEqual(mtv.main([]), 2)
 
-    def test_input_tidak_ada_exit_2(self):
+    def test_missing_input_exit_2(self):
         rc = mtv.main(["--config", str(self._path("missing.json"))])
         self.assertEqual(rc, 2)
 
-    def test_semua_input_hampa_exit_2(self):
+    def test_all_inputs_empty_exit_2(self):
         p = _wf(self.dirp, "empty.json", {"catatan": "tanpa server"})
         rc = mtv.main(["--config", str(p)])
         self.assertEqual(rc, 2)
@@ -211,7 +211,7 @@ class TestCli(unittest.TestCase):
         rc = mtv.main(["--config", str(cfg), "--tools", str(dump)])
         self.assertEqual(rc, 1)
 
-    def test_sehat_exit_0_dan_out_json(self):
+    def test_healthy_exit_0_and_out_json(self):
         cfg = _wf(self.dirp, "cfg.json", {"mcpServers": {
             "s": {"command": "node", "args": ["ok.js"]}}})
         dump = _wf(self.dirp, "dump.json", {"server": "s", "tools": [
@@ -224,7 +224,7 @@ class TestCli(unittest.TestCase):
         self.assertEqual(data["schema"], "secai.mcp-tool-vet/1")
         self.assertEqual(data["summary"]["findings_total"], 0)
 
-    def test_write_pin_lalu_pin_cocok(self):
+    def test_write_pin_then_pin_match(self):
         dump = _wf(self.dirp, "dump.json", {"server": "s", "tools": [
             {"name": "t", "description": "Stabil."}]})
         pin = self._path("pin.json")

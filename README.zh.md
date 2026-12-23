@@ -49,7 +49,7 @@ python tools/lab_target.py          # 终端 1：练习目标 127.0.0.1:8777
 <!-- example:readme-quickstart -->
 ```bash
 python skills/banner_posture.py --url http://127.0.0.1:8777/ --save-raw evidence.html --out banner.json
-python skills/http_security_headers.py --url http://127.0.0.1:8777/ --from-raw evidence.html --out headers.json   # expect: 8 temuan (2 AMAN) (0 request)
+python skills/http_security_headers.py --url http://127.0.0.1:8777/ --from-raw evidence.html --out headers.json   # expect: 8 findings (2 CLEAR) (0 request)
 python secai.py validate headers.json   # expect: 8 findings valid
 ```
 <!-- /example -->
@@ -103,18 +103,18 @@ secai 是面向真实安全工作的公开开源项目。典型用法：
 ## 看它怎么判断
 
 把一个 skill 指向自带的实验靶场，关注它给出的判定，而不是一堆"发现"。
-下面是真实输出，原样复制（工具用印尼语打印：`temuan` = 发现，`AMAN` =
-正常，`request` = 请求）：
+下面是真实输出，原样复制（`findings` = 发现，`CLEAR` = 正常，`request` =
+请求）：
 
 ```console
 $ python tools/lab_target.py
-lab target aktif: http://127.0.0.1:8777
+lab target active: http://127.0.0.1:8777
 
 $ python skills/banner_posture.py --url http://127.0.0.1:8777/ --save-raw evidence.html --out banner.json
-banner-posture: 1 temuan (0 AMAN) (1 request) -> banner.json
+banner-posture: 1 findings (0 CLEAR) (1 request) -> banner.json
 
 $ python skills/http_security_headers.py --url http://127.0.0.1:8777/ --from-raw evidence.html --out headers.json
-http-security-headers: 8 temuan (2 AMAN) (0 request) -> headers.json
+http-security-headers: 8 findings (2 CLEAR) (0 request) -> headers.json
 
 $ python secai.py validate headers.json
 [OK      ] headers.json: 8 findings valid against the contract

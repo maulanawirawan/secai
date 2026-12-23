@@ -1,5 +1,5 @@
 """test_ws_handshake_audit — audit bukti handshake WebSocket offline
-(#0514), nol jaringan.
+(#0514), zero network.
 
 Fixture = bukti handshake/halaman sintetis dari spesifikasi RFC 6455 +
 konsep pengujian CSWSH sumber; bukan salinan kode alat sumber.
@@ -58,7 +58,7 @@ def test_invalid_exit2(tmp_path):
     p = tmp_path / "bad.jsonl"
     p.write_text("xxx\n", encoding="utf-8")
     rc, out, err = _run("--evidence", str(p))
-    assert rc == 2 and out is None and "tidak valid" in err
+    assert rc == 2 and out is None and "invalid" in err
 
 
 def test_empty_exit2(tmp_path):
@@ -99,7 +99,7 @@ def test_origin_enforced_403_positive_note(tmp_path):
         "Origin": "https://attacker.test", "Cookie": "s=1"})])
     rc, out, _ = _run("--evidence", str(p))
     assert rc == 0 and out["findings"] == []
-    assert any("DITEGAKKAN" in n for n in out["notes"])
+    assert any("ENFORCED" in n for n in out["notes"])
 
 
 # ------------------------------------------------------- RFC conform
@@ -187,8 +187,8 @@ def test_message_scope_note_present(tmp_path):
         req={"Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
              "Cookie": "s=1"})])
     rc, out, _ = _run("--evidence", str(p))
-    assert any("bukan dari kegelapan" in n or
-               "tidak dinilai dari bukti handshake" in n
+    assert any("from this darkness" in n or
+               "not assessed from handshake evidence" in n
                for n in out["notes"])
 
 

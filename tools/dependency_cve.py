@@ -1,26 +1,26 @@
-"""[F67][SAFETY: read-only] dependency-cve — audit dependensi lokal
-terhadap rentang versi CVE yang otoritatif.
+"""[F67][SAFETY: read-only] dependency-cve — audit local dependencies
+against authoritative CVE version ranges.
 
-Dua sumber, keduanya fail-closed. Ladder verifikasi (eliminasi FP
-sampai titik akhir):
-  - NVD + OSV sepakat         -> L2 cross-confirmed (dua sumber);
-  - NVD hit tapi OSV yang memetakan paket menyatakan versi TIDAK
-    terdampak                 -> L-x REJECTED (FP tereliminasi,
-    tercatat — bukan dilaporkan);
-  - single-source / OSV gagal -> L1 lead (verifikasi manual);
-  - reportable tetap L3+      -> jalur lab/playbook, bukan di sini.
-  1. OFFLINE (default): assets/intel/nvd-ranges.json — rentang versi
-     dari CPE cpeMatch NVD (vendor, product, exact/start/end). Match =
-     nama paket ternormalisasi SAMA PERSIS dengan product CPE (bukan
-     substring) DAN versi di dalam rentang. Versi tak terurai = dilewati.
-  2. ONLINE opt-in (--osv): OSV.dev API per paket — rentang eksplisit
-     per ekosistem (PyPI/npm) + cache TTL 24 jam. Gagal jaringan =
-     dilewati dengan catatan (BUKAN klaim bersih).
+Two sources, both fail-closed. Verification ladder (FP elimination
+to the end):
+  - NVD + OSV agree           -> L2 cross-confirmed (two sources);
+  - NVD hit but the OSV mapping for the package says the version is NOT
+    affected                  -> L-x REJECTED (FP eliminated,
+    recorded — not reported);
+  - single-source / OSV failed -> L1 lead (manual verification);
+  - reportable is still L3+   -> lab/playbook path, not here.
+  1. OFFLINE (default): assets/intel/nvd-ranges.json — version ranges
+     from NVD CPE cpeMatch (vendor, product, exact/start/end). Match =
+     normalised package name EXACTLY EQUAL to the CPE product (not a
+     substring) AND the version inside the range. Unparsable version = skipped.
+  2. ONLINE opt-in (--osv): OSV.dev API per package — explicit ranges
+     per ecosystem (PyPI/npm) + 24-hour TTL cache. Network failure =
+     skipped with a note (NOT a clean claim).
 
-Masukan: requirements.txt, package-lock.json, pnpm-lock.yaml,
-CycloneDX JSON, SPDX JSON. NOL request kecuali --osv. Tanpa klaim di luar rentang eksplisit.
+Inputs: requirements.txt, package-lock.json, pnpm-lock.yaml,
+CycloneDX JSON, SPDX JSON. ZERO requests unless --osv. No claims outside explicit ranges.
 
-Pemakaian:
+Usage:
   python tools/dependency_cve.py --file requirements.txt
   python tools/dependency_cve.py --file package-lock.json --osv
 """
@@ -56,8 +56,8 @@ _RE_NONALNUM = re.compile(r"[^a-z0-9.]+")
 # --------------------------------------------------------------- parsing
 
 def parse_requirements(text: str) -> list[dict]:
-    """requirements.txt -> [{ecosystem, name, version, line}]. Hanya
-    pin `==` yang dipakai (rentang bebas tidak bisa diaudit zero-FP)."""
+    """requirements.txt -> [{ecosystem, name, version, line}]. Only
+    `==` pins are used (free ranges cannot be audited zero-FP)."""
     out: list[dict] = []
     for i, raw in enumerate(text.splitlines(), start=1):
         line = raw.split("#", 1)[0].strip()
@@ -75,7 +75,7 @@ def parse_requirements(text: str) -> list[dict]:
 
 def parse_package_lock(doc: dict) -> list[dict]:
     """package-lock.json v1/v2/v3 -> [{ecosystem, name, version, line}].
-    Hanya entri ber-versi eksplisit; nama scoped dipertahankan utuh."""
+    Only entries with an explicit version; scoped names are kept whole."""
     out: list[dict] = []
 
     def add(name: str, ver: str | None, line: int = 0) -> None:
@@ -110,7 +110,7 @@ def parse_package_lock(doc: dict) -> list[dict]:
 
 def parse_purl(purl: str) -> tuple[str, str, str | None] | None:
     """pkg:type/namespace/name@version?qualifiers -> (eco, name, version).
-    Nama npm scoped dipertahankan '@scope/name' (namespace + nama)."""
+    Scoped npm names are kept as '@scope/name' (namespace + name)."""
     m = re.match(r"^pkg:([A-Za-z0-9.+-]+)/(.+?)(?:@([^?#]+))?"
                  r"(?:[?#].*)?$", str(purl or ""))
     if not m:
@@ -123,7 +123,7 @@ def parse_purl(purl: str) -> tuple[str, str, str | None] | None:
 
 
 def parse_cyclonedx(doc: dict) -> list[dict]:
-    """CycloneDX JSON -> deps (ekosistem dari purl bila ada)."""
+    """CycloneDX JSON -> deps (ecosystem from the purl when present)."""
     out: list[dict] = []
     for comp in doc.get("components", []) or []:
         if not isinstance(comp, dict):
@@ -145,7 +145,7 @@ def parse_cyclonedx(doc: dict) -> list[dict]:
 
 
 def parse_spdx(doc: dict) -> list[dict]:
-    """SPDX JSON -> deps (ekosistem dari externalRefs purl)."""
+    """SPDX JSON -> deps (ecosystem from externalRefs purl)."""
     out: list[dict] = []
     for pkg in doc.get("packages", []) or []:
         if not isinstance(pkg, dict):
@@ -171,32 +171,32 @@ def parse_spdx(doc: dict) -> list[dict]:
 
 def parse_pnpm_lock(text: str) -> list[dict]:
     """pnpm-lock.yaml (v6/v9) -> [{ecosystem, name, version, line}].
-    Parser garis tanpa dependensi YAML: cukup blok `packages:` di level
-    root, entri berbentuk `  'name@version':` (nama boleh ber-scope @a/b).
-    Suffix peer `(x@y)` dan protokol file:/link: dibuang — bukan paket
-    registry yang bisa diaudit OSV. Kolom `snapshots:` TIDAK di-parse
-    (duplikat dari packages)."""
+    Line parser with no YAML dependency: only the root-level `packages:`
+    block, entries shaped `  'name@version':` (names may be scoped @a/b).
+    Peer suffixes `(x@y)` and file:/link: protocols are dropped — not
+    registry packages OSV can audit. The `snapshots:` section is NOT parsed
+    (duplicates packages)."""
     rows: list[dict] = []
     seen: set[tuple[str, str]] = set()
     in_packages = False
     for lineno, raw in enumerate(text.splitlines(), 1):
         if not raw.strip() or raw.lstrip().startswith("#"):
             continue
-        if not raw.startswith(" "):  # kembali ke level root
+        if not raw.startswith(" "):  # back at root level
             in_packages = raw.rstrip() == "packages:"
             continue
         if not in_packages:
             continue
         indent = len(raw) - len(raw.lstrip(" "))
         if indent != 2:
-            continue  # baris detail (resolution dll) bukan entri paket
+            continue  # detail line (resolution etc.), not a package entry
         key = raw.strip()
         if not key.endswith(":"):
             continue
         key = key.rstrip(":").strip().strip("'").strip('"')
         if key.startswith(("file:", "link:")):
             continue
-        # buang suffix peer/opsional: foo@1.2.3(bar@2.0.0) -> foo@1.2.3
+        # drop peer/optional suffix: foo@1.2.3(bar@2.0.0) -> foo@1.2.3
         key = key.split("(", 1)[0]
         if "@" not in key:
             continue
@@ -212,7 +212,7 @@ def parse_pnpm_lock(text: str) -> list[dict]:
 
 
 def detect_format(path: Path, text: str) -> str:
-    """Tebak format dari nama file lalu isi (JSON sniffing)."""
+    """Guess the format from the file name, then the content (JSON sniffing)."""
     name = path.name.lower()
     if name.endswith((".cdx.json", ".cdx")):
         return "cyclonedx"
@@ -260,8 +260,8 @@ def _trim(v: tuple[int, ...]) -> tuple[int, ...]:
 
 
 def _in_range(version: str, e: dict) -> bool:
-    """Versi di dalam rentang entri NVD. Semua constraint yang bisa
-    diurai WAJIB terpenuhi; constraint tak terurai = False (fail-closed)."""
+    """Version inside an NVD entry range. Every parsable constraint
+    MUST hold; an unparsable constraint = False (fail-closed)."""
     v = _ver(version)
     if v is None:
         return False
@@ -306,12 +306,12 @@ def load_nvd_index(path: Path) -> tuple[dict[str, list[dict]], dict]:
     """nvd-ranges.json -> (index product_norm -> entries, meta)."""
     if not path.is_file():
         return {}, {"entries": 0, "products": 0,
-                    "error": f"nvd-ranges tidak ada: {path}"}
+                    "error": f"nvd-ranges missing: {path}"}
     try:
         doc = json.loads(path.read_text(encoding="utf-8"))
     except Exception as exc:  # noqa: BLE001
         return {}, {"entries": 0, "products": 0,
-                    "error": f"nvd-ranges tidak terurai: {exc}"}
+                    "error": f"nvd-ranges unparsable: {exc}"}
     idx: dict[str, list[dict]] = {}
     for e in doc.get("entries", []) or []:
         if not (e.get("cve") and e.get("product")):
@@ -326,7 +326,7 @@ def load_nvd_index(path: Path) -> tuple[dict[str, list[dict]], dict]:
 
 def load_config(path: Path | None = None) -> dict:
     """dependency-config.json -> {osv_default, osv_cache_ttl_hours}.
-    File hilang/rusak = default lokal-first (OSV OFF)."""
+    Missing/broken file = local-first default (OSV OFF)."""
     path = path or CONFIG_PATH
     defaults = {"osv_default": False, "osv_cache_ttl_hours": 24.0}
     if not path.is_file():
@@ -348,7 +348,7 @@ def load_config(path: Path | None = None) -> dict:
 
 def load_aliases(path: Path | None = None) -> dict[tuple, set]:
     """dep-aliases.json -> {(ecosystem, package_norm): {product_norm}}.
-    Hanya mapping terverifikasi; entri cacat ditolak senyap."""
+    Only verified mappings; defective entries are silently rejected."""
     path = path or ALIASES_PATH
     out: dict[tuple, set] = {}
     if not path.is_file():
@@ -424,9 +424,9 @@ def _osv_interval_hit(version: str, affected: list) -> dict | None:
 
 
 def _osv_vulns(version: str, doc: dict) -> list[dict]:
-    """Response OSV -> daftar {id, cve, fixed, severity, summary, url,
-    withdrawn} untuk rentang yang HIT pada versi ini. Record withdrawn
-    ikut dikembalikan TANDA-tanda (bukan dasar temuan/eliminasi)."""
+    """OSV response -> list of {id, cve, fixed, severity, summary, url,
+    withdrawn} for ranges that HIT this version. Withdrawn records
+    are returned too, FLAGGED (not a basis for findings/elimination)."""
     out: list[dict] = []
     for v in doc.get("vulns", []) or []:
         hit = _osv_interval_hit(version, v.get("affected") or [])
@@ -455,8 +455,8 @@ def _osv_vulns(version: str, doc: dict) -> list[dict]:
 
 def _osv_lookup(dep: dict, cache_dir: Path,
                 ttl_hours: float) -> tuple[dict | None, bool, str | None]:
-    """Query OSV per PAKET (tanpa versi) -> semua vuln paket itu; versi
-    dievaluasi sendiri lewat rentang. Cache TTL per (ecosystem, name).
+    """Query OSV per PACKAGE (no version) -> every vuln of that package; the version
+    is evaluated locally via the ranges. TTL cache per (ecosystem, name).
     Return (doc, cache_hit, error)."""
     cache_dir.mkdir(parents=True, exist_ok=True)
     key = hashlib.sha256(
@@ -501,13 +501,13 @@ def check_deps(deps: list[dict], index: dict[str, list[dict]],
                osv_lookup=_osv_lookup,
                aliases: dict[tuple, set] | None = None
                ) -> tuple[list[dict], dict]:
-    """Murni(ish): dependensi x (NVD ranges + OSV) -> (rows, meta).
-    Ladder: L1 single-source (NVD ATAU OSV) -> L2 cross-confirmed
-    (dua sumber independen sepakat) -> L-x REJECTED bila OSV yang
-    memetakan paket menyatakan versi TIDAK terdampak (eliminasi FP,
-    tercatat). Reportable tetap butuh L3+ (verifikasi manual/lab).
-    `aliases` memetakan (ekosistem, paket) -> product CPE terverifikasi
-    (mengurangi unmapped TANPA menambah klaim)."""
+    """Pure(ish): dependencies x (NVD ranges + OSV) -> (rows, meta).
+    Ladder: L1 single-source (NVD OR OSV) -> L2 cross-confirmed
+    (two independent sources agree) -> L-x REJECTED when the OSV
+    mapping for the package says the version is NOT affected (FP elimination,
+    recorded). Reportable still needs L3+ (manual/lab verification).
+    `aliases` maps (ecosystem, package) -> verified CPE product
+    (reduces unmapped WITHOUT adding claims)."""
     rows: list[dict] = []
     seen: set[tuple] = set()
     n_pkg = n_match = n_unmapped = n_skipped = 0
@@ -569,8 +569,8 @@ def check_deps(deps: list[dict], index: dict[str, list[dict]],
                 if vid:
                     osv_by_id[vid] = v
 
-        # Lapis verifikasi lead NVD: sepakat -> L2, tidak sepakat ->
-        # L-x REJECTED (tercatat), single-source -> L1.
+        # NVD lead verification layer: agree -> L2, disagree ->
+        # L-x REJECTED (recorded), single-source -> L1.
         for e in nvd_hits:
             k = (e["cve"], d["name"], d["version"])
             if k in seen:
@@ -586,21 +586,21 @@ def check_deps(deps: list[dict], index: dict[str, list[dict]],
                 n_cross += 1
                 rows.append(make_finding(
                     tool="dependency-cve",
-                    title=f"Dependensi rentan (cross-confirmed): "
+                    title=f"Vulnerable dependency (cross-confirmed): "
                           f"{d['name']} {d['version']} ({e['cve']})",
                     severity=sev,
-                    description=(f"Dua sumber independen SEPAKAT untuk "
-                                 f"{d['name']} {d['version']}: rentang "
-                                 f"CPE NVD {e.get('vendor', '?')}:"
-                                 f"{e.get('product', '?')} dan OSV "
+                    description=(f"Two independent sources AGREE for "
+                                 f"{d['name']} {d['version']}: NVD CPE "
+                                 f"range {e.get('vendor', '?')}:"
+                                 f"{e.get('product', '?')} and OSV "
                                  f"({osv_v['id']}). "
-                                 + (f"Versi fix: "
+                                 + (f"Fixed version: "
                                     f"{osv_v.get('fixed') or fixed}."
                                     if (osv_v.get('fixed') or fixed)
                                     else
-                                    "Fix belum eksplisit — cek "
+                                    "Fix not yet explicit — check the "
                                     "advisory.")),
-                    recommendation=("Upgrade + verifikasi: "
+                    recommendation=("Upgrade + verify: "
                                     + str(osv_v.get("url")
                                           or e.get("source_url", ""))
                                     [:160]),
@@ -621,28 +621,28 @@ def check_deps(deps: list[dict], index: dict[str, list[dict]],
                            "via": "nvd+osv"}))
                 continue
             if osv_ok and osv_v is None and osv_package_known:
-                # OSV demonstrably mengenal paket ini (ada record),
-                # tapi tidak ada rentang valid yang mencakup CVE ini
-                # untuk versi -> lead NVD DITOLAK (eliminasi FP).
+                # OSV demonstrably knows this package (records exist),
+                # but no valid range covers this CVE
+                # for the version -> NVD lead REJECTED (FP elimination).
                 n_eliminated += 1
                 rows.append(make_finding(
                     tool="dependency-cve",
-                    title=f"FP tereliminasi: {d['name']} {d['version']} "
-                          f"{e['cve']} (OSV tidak setuju)",
+                    title=f"FP eliminated: {d['name']} {d['version']} "
+                          f"{e['cve']} (OSV disagrees)",
                     severity="info",
                     description=(f"Lead NVD-range "
                                  f"({e.get('vendor', '?')}:"
-                                 f"{e.get('product', '?')}) DITOLAK: "
-                                 "OSV memetakan paket per-ekosistem dan "
-                                 f"mengenal {d['name']}, namun TIDAK ada "
-                                 "rentang valid yang mencakup "
-                                 f"{e['cve']} untuk versi ini "
-                                 "(withdrawn tidak dihitung). "
-                                 "Kemungkinan: CPE product ambigu / "
-                                 "rentang beda branch. Dua sumber tidak "
-                                 "sepakat -> L-x REJECTED (tercatat, "
-                                 "bukan dilaporkan)."),
-                    recommendation=("Verifikasi manual dua sumber: "
+                                 f"{e.get('product', '?')}) REJECTED: "
+                                 "OSV maps packages per ecosystem and "
+                                 f"knows {d['name']}, but NO "
+                                 "valid range covers "
+                                 f"{e['cve']} for this version "
+                                 "(withdrawn not counted). "
+                                 "Likely: ambiguous CPE product / "
+                                 "range on a different branch. The two sources do not "
+                                 "agree -> L-x REJECTED (recorded, "
+                                 "not reported)."),
+                    recommendation=("Verify both sources manually: "
                                     + str(e.get("source_url", ""))[:120]
                                     + " + https://osv.dev"),
                     target_url=f"file:{d['ecosystem']}:{d['name']}",
@@ -659,25 +659,25 @@ def check_deps(deps: list[dict], index: dict[str, list[dict]],
                 continue
             rows.append(make_finding(
                 tool="dependency-cve",
-                title=f"Dependensi rentan: {d['name']} {d['version']} "
+                title=f"Vulnerable dependency: {d['name']} {d['version']} "
                       f"({e['cve']})",
                 severity=sev,
-                description=(f"{d['name']} {d['version']} berada di "
-                             f"rentang CPE NVD {e.get('vendor', '?')}:"
-                             f"{e.get('product', '?')} untuk {e['cve']} "
+                description=(f"{d['name']} {d['version']} is inside "
+                             f"NVD CPE range {e.get('vendor', '?')}:"
+                             f"{e.get('product', '?')} for {e['cve']} "
                              f"(CVSS {e.get('cvss')}). "
-                             + (f"Versi fix (endExcluding): {fixed}."
+                             + (f"Fixed version (endExcluding): {fixed}."
                                 if fixed else
-                                "Batas atas inklusif/tanpa fix "
-                                "eksplisit — cek advisory vendor.")
-                             + (" Single-source (OSV tidak di-query "
-                                "atau tidak merespons)."
+                                "Inclusive upper bound/no explicit "
+                                "fix — check the vendor advisory.")
+                             + (" Single-source (OSV not queried "
+                                "or not responding)."
                                 if not osv_ok else "")),
                 recommendation=(
-                    f"Upgrade ke >= {fixed} + cek advisory: "
+                    f"Upgrade to >= {fixed} + check the advisory: "
                     f"{str(e.get('source_url', ''))[:160]}"
                     if fixed else
-                    "Upgrade mengikuti advisory vendor; verifikasi "
+                    "Upgrade following the vendor advisory; verify "
                     "manual."),
                 target_url=f"file:{d['ecosystem']}:{d['name']}",
                 evidence_kind="file-manifest", finding_class="weakness",
@@ -689,8 +689,8 @@ def check_deps(deps: list[dict], index: dict[str, list[dict]],
                        "fixed": fixed,
                        "source_url": e.get("source_url"),
                        "via": "nvd-range"}))
-        # OSV-only (tidak ada di NVD) -> L1 single-source; record
-        # withdrawn TIDAK dihitung sebagai temuan.
+        # OSV-only (not in NVD) -> L1 single-source; withdrawn
+        # records are NOT counted as findings.
         for v in osv_vulns:
             if v.get("withdrawn"):
                 continue
@@ -699,20 +699,20 @@ def check_deps(deps: list[dict], index: dict[str, list[dict]],
                 continue
             seen.add(k)
             n_osv_hit += 1
-            fix_s = (f"Versi fix: {v['fixed']}."
+            fix_s = (f"Fixed version: {v['fixed']}."
                      if v.get("fixed") else
-                     "Fix belum eksplisit — cek advisory.")
+                     "Fix not yet explicit — check the advisory.")
             rows.append(make_finding(
                 tool="dependency-cve",
-                title=f"Dependensi rentan (OSV): {d['name']} "
+                title=f"Vulnerable dependency (OSV): {d['name']} "
                       f"{d['version']} ({v['cve'] or v['id']})",
                 severity=v["severity"],
-                description=f"OSV.dev menyatakan {d['name']} "
-                            f"{d['version']} berada di rentang "
-                            f"terdampak {v['id']}"
+                description=f"OSV.dev states {d['name']} "
+                            f"{d['version']} is inside the affected "
+                            f"range of {v['id']}"
                             + (f" (CVE: {v['cve']})" if v["cve"] else "")
                             + f". {v['summary']} " + fix_s,
-                recommendation=f"Upgrade + verifikasi: {v['url'][:160]}",
+                recommendation=f"Upgrade + verify: {v['url'][:160]}",
                 target_url=f"file:{d['ecosystem']}:{d['name']}",
                 evidence_kind="file-manifest",
                 finding_class="weakness", confidence=1.0,
@@ -735,17 +735,17 @@ def check_deps(deps: list[dict], index: dict[str, list[dict]],
     if not rows:
         rows.append(make_finding(
             tool="dependency-cve",
-            title=f"Tidak ada dependensi yang cocok dengan rentang CVE "
-                  f"({n_pkg} paket)",
+            title=f"No dependency matches a CVE range "
+                  f"({n_pkg} packages)",
             severity="info",
-            description="Tidak ada paket ber-versi eksplisit yang masuk "
-                        "rentang NVD/OSV yang tersedia — BUKAN jaminan "
-                        "bebas CVE (indeks bisa belum memuat paket ini; "
-                        "lihat meta unmapped).",
+            description="No explicitly versioned package falls into "
+                        "the available NVD/OSV ranges — NOT a guarantee "
+                        "of being CVE-free (the index may not cover this package yet; "
+                        "see meta unmapped).",
             target_url=None,
             evidence_kind="file-manifest", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN", "safety_class": "read-only"}))
+            extra={"category": "CLEAR", "safety_class": "read-only"}))
     return rows, meta
 
 
@@ -760,18 +760,18 @@ def main() -> int:
     ap.add_argument("--nvd", default=str(NVD_RANGES_PATH))
     grp = ap.add_mutually_exclusive_group()
     grp.add_argument("--osv", action="store_true",
-                     help="paksa query OSV.dev live (cache TTL)")
+                     help="force a live OSV.dev query (TTL cache)")
     grp.add_argument("--offline", action="store_true",
-                     help="paksa offline (abaikan config)")
+                     help="force offline (ignore config)")
     ap.add_argument("--cache-dir", default=str(ROOT / "cache" / "osv"))
     ap.add_argument("--cache-ttl-hours", type=float, default=None,
-                    help="override TTL cache OSV (jam)")
+                    help="override the OSV cache TTL (hours)")
     ap.add_argument("--out", default="findings/dependency-cve.json")
     args = ap.parse_args()
 
     p = Path(args.file)
     if not p.exists():
-        print(f"dependency-cve: file tidak ada: {p} (exit 2, "
+        print(f"dependency-cve: file not found: {p} (exit 2, "
               "fail-closed)", file=sys.stderr)
         return 2
     cfg = load_config()
@@ -794,11 +794,11 @@ def main() -> int:
         elif fmt == "spdx":
             deps = parse_spdx(json.loads(text))
         else:
-            print(f"dependency-cve: format tidak dikenal: {fmt} "
+            print(f"dependency-cve: unknown format: {fmt} "
                   "(exit 2)", file=sys.stderr)
             return 2
     except Exception as exc:  # noqa: BLE001
-        print(f"dependency-cve: input tidak terurai ({fmt}): {exc} "
+        print(f"dependency-cve: input unparsable ({fmt}): {exc} "
               "(exit 2)", file=sys.stderr)
         return 2
 
@@ -810,11 +810,11 @@ def main() -> int:
     if intel_meta.get("error"):
         rows.insert(0, make_finding(
             tool="dependency-cve",
-            title="Intel NVD ranges tidak tersedia — audit offline "
-                  "dilewati",
+            title="NVD ranges intel unavailable — offline audit "
+                  "skipped",
             severity="medium",
-            description=f"{intel_meta['error']}. Tanpa indeks rentang, "
-                        "audit offline tidak boleh mengklaim apa pun "
+            description=f"{intel_meta['error']}. Without a range index, "
+                        "the offline audit must not claim anything "
                         "(fail-closed).",
             recommendation="python tools/intel_sync.py --components "
                            "nvd-ranges",
@@ -829,7 +829,7 @@ def main() -> int:
         "intel": intel_meta,
         "requests": meta.get("osv_queries", 0),
     })
-    print(f"dependency-cve: format={fmt} paket={meta['packages']} "
+    print(f"dependency-cve: format={fmt} packages={meta['packages']} "
           f"match={meta['matches']} unmapped={meta['unmapped']} "
           f"osv={meta['osv_hits']} -> {args.out}")
     return 0

@@ -1,17 +1,19 @@
-"""[SAFETY: bounded-requests] magento-surface — deteksi Adobe Commerce /
-Magento dari target URL (F66d; latar Black October 2026: CVE-2026-48356
-arbitrary file upload -> RCE, masuk CISA KEV 2026-10-27; headline
-kampanye 'PolyShell' — detail body belum terverifikasi penuh, jadi
-skill ini HANYA inventaris + fakta versi, TANPA klaim rentan).
+"""[SAFETY: bounded-requests] magento-surface — detect Adobe Commerce /
+Magento from a target URL (F66d; background Black October 2026:
+CVE-2026-48356 arbitrary file upload -> RCE, added to CISA KEV
+2026-10-27; headline campaign 'PolyShell' — body details are not fully
+verified, so this skill does inventory + version facts ONLY, with NO
+vulnerability claim).
 
-Bounded MAKS 3 GET: /magento_version (endpoint publik resmi),
-/customer/account/login/, /downloader/. Signature ketat: regex
-Magento/X.Y.Z untuk versi; token 'magento' word-boundary pada halaman
-login/downloader. Versi eksplisit = fakta cve-matcher + watchlist
-(token magento) — lead product-level, verifikasi manual wajib.
+Bounded, AT MOST 3 GETs: /magento_version (the official public
+endpoint), /customer/account/login/, /downloader/. Strict signature:
+the regex Magento/X.Y.Z for the version; a word-boundary 'magento'
+token on the login/downloader pages. An explicit version is a fact for
+cve-matcher + the watchlist (magento token) — a product-level lead,
+manual verification required.
 
-Zero-FP: halaman generik tanpa token 'magento' tidak dihitung. Tanpa
-marker = AMAN. Semua probe gagal jaringan = TANPA klaim AMAN.
+Zero-FP: a generic page without a 'magento' token does not count. No
+marker = CLEAR. All probes failing on the network = NO CLEAR claim.
 """
 from __future__ import annotations
 
@@ -31,9 +33,9 @@ PROBES = ("/magento_version", "/customer/account/login/", "/downloader/")
 _RE_VER = re.compile(r"Magento/(\d+\.\d+(?:\.\d+)?)", re.I)
 _RE_TOKEN = re.compile(r"\bmagento\b", re.I)
 _CVE_NOTE = ("Black October 2026: CVE-2026-48356 (arbitrary file "
-             "upload -> RCE) masuk CISA KEV 2026-10-27 — entri KEV tidak "
-             "membawa version-range; lead product-level, verifikasi "
-             "paparan versi manual wajib.")
+             "upload -> RCE) added to CISA KEV 2026-10-27 — the KEV entry "
+             "carries no version range; product-level lead, manual "
+             "verification of the exposed version required.")
 
 
 def _get(base: str, path: str):
@@ -61,7 +63,7 @@ def _hget(headers: dict, name: str) -> str:
 
 
 def audit(url: str) -> tuple[list[dict], dict]:
-    """Murni(ish): maks 3 GET -> (rows, meta) kontrak."""
+    """Mostly pure: at most 3 GETs -> the (rows, meta) contract."""
     base = url.rstrip("/")
     if base and not base.startswith(("http://", "https://")):
         base = "https://" + base
@@ -90,19 +92,20 @@ def audit(url: str) -> tuple[list[dict], dict]:
 
     if detected:
         paths = ", ".join(p["path"] for p in detected)
-        ver_s = (f" versi eksplisit: {', '.join(sorted(set(versions)))}"
+        ver_s = (f" explicit version: {', '.join(sorted(set(versions)))}"
                  if versions else
-                 " versi TIDAK eksplisit (verifikasi manual)")
+                 " version NOT explicit (verify manually)")
         rows.append(make_finding(
             tool="magento-surface",
-            title=f"Adobe Commerce/Magento terdeteksi di {base} "
+            title=f"Adobe Commerce/Magento detected on {base} "
                   f"({paths})",
             severity="medium",
-            description=f"Token/halaman Magento eksplisit pada {paths}."
+            description=f"Explicit Magento token/page on {paths}."
                         f"{ver_s}. {_CVE_NOTE}",
-            recommendation="Verifikasi versi vs patch Adobe Commerce "
-                           "(CPU Okt 2026); pastikan /magento_version "
-                           "dan /downloader tidak terekspos publik.",
+            recommendation="Verify the version against the Adobe Commerce "
+                           "patches (Oct 2026 CPU); make sure "
+                           "/magento_version and /downloader are not "
+                           "publicly exposed.",
             cwe=None, target_url=base,
             request=f"GET {'/'.join(p['path'] for p in detected)}",
             response="marker magento" + (f" {versions[0]}"
@@ -118,14 +121,14 @@ def audit(url: str) -> tuple[list[dict], dict]:
         if versions:
             rows.append(make_finding(
                 tool="magento-surface",
-                title=f"Versi Magento ter-expose via /magento_version "
-                      f"di {base} ({versions[0]})",
+                title=f"Magento version exposed via /magento_version "
+                      f"on {base} ({versions[0]})",
                 severity="low",
-                description=f"Magento/{versions[0]} terlihat pada "
-                            "endpoint publik — memudahkan pencocokan "
-                            "advisory (lead, bukan klaim rentan).",
-                recommendation="Batasi akses /magento_version bila "
-                               "memungkinkan; tetap update patch.",
+                description=f"Magento/{versions[0]} visible on a public "
+                            "endpoint — it makes advisory matching easy "
+                            "(lead, not a vulnerability claim).",
+                recommendation="Restrict access to /magento_version where "
+                               "possible; keep patching.",
                 cwe="CWE-200", target_url=base + "/magento_version",
                 request="GET /magento_version -> 200",
                 response=f"Magento/{versions[0]}"[:150],
@@ -137,29 +140,29 @@ def audit(url: str) -> tuple[list[dict], dict]:
     elif not responded:
         rows.append(make_finding(
             tool="magento-surface",
-            title=f"Gagal jaringan pada {base} — tanpa klaim AMAN",
+            title=f"Network failure on {base} — no CLEAR claim",
             severity="info",
-            description=f"{MAX_GETS} GET ke {', '.join(PROBES)} semua "
-                        "gagal jaringan; kegagalan koneksi BUKAN bukti "
-                        "tidak-ada-instance (fail-closed).",
+            description=f"All {MAX_GETS} GETs to {', '.join(PROBES)} "
+                        "failed on the network; a connection failure is "
+                        "NOT evidence of no instance (fail-closed).",
             target_url=base,
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN", "safety_class":
+            extra={"category": "CLEAR", "safety_class":
                    "bounded-requests", "network_error": True}))
     else:
         rows.append(make_finding(
             tool="magento-surface",
-            title=f"Tidak ada marker yang dicari pada {base} "
-                  f"({len(probes)} GET)",
+            title=f"No searched-for marker on {base} "
+                  f"({len(probes)} GETs)",
             severity="info",
-            description="Tidak ada token 'magento' word-boundary / "
-                        "Magento/X.Y.Z pada 3 probe — AMAN/inventaris, "
-                        "signature ketat.",
+            description="No word-boundary 'magento' token / "
+                        "Magento/X.Y.Z across the 3 probes — "
+                        "CLEAR/inventory, strict signature.",
             target_url=base,
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN", "safety_class":
+            extra={"category": "CLEAR", "safety_class":
                    "bounded-requests"}))
 
     meta = {"url": base, "requests": len(probes),

@@ -81,7 +81,7 @@ class TestFpEmail(unittest.TestCase):
             rows, _gets = ess.audit(self.SUB, mta_sts=False)
         dmarc = [r for r in rows if r["title"].startswith("No DMARC")]
         self.assertEqual(dmarc[0]["severity"], "info")
-        self.assertEqual(dmarc[0]["category"], "AMAN")
+        self.assertEqual(dmarc[0]["category"], "CLEAR")
 
     def test_fp3_dmarc_cname_node_not_no_dmarc(self):
         with patch.object(ess, "doh", mock_doh({
@@ -213,7 +213,7 @@ class TestFpIntelSync(unittest.TestCase):
             doc = json.loads(out.read_text(encoding="utf-8"))
             self.assertTrue(doc["ok"])
             self.assertEqual(doc["findings"][0]["verdict"], 0)
-            self.assertIn("dilewati", doc["findings"][0]["title"])
+            self.assertIn("skipped", doc["findings"][0]["title"])
         finally:
             isl.INTEL, isl.MANIFEST = old_intel, old_manifest
             tmp.cleanup()
@@ -290,13 +290,13 @@ class TestFpRedirect(unittest.TestCase):
         self.assertFalse(any("LOOP" in r["title"] for r in rows))
         self.assertTrue(any("truncated" in r["title"] for r in rows))
 
-    def test_fp12_no_redirect_is_aman(self):
+    def test_fp12_no_redirect_is_clear(self):
         res = {"hops": [{"hop": 0, "url": "http://lab.id/", "status": 200, "location": None}], "final": "http://lab.id/", "loop": False, "truncated": False}
         rows, _ = rch.audit("http://lab.id/", res)
         self.assertTrue(any("No redirects" in r["title"] for r in rows))
         for r in rows:
             if "No redirects" in r["title"]:
-                self.assertEqual(r["category"], "AMAN")
+                self.assertEqual(r["category"], "CLEAR")
                 self.assertEqual(r["verdict"], 0)
 
 
@@ -318,7 +318,7 @@ class TestFpRdap(unittest.TestCase):
         doc = {"events": [{"eventAction": "expiration", "eventDate": iso}], "status": ["client transferProhibited"], "nameservers": [{"ldhName": "ns1.example.id"}]}
         rows, _ = rd.audit("example.id", doc)
         # harus ada AMAN transfer-locked + SURFACE inventory
-        self.assertTrue(any(r["category"] == "AMAN" for r in rows))
+        self.assertTrue(any(r["category"] == "CLEAR" for r in rows))
         self.assertTrue(any(r["category"] == "SURFACE" for r in rows))
 
 

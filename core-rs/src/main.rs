@@ -1,12 +1,12 @@
-//! SecAI core CLI (working title) — engine runner + kontrak findings.
+//! SecAI core CLI (working title) — engine runner + findings contract.
 //!
-//! Perintah:
-//!   secai validate <file.json>            — validasi findings.json vs kontrak
-//!   secai run --out <file> <skill...>     — jalankan skill (subproses),
-//!     placeholder @OUT@ di argv diganti path output absolut
-//!   secai info                            — kontrak ringkas + versi
+//! Commands:
+//!   secai validate <file.json>            — validate findings.json vs contract
+//!   secai run --out <file> <skill...>     — run a skill (subprocess); the
+//!     @OUT@ placeholder in argv is replaced with the absolute output path
+//!   secai info                            — contract summary + version
 //!
-//! Fail-closed: exit != 0 kalau kontrak dilanggar.
+//! Fail-closed: exit != 0 when the contract is violated.
 
 mod contract;
 mod fao;
@@ -46,9 +46,9 @@ fn main() {
 fn cmd_merge(args: &[String]) {
     let mut out: Option<PathBuf> = None;
     let mut inputs: Vec<PathBuf> = Vec::new();
-    // Dedup lintas-mode: run tier0 + lab pada target sama menghasilkan
-    // baris id identik — tanpa dedup, gabungan dobel menyesatkan triage.
-    // Opt-in agar perilaku lama tidak berubah diam-diam (sama seperti
+    // Cross-mode dedup: a tier0 + lab run on the same target produces
+    // rows with identical ids — without dedup the doubled merge misleads
+    // triage. Opt-in so old behaviour does not change silently (same as
     // tools/merge_findings.py --dedup-id).
     let mut dedup_id = false;
     let mut i = 0;
@@ -101,7 +101,7 @@ fn cmd_merge(args: &[String]) {
     }
     let dedup_dropped = if dedup_id {
         let dropped = fao::dedup_by_id(&mut findings);
-        println!("dedup-id: {} duplikat dibuang (baris pertama dipertahankan)", dropped);
+        println!("dedup-id: {} duplicates dropped (first row kept)", dropped);
         Some(dropped)
     } else {
         None
@@ -111,22 +111,22 @@ fn cmd_merge(args: &[String]) {
         exit(1);
     }
     let note = dedup_dropped
-        .map(|n| format!(" (dedup: {n} duplikat dibuang)"))
+        .map(|n| format!(" (dedup: {n} duplicates dropped)"))
         .unwrap_or_default();
     println!("merged: {} findings{note} -> {}", findings.len(), out.display());
 }
 
-/// F23 — delegasi `secai nightrun` ke tools/nightrun.py (orchestrator
-/// Python: config + budget per target + drift by ID + weekly + PDF).
-/// Logika orchestrator tinggal di satu tempat (Python, teruji); binari
-/// Rust hanya titik masuk CLI. Fail-closed: script tidak ada / python
-/// tidak bisa di-spawn = exit 1 dengan pesan jelas.
+/// F23 — delegate `secai nightrun` to tools/nightrun.py (the Python
+/// orchestrator: config + per-target budget + drift by ID + weekly +
+/// PDF). The orchestrator logic lives in one place (Python, tested); the
+/// Rust binary is only the CLI entry point. Fail-closed: a missing
+/// script / python that cannot be spawned = exit 1 with a clear message.
 fn cmd_nightrun(args: &[String]) {
     let python = std::env::var("SECAI_PYTHON").unwrap_or_else(|_| "python".into());
     let script = PathBuf::from("tools").join("nightrun.py");
     if !script.exists() {
         eprintln!(
-            "ERROR: {} tidak ditemukan — jalankan dari root repo (fail-closed)",
+            "ERROR: {} not found — run from the repo root (fail-closed)",
             script.display()
         );
         exit(1);
@@ -136,7 +136,7 @@ fn cmd_nightrun(args: &[String]) {
         .args(args)
         .status()
         .unwrap_or_else(|e| {
-            eprintln!("ERROR: tidak bisa spawn '{python}': {e} — set env SECAI_PYTHON");
+            eprintln!("ERROR: cannot spawn '{python}': {e} — set env SECAI_PYTHON");
             exit(1);
         });
     exit(status.code().unwrap_or(1));
@@ -200,8 +200,8 @@ fn cmd_serve(args: &[String]) {
     }
 }
 
-/// F12 — antrikan rencana scan ke worker (NATS JetStream) tanpa
-/// menjalankan skill di mesin ini. Satu job per skill terpilih.
+/// F12 — queue a scan plan to the workers (NATS JetStream) without
+/// running any skill on this machine. One job per selected skill.
 fn cmd_queue(args: &[String]) {
     let mut url = "nats://127.0.0.1:4222".to_string();
     let mut subject = "scans.q".to_string();
@@ -235,7 +235,7 @@ fn cmd_queue(args: &[String]) {
             "--max-requests" => {
                 match args.get(i+1).and_then(|v| v.parse::<usize>().ok()) {
                     Some(n) if n > 0 => { p.max_requests = n; i += 2; }
-                    _ => { eprintln!("--max-requests butuh integer >= 1 — fail-closed"); exit(2); }
+                    _ => { eprintln!("--max-requests needs an integer >= 1 — fail-closed"); exit(2); }
                 }
             }
             other => { eprintln!("unknown flag: {other}"); exit(2); }
@@ -251,7 +251,7 @@ fn cmd_queue(args: &[String]) {
     };
     let selected = orchestrator::select_skills(&reg, &p, &allowed);
     if selected.is_empty() {
-        eprintln!("ERROR: tidak ada skill yang cocok — fail-closed");
+        eprintln!("ERROR: no matching skill — fail-closed");
         exit(1);
     }
     let count = selected.len();
@@ -292,10 +292,10 @@ fn cmd_queue(args: &[String]) {
             }
         }
     });
-    println!("{count} job diantrikan ke {url} ({subject})");
+    println!("{count} job(s) queued to {url} ({subject})");
 }
 
-/// F12 — export findings.json ke format GRC (CSV) atau JSON rapi.
+/// F12 — export findings.json to a GRC format (CSV) or pretty JSON.
 fn cmd_export(args: &[String]) {
     let mut findings_path: Option<PathBuf> = None;
     let mut format = "csv".to_string();
@@ -312,7 +312,7 @@ fn cmd_export(args: &[String]) {
     let fp = findings_path.unwrap_or_else(|| { eprintln!("usage: secai export --findings <f.json> --format csv|json --out <file>"); exit(2); });
     let raw = std::fs::read_to_string(&fp).unwrap_or_else(|e| { eprintln!("ERROR: {e}"); exit(1); });
     let doc: contract::FindingsDoc = serde_json::from_str(&raw)
-        .unwrap_or_else(|e| { eprintln!("ERROR: bukan findings.json: {e}"); exit(1); });
+        .unwrap_or_else(|e| { eprintln!("ERROR: not a findings.json: {e}"); exit(1); });
     let out = out.unwrap_or_else(|| fp.with_extension(match format.as_str() { "csv" => "csv", _ => "export.json" }));
     if format == "csv" {
         let mut rows = Vec::new();
@@ -342,11 +342,11 @@ fn cmd_export(args: &[String]) {
 
 fn cmd_info() {
     println!(
-        "secai core 0.1.0 — findings contract satu pintu
+        "secai core 0.1.0 — single-door findings contract
 verdict ladder: 0 OBSERVED, 1 SUSPECTED, 2 REPRODUCED, 3 DETERMINISTICALLY_VERIFIED,
                 4 IMPACT_VERIFIED, 5 BLIND_VALIDATED, -1 REJECTED
-min report level: {MIN_REPORT_LEVEL} (di bawahnya = LEAD)
-perintah: validate <file> | run --out <file> <skill...> | merge --out <file> [--dedup-id] <input...> |
+min report level: {MIN_REPORT_LEVEL} (below that = LEAD)
+commands: validate <file> | run --out <file> <skill...> | merge --out <file> [--dedup-id] <input...> |
           worker --nats <url> --subject <subj> | serve --dir <dir> --port <p> [--token <t>] |
           scan --domain <d> [--target <u>] [--mode tier0|lab] [--evidence <f>] [--report] |
           nightrun --config <f> [--out <dir>] [--no-pdf] [--dry-run] | info"
@@ -363,7 +363,7 @@ fn cmd_validate(path: Option<&String>) {
     };
     match runner::validate_file(&p) {
         Ok((n, errs)) if errs.is_empty() => {
-            println!("OK: {n} findings valid terhadap kontrak ({p:?})");
+            println!("OK: {n} findings valid against the contract ({p:?})");
         }
         Ok((_, errs)) => {
             for e in &errs {
@@ -379,10 +379,11 @@ fn cmd_validate(path: Option<&String>) {
 }
 
 fn cmd_run(args: &[String]) {
-    // Parser: flag secai hanya SEBELUM `--` (atau sebelum token pertama
-    // perintah skill). Semua setelahnya verbatim milik skill — flag skill
-    // (mis. --out @OUT@) TIDAK boleh diinterpretasi ulang (bug #1: arm
-    // "--out" tanpa guard menelan flag skill dan mengosongkan output).
+    // Parser: secai flags only BEFORE `--` (or before the first token of
+    // the skill command). Everything after it belongs verbatim to the
+    // skill — a skill flag (e.g. --out @OUT@) MUST NOT be reinterpreted
+    // (bug #1: the "--out" arm without a guard swallowed the skill flag
+    // and emptied the output).
     let mut out: Option<PathBuf> = None;
     let mut net_budget: Option<usize> = None;
     let mut net_scope: Option<PathBuf> = None;
@@ -396,17 +397,17 @@ fn cmd_run(args: &[String]) {
                 i += 2;
             }
             "--net-scope" => {
-                // Fase 2-C: file scope JSON (domains/ips/cidrs) —
-                // default-deny + pin-IP anti-rebinding di sisi skill.
+                // Phase 2-C: JSON scope file (domains/ips/cidrs) —
+                // default-deny + IP pinning (anti-rebinding) skill-side.
                 net_scope = Some(PathBuf::from(
                     args.get(i + 1).map(String::as_str).unwrap_or_default(),
                 ));
                 i += 2;
             }
             "--net-budget" => {
-                // Fase 2-B lanjutan: aktifkan net-guard untuk run ini —
-                // env diinjeksi, audit diverifikasi (hard-fail tanpa
-                // bukti guard). Tanpa flag = perilaku lama (tanpa guard).
+                // Phase 2-B continued: enable net-guard for this run —
+                // env injected, audit verified (hard-fail without guard
+                // evidence). Without the flag = old behaviour (no guard).
                 match args.get(i + 1).and_then(|s| s.parse::<usize>().ok())
                 {
                     Some(n) => net_budget = Some(n),
@@ -427,12 +428,12 @@ fn cmd_run(args: &[String]) {
                 eprintln!("unknown flag: {s}");
                 exit(2);
             }
-            _ => break, // token pertama perintah skill
+            _ => break, // first token of the skill command
         }
     }
     let skill: Vec<String> = args[i.min(args.len())..].to_vec();
     let out = out.unwrap_or_else(|| {
-        eprintln!("usage: secai run [--net-budget N] [--net-scope FILE] --out <file> <skill...> (pakai @OUT@ placeholder)");
+        eprintln!("usage: secai run [--net-budget N] [--net-scope FILE] --out <file> <skill...> (use the @OUT@ placeholder)");
         exit(2);
     });
     if skill.is_empty() {

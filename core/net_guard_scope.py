@@ -1,22 +1,22 @@
-"""Scope-check + pin-IP anti-rebinding untuk net_guard (Fase 2-C).
+"""Scope check + anti-rebinding IP pinning for net_guard (Phase 2-C).
 
-Desain (docs/CONTROLLED-NETWORK.md §6):
+Design (docs/CONTROLLED-NETWORK.md §6):
   - scope file JSON: {"domains": [...], "ips": [...], "cidrs": [...]}
-    milik runner; env SECAI_NET_SCOPE_FILE menunjuk ke file itu.
-  - TANPA env/file -> perilaku lama (hanya budget) — kompatibel penuh.
-  - scope AKTIF -> default-DENY: koneksi hanya ke host yang cocok
-    (domain exact/suffix, IP literal, CIDR), dan pengecekan TERJADI
-    SEBELUM resolve — DNS untuk host di luar scope tidak pernah dikirim.
-  - anti-rebinding: hostname yang lolos scope di-resolve SEKALI via
-    getaddrinfo, hasilnya diverifikasi ulang terhadap scope (untuk
-    mode IP/CIDR), lalu koneksi DIBUAT KE SOCKADDR TERSEBUT (pin) —
-    library HTTP tidak pernah me-resolve ulang di titik connect().
-  - fail-closed: env scope diset tapi file hilang/korup = deny-all
-    (semua koneksi ditolak, baris audit scope-deny tercatat).
+    owned by the runner; env SECAI_NET_SCOPE_FILE points at that file.
+  - NO env/file -> the old behaviour (budget only) — fully compatible.
+  - scope ACTIVE -> default-DENY: connections only to matching hosts
+    (exact/suffix domain, IP literal, CIDR), and the check HAPPENS
+    BEFORE resolution — DNS for hosts outside the scope is never sent.
+  - anti-rebinding: a hostname that passes the scope is resolved ONCE via
+    getaddrinfo, the result is re-verified against the scope (for
+    IP/CIDR mode), then the connection is MADE TO THAT SOCKADDR (pin) —
+    the HTTP library never re-resolves at connect().
+  - fail-closed: scope env set but the file is missing/corrupt = deny-all
+    (every connection rejected, a scope-deny audit line recorded).
 
-Batas jujur: guard kesalahan proses sendiri (bukan sandbox adversarial),
-sama seperti budget. Resolver sistem dipanggil langsung oleh modul ini
-(UDP DNS tidak melewati socket yang di-patch — tidak dihitung budget).
+Honest limit: guards the process's own mistakes (not an adversarial sandbox),
+same as the budget. The system resolver is called directly by this module
+(UDP DNS does not go through the patched socket — not counted against the budget).
 """
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ SCOPE_ENV = "SECAI_NET_SCOPE_FILE"
 
 
 class Scope:
-    """Scope ter-load. deny_all = kontrak rusak (fail-closed)."""
+    """Loaded scope. deny_all = broken contract (fail-closed)."""
 
     def __init__(self, domains: list[str], ips: list[str],
                  nets: list[ipaddress.IPv4Network | ipaddress.IPv6Network],
@@ -63,7 +63,7 @@ class Scope:
         if self.deny_all:
             return False
         if not self.ips and not self.nets:
-            return True  # scope berbasis domain: IP hasil resolve bebas
+            return True  # domain-based scope: resolved IPs are free
         host = sockaddr[0] if isinstance(sockaddr, tuple) else str(sockaddr)
         return self.host_allowed(host)
 
@@ -77,7 +77,7 @@ def _is_ip(text: str) -> bool:
 
 
 def load_scope(scope_file: str | Path) -> Scope:
-    """Load scope file; file hilang/korup = Scope.deny_all (fail-closed)."""
+    """Load the scope file; missing/corrupt file = Scope.deny_all (fail-closed)."""
     try:
         doc = json.loads(Path(scope_file).read_text(encoding="utf-8"))
         domains = [str(d).lower() for d in doc.get("domains", [])]
@@ -90,12 +90,12 @@ def load_scope(scope_file: str | Path) -> Scope:
 
 
 def resolve_pin(host: str, port: int, scope: Scope) -> tuple | None:
-    """Resolve SEKALI + verifikasi scope + kembalikan sockaddr terpilih.
+    """Resolve ONCE + verify the scope + return the chosen sockaddr.
 
-    None = ditolak (host di luar scope, atau tidak ada hasil in-scope).
-    Ini inti anti-rebinding: pemanggil (net_guard) connect KE SOCKADDR
-    hasil resolve ini — bukan ke hostname — sehingga resolve kedua oleh
-    library HTTP tidak terjadi.
+    None = rejected (host outside the scope, or no in-scope result).
+    This is the core of anti-rebinding: the caller (net_guard) connects TO THE SOCKADDR
+    from this resolution — not to the hostname — so a second resolution by the
+    HTTP library does not happen.
     """
     if _is_ip(host):
         return (host, port) if scope.host_allowed(host) else None
@@ -112,7 +112,7 @@ def resolve_pin(host: str, port: int, scope: Scope) -> tuple | None:
 
 
 def udp_pin(host: str, port: int, scope: Scope) -> tuple | None:
-    """Sama seperti resolve_pin untuk SOCK_DGRAM (sendto)."""
+    """Same as resolve_pin for SOCK_DGRAM (sendto)."""
     if _is_ip(host):
         return (host, port) if scope.host_allowed(host) else None
     if not scope.host_allowed(host):

@@ -1,46 +1,46 @@
-"""[GATE] Verify gate — klaim butuh bukti FRESH sebelum boleh diucapkan.
+"""[GATE] Verify gate — claims need FRESH evidence before they may be stated.
 
-Fail-closed tegas:
-  - gate tanpa definisi cek            -> BLOCKED (bukan VERIFIED)
-  - satu cek saja gagal                -> BLOCKED
-  - bukti artefak lebih tua dari run   -> BLOCKED (bukti basi = bukan bukti)
-  - perintah timeout                   -> BLOCKED
-Output machine-readable (evidence JSON) + verdict; exit 0 hanya bila
-VERIFIED (konvensi repo: 2 = input tidak valid).
+Strict fail-closed:
+  - a gate without check definitions    -> BLOCKED (not VERIFIED)
+  - a single failing check              -> BLOCKED
+  - artefact evidence older than the run -> BLOCKED (stale evidence = no evidence)
+  - a command timeout                   -> BLOCKED
+Machine-readable output (evidence JSON) + verdict; exit 0 only when
+VERIFIED (repo convention: 2 = invalid input).
 
-Mekanisme gate function (lima langkah, semua wajib):
-  1. IDENTIFY : cek didefinisikan eksplisit di gate file (JSON), bukan
-     di kepala — daftar perintah yang MEMBUKTIKAN klaim.
-  2. RUN      : SETIAP perintah dieksekusi FRESH saat gate jalan
-     (output lama tidak pernah dipercaya).
-  3. READ     : exit code + stdout/stderr ditangkap utuh.
-  4. VERIFY   : expect_exit cocok + expect_regex (opsional) ada di
-     output + artefak bukti (opsional) ada & fresh (mtime >= mulai run).
-  5. ONLY THEN: verdict VERIFIED + stempel waktu; selain itu BLOCKED
-     dengan daftar penyebab.
+Gate function mechanism (five steps, all mandatory):
+  1. IDENTIFY : checks are defined explicitly in the gate file (JSON), not
+     in someone's head — a list of commands that PROVE the claim.
+  2. RUN      : EVERY command is executed FRESH when the gate runs
+     (old output is never trusted).
+  3. READ     : exit code + stdout/stderr are captured in full.
+  4. VERIFY   : expect_exit matches + expect_regex (optional) is in the
+     output + evidence artefacts (optional) exist & are fresh (mtime >= run start).
+  5. ONLY THEN: verdict VERIFIED + a timestamp; otherwise BLOCKED
+     with a list of causes.
 
 Format gate file (JSON):
   {
-    "claim": "suite secai hijau untuk PR ini",
+    "claim": "secai suite green for this PR",
     "checks": [
       {
-        "name": "unittest inti",
+        "name": "core unittest",
         "cmd": ["python", "-m", "pytest", "tests/test_f25_exploit.py", "-q"],
-        "expect_exit": 0,                      // opsional, default 0
-        "expect_regex": "[0-9]+ passed",        // opsional
-        "artifacts": ["build/output.bin"],      // opsional, harus fresh
-        "timeout_sec": 300                      // opsional, default 300
+        "expect_exit": 0,                      // optional, default 0
+        "expect_regex": "[0-9]+ passed",        // optional
+        "artifacts": ["build/output.bin"],      // optional, must be fresh
+        "timeout_sec": 300                      // optional, default 300
       }
     ]
   }
-  cmd: list argv (disarankan, tanpa shell) ATAU string (di-shlex.split,
-  tanpa shell). Path Windows pakai forward slash (python menerimanya).
+  cmd: an argv list (recommended, no shell) OR a string (shlex.split,
+  no shell). Windows paths use forward slashes (python accepts them).
 
-Pemakaian:
+Usage:
   python tools/verify_gate.py --gate gate.json --out gate-evidence.json
   python tools/verify_gate.py --claim "x" --cmd "python -m pytest -q" \
       --expect-regex "[0-9]+ passed"
-  (mode `gate` di secai.py meneruskan ke sini.)
+  (the `gate` mode in secai.py forwards here.)
 """
 from __future__ import annotations
 
@@ -59,30 +59,30 @@ VERDICT_BLOCKED = "BLOCKED"
 
 
 def _as_argv(cmd: "str | list[str]") -> list[str]:
-    """Normalisasi cmd ke argv list; string di-shlex.split (tanpa shell)."""
+    """Normalise cmd to an argv list; strings are shlex.split (no shell)."""
     if isinstance(cmd, list):
         if not cmd or not all(isinstance(x, str) for x in cmd):
-            raise ValueError("cmd list harus berisi string dan tidak kosong")
+            raise ValueError("a cmd list must contain strings and not be empty")
         return list(cmd)
     if isinstance(cmd, str) and cmd.strip():
         parts = shlex.split(cmd)
         if not parts:
-            raise ValueError("cmd string kosong setelah parsing")
+            raise ValueError("cmd string empty after parsing")
         return parts
-    raise ValueError("cmd wajib list argv atau string tidak kosong")
+    raise ValueError("cmd must be an argv list or a non-empty string")
 
 
 def _read_check(check: dict) -> dict:
-    """Validasi satu cek; lempar ValueError dengan pesan jelas."""
+    """Validate one check; raises ValueError with a clear message."""
     if not isinstance(check, dict):
-        raise ValueError("setiap cek harus objek")
+        raise ValueError("every check must be an object")
     name = check.get("name")
     if not isinstance(name, str) or not name.strip():
-        raise ValueError("cek tanpa 'name'")
-    # idempotent: cek mentah punya 'cmd', hasil normalisasi punya 'argv'
+        raise ValueError("check without a 'name'")
+    # idempotent: raw checks have 'cmd', normalised ones have 'argv'
     raw_cmd = check.get("cmd", check.get("argv"))
     if raw_cmd is None:
-        raise ValueError(f"cek '{name}' tanpa 'cmd'")
+        raise ValueError(f"check '{name}' without a 'cmd'")
     out = {
         "name": name,
         "argv": _as_argv(raw_cmd),
@@ -92,57 +92,57 @@ def _read_check(check: dict) -> dict:
         "timeout_sec": float(check.get("timeout_sec", DEFAULT_TIMEOUT_SEC)),
     }
     if out["timeout_sec"] <= 0:
-        raise ValueError(f"cek '{name}': timeout_sec harus > 0")
+        raise ValueError(f"check '{name}': timeout_sec must be > 0")
     if out["expect_regex"] is not None:
         try:
             re.compile(out["expect_regex"])
         except re.error as exc:
-            raise ValueError(f"cek '{name}': regex tidak valid: {exc}")
+            raise ValueError(f"check '{name}': invalid regex: {exc}")
     return out
 
 
 def load_gate(path: str) -> dict:
-    """Baca + validasi gate file. Fail-closed: rusak/kosong = error (exit 2)."""
+    """Read + validate a gate file. Fail-closed: broken/empty = error (exit 2)."""
     p = Path(path)
     if not p.is_file():
-        raise FileNotFoundError(f"gate file tidak ada: {path}")
+        raise FileNotFoundError(f"gate file not found: {path}")
     try:
         data = json.loads(p.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
-        raise ValueError(f"gate file bukan JSON valid: {exc}")
+        raise ValueError(f"gate file is not valid JSON: {exc}")
     if not isinstance(data, dict):
-        raise ValueError("gate file harus objek JSON")
+        raise ValueError("gate file must be a JSON object")
     claim = data.get("claim")
     if not isinstance(claim, str) or not claim.strip():
-        raise ValueError("gate tanpa 'claim' (klaim apa yang dibuktikan?)")
+        raise ValueError("gate without a 'claim' (what claim is being proven?)")
     checks_raw = data.get("checks")
     if not isinstance(checks_raw, list) or not checks_raw:
-        raise ValueError("gate tanpa 'checks' — gate tanpa cek = BLOCKED, "
-                         "bukan VERIFIED (fail-closed)")
+        raise ValueError("gate without 'checks' — a gate without checks = BLOCKED, "
+                         "not VERIFIED (fail-closed)")
     return {"claim": claim, "checks": [_read_check(c) for c in checks_raw]}
 
 
 def _check_artifacts(argv_paths: list[str], run_start: float,
                      cwd: Path) -> "tuple[list[str], list[str]]":
-    """Cek artefak bukti: ada + mtime >= run_start (fresh).
+    """Check evidence artefacts: exist + mtime >= run_start (fresh).
 
-    Return (daftar ok, daftar alasan gagal). Path relatif dievaluasi
-    terhadap cwd gate run.
+    Returns (ok list, failure reasons). Relative paths are evaluated
+    against the gate run's cwd.
     """
     ok, bad = [], []
     for art in argv_paths:
         p = (cwd / art).resolve() if not Path(art).is_absolute() else Path(art)
         if not p.is_file():
-            bad.append(f"artefak bukti tidak ada: {art}")
+            bad.append(f"evidence artefact not found: {art}")
             continue
         try:
             mtime = p.stat().st_mtime
         except OSError as exc:
-            bad.append(f"artefak bukti tak terbaca: {art}: {exc}")
+            bad.append(f"evidence artefact unreadable: {art}: {exc}")
             continue
         if mtime < run_start:
-            ok.append(f"{art} (basi: mtime < mulai run)")  # tetap dicatat
-            bad.append(f"bukti basi: {art} lebih tua dari mulai run "
+            ok.append(f"{art} (stale: mtime < run start)")  # still recorded
+            bad.append(f"stale evidence: {art} is older than the run start "
                        f"(mtime {mtime:.0f} < {run_start:.0f})")
         else:
             ok.append(f"{art} fresh (mtime {mtime:.0f})")
@@ -150,13 +150,13 @@ def _check_artifacts(argv_paths: list[str], run_start: float,
 
 
 def run_gate(gate: dict, now: "float | None" = None) -> dict:
-    """Jalankan semua cek gate. Fail-closed: satu gagal = BLOCKED.
+    """Run all gate checks. Fail-closed: one failure = BLOCKED.
 
-    now: injeksi waktu untuk uji deterministik (None = waktu nyata).
+    now: time injection for deterministic tests (None = real time).
     Return evidence dict machine-readable.
     """
     if not gate.get("checks"):
-        # fail-closed: gate tanpa cek tidak boleh VERIFIED
+        # fail-closed: a gate without checks must not be VERIFIED
         return {
             "schema": "secai.verify-gate/1",
             "verdict": VERDICT_BLOCKED,
@@ -168,10 +168,10 @@ def run_gate(gate: dict, now: "float | None" = None) -> dict:
                 "%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "checks_total": 0, "checks_passed": 0, "results": [],
             "blocked_by": [{"name": "(gate)", "failures":
-                            ["gate tanpa cek — tidak ada bukti apa pun"]}],
+                            ["gate without checks — no evidence at all"]}],
         }
-    # normalisasi idempotent: gate mentah (cmd string/list) atau hasil
-    # load_gate sama-sama diterima — kontrak fail-closed yang sama.
+    # idempotent normalisation: raw gates (cmd string/list) and the
+    # load_gate result are both accepted — the same fail-closed contract.
     checks = [_read_check(c) for c in gate["checks"]]
     started = now if now is not None else time.time()
     started_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(started))
@@ -204,7 +204,7 @@ def run_gate(gate: dict, now: "float | None" = None) -> dict:
         if check["expect_regex"] is not None and not re.search(
                 check["expect_regex"], stdout or stderr or ""):
             failures.append(f"expect_regex '{check['expect_regex']}' "
-                            "tidak ada di output")
+                            "not in the output")
         art_ok, art_bad = [], []
         if check["artifacts"]:
             art_ok, art_bad = _check_artifacts(
@@ -216,7 +216,7 @@ def run_gate(gate: dict, now: "float | None" = None) -> dict:
         entry["status"] = "pass" if not failures else "fail"
         results.append(entry)
         if failures:
-            verdict = VERDICT_BLOCKED  # fail-closed: tidak ada short-circuit
+            verdict = VERDICT_BLOCKED  # fail-closed: no short-circuit
     evidence = {
         "schema": "secai.verify-gate/1",
         "verdict": verdict,
@@ -238,19 +238,19 @@ def run_gate(gate: dict, now: "float | None" = None) -> dict:
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Verify gate — klaim butuh bukti fresh (fail-closed).")
+        description="Verify gate — claims need fresh evidence (fail-closed).")
     src = ap.add_mutually_exclusive_group(required=True)
     src.add_argument("--gate", help="gate file JSON (claim + checks)")
-    src.add_argument("--claim", help="klaim satu baris (mode cepat 1 cek)")
-    ap.add_argument("--cmd", help="perintah verifikasi (mode cepat)")
+    src.add_argument("--claim", help="one-line claim (quick 1-check mode)")
+    ap.add_argument("--cmd", help="verification command (quick mode)")
     ap.add_argument("--expect-exit", type=int, default=0,
-                    help="exit code yang diharapkan (default 0)")
-    ap.add_argument("--expect-regex", help="regex wajib ada di output")
+                    help="expected exit code (default 0)")
+    ap.add_argument("--expect-regex", help="regex that must be in the output")
     ap.add_argument("--artifact", action="append", dest="artifacts",
-                    help="artefak bukti yang harus fresh (bisa berulang)")
+                    help="evidence artefact that must be fresh (repeatable)")
     ap.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT_SEC,
-                    help="timeout per perintah detik (default 300)")
-    ap.add_argument("--out", help="tulis evidence JSON ke file")
+                    help="timeout per command in seconds (default 300)")
+    ap.add_argument("--out", help="write the evidence JSON to a file")
     args = ap.parse_args(argv)
 
     try:
@@ -258,7 +258,7 @@ def main(argv: "list[str] | None" = None) -> int:
             gate = load_gate(args.gate)
         else:
             if not args.cmd:
-                print("--claim butuh --cmd (perintah yang membuktikan)",
+                print("--claim needs --cmd (the command that proves it)",
                       file=sys.stderr)
                 return 2
             gate = {"claim": args.claim, "checks": [_read_check({
@@ -269,7 +269,7 @@ def main(argv: "list[str] | None" = None) -> int:
                 "timeout_sec": args.timeout,
             })]}
     except (ValueError, FileNotFoundError) as exc:
-        print(f"[gate] input tidak valid: {exc}", file=sys.stderr)
+        print(f"[gate] invalid input: {exc}", file=sys.stderr)
         return 2
 
     evidence = run_gate(gate)
@@ -281,11 +281,11 @@ def main(argv: "list[str] | None" = None) -> int:
         print(f"[{mark}] {r['name']} (exit={r['exit_code']}, "
               f"{r['duration_sec']}s)")
         for f in r["failures"]:
-            print(f"       alasan: {f}")
+            print(f"       reason: {f}")
     print(f"[gate] {evidence['verdict']}: {evidence['claim']}")
-    print(f"[gate] cek {evidence['checks_passed']}/"
-          f"{evidence['checks_total']} lulus; bukti"
-          f"{' di ' + args.out if args.out else ' hanya di stdout'}")
+    print(f"[gate] checks {evidence['checks_passed']}/"
+          f"{evidence['checks_total']} passed; evidence"
+          f"{' in ' + args.out if args.out else ' only on stdout'}")
     return 0 if evidence["verdict"] == VERDICT_VERIFIED else 1
 
 

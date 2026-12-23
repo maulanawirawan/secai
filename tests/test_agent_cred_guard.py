@@ -1,5 +1,5 @@
 """test_agent_cred_guard — alat yang membaca login/sesi agent AI lain
-(nol jaringan, fixture sintetis: sumber JS/Python, Procmon CSV, JSONL, strace)."""
+(zero network, fixture sintetis: sumber JS/Python, Procmon CSV, JSONL, strace)."""
 from __future__ import annotations
 
 import json
@@ -88,6 +88,6 @@ def test_errors(tmp_path):
     e = tmp_path / "empty.jsonl"
     e.write_text("\n", encoding="utf-8")
     rc, _, err = _run("--events", str(e))
-    assert rc == 2 and "nol event" in err
+    assert rc == 2 and "zero file access events" in err
     rc, _, err = _run("--code", str(tmp_path), "--owner", "nope=x")
     assert rc == 2

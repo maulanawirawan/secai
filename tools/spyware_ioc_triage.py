@@ -1,60 +1,60 @@
-r"""[SAFETY: read-only] spyware_ioc_triage — cocokkan artefak perangkat
-(riwayat browser, log DNS/proxy, ekspor pesan, file) secara OFFLINE dengan
-indikator spyware tentara bayaran (mercenary spyware) dan infrastruktur
-pengirimnya. TANPA jaringan, tidak mengubah apa pun di sistem.
+r"""[SAFETY: read-only] spyware_ioc_triage — matches device artefacts
+(browser history, DNS/proxy logs, message exports, files) OFFLINE against
+mercenary spyware indicators and their delivery
+infrastructure. NO network, changes nothing on the system.
 
-Ranah (tidak diduplikasi):
-  - Defang/refang IOC tunggal          -> ioc_defang
-  - Audit kualitas bundle STIX         -> stix_bundle_audit
-  - Paket Android (AndroidQF)          -> androidqf_triage
+Scope (not duplicated):
+  - Single IOC defang/refang           -> ioc_defang
+  - STIX bundle quality audit          -> stix_bundle_audit
+  - Android packages (AndroidQF)       -> androidqf_triage
   - Backup iPhone (Manifest.db)        -> ios_backup_triage
-  Alat ini = mesin pencocokan lintas-sumber yang dipakai keduanya.
+  This tool = the cross-source matching engine both of them use.
 
-Input -> mekanisme -> output:
-  - Indikator (--iocs, boleh berulang; default = set bawaan
-    assets/intel/mercenary-iocs.tsv). Format dikenali otomatis:
-      * TSV  : indikator<TAB>tier<TAB>confidence<TAB>sumber
+Input -> mechanism -> output:
+  - Indicators (--iocs, repeatable; default = the built-in set
+    assets/intel/mercenary-iocs.tsv). Formats are recognised automatically:
+      * TSV  : indicator<TAB>tier<TAB>confidence<TAB>source
       * STIX 2.x bundle (pattern [domain-name:value = '...'], url, ipv4,
         file:hashes.'SHA-256', process:name, email-addr)
       * MISP event JSON (Event.Attribute[] + Object[].Attribute[])
-      * teks polos, satu nilai per baris, opsional "tipe:nilai"
-    Nilai ter-defang (hxxp, [.], (.), [:]) di-refang otomatis.
-  - Artefak (--artifact, boleh berulang; file atau direktori):
-      * SQLite Chromium (History: urls, downloads) dan Firefox
-        (places.sqlite: moz_places) — dibuka read-only via salinan
-        sementara, jadi file yang sedang terkunci tetap terbaca.
-      * file teks/JSON/CSV/log (DNS, proxy, ekspor SMS/WhatsApp, dumpsys)
-        dipindai sebagai teks.
-      * --hash-root DIR: SHA-256 setiap file (dibatasi --max-hash-bytes)
-        dibandingkan dgn hash sampel.
-  - Mekanisme: domain = pencocokan batas-label (sub.evil.tld cocok dgn
-    evil.tld, tetapi notevil.tld TIDAK); URL -> host diekstrak; IPv4 /
-    CIDR; hash eksak; nama proses/paket eksak (case-insensitive).
-  - Output: temuan {check, severity, tier, confidence, indicator, type,
-    source, location, evidence, ioc_source} + coverage per jenis artefak
-    + notes. Kegelapan TIDAK pernah dilaporkan "bersih": jenis sumber yang
-    tidak bisa dibaca dicatat sebagai UNKNOWN di coverage.
+      * plain text, one value per line, optional "type:value"
+    Defanged values (hxxp, [.], (.), [:]) are refanged automatically.
+  - Artefacts (--artifact, repeatable; files or directories):
+      * Chromium SQLite (History: urls, downloads) and Firefox
+        (places.sqlite: moz_places) — opened read-only via a temporary
+        copy, so files that are currently locked are still readable.
+      * text/JSON/CSV/log files (DNS, proxy, SMS/WhatsApp exports, dumpsys)
+        are scanned as text.
+      * --hash-root DIR: the SHA-256 of every file (limited by --max-hash-bytes)
+        is compared with sample hashes.
+  - Mechanism: domains = label-boundary matching (sub.evil.tld matches
+    evil.tld, but notevil.tld does NOT); URL -> host extracted; IPv4 /
+    CIDR; exact hashes; exact process/package names (case-insensitive).
+  - Output: findings {check, severity, tier, confidence, indicator, type,
+    source, location, evidence, ioc_source} + coverage per artefact type
+    + notes. Darkness is NEVER reported as "clean": source types that
+    cannot be read are recorded as UNKNOWN in coverage.
 
-Severity (verdict tetap LEAD — infrastruktur iklan/validator bisa
-  terlihat tanpa infeksi):
-  high   : tier sample/cc/candiru (hash sampel, server C2, domain spyware)
+Severity (the verdict stays LEAD — ad/validator infrastructure can be
+  seen without an infection):
+  high   : sample/cc/candiru tiers (sample hashes, C2 servers, spyware domains)
   medium : tier delivery/validator/candiru-ip/reclaimable
-  low    : tier historical/vuln-driver/unknown (butuh verifikasi kebaruan)
+  low    : historical/vuln-driver/unknown tiers (need recency verification)
 
 Fail-closed:
-  - Nol indikator ter-parse -> exit 2.
-  - Nol artefak terbaca -> exit 2 (tidak ada "bersih" tanpa bukti).
-  - SQLite rusak/terenkripsi -> dicatat UNKNOWN di coverage + notes.
+  - Zero parsed indicators -> exit 2.
+  - Zero readable artefacts -> exit 2 (no "clean" without evidence).
+  - Broken/encrypted SQLite -> recorded as UNKNOWN in coverage + notes.
 
-Exit: 0 tanpa temuan >= --fail-on dan coverage lengkap;
-      1 ada temuan >= --fail-on (default medium);
-      3 tanpa temuan tetapi ada sumber UNKNOWN (bukti tidak lengkap);
-      2 error input.
+Exit: 0 no findings >= --fail-on and complete coverage;
+      1 findings >= --fail-on (default medium);
+      3 no findings but some sources UNKNOWN (incomplete evidence);
+      2 input error.
 
-Pemakaian:
+Usage:
   python tools/spyware_ioc_triage.py --artifact ~/browser-copy/History
   python tools/spyware_ioc_triage.py --artifact dns.log --artifact sms.json \
-      --iocs extra.stix.json --hash-root ~/Downloads --out hasil.json
+      --iocs extra.stix.json --hash-root ~/Downloads --out result.json
 """
 from __future__ import annotations
 
@@ -91,7 +91,7 @@ PKG_RE = re.compile(r"^[a-z][a-z0-9_]*(?:\.[a-z0-9_]+){2,}$")
 DOMAIN_RE = re.compile(
     r"^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+"
     r"[a-z][a-z0-9-]{0,62}$")
-# token kandidat host/IP di teks bebas
+# candidate host/IP tokens in free text
 HOSTISH_RE = re.compile(
     r"(?<![A-Za-z0-9_.-])((?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}"
     r"[A-Za-z0-9])?\.)+[A-Za-z][A-Za-z0-9-]{0,62})(?![A-Za-z0-9_-])")
@@ -158,14 +158,14 @@ class IocSet:
         return sum(len(v) for v in self.by_type.values()) + len(self.cidrs)
 
 
-# label pertama nama paket Android/iOS (reverse-DNS): com.x.y, org.x.y, ...
+# first labels of Android/iOS package names (reverse-DNS): com.x.y, org.x.y, ...
 PKG_FIRST_LABELS = frozenset({
     "com", "org", "net", "io", "de", "uk", "fr", "jp", "cn", "ru", "br",
     "kr", "edu", "gov"})
 
 
 def looks_like_package(value: str) -> bool:
-    """com.foo.bar = paket (reverse-DNS), foo.bar.com = domain."""
+    """com.foo.bar = a package (reverse-DNS), foo.bar.com = a domain."""
     if not PKG_RE.match(value):
         return False
     return value.split(".", 1)[0] in PKG_FIRST_LABELS
@@ -349,7 +349,7 @@ def load_iocs(paths: list[Path]) -> tuple[IocSet, list[str]]:
     notes: list[str] = []
     for p in paths:
         if not p.is_file():
-            raise ValueError(f"file indikator tidak ada: {p}")
+            raise ValueError(f"indicator file not found: {p}")
         head = p.read_text(encoding="utf-8", errors="replace")[:4096
                                                                 ].lstrip()
         if head.startswith("{"):
@@ -357,23 +357,23 @@ def load_iocs(paths: list[Path]) -> tuple[IocSet, list[str]]:
                 data = json.loads(p.read_text(encoding="utf-8",
                                               errors="replace"))
             except json.JSONDecodeError as exc:
-                raise ValueError(f"JSON indikator tidak valid: {p}: {exc}"
+                raise ValueError(f"invalid indicator JSON: {p}: {exc}"
                                  ) from exc
             if data.get("type") == "bundle" or "objects" in data:
                 load_stix(data, ioc, p.name)
             elif "Event" in data or "response" in data:
                 load_misp(data, ioc, p.name)
             else:
-                raise ValueError(f"format JSON tidak dikenal: {p}")
+                raise ValueError(f"unknown JSON format: {p}")
         else:
             load_tsv_or_text(p, ioc)
         m = re.search(r"^#\s*as-of:\s*(\d{4}-\d{2}-\d{2})", head, re.M)
         if m:
-            notes.append(f"{p.name}: set indikator dikurasi {m.group(1)}; "
-                         "indikator baru setelah tanggal ini tidak tercakup")
+            notes.append(f"{p.name}: indicator set curated {m.group(1)}; "
+                         "indicators newer than this date are not covered")
     if ioc.skipped:
-        notes.append(f"{ioc.skipped} baris indikator dilewati (bentuk tidak "
-                     "dikenali)")
+        notes.append(f"{ioc.skipped} indicator lines skipped (unrecognised "
+                     "shape)")
     return ioc, notes
 
 
@@ -435,7 +435,7 @@ class Matcher:
             self.domain(host)
 
     def text(self, text: str):
-        """Yield (Indicator, token) untuk setiap kecocokan di teks bebas."""
+        """Yield (Indicator, token) for every match in free text."""
         if self.domains:
             for m in HOSTISH_RE.finditer(text):
                 hit = self.domain(m.group(1))
@@ -490,10 +490,10 @@ class Report:
         self._seen.add(key)
         if len(self.findings) >= MAX_EVIDENCE:
             if len(self.findings) == MAX_EVIDENCE:
-                self.notes.append(f"temuan dibatasi {MAX_EVIDENCE}; sisanya "
-                                  "tidak ditampilkan")
+                self.notes.append(f"findings capped at {MAX_EVIDENCE}; the rest "
+                                  "are not shown")
                 self.findings.append({"check": "truncated", "severity":
-                                      "info", "message": "dibatasi"})
+                                      "info", "message": "capped"})
             return
         self.findings.append({
             "check": check, "severity": severity_for(ind.tier),
@@ -502,8 +502,8 @@ class Report:
             "location": location, "evidence": evidence[:300],
             "ioc_source": ind.source,
             "message": (f"{ind.type} {ind.value} (tier {ind.tier}) "
-                        f"ditemukan di {source}: {location} — LEAD, "
-                        "bukan bukti infeksi; verifikasi waktu & konteks"),
+                        f"found in {source}: {location} — a LEAD, "
+                        "not proof of infection; verify the time & context"),
         })
 
 
@@ -522,13 +522,13 @@ def scan_sqlite(path: Path, m: Matcher, rep: Report, tmpdir: Path) -> bool:
         copy = _copy_sqlite(path, tmpdir)
         con = sqlite3.connect(f"file:{copy}?mode=ro", uri=True)
     except (OSError, sqlite3.Error) as exc:
-        rep.notes.append(f"{path}: tidak bisa dibuka ({exc}) -> UNKNOWN")
+        rep.notes.append(f"{path}: cannot be opened ({exc}) -> UNKNOWN")
         return False
     try:
         tables = {r[0] for r in con.execute(
             "SELECT name FROM sqlite_master WHERE type='table'")}
     except sqlite3.DatabaseError as exc:
-        rep.notes.append(f"{path}: bukan SQLite/terenkripsi ({exc}) -> "
+        rep.notes.append(f"{path}: not SQLite/encrypted ({exc}) -> "
                          "UNKNOWN")
         con.close()
         return False
@@ -546,7 +546,7 @@ def scan_sqlite(path: Path, m: Matcher, rep: Report, tmpdir: Path) -> bool:
         queries.append(("browser-history", "safari history",
                         "SELECT url, '' FROM history_items"))
     if not queries:
-        # SQLite lain (mis. ekspor pesan): pindai semua kolom teks
+        # other SQLite (e.g. message exports): scan all text columns
         for t in sorted(tables):
             if re.fullmatch(r"[A-Za-z0-9_]+", t):
                 queries.append(("sqlite-text", f"table {t}",
@@ -568,14 +568,14 @@ def scan_sqlite(path: Path, m: Matcher, rep: Report, tmpdir: Path) -> bool:
                     for ind, tok in m.text(cell):
                         rep.hit(ind, label, str(path), cell, check)
         except sqlite3.Error as exc:
-            rep.notes.append(f"{path}: query {label} gagal ({exc})")
+            rep.notes.append(f"{path}: query {label} failed ({exc})")
     con.close()
     return ok
 
 
 def scan_text(path: Path, m: Matcher, rep: Report) -> bool:
     if path.stat().st_size > MAX_TEXT_BYTES:
-        rep.notes.append(f"{path}: > {MAX_TEXT_BYTES} B, dilewati -> "
+        rep.notes.append(f"{path}: > {MAX_TEXT_BYTES} B, skipped -> "
                          "UNKNOWN")
         return False
     with path.open("r", encoding="utf-8", errors="replace") as fh:
@@ -609,8 +609,8 @@ def scan_artifacts(paths: list[Path], m: Matcher, rep: Report) -> None:
         tmp = Path(td)
         for root in paths:
             if not root.exists():
-                rep.coverage[str(root)] = "UNKNOWN (tidak ada)"
-                rep.notes.append(f"{root}: tidak ada -> UNKNOWN")
+                rep.coverage[str(root)] = "UNKNOWN (not found)"
+                rep.notes.append(f"{root}: not found -> UNKNOWN")
                 continue
             for p in iter_files(root):
                 if p.name.endswith(("-wal", "-shm", "-journal")):
@@ -624,7 +624,7 @@ def scan_artifacts(paths: list[Path], m: Matcher, rep: Report) -> None:
                         kind = "text"
                 except OSError as exc:
                     ok, kind = False, "file"
-                    rep.notes.append(f"{p}: gagal dibaca ({exc})")
+                    rep.notes.append(f"{p}: failed to read ({exc})")
                 rep.coverage[str(p)] = f"{kind}: " + ("checked" if ok
                                                       else "UNKNOWN")
                 if ok:
@@ -633,10 +633,10 @@ def scan_artifacts(paths: list[Path], m: Matcher, rep: Report) -> None:
 
 def scan_hashes(root: Path, m: Matcher, rep: Report, max_bytes: int) -> None:
     if not m.hashes:
-        rep.notes.append("set indikator tidak memuat hash; --hash-root "
-                         "tidak menambah cakupan")
+        rep.notes.append("the indicator set contains no hashes; --hash-root "
+                         "adds no coverage")
     if not root.exists():
-        rep.coverage[f"hash:{root}"] = "UNKNOWN (tidak ada)"
+        rep.coverage[f"hash:{root}"] = "UNKNOWN (not found)"
         return
     skipped = 0
     for p in iter_files(root):
@@ -664,31 +664,31 @@ def scan_hashes(root: Path, m: Matcher, rep: Report, max_bytes: int) -> None:
             if hit:
                 rep.hit(hit, "file-hash", str(p), digest, "file-hash")
     rep.coverage[f"hash:{root}"] = "checked" + (
-        f" ({skipped} file dilewati: terlalu besar/tak terbaca)"
+        f" ({skipped} files skipped: too large/unreadable)"
         if skipped else "")
     if skipped:
-        rep.notes.append(f"{skipped} file tidak di-hash di {root} -> "
-                         "cakupan hash parsial")
+        rep.notes.append(f"{skipped} files not hashed in {root} -> "
+                         "partial hash coverage")
 
 
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
-        description="Cocokkan artefak perangkat dengan indikator spyware "
-                    "tentara bayaran — offline, read-only, nol jaringan.")
+        description="Match device artefacts against mercenary spyware "
+                    "indicators — offline, read-only, zero network.")
     ap.add_argument("--artifact", type=Path, action="append", default=[],
-                    help="file/direktori artefak (boleh berulang)")
+                    help="artefact file/directory (repeatable)")
     ap.add_argument("--iocs", type=Path, action="append", default=[],
-                    help="file indikator (TSV/STIX/MISP/teks); default = "
-                         "set bawaan")
+                    help="indicator file (TSV/STIX/MISP/text); default = "
+                         "the built-in set")
     ap.add_argument("--no-default-iocs", action="store_true",
-                    help="jangan muat set bawaan bila --iocs diberikan")
+                    help="do not load the built-in set when --iocs is given")
     ap.add_argument("--hash-root", type=Path, action="append", default=[],
-                    help="direktori yang file-nya di-hash (boleh berulang)")
+                    help="directory whose files are hashed (repeatable)")
     ap.add_argument("--max-hash-bytes", type=int,
                     default=DEFAULT_MAX_HASH_BYTES)
     ap.add_argument("--fail-on", choices=["low", "medium", "high"],
                     default="medium")
-    ap.add_argument("--out", type=Path, help="simpan laporan JSON")
+    ap.add_argument("--out", type=Path, help="save the JSON report")
     ap.add_argument("--json", action="store_true")
     return ap
 
@@ -699,12 +699,12 @@ def run(args: argparse.Namespace) -> tuple[int, dict]:
         if DEFAULT_IOCS.is_file():
             ioc_paths.insert(0, DEFAULT_IOCS)
     if not ioc_paths:
-        raise ValueError("tidak ada file indikator")
+        raise ValueError("no indicator files")
     ioc, notes = load_iocs(ioc_paths)
     if ioc.count() == 0:
-        raise ValueError("nol indikator ter-parse")
+        raise ValueError("zero indicators parsed")
     if not args.artifact and not args.hash_root:
-        raise ValueError("butuh --artifact atau --hash-root")
+        raise ValueError("need --artifact or --hash-root")
     m = Matcher(ioc)
     rep = Report()
     rep.notes.extend(notes)
@@ -713,14 +713,14 @@ def run(args: argparse.Namespace) -> tuple[int, dict]:
         scan_hashes(root, m, rep, args.max_hash_bytes)
     unknown = [k for k, v in rep.coverage.items() if "UNKNOWN" in v]
     if rep.counts["artifacts"] == 0 and rep.counts["files_hashed"] == 0:
-        raise ValueError("nol artefak terbaca — tidak ada dasar untuk "
+        raise ValueError("zero readable artefacts — no basis for a "
                          "verdict")
     real = [f for f in rep.findings if f["check"] != "truncated"]
     stats = {"indicators": ioc.count(), **rep.counts,
              "findings": len(real), "unknown_sources": len(unknown)}
-    rep.notes.append("hasil tanpa temuan berarti: tidak ada indikator "
-                     "DIKENAL di sumber yang BISA dibaca — bukan jaminan "
-                     "perangkat bersih")
+    rep.notes.append("a result without findings means: no KNOWN indicators "
+                     "in the sources that COULD be read — no guarantee "
+                     "the device is clean")
     report = {"schema": SCHEMA, "stats": stats, "findings": rep.findings,
               "coverage": rep.coverage, "notes": rep.notes,
               "verdict": "lead" if real else (
@@ -753,9 +753,9 @@ def main(argv: "list[str] | None" = None) -> int:
                 continue
             print(f"[{f['severity'].upper():6}] {f['check']}: {f['message']}")
         s = report["stats"]
-        print(f"-- {s['findings']} temuan; {s['artifacts']} artefak, "
-              f"{s['records']} rekaman, {s['files_hashed']} file di-hash, "
-              f"{s['indicators']} indikator; verdict={report['verdict']}")
+        print(f"-- {s['findings']} findings; {s['artifacts']} artefacts, "
+              f"{s['records']} records, {s['files_hashed']} files hashed, "
+              f"{s['indicators']} indicators; verdict={report['verdict']}")
         for n in report["notes"]:
             print(f"note: {n}")
     return code

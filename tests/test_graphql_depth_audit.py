@@ -1,8 +1,8 @@
-"""Nol jaringan — test graphql_depth_audit (analisis introspection JSON).
+"""Zero network — test graphql_depth_audit (analisis introspection JSON).
 
 Fixture skema dibangun inline: siklus User<->Post, rantai aciklis,
 field root LIST, mutation; bentuk wrapper data.__schema & __schema
-langsung. Tidak ada request jaringan.
+langsung. No network requests.
 """
 from __future__ import annotations
 
@@ -149,11 +149,11 @@ class GraphqlDepthAuditTest(unittest.TestCase):
             t for t in partial["__schema"]["types"] if t["name"] != "Post"]
         self.assertEqual(gda.main(["--schema", str(self._write(partial)),
                                    "--out", str(out)]), 2)
-        # file tidak ada / JSON rusak
+        # missing file / JSON rusak
         self.assertEqual(gda.main(["--schema", str(self.tmp / "no.json"),
                                    "--out", str(out)]), 2)
         p4 = self.tmp / "s4.json"
-        p4.write_text("{bukan json", encoding="utf-8")
+        p4.write_text("{not json", encoding="utf-8")
         self.assertEqual(gda.main(["--schema", str(p4), "--out",
                                    str(out)]), 2)
         self.assertFalse(out.exists())

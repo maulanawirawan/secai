@@ -1,4 +1,4 @@
-"""Test saml_metadata_audit — NOL jaringan, probe di-mock.
+"""Test saml_metadata_audit — ZERO network, probe mocked.
 
 Kontrak: EntityDescriptor valid -> inventori; validUntil lewat ->
 medium; WantAssertionsSigned=false -> high; entityID http -> medium;
@@ -83,7 +83,7 @@ class SamlMetadataAuditTest(unittest.TestCase):
             res("/Shibboleth.sso/Metadata", None, "", error="Err"),
             res("/metadata", None, "", error="Err"),
         ], now=NOW)
-        self.assertTrue(any("tanpa klaim AMAN" in r["title"] for r in rows))
+        self.assertTrue(any("no CLEAR claim" in r["title"] for r in rows))
 
 
 if __name__ == "__main__":

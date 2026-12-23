@@ -1,36 +1,36 @@
-"""[AUDIT: read-only] k8s_rbac_audit — audit OFFLINE manifest RBAC
-Kubernetes: hak berlebih, jalur eskalasi, binding berbahaya.
+"""[AUDIT: read-only] k8s_rbac_audit — OFFLINE audit of Kubernetes RBAC
+manifests: excessive rights, escalation paths, dangerous bindings.
 
-Kelas temuan (deterministik, zero-FP — hanya bentuk eksplisit):
+Finding classes (deterministic, zero-FP — explicit forms only):
   wildcard-all      verbs ["*"] + resources ["*"] (critical)
-  wildcard-verbs    verbs ["*"] saja (high)
-  wildcard-resources resources ["*"] saja (high)
+  wildcard-verbs    verbs ["*"] only (high)
+  wildcard-resources resources ["*"] only (high)
   secrets-read      secrets + get/list/watch/* (high)
   pods-exec         pods/exec|attach|pods/* + create/* (high)
-  escalate-verb     verbs escalate pada roles/clusterroles (critical)
-  bind-verb         verbs bind pada roles/clusterroles (critical)
+  escalate-verb     verbs escalate on roles/clusterroles (critical)
+  bind-verb         verbs bind on roles/clusterroles (critical)
   impersonate       verbs impersonate (critical)
   sa-token-create   create serviceaccounts/token (critical)
-  binding-cluster-admin  roleRef cluster-admin (critical bila subject
+  binding-cluster-admin  roleRef cluster-admin (critical when the subject is
                     ServiceAccount/group system:*-authenticated, else high)
   binding-unauth    subject system:unauthenticated (critical)
-  default-sa-bound  ServiceAccount "default" terikat role berisiko (high)
+  default-sa-bound  the "default" ServiceAccount bound to a risky role (high)
 
 Fail-closed:
-  - file/dir tidak ada, tidak ada manifest dikenali  -> exit 2
-  - YAML/JSON tidak ter-parse                        -> tercatat
-    unparsed, TIDAK PERNAH dihitung "bersih"
-  - role bawaan (nama diawali "system:") dilewati dari flagging
-    (built-in, bukan keputusan operator) — dihitung di meta
-  - resourceNames tetap diperiksa; batasannya dicatat di detail
+  - missing file/dir, no recognised manifests        -> exit 2
+  - unparseable YAML/JSON                            -> recorded as
+    unparsed, NEVER counted as "clean"
+  - built-in roles (names starting with "system:") are skipped from flagging
+    (built-in, not the operator's decision) — counted in meta
+  - resourceNames are still checked; the restriction is noted in the detail
 
-Ringkasan kemampuan per subject (jawaban "siapa bisa eskalasi") ikut
-dihitung dari resolusi roleRef binding -> role.
+A capability summary per subject (the answer to "who can escalate") is also
+computed from resolving binding roleRefs -> roles.
 
-Pemakaian:
+Usage:
   python tools/k8s_rbac_audit.py --source k8s/ --out rbac.json
   python tools/k8s_rbac_audit.py --source rbac.yaml --fail-on high
-Exit: 0 selesai; 1 ada temuan >= --fail-on; 2 input error.
+Exit: 0 done; 1 findings >= --fail-on; 2 input error.
 """
 from __future__ import annotations
 
@@ -53,7 +53,7 @@ ESCALATION_CODES = {"wildcard-all", "escalate-verb", "bind-verb",
 
 # ------------------------------------------------- YAML subset parser
 def _strip_comment(line: str) -> str:
-    """Buang komentar '#' di luar tanda kutip (aman untuk subset RBAC)."""
+    """Remove '#' comments outside quotes (safe for the RBAC subset)."""
     out = []
     quote: "str | None" = None
     for i, ch in enumerate(line):
@@ -80,11 +80,11 @@ def _scalar(tok: str) -> str:
 
 
 def _inline_value(raw: str) -> "list[str] | str":
-    """Nilai skalar atau inline list [a, b] (subset manifest RBAC)."""
+    """A scalar value or an inline list [a, b] (RBAC manifest subset)."""
     raw = raw.strip()
     if raw.startswith("["):
         if not raw.endswith("]"):
-            raise ValueError(f"inline list tidak ditutup: {raw!r}")
+            raise ValueError(f"inline list not closed: {raw!r}")
         body = raw[1:-1].strip()
         if not body:
             return []
@@ -100,10 +100,10 @@ def _parse_map(lines: "list[tuple[int, str]]", i: int,
         if ind < indent:
             break
         if ind > indent:
-            raise ValueError(f"indentasi tak terduga: {content!r}")
+            raise ValueError(f"unexpected indentation: {content!r}")
         m = re.match(r"^([^:]+):\s*(.*)$", content)
         if not m:
-            raise ValueError(f"baris tak ter-parse: {content!r}")
+            raise ValueError(f"unparseable line: {content!r}")
         key, val = m.group(1).strip(), m.group(2).strip()
         if val:
             obj[key] = _inline_value(val)
@@ -126,7 +126,7 @@ def _parse_list(lines: "list[tuple[int, str]]", i: int,
         ind, content = lines[i]
         if ind != indent or not (content == "-"
                                  or content.startswith("- ")):
-            break  # akhir list ini (kembali ke map induk / list lain)
+            break  # end of this list (back to the parent map / another list)
         if content == "-":
             if i + 1 < len(lines) and lines[i + 1][0] > indent:
                 val, i = _parse_block(lines, i + 1, lines[i + 1][0])
@@ -154,7 +154,7 @@ def _parse_list(lines: "list[tuple[int, str]]", i: int,
             else:
                 item[key] = {}
                 i += 1
-        # key kelanjutan milik item ini: indent > indent dash, bukan dash
+        # continuation keys of this item: indent > the dash indent, not a dash
         while i < len(lines):
             ind2, content2 = lines[i]
             if ind2 <= indent or content2 == "-" \
@@ -162,7 +162,7 @@ def _parse_list(lines: "list[tuple[int, str]]", i: int,
                 break
             m2 = re.match(r"^([^:]+):\s*(.*)$", content2)
             if not m2:
-                raise ValueError(f"baris tak ter-parse: {content2!r}")
+                raise ValueError(f"unparseable line: {content2!r}")
             k2, v2 = m2.group(1).strip(), m2.group(2).strip()
             if v2:
                 item[k2] = _inline_value(v2)
@@ -188,12 +188,12 @@ def _parse_block(lines: "list[tuple[int, str]]", i: int,
 
 
 def _parse_yaml_stream(text: str) -> "list[dict]":
-    """Parse YAML SUBSET multi-dokumen (bentuk manifest k8s umum).
+    """Parse a multi-document YAML SUBSET (common k8s manifest forms).
 
-    Mendukung: map per-indentasi, list `- ` (termasuk item dash pada
-    indentasi sama dengan key induk), inline list [a, b], kutip, dan
-    komentar. Struktur di luar subset -> ValueError (fail-closed);
-    ini BUKAN parser YAML umum.
+    Supports: per-indentation maps, `- ` lists (including dash items at
+    the same indentation as the parent key), inline lists [a, b], quotes, and
+    comments. Structures outside the subset -> ValueError (fail-closed);
+    this is NOT a general YAML parser.
     """
     docs: list[dict] = []
     lines: "list[tuple[int, str]]" = []
@@ -204,7 +204,7 @@ def _parse_yaml_stream(text: str) -> "list[dict]":
             return
         value, _ = _parse_block(lines, 0, lines[0][0])
         if not isinstance(value, dict):
-            raise ValueError("akar dokumen bukan map")
+            raise ValueError("the document root is not a map")
         docs.append(value)
         lines = []
 
@@ -221,7 +221,7 @@ def _parse_yaml_stream(text: str) -> "list[dict]":
 
 
 def parse_documents(text: str) -> "list[dict]":
-    """Parse YAML subset -> daftar dokumen; JSON diteruskan bila cocok."""
+    """Parse the YAML subset -> list of documents; JSON is passed through when it matches."""
     stripped = text.strip()
     if stripped.startswith("{") or stripped.startswith("["):
         data = json.loads(stripped)
@@ -231,9 +231,9 @@ def parse_documents(text: str) -> "list[dict]":
     return [d for d in _parse_yaml_stream(text) if isinstance(d, dict)]
 
 
-# ------------------------------------------------------------ analisis
+# ------------------------------------------------------------ analysis
 def _extract_manifests(docs: "list[dict]") -> "list[dict]":
-    """Ambil objek RBAC dari: objek tunggal / List.items / array."""
+    """Take RBAC objects from: a single object / List.items / an array."""
     out: list[dict] = []
     for d in docs:
         if not isinstance(d, dict):
@@ -248,7 +248,7 @@ def _extract_manifests(docs: "list[dict]") -> "list[dict]":
 
 
 def _risky_rules(rules: "list | None") -> "list[dict]":
-    """Klasifikasi aturan berisiko dari satu Role/ClusterRole."""
+    """Classify risky rules from one Role/ClusterRole."""
     out: list[dict] = []
     for ri, rule in enumerate(rules or []):
         if not isinstance(rule, dict):
@@ -267,26 +267,26 @@ def _risky_rules(rules: "list | None") -> "list[dict]":
         found: "list[tuple[str, str, str]]" = []
         god_mode = v_all and r_all
         if god_mode:
-            # wildcard penuh sudah mencakup semua kelas di bawah —
-            # satu temuan critical, tanpa pengulangan berulir
+            # a full wildcard already covers every class below —
+            # one critical finding, no repeated nesting
             found.append(("wildcard-all", "critical",
                           "verbs ['*'] + resources ['*']"))
         else:
             if v_all:
                 found.append(("wildcard-verbs", "high",
-                              f"verbs ['*'] pada resources {resources}"))
+                              f"verbs ['*'] on resources {resources}"))
             if r_all:
                 found.append(("wildcard-resources", "high",
-                              f"resources ['*'] pada verbs {verbs}"))
+                              f"resources ['*'] on verbs {verbs}"))
             if has_res("secrets") and (v_all or
                                        v_set & {"get", "list", "watch"}):
-                detail = "bisa membaca secrets"
+                detail = "can read secrets"
                 if names:
-                    detail += f" (dibatasi resourceNames: {names})"
+                    detail += f" (restricted by resourceNames: {names})"
                 found.append(("secrets-read", "high", detail))
             exec_res = r_set & {"pods/exec", "pods/attach", "pods/*"}
             if (exec_res or r_all) and (v_all or "create" in v_set):
-                detail = (f"exec/attach ke pod "
+                detail = (f"exec/attach to pods "
                           f"({sorted(exec_res) or ['*']})")
                 if names:
                     detail += f" (resourceNames: {names})"
@@ -294,20 +294,20 @@ def _risky_rules(rules: "list | None") -> "list[dict]":
             if ("serviceaccounts/token" in r_set or r_all) and \
                     (v_all or "create" in v_set):
                 found.append(("sa-token-create", "critical",
-                              "create serviceaccounts/token — minta "
-                              "token service account lain"))
+                              "create serviceaccounts/token — request "
+                              "other service accounts' tokens"))
         if "escalate" in v_set and has_res("roles", "clusterroles"):
             found.append(("escalate-verb", "critical",
-                          "verbs escalate pada roles/clusterroles — "
-                          "bisa memberi diri izin apa pun"))
+                          "verbs escalate on roles/clusterroles — "
+                          "can grant itself any permission"))
         if "bind" in v_set and has_res("roles", "clusterroles"):
             found.append(("bind-verb", "critical",
-                          "verbs bind pada roles/clusterroles — bisa "
-                          "mengikat diri ke role apa pun termasuk "
+                          "verbs bind on roles/clusterroles — can "
+                          "bind itself to any role including "
                           "cluster-admin"))
         if "impersonate" in v_set:
             found.append(("impersonate", "critical",
-                          f"verbs impersonate pada {resources or ['*']}"))
+                          f"verbs impersonate on {resources or ['*']}"))
         for code, sev, detail in found:
             out.append({"rule_index": ri, "code": code,
                         "severity": sev, "detail": detail,
@@ -323,7 +323,7 @@ def _subject_str(s: dict) -> str:
 
 
 def audit(manifests: "list[dict]") -> dict:
-    """Analisis daftar manifest RBAC -> laporan fail-closed."""
+    """Analyse a list of RBAC manifests -> a fail-closed report."""
     roles: dict[tuple[str, str], dict] = {}     # (kind, name) -> obj
     bindings: list[dict] = []
     builtin_skipped = 0
@@ -341,7 +341,7 @@ def audit(manifests: "list[dict]") -> dict:
             bindings.append(m)
 
     findings: list[dict] = []
-    # (kind, name) -> set kode kemampuan berisiko dari role itu
+    # (kind, name) -> set of risky capability codes from that role
     caps: dict[tuple[str, str], set] = {}
 
     def add_finding(sev: str, code: str, where: str, detail: str,
@@ -349,7 +349,7 @@ def audit(manifests: "list[dict]") -> dict:
         findings.append({"severity": sev, "code": code, "where": where,
                          "detail": detail, **extra})
 
-    # 1) role/clusterrole berisiko
+    # 1) risky roles/clusterroles
     for (kind, name), m in sorted(roles.items()):
         rules = m.get("rules")
         for r in _risky_rules(rules if isinstance(rules, list)
@@ -359,7 +359,7 @@ def audit(manifests: "list[dict]") -> dict:
                         resources=r["resources"])
             caps.setdefault((kind, name), set()).add(r["code"])
 
-    # 2) binding berbahaya + resolusi ke role
+    # 2) dangerous bindings + resolution to roles
     for b in bindings:
         kind = str(b.get("kind") or "")
         name = str((b.get("metadata") or {}).get("name") or "")
@@ -388,16 +388,16 @@ def audit(manifests: "list[dict]") -> dict:
                         subjects=subj_strs)
         if is_unauth:
             add_finding("critical", "binding-unauth", f"{kind}/{name}",
-                        f"{ref_name} terikat ke system:unauthenticated",
+                        f"{ref_name} bound to system:unauthenticated",
                         subjects=subj_strs)
-        # default service account terikat ke role berisiko
+        # default service account bound to a risky role
         default_sa = [s for s in subjects if isinstance(s, dict)
                       and str(s.get("kind")) == "ServiceAccount"
                       and str(s.get("name")) == "default"]
         if ref_name == "cluster-admin":
             if default_sa:
                 add_finding("high", "default-sa-bound", f"{kind}/{name}",
-                            "ServiceAccount default terikat ke "
+                            "default ServiceAccount bound to "
                             "cluster-admin", subjects=subj_strs)
             continue
         role = roles.get((ref_kind, ref_name)) or \
@@ -411,11 +411,11 @@ def audit(manifests: "list[dict]") -> dict:
                              else None)
         if risky:
             add_finding("high", "default-sa-bound", f"{kind}/{name}",
-                        f"ServiceAccount default terikat ke "
-                        f"{rkind}/{ref_name} yang berisiko "
+                        f"default ServiceAccount bound to "
+                        f"{rkind}/{ref_name} which is risky "
                         f"({risky[0]['code']})", subjects=subj_strs)
 
-    # 3) ringkasan kemampuan per subject (siapa bisa eskalasi)
+    # 3) capability summary per subject (who can escalate)
     subject_caps: list[dict] = []
     seen_sc: set[tuple] = set()
     for b in bindings:
@@ -471,9 +471,9 @@ def audit(manifests: "list[dict]") -> dict:
         },
         "escalation_subjects": subject_caps,
         "findings": findings,
-        "note": "audit statis manifest — bukan hasil evaluasi "
-                "authorizer live; klaim eskalasi berlaku untuk manifest "
-                "yang dianalisis",
+        "note": "static manifest audit — not the result of a live "
+                "authorizer evaluation; escalation claims apply to the manifests "
+                "analysed",
     }
 
 
@@ -487,12 +487,12 @@ def _load_files(source: Path) -> "tuple[list[dict], list[str]]":
         files = sorted(p for p in source.rglob("*")
                        if p.is_file() and p.suffix.lower() in SCAN_EXT)
         if not files:
-            raise ValueError(f"tidak ada file {sorted(SCAN_EXT)} "
-                             f"di {source}")
+            raise ValueError(f"no {sorted(SCAN_EXT)} files "
+                             f"in {source}")
     for f in files:
         try:
             if f.stat().st_size > MAX_FILE_BYTES:
-                unparsed.append(f"{f}: terlalu besar")
+                unparsed.append(f"{f}: too large")
                 continue
             docs = parse_documents(f.read_text(encoding="utf-8",
                                                errors="replace"))
@@ -501,35 +501,35 @@ def _load_files(source: Path) -> "tuple[list[dict], list[str]]":
             continue
         found = _extract_manifests(docs)
         if not found:
-            unparsed.append(f"{f}: tidak ada objek RBAC dikenali")
+            unparsed.append(f"{f}: no recognised RBAC objects")
             continue
         manifests.extend(found)
     if not manifests:
-        raise ValueError("tidak ada manifest RBAC yang dikenali "
-                         "(fail-closed — bukti kosong bukan 'bersih')")
+        raise ValueError("no recognised RBAC manifests "
+                         "(fail-closed — empty evidence is not 'clean')")
     return manifests, unparsed
 
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="k8s_rbac_audit — audit OFFLINE manifest RBAC "
-                    "Kubernetes (read-only, tanpa kubectl/cluster).")
+        description="k8s_rbac_audit — OFFLINE audit of Kubernetes RBAC "
+                    "manifests (read-only, no kubectl/cluster).")
     ap.add_argument("--source", required=True,
-                    help="file/dir manifest RBAC (YAML subset atau JSON)")
+                    help="RBAC manifest file/dir (YAML subset or JSON)")
     ap.add_argument("--fail-on", choices=("critical", "high", "any"),
                     default=None,
-                    help="exit 1 bila ada temuan pada level itu")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="exit 1 when there are findings at that level")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
     source = Path(args.source)
     if not source.exists():
-        print(f"[k8s-rbac-audit] source tidak ada: {source}",
+        print(f"[k8s-rbac-audit] source not found: {source}",
               file=sys.stderr)
         return 2
     try:
         manifests, unparsed = _load_files(source)
     except (OSError, ValueError) as exc:
-        print(f"[k8s-rbac-audit] gagal: {exc}", file=sys.stderr)
+        print(f"[k8s-rbac-audit] failed: {exc}", file=sys.stderr)
         return 2
     result = audit(manifests)
     result["unparsed"] = unparsed
@@ -538,18 +538,18 @@ def main(argv: "list[str] | None" = None) -> int:
         Path(args.out).write_text(rendered + "\n", encoding="utf-8")
     s = result["summary"]
     print(f"[k8s-rbac-audit] {result['roles_audited']} role + "
-          f"{result['bindings_audited']} binding diaudit "
-          f"({result['builtin_system_skipped']} system: dilewati)")
-    print(f"[k8s-rbac-audit] temuan: {s['findings_total']} "
+          f"{result['bindings_audited']} bindings audited "
+          f"({result['builtin_system_skipped']} system: skipped)")
+    print(f"[k8s-rbac-audit] findings: {s['findings_total']} "
           f"({', '.join(f'{k}={v}' for k, v in s['by_severity'].items()) or '-'})")
     for f in result["findings"][:10]:
         print(f"  [{f['severity']:8}] {f['code']:22} {f['where']}")
     for sc in result["escalation_subjects"][:10]:
-        print(f"  [eskalasi] {sc['subject']} via {sc['via']} "
+        print(f"  [escalation] {sc['subject']} via {sc['via']} "
               f"({', '.join(sc['escalation'])})")
     if unparsed:
         print(f"[k8s-rbac-audit] unparsed: {len(unparsed)} file "
-              "(tercatat, tidak dianggap bersih)")
+              "(recorded, not treated as clean)")
     if args.fail_on:
         sev = result["summary"]["by_severity"]
         hit = (args.fail_on == "any" and s["findings_total"] > 0) or \

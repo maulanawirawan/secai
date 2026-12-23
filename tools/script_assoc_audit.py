@@ -1,44 +1,44 @@
-r"""[SAFETY: read-only] script_assoc_audit — wave-6 audit OFFLINE artefak
-asosiasi berkas Windows (ekspor .reg, output `reg query`, atau teks
-perintah `assoc`/`ftype`/`reg add`) untuk mendeteksi handler script yang
-diambil alih (referensi teknik "Prevent Script Execution via Double
-Click" + pola assoc-hijack dari pustaka referensi; kode dibangun dari
-nol, stdlib murni, tanpa jaringan).
+r"""[SAFETY: read-only] script_assoc_audit — wave-6 OFFLINE audit of Windows
+file association artefacts (.reg exports, `reg query` output, or
+`assoc`/`ftype`/`reg add` command text) to detect hijacked script
+handlers (technique references "Prevent Script Execution via Double
+Click" + assoc-hijack patterns from a reference library; code built from
+scratch, pure stdlib, no network).
 
-Mekanisme: section-aware — file .reg dipecah per seksi `[HKEY_...]`
-dan dump reg query per header `HKEY_...`. Ekstensi script yang diawasi:
-.js .jse .vbs .vbe .wsf .wsh .hta .bat .cmd .scr .chm .ps1. Untuk tiap
-`HKCR\<.ext>` dibaca ProgId (default value), lalu handler diambil dari
-`HKCR\<ProgId>\shell\open\command` (atau `<.ext>\shell\open\command`
-langsung). Handler stok dikenal dari allowlist per ekstensi (wscript/
-cscript utk keluarga WS, mshta utk .hta, cmd "%1" %* utk .bat/.cmd,
-hh.exe utk .chm, "%1" /S utk .scr, notepad/none utk .ps1).
+Mechanism: section-aware — .reg files are split per `[HKEY_...]` section
+and reg query dumps per `HKEY_...` header. Watched script extensions:
+.js .jse .vbs .vbe .wsf .wsh .hta .bat .cmd .scr .chm .ps1. For each
+`HKCR\<.ext>` the ProgId (default value) is read, then the handler is taken from
+`HKCR\<ProgId>\shell\open\command` (or `<.ext>\shell\open\command`
+directly). Stock handlers are known from a per-extension allowlist (wscript/
+cscript for the WS family, mshta for .hta, cmd "%1" %* for .bat/.cmd,
+hh.exe for .chm, "%1" /S for .scr, notepad/none for .ps1).
 
-Sinyal per file (semua deterministik dari data):
-  - assoc-handler-override : handler ekstensi terawasi BEDA dari stok
-    (termasuk .vbs->notepad: hardening ganda-diartikan, lihat note).
-  - assoc-unexpected-binary: binary handler di luar allowlist global
+Signals per file (all deterministic from the data):
+  - assoc-handler-override : a watched extension's handler DIFFERS from stock
+    (including .vbs->notepad: hardening that can be read both ways, see note).
+  - assoc-unexpected-binary: a handler binary outside the global allowlist
     (wscript/cscript/mshta/cmd/notepad/hh/conhost/powershell/"%1").
-  - assoc-external-path    : path handler di luar direktori \Windows\
-    (mis. \Users\, \ProgramData\, \Temp\, UNC) — kandidat payload.
-  - assoc-lolbin-handler   : handler LOLBIN klasik utk eksekusi proxy
-    (rundll32/regsvr32/msiexec/installutil/csc, atau mshta pada
-    ekstensi non-.hta).
-  - assoc-mutation-command : perintah yang mengubah asosiasi (reg add
-    /ve, ftype, assoc) pada ekstensi terawasi dgn nilai non-stok.
-Skor = jumlah sinyal; >= 3 high, == 2 medium, == 1 low, 0 info.
-Ekspor HKCR lengkap yang SEMUA handler-nya stok -> 0 sinyal (clean,
-zero-FP); asosiasi aplikasi non-script (\.myapp -> app.exe) TIDAK
-dinilai.
+  - assoc-external-path    : a handler path outside the \Windows\ directory
+    (e.g. \Users\, \ProgramData\, \Temp\, UNC) — payload candidate.
+  - assoc-lolbin-handler   : a classic LOLBIN handler for proxy execution
+    (rundll32/regsvr32/msiexec/installutil/csc, or mshta on a
+    non-.hta extension).
+  - assoc-mutation-command : commands that change associations (reg add
+    /ve, ftype, assoc) on watched extensions with non-stock values.
+Score = number of signals; >= 3 high, == 2 medium, == 1 low, 0 info.
+A complete HKCR export in which ALL handlers are stock -> 0 signals (clean,
+zero-FP); non-script application associations (\.myapp -> app.exe) are NOT
+assessed.
 
-Fail-closed: file tanpa konteks ekstensi terawasi sama sekali -> exit
-2; file tidak ada -> exit 2. Temuan = LEAD (hardening sah "Prevent
-Script Execution via Double Click" juga memakai notepad — caveat di
+Fail-closed: a file without any watched extension context -> exit
+2; missing file -> exit 2. Findings = LEAD (the legitimate "Prevent
+Script Execution via Double Click" hardening also uses notepad — caveat in the
 note).
 
-Pemakaian:
-  python tools/script_assoc_audit.py --file dump.reg --out hasil.json
-Exit: 0 sukses; 2 input error.
+Usage:
+  python tools/script_assoc_audit.py --file dump.reg --out result.json
+Exit: 0 success; 2 input error.
 """
 from __future__ import annotations
 
@@ -50,11 +50,11 @@ from pathlib import Path
 
 SCHEMA = "secai.script-assoc-audit/1"
 
-# ekstensi script/scriplet yang handler-nya menarik untuk di-hijack
+# script/scriptlet extensions whose handlers are attractive to hijack
 WATCHED_EXTS = ("js", "jse", "vbs", "vbe", "wsf", "wsh", "hta",
                 "bat", "cmd", "scr", "chm", "ps1")
 
-# handler stok per keluarga ekstensi (basename, lowercase)
+# stock handlers per extension family (basename, lowercase)
 _STOCK = {
     "js": {"wscript.exe", "cscript.exe"},
     "jse": {"wscript.exe", "cscript.exe"},
@@ -63,11 +63,11 @@ _STOCK = {
     "wsf": {"wscript.exe", "cscript.exe"},
     "wsh": {"wscript.exe", "cscript.exe"},
     "hta": {"mshta.exe"},
-    "bat": {"%1"},   # stock: "%1" %*  (dieksekusi langsung via cmd)
+    "bat": {"%1"},   # stock: "%1" %*  (executed directly via cmd)
     "cmd": {"%1"},
     "scr": {"%1"},   # stock: "%1" /S
     "chm": {"hh.exe"},
-    "ps1": {"notepad.exe", "none"},  # stok: tidak dieksekusi (notepad)
+    "ps1": {"notepad.exe", "none"},  # stock: not executed (notepad)
 }
 _GLOBAL_OK = {"wscript.exe", "cscript.exe", "mshta.exe", "cmd.exe",
               "notepad.exe", "hh.exe", "conhost.exe", "powershell.exe"}
@@ -84,14 +84,14 @@ _RE_CTX = re.compile(
     re.I)
 _RE_SECTION = re.compile(r"^\[([^\]]+)\]", re.M)
 _RE_HKEY_LINE = re.compile(r"^\s*(HKEY_[^\r\n]+?)\s*$", re.M)
-# .reg entry escape-aware: @="\"C:\\...\" \"%1\" %*" (nilai .reg memakai
-# backslash-quote) — regex harus tidak berhenti di \" pertama.
+# escape-aware .reg entries: @="\"C:\\...\" \"%1\" %*" (.reg values use
+# backslash-quote) — the regex must not stop at the first \".
 _RE_REG_AT = re.compile(r'^@="((?:\\.|[^"])*)"', re.M)
 _RE_REG_VALUE = re.compile(r'"(?:@|Default|)"?\s*=\s*"((?:\\.|[^"])*)"')
 # reg query entry: (Default) REG_SZ JSFile
 _RE_QUERY_VALUE = re.compile(
     r"^\s{2,}\((?:Default|default)\)\s+REG_SZ\s+(.+)$", re.M)
-# ProgId -> ekstensi (fallback tanpa seksi <.ext>, format reg query)
+# ProgId -> extension (fallback without an <.ext> section, reg query format)
 _PROGID_MAP = {
     "jsfile": "js", "jsefile": "jse", "vbsfile": "vbs", "vbefile": "vbe",
     "wsffile": "wsf", "wshfile": "wsh", "htafile": "hta",
@@ -112,7 +112,7 @@ _RE_MUTATION = re.compile(
 
 
 def _sections(text: str) -> "list[tuple[str, str]]":
-    """(path, body) per seksi [HKEY_...]; fallback reg query."""
+    """(path, body) per [HKEY_...] section; reg query fallback."""
     out: "list[tuple[str, str]]" = []
     heads = list(_RE_SECTION.finditer(text))
     if heads:
@@ -128,8 +128,8 @@ def _sections(text: str) -> "list[tuple[str, str]]":
 
 
 def _value_of(body: str) -> str:
-    """Default value dari body seksi .reg atau reg query (escape-aware:
-    \\\\ -> \\ dan \\" -> ", sesuai format .reg)."""
+    """Default value from a .reg or reg query section body (escape-aware:
+    \\\\ -> \\ and \\" -> ", per the .reg format)."""
     m = _RE_REG_AT.search(body)
     if m:
         return re.sub(r"\\(.)", r"\1", m.group(1))
@@ -143,9 +143,9 @@ def _value_of(body: str) -> str:
 
 
 def _handler_bin(cmd: str) -> str:
-    """Basename binary handler dari command string (platform-agnostik:
-    pemisah \\ dan / dipotong manual — Path POSIX salah utk path
-    Windows)."""
+    """Handler binary basename from a command string (platform-agnostic:
+    \\ and / separators are cut manually — POSIX Path is wrong for
+    Windows paths)."""
     s = (cmd or "").strip()
     if not s:
         return ""
@@ -166,29 +166,29 @@ def _is_external(cmd: str) -> bool:
     if low.startswith("\\\\"):
         return True
     if not re.search(r"[a-z]:\\|^\\\\", low):
-        return False  # tanpa path absolut (mis. "%1" %*) — bukan path
+        return False  # no absolute path (e.g. "%1" %*) — not a path
     if re.search(r"[a-z]:\\windows\\", low):
         return False
     if re.search(r"[a-z]:\\(users|programdata|temp|appdata|perflogs|"
                  r"program files)", low):
         return True
-    return True  # path absolut di luar \Windows\
+    return True  # absolute path outside \Windows\
 
 
 def triage_text(text: str) -> dict:
-    """Triase dump asosiasi -> dict hasil. Raise ValueError bila tanpa
-    konteks ekstensi terawasi."""
+    """Triage an association dump -> result dict. Raises ValueError when there is no
+    watched extension context."""
     if not _RE_CTX.search(text):
-        raise ValueError("dump tidak mengandung konteks asosiasi ekstensi "
-                         "script terawasi — bukan artefak yang relevan")
+        raise ValueError("dump contains no association context for watched "
+                         "script extensions — not a relevant artefact")
 
     signals: "list[str]" = []
     evidence: dict[str, str] = {}
     checked: "list[str]" = []
     mutated = _RE_MUTATION.findall(text)
 
-    # Kumpulkan handler per ekstensi: ProgId dari <.ext>, lalu command
-    # dari <ProgId>\shell\open\command atau <.ext>\shell\open\command.
+    # Collect handlers per extension: ProgId from <.ext>, then the command
+    # from <ProgId>\shell\open\command or <.ext>\shell\open\command.
     handlers: "dict[str, str]" = {}
     progid_of: "dict[str, str]" = {}
     for path, body in _sections(text):
@@ -202,7 +202,7 @@ def triage_text(text: str) -> dict:
             continue
         m_extcmd = _RE_EXT_CMD.search(p)
         if m_extcmd:
-            # path .ext\shell\open\command — cari ekstensi asal
+            # .ext\shell\open\command path — find the origin extension
             low = p.lower()
             for e in WATCHED_EXTS:
                 if low.endswith("\\." + e + "\\shell\\open\\command"):
@@ -223,10 +223,10 @@ def triage_text(text: str) -> dict:
                     handlers.setdefault(e, cmd)
                 break
 
-    # command text: ftype X="..." / assoc .js=Y (fallback tanpa seksi)
+    # command text: ftype X="..." / assoc .js=Y (fallback without sections)
     for m in re.finditer(r"\bftype\s+([A-Za-z0-9_.\-]+)\s*=\s*(.+)",
                          text, re.I):
-        pass  # nilai ftype tanpa pemetaan ext->progid tidak dinilai
+        pass  # ftype values without an ext->progid mapping are not assessed
 
     for ext in WATCHED_EXTS:
         cmd = handlers.get(ext)
@@ -250,7 +250,7 @@ def triage_text(text: str) -> dict:
             evidence["external-path"] = f".{ext} -> {cmd[:140]}"
 
     if mutated:
-        # perintah mutasi dgn nilai non-stok pada ekstensi terawasi
+        # mutation commands with non-stock values on watched extensions
         interesting = [x for x in mutated
                        if re.search(r"\.(js|jse|vbs|vbe|wsf|wsh|hta|bat|"
                                     r"cmd|scr|chm|ps1)\b", x, re.I)
@@ -281,10 +281,10 @@ def triage_text(text: str) -> dict:
                        "signals": signals,
                        "evidence": evidence}] if score > 0 else []),
         "clean_count": 0 if score > 0 else 1,
-        "note": "handler notepad pada ekstensi script juga hardening sah "
+        "note": "a notepad handler on script extensions is also legitimate hardening "
                 "(\"Prevent Script Execution via Double Click\") — "
-                "konfirmasi pemilik host; override handler utk .hta/.chm "
-                "yang jarang dipakai sering jadi jalur persistensi",
+                "confirm with the host owner; handler overrides for rarely used .hta/.chm "
+                "often become a persistence path",
         "read_only": True,
     }
 
@@ -292,13 +292,13 @@ def triage_text(text: str) -> dict:
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--file", required=True,
-                    help="ekspor .reg / output reg query / teks perintah")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help=".reg export / reg query output / command text")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     path = Path(args.file)
     if not path.is_file():
-        print(f"ERROR: file tidak ada: {path}", file=sys.stderr)
+        print(f"ERROR: file not found: {path}", file=sys.stderr)
         return 2
     text = path.read_text(encoding="utf-8", errors="replace")
     try:

@@ -1,4 +1,4 @@
-"""test_iam_assume_chain — nol jaringan. jalur 2-hop ke admin->L2, tanpa jalur
+"""test_iam_assume_chain — zero network. jalur 2-hop ke admin->L2, tanpa jalur
 ->L0 (anti-FP), validasi, CLI, determinisme.
 """
 from __future__ import annotations

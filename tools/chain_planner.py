@@ -1,44 +1,44 @@
-r"""[PLANNER: read-only] chain_planner — rencanakan rantai eksploitasi A→B→C
-dari temuan findings.json secai: satu temuan rendah sering menjadi
-submittable begitu digabung — tool ini menyusun kandidat rantai secara
-deterministik dari tabel rantai terkurasi yang MEMETAKAN setiap langkah
-ke tool secai yang benar-benar ada.
+r"""[PLANNER: read-only] chain_planner — plan A→B→C exploitation chains
+from secai findings.json findings: one low finding often becomes
+submittable once combined — this tool builds chain candidates
+deterministically from a curated chain table that MAPS every step
+to a secai tool that actually exists.
 
-Ranah tetangga eksplisit: merge_findings/secai merge = dedup
-temuan; verify_gate = klaim status kerja; brocards_triage = logika
-triase laporan; submission_gate (KOORDINATOR, satu program) = gerbang
-pra-submission bug bounty; attack_coverage = cakupan deteksi ATT&CK.
-Tool ini TIDAK mengeksekusi apa pun, TIDAK memprobe target — ia hanya
-merencanakan; eksekusi probe = jalur gated proof tier (exploit_*).
+Explicit neighbouring domains: merge_findings/secai merge = finding
+dedup; verify_gate = work-status claims; brocards_triage = report
+triage logic; submission_gate (COORDINATOR, one program) = bug bounty
+pre-submission gate; attack_coverage = ATT&CK detection coverage.
+This tool does NOT execute anything, does NOT probe targets — it only
+plans; probe execution = the gated proof-tier path (exploit_*).
 
-Input -> mekanisme -> output:
-  - Input   : --findings FILE (findings.json satu tool ATAU gabungan;
-              array / {"findings": [...]}), --tools-dir PATH opsional
-              (verifikasi jujur cakupan: langkah B yang tool-nya tak
-              ada di repo ditandai tool-missing, bukan diam-diam
-              direkomendasikan).
-  - Mekanisme: klasifikasi tiap temuan ke kelas rantai (pencocokan
-              nama tool + pola check + CWE — kelas tak dikenal masuk
-              meta unmapped, tidak dibuang diam-diam), lalu lookup
-              tabel rantai terkurasi CHAINS di bawah:
-              tiap baris = A-side (kelas) -> langkah B (apa yang
-              dicari, tool pembawa bukti, probe kind) -> aturan
-              gabungan (severity kombinasi + kondisi uplift).
-              B-side yang buktinya SUDAH ada di findings masuk =
-              rantai "siap digabung" (kombinasi dihitung); yang belum
-              = rantai "kandidat" + langkah bukti berikutnya.
-  - Output  : chains per temuan (state ready/candidate, langkah,
-              tool, severity gabungan, evidence-needed) + summary
-              (unmapped, tool-missing) + notes; exit 1 bila ada
-              rantai ready/candidate, 2 bila input rusak (fail-closed).
+Input -> mechanism -> output:
+  - Input   : --findings FILE (findings.json from one tool OR merged;
+              array / {"findings": [...]}), optional --tools-dir PATH
+              (honest coverage verification: B steps whose tool does not
+              exist in the repo are marked tool-missing, not silently
+              recommended).
+  - Mechanism: classify each finding into a chain class (matching
+              tool name + check pattern + CWE — unknown classes go to
+              meta unmapped, never silently dropped), then look up
+              the curated chain table CHAINS below:
+              each row = A-side (class) -> B step (what is
+              sought, evidence-carrying tool, probe kind) -> combination
+              rule (combined severity + uplift condition).
+              B-sides whose evidence ALREADY exists in the input findings =
+              "ready to combine" chains (combination computed); the rest
+              = "candidate" chains + the next evidence step.
+  - Output  : chains per finding (state ready/candidate, steps,
+              tool, combined severity, evidence-needed) + summary
+              (unmapped, tool-missing) + notes; exit 1 when there are
+              ready/candidate chains, 2 on broken input (fail-closed).
 
-Tabel rantai: 12 pola (SSRF->metadata, redirect->OAuth, JWT->forge,
+Chain table: 12 patterns (SSRF->metadata, redirect->OAuth, JWT->forge,
 XSS->priv-esc, bucket->JS-secret->OAuth, takeover->OAuth, prompt-inj
-->IDOR, traversal->RCE-sinyal, IDOR->method-mutation, GraphQL->
-mutation-authz, CORS->token-theft, cache-poison->sessi). Semua
-severity gabungan = DATA tabel (bukan vonis tool).
+->IDOR, traversal->RCE-signal, IDOR->method-mutation, GraphQL->
+mutation-authz, CORS->token-theft, cache-poison->session). Every
+combined severity = table DATA (not a tool verdict).
 
-Stdlib json/argparse. Nol jaringan.
+Stdlib json/argparse. Zero network.
 """
 
 from __future__ import annotations
@@ -51,148 +51,148 @@ from pathlib import Path
 SCHEMA = "chain_planner/v1"
 SEV_ORDER = {"info": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
 
-# ------------------------------------------------------- tabel rantai
-# a_tools    : nama tool secai yang menghasilkan temuan A (sisi
-#              kiri; boleh beberapa alias)
-# a_checks   : pola awalan check-id temuan A (regex sederhana)
-# a_cwes     : CWE yang memetakan ke kelas A
-# b_step     : langkah berikutnya yang dicari
-# b_tool     : tool secai pembawa bukti langkah B
-# b_probe    : jenis bukti yang menaikkan verdict (probe kind)
-# combined   : severity gabungan yang dinyatakan tabel
-# uplift_note: kapan gabungan naik kelas
+# ------------------------------------------------------- chain table
+# a_tools    : secai tool names that produce finding A (left
+#              side; several aliases allowed)
+# a_checks   : check-id prefix patterns of finding A (simple regex)
+# a_cwes     : CWEs that map to class A
+# b_step     : the next step being sought
+# b_tool     : secai tool carrying the step-B evidence
+# b_probe    : kind of evidence that raises the verdict (probe kind)
+# combined   : combined severity declared by the table
+# uplift_note: when the combination goes up a class
 CHAINS: "list[dict]" = [
     dict(chain_id="ssrf-cloud-metadata",
          b_checks=(r"metadata|169\.254|100\.100\.100",),
          a_tools=("exploit_playbooks",), a_checks=(r"ssrf",),
          a_cwes=("CWE-918",),
-         b_step="ssr ke metadata cloud (169.254.169.254 / 100.100.100.200) "
-                "dari host yang sama",
+         b_step="ssrf to cloud metadata (169.254.169.254 / 100.100.100.200) "
+                "from the same host",
          b_tool="exploit_playbooks (SsrfChainPlaybook)",
          b_probe="oob/request-response",
          combined="critical",
-         uplift_note="metadata access = kredensial role instance -> "
-                     "escalation akun cloud"),
+         uplift_note="metadata access = instance role credentials -> "
+                     "cloud account escalation"),
     dict(chain_id="redirect-oauth-code-theft",
          b_checks=("oauth|redirect-uri",),
          a_tools=("open_redirect_surface", "redirect_chain"),
          a_checks=(r"redirect",), a_cwes=("CWE-601",),
-         b_step="redirect_uri OAuth menerima varian domain -> code dicuri",
+         b_step="OAuth redirect_uri accepts domain variants -> code stolen",
          b_tool="oauth_redirect_audit",
          b_probe="request-response",
          combined="critical",
-         uplift_note="redirect terbuka + OAuth tanpa validasi ketat = "
+         uplift_note="open redirect + OAuth without strict validation = "
                      "ATO via code theft"),
     dict(chain_id="jwt-weak-to-forge",
          b_checks=("forge|alg-confusion",),
          a_tools=("jwt_token_audit",), a_checks=(r"jwt",),
          a_cwes=("CWE-347", "CWE-327"),
-         b_step="forge token (alg:none / HS256 dgn secret lemah / "
-                "jwk inline) lalu akses endpoint admin",
+         b_step="forge token (alg:none / HS256 with a weak secret / "
+                "inline jwk) then access admin endpoints",
          b_tool="exploit_playbooks (JwtAlgConfusionPlaybook)",
          b_probe="request-response",
          combined="critical",
-         uplift_note="token ter-forge = auth bypass penuh, bukan cuma "
+         uplift_note="forged token = full auth bypass, not just "
                      "info disclosure"),
     dict(chain_id="xss-stored-privesc",
          b_checks=("stored|priv-esc|privesc",),
          a_tools=("xss_reflect_check", "payload_lab"),
          a_checks=(r"xss",), a_cwes=("CWE-79",),
-         b_step="payload tersimpan disinggung halaman admin (cek "
-                "peran penampil) -> auto-POST eskalasi peran",
+         b_step="stored payload touched by an admin page (check "
+                "viewer role) -> auto-POST role escalation",
          b_tool="payload_lab",
          b_probe="request-response",
          combined="critical",
-         uplift_note="XSS stored di konteks admin = priv-esc, bukan "
+         uplift_note="stored XSS in admin context = priv-esc, not "
                      "self-XSS"),
     dict(chain_id="bucket-js-secret-oauth",
          b_checks=("js-bundle|client-secret|oauth-secret",),
          a_tools=("cloud_bucket_exposure", "cached_sensitive_files"),
          a_checks=(r"bucket|s3",), a_cwes=("CWE-200",),
-         b_step="grepping bundle JS dari bucket -> kredensial OAuth "
-                "client secret",
+         b_step="grepping JS bundles from the bucket -> OAuth client "
+                "secret credentials",
          b_tool="js_secret_scanner",
          b_probe="content",
          combined="high",
-         uplift_note="bucket listing + secret di bundle = jalur ATO "
-                     "OAuth tanpa interaksi korban"),
+         uplift_note="bucket listing + secret in bundle = OAuth ATO "
+                     "path without victim interaction"),
     dict(chain_id="takeover-oauth-redirect",
          b_checks=("redirect-uri",),
          a_tools=("takeover_fingerprint_checker", "takeover_cname_hygiene"),
          a_checks=(r"takeover",), a_cwes=("CWE-350",),
-         b_step="subdomain mati diklaim -> daftarkan sebagai redirect_uri "
-                "OAuth aplikasi korban",
+         b_step="dead subdomain claimed -> register it as the victim app's "
+                "OAuth redirect_uri",
          b_tool="oauth_redirect_audit",
          b_probe="request-response",
          combined="critical",
-         uplift_note="takeover + OAuth = ATO penuh (code dikirim ke "
-                     "penyerang)"),
+         uplift_note="takeover + OAuth = full ATO (code sent to the "
+                     "attacker)"),
     dict(chain_id="prompt-inj-to-idor",
          b_checks=("tool-call|chatbot-idor",),
          a_tools=("prompt_leak_probe",), a_checks=(r"prompt|llm",),
          a_cwes=("CWE-1427",),
-         b_step="injeksi instruksi via chatbot LLM -> instruksi memanggil "
-                "API internal atas nama user lain (IDOR)",
+         b_step="instruction injection via LLM chatbot -> instructions call "
+                "internal APIs on behalf of another user (IDOR)",
          b_tool="exploit_playbooks (IdorOrders/IdorMass)",
          b_probe="request-response",
          combined="high",
-         uplift_note="prompt injection yang memicu akses data user lain "
-                     "menjadi IDOR terverifikasi"),
+         uplift_note="prompt injection that triggers access to another user's data "
+                     "becomes a verified IDOR"),
     dict(chain_id="traversal-rce-signal",
          b_checks=("environ|rce",),
          a_tools=("payload_lab",), a_checks=(r"traversal|lfi",),
          a_cwes=("CWE-22",),
-         b_step="baca /proc/self/environ atau file konfigurasi berisi "
-                "kredensial -> sinyal RCE/kredensial",
+         b_step="read /proc/self/environ or a config file holding "
+                "credentials -> RCE/credential signal",
          b_tool="repo_secret_scan",
          b_probe="request-response",
          combined="critical",
-         uplift_note="traversal yang mencapai environ = eksekusi konteks "
-                     "server terbaca"),
+         uplift_note="traversal reaching environ = server execution context "
+                     "readable"),
     dict(chain_id="idor-method-mutation",
          b_checks=("idor-mass|method-mutat|write|delete",),
          a_tools=("exploit_playbooks",), a_checks=(r"idor",),
          a_cwes=("CWE-639",),
-         b_step="mutasi method pada path sama (GET->PUT/DELETE) — objek "
-                "sama sering bocor lintas method",
+         b_step="method mutation on the same path (GET->PUT/DELETE) — the same "
+                "object often leaks across methods",
          b_tool="exploit_playbooks (IdorMass)",
          b_probe="probe-pair",
          combined="high",
-         uplift_note="IDOR baca + tulis = integritas, bukan cuma "
-                     "kerahasiaan"),
+         uplift_note="IDOR read + write = integrity, not just "
+                     "confidentiality"),
     dict(chain_id="graphql-introspect-mutation",
          b_checks=("mutation",),
          a_tools=("graphql_depth_audit", "graphql_schema_map"),
          a_checks=(r"graphql",), a_cwes=("CWE-200",),
-         b_step="introspection terbuka -> cari mutation sensitif tanpa "
-                "authz terpisah",
+         b_step="open introspection -> look for sensitive mutations without "
+                "separate authz",
          b_tool="graphql_depth_audit",
          b_probe="request-response",
          combined="high",
-         uplift_note="skema terbuka + mutation tanpa authz = mass "
+         uplift_note="open schema + mutation without authz = mass "
                      "assignment/priv-esc"),
     dict(chain_id="cors-cred-token-theft",
          b_checks=("credentialed",),
          a_tools=("cors_checker",), a_checks=(r"cors",),
          a_cwes=("CWE-942",),
-         b_step="CORS credentialed + origin terpantul -> halaman penyerang "
-                "membaca token sesi korban",
+         b_step="credentialed CORS + reflected origin -> attacker page "
+                "reads the victim's session token",
          b_tool="payload_lab",
          b_probe="request-response",
          combined="high",
-         uplift_note="CORS reflektif ber-credential = pembacaan data "
-                     "lintas-origin nyata"),
+         uplift_note="credentialed reflective CORS = real cross-origin "
+                     "data read"),
     dict(chain_id="crlf-cache-poison",
          b_checks=("poison",),
          a_tools=("crlf_inject", "host_header_poison"),
          a_checks=(r"crlf|host-header",), a_cwes=("CWE-93", "CWE-444"),
-         b_step="header terinjeksi dikonsumsi cache -> web cache "
-                "poisoning untuk semua pengunjung",
+         b_step="injected header consumed by the cache -> web cache "
+                "poisoning for all visitors",
          b_tool="exploit_playbooks (CachePoisonPlaybook)",
          b_probe="differential",
          combined="high",
-         uplift_note="injeksi satu-request menjadi amok cache-scope "
-                     "luas"),
+         uplift_note="single-request injection becomes a wide "
+                     "cache-scope rampage"),
 ]
 
 SEVERITY_LADDER = ("info", "low", "medium", "high", "critical")
@@ -202,19 +202,19 @@ def _load_findings(path: Path) -> "list[dict]":
     data = json.loads(path.read_text(encoding="utf-8"))
     if isinstance(data, dict):
         if "findings" not in data:
-            raise ValueError("objek tanpa kunci 'findings' — bentuk "
-                             "tidak dikenal (fail-closed)")
+            raise ValueError("object without a 'findings' key — "
+                             "unrecognised shape (fail-closed)")
         data = data["findings"]
     if not isinstance(data, list):
-        raise ValueError("findings.json bukan array / 'findings' bukan "
+        raise ValueError("findings.json is not an array / 'findings' is not an "
                          "array")
     return [f for f in data if isinstance(f, dict)]
 
 
 def _classify(f: dict) -> "tuple[str, str] | None":
-    """Kembalikan (chain_id, role) — role 'b' (bukti sisi-B; pola
-    spesifik dicek dulu) atau 'a' (jangkar rantai), atau None. Satu
-    temuan = satu peran."""
+    """Return (chain_id, role) — role 'b' (B-side evidence; specific
+    patterns checked first) or 'a' (chain anchor), or None. One
+    finding = one role."""
     tool = (f.get("tool") or "").lower()
     check = (f.get("check") or f.get("title") or "").lower()
     cwe = (f.get("cwe") or "").upper()
@@ -239,8 +239,8 @@ def re_search(pattern: str, text: str) -> bool:
 
 
 def _combined(a_sev: str, declared: str, b_present: bool) -> str:
-    """Severity gabungan = maks(severity A, nilai tabel) bila B hadir;
-    bila B belum ada, kembalikan deklarasi tabel sebagai target."""
+    """Combined severity = max(A severity, table value) when B is present;
+    when B is not present yet, return the table declaration as the target."""
     if b_present:
         return declared if SEV_ORDER[declared] >= SEV_ORDER[a_sev] \
             else a_sev
@@ -269,7 +269,7 @@ def plan(findings: "list[dict]", tools_dir: "Path | None") -> dict:
         a_hits = by_chain.get(row["chain_id"], [])
         if not a_hits:
             continue
-        # apakah temuan sisi B sudah ada di input (pencocokan tool B)
+        # is the B-side finding already in the input (B tool match)
         b_present = bool(b_evidence.get(row["chain_id"]))
         b_tool_stem = row["b_tool"].split(" (")[0].strip()
         tool_missing = (tools_dir is not None
@@ -291,9 +291,9 @@ def plan(findings: "list[dict]", tools_dir: "Path | None") -> dict:
             "combined_severity": _combined(worst, row["combined"],
                                            b_present),
             "uplift_note": row["uplift_note"],
-            "notes": (["tool pembawa bukti tidak ditemukan di "
-                       "--tools-dir — verifikasi dulu sebelum "
-                       "merekomendasikan"] if tool_missing else []),
+            "notes": (["evidence-carrying tool not found in "
+                       "--tools-dir — verify first before "
+                       "recommending"] if tool_missing else []),
         })
 
     order = {"ready-to-combine": 0, "candidate": 1}
@@ -332,35 +332,35 @@ def main(argv: "list[str] | None" = None) -> int:
     ap.add_argument("--findings", type=Path, required=True,
                     help="findings.json (array / {findings: [...]})")
     ap.add_argument("--tools-dir", type=Path, default=None,
-                    help="opsional: verifikasi cakupan tool langkah B")
+                    help="optional: verify step-B tool coverage")
     ap.add_argument("--out", type=Path)
     args = ap.parse_args(argv)
 
     if not args.findings.exists():
         print(json.dumps({"schema": SCHEMA,
-                          "error": f"file tidak ada: {args.findings}"}),
+                          "error": f"file not found: {args.findings}"}),
               file=sys.stderr)
         return 2
     try:
         findings = _load_findings(args.findings)
     except (ValueError, json.JSONDecodeError) as exc:
         print(json.dumps({"schema": SCHEMA,
-                          "error": f"findings tidak terurai: {exc}"}),
+                          "error": f"findings cannot be parsed: {exc}"}),
               file=sys.stderr)
         return 2
 
     result = plan(findings, args.tools_dir)
     notes = [
-        "rencana, bukan eksekusi: probe nyata = jalur gated proof tier "
-        "(exploit_*) pada target ber-label exploit_allowed",
-        "severity gabungan = deklarasi tabel yang diaudit, bukan vonis "
-        "baru; verifikasi tiap langkah tetap wajib (verdict ladder)",
-        "kelas tak dikenal dilaporkan di unmapped — tidak pernah "
-        "dibuang diam-diam",
+        "a plan, not execution: real probes = the gated proof-tier path "
+        "(exploit_*) on targets labelled exploit_allowed",
+        "combined severity = an audited table declaration, not a new "
+        "verdict; verifying each step is still required (verdict ladder)",
+        "unknown classes are reported in unmapped — never "
+        "silently dropped",
     ]
     if args.tools_dir is None:
-        notes.append("--tools-dir tidak diberikan: cakupan tool langkah "
-                     "B tidak diverifikasi (murni tabel)")
+        notes.append("--tools-dir not given: step-B tool coverage "
+                     "not verified (table only)")
     report = {
         "schema": SCHEMA,
         "summary": result["stats"],

@@ -1,4 +1,4 @@
-"""Test java_console_surface — NOL jaringan, probe di-mock.
+"""Test java_console_surface — ZERO network, probe mocked.
 
 Kontrak: marker konsol (Tomcat/JBoss/WebLogic) 200 -> high per konsol;
 401 = terlindungi clean; body tanpa signature -> clean zero-FP;
@@ -75,7 +75,7 @@ class JavaConsoleSurfaceTest(unittest.TestCase):
             res("/web-console/", None, "", error="Err"),
             res("/console/login/LoginForm.jsp", None, "", error="Err"),
         ])
-        self.assertTrue(any("tanpa klaim AMAN" in r["title"] for r in rows))
+        self.assertTrue(any("no CLEAR claim" in r["title"] for r in rows))
 
 
 if __name__ == "__main__":

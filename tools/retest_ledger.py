@@ -1,26 +1,26 @@
-r"""[SAFETY: read-only] retest_ledger — wave-9 bandingkan DUA findings.json
-kontrak secai (run lama vs run baru) utk siklus retest: temuan apa yang
-PERSISTEN, FIXED, NEW, dan yang berubah severitas/verdict (mengikuti
-konsep siklus retest "masih reproduksi / fixed / tak bisa konfirmasi";
-diff dibangun dari nol, stdlib murni, tanpa jaringan).
+r"""[SAFETY: read-only] retest_ledger — wave-9 compares TWO secai contract
+findings.json files (old run vs new run) for the retest cycle: which findings
+PERSIST, are FIXED, are NEW, and which changed severity/verdict (following
+the retest-cycle concept "still reproduces / fixed / cannot confirm";
+diff built from scratch, pure stdlib, no network).
 
-Input: dua file findings.json (kontrak: {"ok","data","findings","requests"}
-atau bare-list). Identitas temuan = tool + target_url/file_path + title
-(judul drift = tampil sebagai fixed+new pasangan — jujur di-dokumentasi).
+Input: two findings.json files (contract: {"ok","data","findings","requests"}
+or a bare list). Finding identity = tool + target_url/file_path + title
+(title drift = shown as a fixed+new pair — honestly documented).
 
-Output (bukan sinyal temuan — LEDGER keadaan):
-  - persisted : ada di keduanya; bila severity/verdict berubah ->
+Output (not finding signals — a LEDGER of states):
+  - persisted : present in both; if severity/verdict changed ->
                 sub-status "changed".
-  - fixed     : ada di run lama dgn verdict >= 1, hilang di run baru.
-  - new       : baru di run baru; dgn verdict >= 1 = "new-lead",
+  - fixed     : present in the old run with verdict >= 1, gone in the new run.
+  - new       : new in the new run; with verdict >= 1 = "new-lead",
                 verdict 0 = "new-info".
-Ringkasan: hitungan tiap keadaan + rasio fixed dari lead lama.
-Tidak ada klaim AMAN/rentan tambahan — ledger murni delta antar run.
+Summary: count per state + the fixed ratio out of the old leads.
+No additional CLEAR/vulnerable claims — the ledger is a pure delta between runs.
 
-Fail-closed: file tidak ada / JSON rusak / bukan format findings ->
-exit 2. Pemakaian:
+Fail-closed: missing file / broken JSON / not a findings format ->
+exit 2. Usage:
   python tools/retest_ledger.py --old run1.json --new run2.json --out o.json
-Exit: 0 sukses; 2 input error.
+Exit: 0 success; 2 input error.
 """
 from __future__ import annotations
 
@@ -35,17 +35,17 @@ SCHEMA = "secai.retest-ledger/1"
 def _load(path: str) -> list[dict]:
     p = Path(path)
     if not p.is_file():
-        raise ValueError(f"file tidak ada: {path}")
+        raise ValueError(f"file not found: {path}")
     try:
         doc = json.loads(p.read_text(encoding="utf-8", errors="replace"))
     except json.JSONDecodeError as exc:
-        raise ValueError(f"JSON rusak di {path}: {exc}")
+        raise ValueError(f"broken JSON in {path}: {exc}")
     if isinstance(doc, dict) and "findings" in doc:
         rows = doc.get("findings") or []
     elif isinstance(doc, list):
         rows = doc
     else:
-        raise ValueError(f"{path} bukan findings.json kontrak")
+        raise ValueError(f"{path} is not a contract findings.json")
     return [r for r in rows if isinstance(r, dict)]
 
 
@@ -119,18 +119,18 @@ def diff(old_path: str, new_path: str) -> dict:
         "counts": counts,
         "fixed_ratio": round(fixed_ratio, 2),
         "ledger": ledger,
-        "note": "identitas = tool+target+judul — judul yang berubah "
-                "tampil sebagai pasangan fixed+new (drift, bukan "
-                "klaim); delta antar run TIDAK menambah klaim baru",
+        "note": "identity = tool+target+title — a changed title "
+                "shows up as a fixed+new pair (drift, not a "
+                "claim); the delta between runs adds NO new claims",
         "read_only": True,
     }
 
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--old", required=True, help="findings.json run lama")
-    ap.add_argument("--new", required=True, help="findings.json run baru")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+    ap.add_argument("--old", required=True, help="findings.json of the old run")
+    ap.add_argument("--new", required=True, help="findings.json of the new run")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
     try:
         result = diff(args.old, args.new)

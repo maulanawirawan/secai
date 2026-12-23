@@ -1,4 +1,4 @@
-"""Test type_juggling_scan (#0512) — nol jaringan, fixture PHP inline."""
+"""Test type_juggling_scan (#0512) — zero network, fixture PHP inline."""
 
 import json
 import sys
@@ -138,7 +138,7 @@ class TestModes(unittest.TestCase):
         rep = json.loads(self.out.read_text(encoding="utf-8"))
         self.assertEqual(rc, 0)
         self.assertEqual(rep["summary"]["findings"], 0)
-        self.assertTrue(any("disaring" in n for n in rep["notes"]))
+        self.assertTrue(any("filtered checks" in n for n in rep["notes"]))
 
     def test_no_php_files_exit2(self):
         Path(self.tmp.name, "readme.txt").write_text("halo")

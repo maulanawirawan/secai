@@ -1,50 +1,50 @@
-r"""[AUDIT: read-only] stix_bundle_audit — validasi OFFLINE bundle STIX 2.1
-(struktur, tata bahasa ID, properti wajib, integritas referensi, pola
-indikator) + ekstraksi tabel IOC datar untuk triase secai.
+r"""[AUDIT: read-only] stix_bundle_audit — OFFLINE validation of STIX 2.1 bundles
+(structure, ID grammar, required properties, reference integrity, indicator
+patterns) + extraction of a flat IOC table for secai triage.
 
-Sisi yang TIDAK diport (eksplisit): TAXII 2.1 transport/poll/push
-(jaringan + API key) dan server Medallion/OpenTAXII (deployment) =
-ops; konsumen feed tinggal menyimpan bundle JSON lalu mengauditnya
-offline di sini (cf. intel_sync untuk freshness feed).
+What is NOT ported (explicitly): TAXII 2.1 transport/poll/push
+(network + API keys) and Medallion/OpenTAXII servers (deployment) =
+ops; feed consumers just store the bundle JSON and then audit it
+offline here (cf. intel_sync for feed freshness).
 
-Kenapa secai butuh ini: bundle intel eksternal (ISAC/TIP/ATT&CK)
-tidak punya jalur masuk — validasi manual = risiko "temuan terbaca
-bersih karena di-skip diam-diam". Tool ini menghitung SEMUA
-ketidakpatuhan (fail-closed) dan mengekstrak IOC datar yang bisa
-dipakai ulang (cf. ioc_defang utk defang, campaign_correlate utk
-korelasi kampanye).
+Why secai needs this: external intel bundles (ISAC/TIP/ATT&CK)
+had no way in — manual validation = the risk of "findings read as
+clean because they were silently skipped". This tool counts ALL
+non-compliance (fail-closed) and extracts flat IOCs that can be
+reused (cf. ioc_defang for defanging, campaign_correlate for
+campaign correlation).
 
-Input -> mekanisme -> output:
-  - Input : --bundle FILE (JSON bundle STIX 2.0/2.1) — boleh banyak.
-  - Mekanisme: (1) bundle: type=='bundle', id 'bundle--<uuid>',
-            objects list; (2) per objek: type dikenal (SDO/SRO/SCO/
-            meta), tata bahasa id '<type>--<uuid>' + UUIDv4 utk
-            SDO/SRO (SCO = UUIDv5, tak dicheck versi), properti
-            umum (created; modified utk SDO/SRO/language-content),
+Input -> mechanism -> output:
+  - Input : --bundle FILE (STIX 2.0/2.1 JSON bundle) — may be several.
+  - Mechanism: (1) bundle: type=='bundle', id 'bundle--<uuid>',
+            objects list; (2) per object: known type (SDO/SRO/SCO/
+            meta), id grammar '<type>--<uuid>' + UUIDv4 for
+            SDO/SRO (SCO = UUIDv5, version not checked), common
+            properties (created; modified for SDO/SRO/language-content),
             format timestamp RFC 3339, modified >= created,
             relationship: source_ref/target_ref resolve di bundle
-            (tak resolve = lead dgn catatan bisa referensi eksternal),
-            indicator: pattern_type, grammar minimalis pattern,
-            valid_from/valid_until + urutan; (3) versi duplikat
-            (id sama berkali-kali) -> keep modified terbaru, hitung
-            stale; (4) ekstraksi IOC dari pattern yang dikenali:
+            (unresolved = a lead noting it may be an external reference),
+            indicator: pattern_type, minimal pattern grammar,
+            valid_from/valid_until + order; (3) duplicate versions
+            (the same id several times) -> keep the newest modified, count
+            stale ones; (4) IOC extraction from recognised patterns:
             ipv4-addr/ipv6-addr/domain-name/url/email-addr/file
             (hashes + name)/windows-registry-key.
-  - Output: findings.json (kontrak secai) + meta per file +
-            iocs[] datar {type, value, indicator_id, name,
-            hash_valid} siap dipakai tool triase lain.
+  - Output: findings.json (secai contract) + per-file meta +
+            flat iocs[] {type, value, indicator_id, name,
+            hash_valid} ready for other triage tools.
 
-Verdict: setiap ketidakpatuhan = fakta struktur terbaca dari
-artefak -> status confirmed, verdict L2 REPRODUCED (bukti snippet);
-validasi penuh bersih -> exit 0.
+Verdict: every non-compliance = a structural fact read from the
+artefact -> status confirmed, verdict L2 REPRODUCED (snippet evidence);
+fully clean validation -> exit 0.
 
-Fail-closed: file bukan bundle / tak ter-parse -> exit 2; objek
-dengan type asing DIHITUNG (type-unknown, medium) — tidak pernah
-dilewati; timestamp rusak dilaporkan, tidak dianggap valid.
+Fail-closed: a file that is not a bundle / unparseable -> exit 2; objects
+with a foreign type are COUNTED (type-unknown, medium) — never
+skipped; broken timestamps are reported, not treated as valid.
 
-Pemakaian:
+Usage:
   python tools/stix_bundle_audit.py --bundle intel.json --out f.json
-Exit: 0 valid, 1 ada ketidakpatuhan, 2 error input.
+Exit: 0 valid, 1 non-compliance present, 2 input error.
 """
 from __future__ import annotations
 
@@ -93,7 +93,7 @@ RE_HASH_HEX = re.compile(r"^[0-9a-fA-F]{32}$|^[0-9a-fA-F]{40}$"
                          r"|^[0-9a-fA-F]{64}$")
 
 RE_PAT_EXTRACT = [
-    # (regex, ioc_type, group no utk nilai)
+    # (regex, ioc_type, group no for the value)
     (re.compile(r"\[ ?ipv4-addr ?: ?value ?=? ?'([^']+)'"), "ipv4"),
     (re.compile(r"\[ ?ipv6-addr ?: ?value ?=? ?'([^']+)'"), "ipv6"),
     (re.compile(r"\[ ?domain-name ?: ?value ?=? ?'([^']+)'"), "domain"),
@@ -123,7 +123,7 @@ def parse_ts(text: str) -> datetime | None:
 
 
 def check_id(obj: dict) -> tuple[list[str], list[str]]:
-    """-> (problems, uuid_hints). problems = kode ketidakpatuhan."""
+    """-> (problems, uuid_hints). problems = non-compliance codes."""
     problems: list[str] = []
     otype = obj.get("type")
     oid = obj.get("id")
@@ -140,8 +140,8 @@ def check_id(obj: dict) -> tuple[list[str], list[str]]:
 
 
 def minimal_pattern_check(pattern: str) -> bool:
-    """Grammar MINIMALISTIK: dibuka/ditutup '[...]', berisi ':' dan
-    salah satu operator =/MATCHES/LIKE/IN — bukan parser penuh."""
+    """MINIMALIST grammar: opened/closed with '[...]', contains ':' and
+    one of the =/MATCHES/LIKE/IN operators — not a full parser."""
     if not isinstance(pattern, str):
         return False
     p = pattern.strip()
@@ -176,7 +176,7 @@ def extract_iocs(pattern: str, ind_id: str, ind_name: str) -> list[dict]:
 
 
 def audit_bundle(path: Path) -> tuple[list[dict], list[dict], dict]:
-    """Audit satu file bundle -> (findings, iocs, meta)."""
+    """Audit one bundle file -> (findings, iocs, meta)."""
     raw = path.read_bytes()
     if len(raw) > MAX_FILE_BYTES:
         raise SystemExit(2)
@@ -197,7 +197,7 @@ def audit_bundle(path: Path) -> tuple[list[dict], list[dict], dict]:
     if not bm or bm.group(1) != "bundle":
         findings.append(_finding("bundle-id-malformed", "high", path,
                                  str(data.get("id")),
-                                 "id bundle bukan 'bundle--<uuidv4>'"))
+                                 "bundle id is not 'bundle--<uuidv4>'"))
 
     objs = data.get("objects")
     if not isinstance(objs, list):
@@ -208,7 +208,7 @@ def audit_bundle(path: Path) -> tuple[list[dict], list[dict], dict]:
     for obj in objs:
         if not isinstance(obj, dict):
             findings.append(_finding("object-not-dict", "medium", path,
-                                     "bukan-dict", "objek bukan mapping"))
+                                     "not-dict", "object is not a mapping"))
             meta["objects"] += 1
             continue
         meta["objects"] += 1
@@ -218,29 +218,29 @@ def audit_bundle(path: Path) -> tuple[list[dict], list[dict], dict]:
         oid = str(obj.get("id") or "")
         if otype not in KNOWN_TYPES:
             findings.append(_finding("type-unknown", "medium", path,
-                                     oid, f"type '{otype}' tidak ada di "
-                                          f"STIX 2.1 yang dikenal"))
+                                     oid, f"type '{otype}' is not among the "
+                                          f"known STIX 2.1 types"))
             continue
         probs, _ = check_id(obj)
         for code in probs:
             findings.append(_finding(code, "medium", path, oid,
-                                     f"id tidak patuh spec: {code}"))
-        # properti umum
+                                     f"id does not comply with the spec: {code}"))
+        # common properties
         created = parse_ts(str(obj.get("created") or ""))
         modified = parse_ts(str(obj.get("modified") or ""))
         if otype not in SCO_TYPES and created is None:
             findings.append(_finding("missing-created", "medium", path,
-                                     oid, "SDO/SRO tanpa created sah"))
+                                     oid, "SDO/SRO without a valid created"))
         needs_modified = (otype in (SDO_TYPES | SRO_TYPES)
                           or otype == "language-content")
         if needs_modified and modified is None:
             findings.append(_finding("missing-modified", "medium", path,
-                                     oid, "SDO/SRO tanpa modified sah"))
+                                     oid, "SDO/SRO without a valid modified"))
         if created and modified and modified < created:
             findings.append(_finding("modified-before-created",
                                      "medium", path, oid,
                                      "modified < created"))
-        # versi duplikat (hanya SDO/SRO yang ber-versi; SCO unik)
+        # duplicate versions (only SDO/SRO are versioned; SCOs are unique)
         if oid and (otype in SDO_TYPES | SRO_TYPES):
             all_ids.add(oid)
             prev = by_id.get(oid)
@@ -253,7 +253,7 @@ def audit_bundle(path: Path) -> tuple[list[dict], list[dict], dict]:
                 cm = modified or datetime.min.replace(
                     tzinfo=timezone.utc)
                 if pm is not None and cm > pm:
-                    by_id[oid] = obj  # versi lebih baru yang dipakai
+                    by_id[oid] = obj  # the newer version is used
         elif oid:
             all_ids.add(oid)
 
@@ -264,13 +264,13 @@ def audit_bundle(path: Path) -> tuple[list[dict], list[dict], dict]:
             if not isinstance(pattern, str) or not pattern:
                 findings.append(_finding("indicator-no-pattern", "high",
                                          path, oid,
-                                         "indicator tanpa pattern"))
+                                         "indicator without a pattern"))
             else:
                 if ptype == "stix" and not minimal_pattern_check(pattern):
                     findings.append(_finding("pattern-malformed", "high",
                                              path, oid,
-                                             f"pattern gagal grammar "
-                                             f"minimalis: {pattern[:80]}"))
+                                             f"pattern failed the minimal "
+                                             f"grammar: {pattern[:80]}"))
                 if ptype == "stix":
                     iocs.extend(extract_iocs(pattern, oid,
                                              str(obj.get("name") or "")))
@@ -278,13 +278,13 @@ def audit_bundle(path: Path) -> tuple[list[dict], list[dict], dict]:
             if vf is None:
                 findings.append(_finding("indicator-no-valid-from",
                                          "medium", path, oid,
-                                         "indicator tanpa valid_from"))
+                                         "indicator without valid_from"))
             vu = parse_ts(str(obj.get("valid_until") or ""))
             if vu and vf and vu <= vf:
                 findings.append(_finding("valid-until-before-from",
                                          "medium", path, oid,
                                          "valid_until <= valid_from"))
-    # referensi relationship
+    # relationship references
     for obj in objs:
         if not isinstance(obj, dict) or obj.get("type") != "relationship":
             continue
@@ -293,15 +293,15 @@ def audit_bundle(path: Path) -> tuple[list[dict], list[dict], dict]:
             if not isinstance(ref, str) or not ref:
                 findings.append(_finding("relationship-no-ref", "medium",
                                          path, str(obj.get("id")),
-                                         f"tanpa {ref_key}"))
+                                         f"missing {ref_key}"))
                 continue
             if ref not in all_ids:
                 findings.append(_finding(
                     "ref-dangling", "medium", path,
                     str(obj.get("id")),
-                    f"{ref_key}='{ref}' tidak ada di bundle "
-                    f"(bisa sah bila referensi lintas-bundle — "
-                    f"lead, bukan pasti rusak)"))
+                    f"{ref_key}='{ref}' is not in the bundle "
+                    f"(may be legitimate for a cross-bundle reference — "
+                    f"a lead, not certainly broken)"))
     meta["stale_versions"] = stale
     meta["iocs_extracted"] = len(iocs)
     meta["problems"] = len(findings)
@@ -314,11 +314,11 @@ def _finding(code: str, severity: str, path: Path, target: str,
         tool="stix_bundle_audit",
         title=f"stix {code}",
         severity=severity,
-        description=desc + " — ketidakpatuhan STIX 2.1 dihitung "
-                    "eksplisit (fail-closed), tidak pernah dianggap "
+        description=desc + " — STIX 2.1 non-compliance is counted "
+                    "explicitly (fail-closed), never treated as "
                     "valid.",
-        recommendation="Perbaiki objek/pembuat bundle; feed tak patuh "
-                       "spec bisa membuat SIEM/TIP membaca kurang.",
+        recommendation="Fix the object/bundle producer; non-compliant feeds "
+                       "can make SIEMs/TIPs read less.",
         file_path=str(path),
         param=target or None,
         status="confirmed",
@@ -332,9 +332,9 @@ def _finding(code: str, severity: str, path: Path, target: str,
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
-        description="validasi bundle STIX 2.1 + ekstraksi IOC (offline)")
+        description="STIX 2.1 bundle validation + IOC extraction (offline)")
     ap.add_argument("--bundle", required=True,
-                    help="koma-pisah file bundle JSON")
+                    help="comma-separated bundle JSON files")
     ap.add_argument("--out", default="findings.json")
     args = ap.parse_args(argv)
 
@@ -344,7 +344,7 @@ def main(argv: list[str] | None = None) -> int:
         if part:
             p = Path(part)
             if not p.is_file():
-                print(f"[stix_bundle_audit] file tidak ada: {part}",
+                print(f"[stix_bundle_audit] file not found: {part}",
                       file=sys.stderr)
                 return 2
             paths.append(p)
@@ -356,8 +356,8 @@ def main(argv: list[str] | None = None) -> int:
         try:
             f, iocs, meta = audit_bundle(p)
         except SystemExit:
-            print(f"[stix_bundle_audit] {p} bukan bundle STIX JSON "
-                  "yang sah (fail-closed)", file=sys.stderr)
+            print(f"[stix_bundle_audit] {p} is not a valid STIX JSON "
+                  "bundle (fail-closed)", file=sys.stderr)
             return 2
         all_findings.extend(f)
         all_iocs.extend(iocs)
@@ -368,17 +368,17 @@ def main(argv: list[str] | None = None) -> int:
         "bundles": metas,
         "iocs": all_iocs,
         "iocs_total": len(all_iocs),
-        "note": "grammar pattern = minimalis (bukan parser STIX "
-                "Patterning penuh); TAXII transport = ops (tidak "
-                "diport)",
+        "note": "pattern grammar = minimalist (not a full STIX "
+                "Patterning parser); TAXII transport = ops (not "
+                "ported)",
     }
     write_findings(args.out, all_findings, meta)
     if all_findings:
-        print(f"[stix_bundle_audit] {len(all_findings)} ketidakpatuhan "
-              f"({len(all_iocs)} IOC diekstrak) -> {args.out}")
+        print(f"[stix_bundle_audit] {len(all_findings)} non-compliance issues "
+              f"({len(all_iocs)} IOCs extracted) -> {args.out}")
         return 1
     print(f"[stix_bundle_audit] {len(metas)} bundle valid "
-          f"({len(all_iocs)} IOC diekstrak) -> {args.out}")
+          f"({len(all_iocs)} IOCs extracted) -> {args.out}")
     return 0
 
 

@@ -1,12 +1,13 @@
-"""[SAFETY: bounded-requests] dns-axfr-check — zone transfer (AXFR,
-RFC 5936) terbuka pada nameserver domain (CWE-200): seluruh isi zona
-DNS bisa terbaca siapa pun. Bounded ketat:
-  - 1 query NS ke resolver publik;
-  - maks 2 NS; per NS 1 query A + 1 koneksi TCP/53 untuk AXFR;
-  - NOL percobaan ke host selain NS milik domain itu; NOL rekursi.
-Transfer valid (jawaban diapit SOA..SOA, RCODE 0) = L2 LEAD — WAJIB
-verifikasi manual (isi zona bisa memuat host internal). Ditolak/
-refused/timeout = AMAN atau unconfirmed (tanpa klaim).
+"""[SAFETY: bounded-requests] dns-axfr-check — an open zone transfer
+(AXFR, RFC 5936) on a domain's nameservers (CWE-200): the whole DNS
+zone can be read by anyone. Strictly bounded:
+  - 1 NS query to a public resolver;
+  - max 2 NS; per NS 1 A query + 1 TCP/53 connection for the AXFR;
+  - ZERO attempts against hosts other than that domain's NS; ZERO
+    recursion.
+A valid transfer (answer bracketed by SOA..SOA, RCODE 0) = an L2 LEAD —
+manual verification is REQUIRED (the zone may contain internal hosts).
+Denied/refused/timeout = CLEAR or unconfirmed (no claim).
 """
 from __future__ import annotations
 
@@ -17,7 +18,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
 from findings import make_finding, write_findings  # noqa: E402
-from ua import user_agent  # noqa: E402  (konsistensi UA guard lintas skill)
+from ua import user_agent  # noqa: E402  (UA guard consistency across skills)
 import dns_light  # noqa: E402
 
 MAX_NS = 2
@@ -28,13 +29,13 @@ def probe(domain: str, resolver: str = dns_light.DEFAULT_RESOLVER,
     out: dict = {"ns": None, "ns_error": None, "axfr": {}, "a_error": {}}
     ns = dns_light.ns_lookup(resolver, domain, timeout)
     if ns is None:
-        out["ns_error"] = "query-NS-gagal"
+        out["ns_error"] = "NS-query-failed"
         return out
     out["ns"] = ns
     for host in ns[:MAX_NS]:
         ips = dns_light.a_lookup(resolver, host, timeout)
         if not ips:
-            out["a_error"][host] = "resolusi-NS-gagal"
+            out["a_error"][host] = "NS-resolution-failed"
             continue
         res = dns_light.axfr(ips[0], domain, timeout)
         out["axfr"][host] = ({"rcode": res["rcode"],
@@ -55,10 +56,10 @@ def audit(domain: str, result: dict) -> tuple[list[dict], dict]:
     if result.get("ns_error"):
         rows.append(make_finding(
             tool="dns-axfr-check",
-            title=f"AXFR check on {domain} — tidak dapat dinilai",
+            title=f"AXFR check on {domain} — not assessable",
             severity="info",
-            description=f"Query NS gagal ({result['ns_error']}) — AXFR "
-                        "tidak dicoba (tanpa klaim, fail-closed).",
+            description=f"NS query failed ({result['ns_error']}) — AXFR "
+                        "was not attempted (no claim, fail-closed).",
             target_url=f"dns:{domain}",
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="unconfirmed", verdict=1,
@@ -78,14 +79,15 @@ def audit(domain: str, result: dict) -> tuple[list[dict], dict]:
                 tool="dns-axfr-check",
                 title=f"DNS zone transfer open on {host} ({domain})",
                 severity="high",
-                description=f"Nameserver '{host}' melayani AXFR untuk "
-                            f"zona '{domain}' tanpa pembatasan — seluruh "
-                            f"record zona ({len(answers)} record) terbaca: "
-                            f"{summary}. Peta host internal bisa jadi "
-                            "peta awal serangan. LEAD — wajib verifikasi "
-                            "manual isi zona sebelum dilaporkan.",
-                recommendation="Batasi AXFR ke transferee eksplisit "
-                               "(allowlist IP secondary), tolak sisanya.",
+                description=f"Nameserver '{host}' serves AXFR for zone "
+                            f"'{domain}' without restriction — every "
+                            f"zone record ({len(answers)} records) is "
+                            f"readable: {summary}. A map of internal "
+                            "hosts can become an attacker's starting "
+                            "map. LEAD — the zone contents must be "
+                            "verified manually before reporting.",
+                recommendation="Restrict AXFR to explicit transferees "
+                               "(secondary IP allowlist), deny the rest.",
                 cwe="CWE-200",
                 target_url=f"dns:{domain} @ {host}",
                 response=summary[:300],
@@ -97,10 +99,11 @@ def audit(domain: str, result: dict) -> tuple[list[dict], dict]:
         elif res is None:
             rows.append(make_finding(
                 tool="dns-axfr-check",
-                title=f"AXFR on {host} — koneksi/parse gagal",
+                title=f"AXFR on {host} — connection/parse failed",
                 severity="info",
-                description="Koneksi TCP/53 atau parse respons gagal — "
-                            "status transfer tidak dinilai (tanpa klaim).",
+                description="The TCP/53 connection or the response "
+                            "parse failed — transfer status not "
+                            "assessed (no claim).",
                 target_url=f"dns:{host}",
                 evidence_kind="request-response", finding_class="posture",
                 confidence=1.0, status="unconfirmed", verdict=1,
@@ -111,23 +114,24 @@ def audit(domain: str, result: dict) -> tuple[list[dict], dict]:
                 tool="dns-axfr-check",
                 title=f"AXFR refused on {host} ({domain})",
                 severity="info",
-                description="Nameserver menolak/mengosongkan transfer "
-                            "(RCODE bukan 0 atau jawaban tidak diapit "
-                            "SOA..SOA) — AXFR ditegakkan (AMAN).",
+                description="The nameserver refused/emptied the "
+                            "transfer (RCODE is not 0 or the answer is "
+                            "not bracketed by SOA..SOA) — AXFR is "
+                            "enforced (CLEAR).",
                 target_url=f"dns:{domain} @ {host}",
                 response=f"rcode={(res or {}).get('rcode')} "
                          f"records={len(answers)}",
                 evidence_kind="request-response", finding_class="posture",
                 confidence=1.0, status="confirmed", verdict=0,
-                extra={"category": "AMAN",
+                extra={"category": "CLEAR",
                        "safety_class": "bounded-requests"}))
     for host, err in (result.get("a_error") or {}).items():
         rows.append(make_finding(
             tool="dns-axfr-check",
-            title=f"AXFR on {host} — resolusi NS gagal",
+            title=f"AXFR on {host} — NS resolution failed",
             severity="info",
-            description=f"Alamat NS '{host}' tidak bisa diresolusi — "
-                        "AXFR tidak dicoba (tanpa klaim).",
+            description=f"NS address '{host}' could not be resolved — "
+                        "AXFR was not attempted (no claim).",
             target_url=f"dns:{host}",
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="unconfirmed", verdict=1,
@@ -144,13 +148,14 @@ def main() -> int:
     ap.add_argument("--resolver", default=dns_light.DEFAULT_RESOLVER)
     ap.add_argument("--timeout", type=float, default=5.0)
     args = ap.parse_args()
-    _ = user_agent()  # UA guard: skill tetap lewat modul ua meski query DNS
+    _ = user_agent()  # UA guard: the skill still goes through the ua
+    # module even though it queries DNS
     result = probe(args.domain, args.resolver, args.timeout)
     rows, meta = audit(args.domain, result)
     write_findings(args.out, rows,
                    {**meta, "safety_class": "bounded-requests"})
-    print(f"dns-axfr-check: {len(rows)} baris "
-          f"({len(meta.get('leaked', []))} transfer terbuka) -> {args.out}")
+    print(f"dns-axfr-check: {len(rows)} rows "
+          f"({len(meta.get('leaked', []))} open transfers) -> {args.out}")
     return 0
 
 

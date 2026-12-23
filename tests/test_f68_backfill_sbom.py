@@ -1,6 +1,6 @@
 """Test F68 — backfill NVD historis + SBOM + config/alias dependensi.
 
-NOL jaringan (fetch di-mock). Yang dikunci:
+ZERO network (fetch mocked). Locked in:
   - backfill: chunk <=120 hari, merge, state resumable, manifest;
   - purl: pypi / npm scoped (%40) / golang / invalid;
   - SBOM: CycloneDX components, SPDX packages+externalRefs purl;
@@ -93,7 +93,7 @@ class BackfillTest(unittest.TestCase):
         with patch.object(intel_sync, "fetch", self._fake_fetch()):
             again = intel_sync.backfill_nvd_ranges(10, chunk_days=5)
         self.assertTrue(again.get("skipped"))
-        self.assertIn("tercakup", again.get("reason", ""))
+        self.assertIn("covered", again.get("reason", ""))
 
     def test_backfill_zero_days_noop(self):
         res = intel_sync.backfill_nvd_ranges(0)

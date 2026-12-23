@@ -1,4 +1,4 @@
-"""Nol jaringan — test dep_confusion_check (risiko dependency
+"""Zero network — test dep_confusion_check (risiko dependency
 confusion). Jaringan di-patch: http_get_status diganti stub; tidak ada
 request nyata."""
 from __future__ import annotations
@@ -32,7 +32,7 @@ class Base(unittest.TestCase):
 
 
 class TestNpm(Base):
-    def test_scope_tanpa_pemetaan_high(self):
+    def test_scope_without_mapping_high(self):
         pkg = self.write("package.json", json.dumps({
             "dependencies": {"@corp/util": "^1.0", "lodash": "^4"}}))
         rc = self.write(".npmrc", "registry=https://registry.npmjs.org/\n")
@@ -41,7 +41,7 @@ class TestNpm(Base):
         self.assertTrue(any(l["severity"] == "HIGH" and
                             l["package"] == "@corp" for l in ls))
 
-    def test_scope_dengan_pemetaan_bersih(self):
+    def test_scope_with_mapping_clean(self):
         pkg = self.write("package.json", json.dumps({
             "dependencies": {"@corp/util": "^1.0"}}))
         rc = self.write(".npmrc",
@@ -59,7 +59,7 @@ class TestNpm(Base):
         self.assertTrue(any(l["severity"] == "HIGH" and
                             l["package"] == "corp-utils" for l in ls))
 
-    def test_lockfile_campur_maju_medium(self):
+    def test_lockfile_mixed_maju_medium(self):
         lock = self.write("package-lock.json", json.dumps({
             "packages": {
                 "node_modules/lodash": {
@@ -71,7 +71,7 @@ class TestNpm(Base):
         ls = leads_of(leads)
         self.assertTrue(any(l["severity"] == "MEDIUM" for l in ls))
 
-    def test_lockfile_publik_saja_bersih(self):
+    def test_lockfile_public_only_clean(self):
         lock = self.write("package-lock.json", json.dumps({
             "packages": {
                 "node_modules/lodash": {
@@ -79,7 +79,7 @@ class TestNpm(Base):
         leads, _ = dcc.run_checks([lock], None, False)
         self.assertEqual(leads_of(leads), [])
 
-    def test_yarn_lock_campur_medium(self):
+    def test_yarn_lock_mixed_medium(self):
         y = self.write("yarn.lock",
                        'lodash@^4:\n  resolved "https://registry.npmjs.org/lodash/-/lodash-4.0.0.tgz"\n'
                        'corp@^1:\n  resolved "https://npm.corp.internal/corp-1.0.0.tgz"\n')
@@ -99,7 +99,7 @@ class TestPip(Base):
         self.assertTrue(any(l["severity"] == "MEDIUM" and
                             l["ecosystem"] == "pypi" for l in ls))
 
-    def test_internal_unpinned_di_multi_index_high(self):
+    def test_internal_unpinned_in_multi_index_high(self):
         req = self.write("requirements.txt",
                          "--index-url https://pypi.org/simple\n"
                          "--extra-index-url https://pypi.corp.internal/simple\n"
@@ -110,7 +110,7 @@ class TestPip(Base):
         self.assertTrue(any(l["severity"] == "HIGH" and
                             l["package"] == "corp-tool" for l in ls))
 
-    def test_internal_terpin_di_multi_index_tidak_high(self):
+    def test_internal_pinned_in_multi_index_not_high(self):
         req = self.write("requirements.txt",
                          "--index-url https://pypi.org/simple\n"
                          "--extra-index-url https://pypi.corp.internal/simple\n"
@@ -123,7 +123,7 @@ class TestPip(Base):
 
 
 class TestNuget(Base):
-    def test_multi_feed_tanpa_mapping_high(self):
+    def test_multi_feed_without_mapping_high(self):
         cfg = self.write(
             "NuGet.config",
             "<configuration><packageSources>"
@@ -135,7 +135,7 @@ class TestNuget(Base):
                             l["ecosystem"] == "nuget"
                             for l in leads_of(leads)))
 
-    def test_dengan_source_mapping_bersih(self):
+    def test_with_source_mapping_clean(self):
         cfg = self.write(
             "NuGet.config",
             "<configuration><packageSources>"
@@ -155,37 +155,37 @@ class TestFailClosed(unittest.TestCase):
         self.d = Path(self._td.name)
         self.addCleanup(self._td.cleanup)
 
-    def test_json_rusak_input_error(self):
+    def test_broken_json_input_error(self):
         p = self.d / "package.json"
-        p.write_text("{bukan json", encoding="utf-8")
+        p.write_text("{not json", encoding="utf-8")
         with self.assertRaises(dcc.InputError):
             dcc.run_checks([p], None, False)
 
-    def test_xml_rusak_input_error(self):
+    def test_xml_broken_input_error(self):
         p = self.d / "NuGet.config"
         p.write_text("<configuration><unclosed>", encoding="utf-8")
         with self.assertRaises(dcc.InputError):
             dcc.run_checks([p], None, False)
 
-    def test_main_file_hilang_exit2(self):
+    def test_main_missing_file_exit2(self):
         rc = dcc.main(["--file", str(self.d / "nope.json")])
         self.assertEqual(rc, 2)
 
-    def test_main_tanpa_file_exit2(self):
+    def test_main_without_file_exit2(self):
         self.assertEqual(dcc.main([]), 2)
 
-    def test_format_tak_kenal_dicatat_lewat(self):
+    def test_unknown_format_recorded_as_skipped(self):
         p = self.d / "readme.md"
         p.write_text("halo", encoding="utf-8")
         leads, notes = dcc.run_checks([p], None, False)
         self.assertEqual(leads_of(leads), [])
-        self.assertIn("format tidak dikenal", notes[0]["note"])
+        self.assertIn("unknown format", notes[0]["note"])
 
 
 class TestVerifyRegistry(Base):
     """Stub jaringan — tidak ada request nyata."""
 
-    def test_unclaimed_naik_high_dengan_detail(self):
+    def test_unclaimed_rises_high_with_detail(self):
         pkg = self.write("package.json", json.dumps({
             "dependencies": {"corp-utils": "^0.1.0"}}))
         internal = self.write("internal.txt", "npm:corp-utils\n")
@@ -198,9 +198,9 @@ class TestVerifyRegistry(Base):
         ls = leads_of(leads)
         target = [l for l in ls if l["package"] == "corp-utils"][0]
         self.assertEqual(target["severity"], "HIGH")
-        self.assertIn("TIDAK terklaim", target["detail"])
+        self.assertIn("NOT claimed", target["detail"])
 
-    def test_unverified_tidak_diartikan_aman(self):
+    def test_unverified_not_read_as_safe(self):
         pkg = self.write("package.json", json.dumps({
             "dependencies": {"corp-utils": "^0.1.0"}}))
         internal = self.write("internal.txt", "npm:corp-utils\n")
@@ -214,7 +214,7 @@ class TestVerifyRegistry(Base):
                             for n in notes if "package" in n
                             and n.get("package") == "corp-utils"))
 
-    def test_url_builder_npm_dan_pypi(self):
+    def test_url_builder_npm_and_pypi(self):
         self.assertIn("registry.npmjs.org/corp-utils",
                       "https://registry.npmjs.org/corp-utils")
         # via verify_registry_claim dengan stub
@@ -237,7 +237,7 @@ class TestVerifyRegistry(Base):
 
 
 class TestMainGate(Base):
-    def test_exit0_tanpa_lead(self):
+    def test_exit0_without_lead(self):
         pkg = self.write("package.json", json.dumps({
             "dependencies": {"@corp/u": "^1"}}))
         rc = self.write(".npmrc", "@corp:registry=https://npm.corp.internal/\n")
@@ -247,7 +247,7 @@ class TestMainGate(Base):
         doc = json.loads(out.read_text(encoding="utf-8"))
         self.assertEqual(doc["schema"], dcc.SCHEMA)
 
-    def test_gate_high_exit1_dan_none_exit0(self):
+    def test_gate_high_exit1_and_none_exit0(self):
         pkg = self.write("package.json", json.dumps({
             "dependencies": {"@corp/u": "^1"}}))
         # .npmrc ada tapi mapping scope hilang -> HIGH -> exit 1
@@ -257,7 +257,7 @@ class TestMainGate(Base):
         self.assertEqual(dcc.main(["--file", str(pkg), "--file", str(rc),
                                    "--fail-on", "NONE"]), 0)
 
-    def test_scope_tanpa_npmrc_medium_bukan_high(self):
+    def test_scope_without_npmrc_medium_not_high(self):
         pkg = self.write("package.json", json.dumps({
             "dependencies": {"@corp/u": "^1"}}))
         leads, _ = dcc.run_checks([pkg], None, False)
@@ -268,7 +268,7 @@ class TestMainGate(Base):
         # default gate HIGH -> exit 0
         self.assertEqual(dcc.main(["--file", str(pkg)]), 0)
 
-    def test_gate_medium_exit1_bila_diminta(self):
+    def test_gate_medium_exit1_when_requested(self):
         lock = self.write("package-lock.json", json.dumps({
             "packages": {
                 "node_modules/a": {

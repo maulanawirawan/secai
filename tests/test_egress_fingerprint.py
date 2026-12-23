@@ -1,4 +1,4 @@
-"""Test skill egress-fingerprint-check — NOL jaringan (echo di-mock).
+"""Test skill egress-fingerprint-check — ZERO network (echo mocked).
 
 Pola yang diuji (dari review bridge): konsistensi lintas lapisan UA vs
 OS host, proxy env vs kemampuan stack, redaksi kredensial sebelum
@@ -39,7 +39,7 @@ class ConfigAuditTest(unittest.TestCase):
 
     def test_ua_inventory_is_l0(self):
         rows, meta = efc.audit(None, None)
-        inv = [r for r in rows if "Egress UA aktif" in r["title"]]
+        inv = [r for r in rows if "Active egress UA" in r["title"]]
         self.assertEqual(len(inv), 1)
         self.assertEqual(inv[0]["verdict"], 0)
         self.assertEqual(inv[0]["category"], "EGRESS")
@@ -49,17 +49,17 @@ class ConfigAuditTest(unittest.TestCase):
         with patch.dict("os.environ", {"SECAI_UA": "browser"}), \
                 patch.object(efc.platform, "system", return_value="Linux"):
             rows, _ = efc.audit(None, None)
-        hits = [r for r in rows if "tidak cocok OS host" in r["title"]]
+        hits = [r for r in rows if "does not match the host OS" in r["title"]]
         self.assertEqual(len(hits), 1)
         self.assertEqual(hits[0]["verdict"], 1, "lead, bukan klaim")
         self.assertTrue(all_valid(rows))
 
-    def test_browser_ua_on_windows_is_aman(self):
+    def test_browser_ua_on_windows_is_clear(self):
         with patch.dict("os.environ", {"SECAI_UA": "browser"}), \
                 patch.object(efc.platform, "system",
                              return_value="Windows"):
             rows, _ = efc.audit(None, None)
-        self.assertFalse([r for r in rows if "tidak cocok OS host"
+        self.assertFalse([r for r in rows if "does not match the host OS"
                           in r["title"]])
 
     def test_proxy_url_redacted_in_rows_and_meta(self):
@@ -75,7 +75,7 @@ class ConfigAuditTest(unittest.TestCase):
     def test_invalid_proxy_scheme_is_lead(self):
         with patch.dict("os.environ", {"ALL_PROXY": "ftp://10.0.0.1:21"}):
             rows, _ = efc.audit(None, None)
-        hits = [r for r in rows if "scheme tidak didukung" in r["title"]]
+        hits = [r for r in rows if "scheme not supported" in r["title"]]
         self.assertEqual(len(hits), 1)
         self.assertEqual(hits[0]["verdict"], 1)
 
@@ -92,7 +92,7 @@ class ConfigAuditTest(unittest.TestCase):
         with patch.dict("os.environ", {"ALL_PROXY": "socks5://10.1.1.1:1080"}), \
                 patch("builtins.__import__", side_effect=no_socks):
             rows, meta = efc.audit(None, None)
-        hits = [r for r in rows if "tanpa PySocks" in r["title"]]
+        hits = [r for r in rows if "without PySocks" in r["title"]]
         self.assertEqual(len(hits), 1)
         self.assertEqual(hits[0]["severity"], "medium")
         self.assertFalse(meta["pysocks"])
@@ -100,11 +100,11 @@ class ConfigAuditTest(unittest.TestCase):
 
 
 class EchoTest(unittest.TestCase):
-    def test_echo_match_is_aman(self):
+    def test_echo_match_is_clear(self):
         res = {"status": 200, "headers": {"user-agent": ua_mod.DEFAULT_UA},
                "seen_ua": ua_mod.DEFAULT_UA}
         rows, meta = efc.audit("http://lab.local/headers", res)
-        hit = [r for r in rows if "sama dengan yang dikirim" in r["title"]]
+        hit = [r for r in rows if "the same UA that was sent" in r["title"]]
         self.assertEqual(len(hit), 1)
         self.assertEqual(hit[0]["verdict"], 0)
         self.assertEqual(meta["requests"], 1)
@@ -113,7 +113,7 @@ class EchoTest(unittest.TestCase):
         res = {"status": 200, "headers": {"user-agent": "Other/1.0"},
                "seen_ua": "Other/1.0"}
         rows, _ = efc.audit("http://lab.local/headers", res)
-        hit = [r for r in rows if "BERBEDA" in r["title"]]
+        hit = [r for r in rows if "DIFFERS" in r["title"]]
         self.assertEqual(len(hit), 1)
         self.assertEqual(hit[0]["verdict"], 2, "differential = reproduced")
         self.assertEqual(hit[0]["severity"], "medium")
@@ -123,7 +123,7 @@ class EchoTest(unittest.TestCase):
         res = {"status": 200, "headers": {"content-type": "text/html"},
                "seen_ua": None}
         rows, _ = efc.audit("http://lab.local/", res)
-        hit = [r for r in rows if "tidak memuat echo" in r["title"]]
+        hit = [r for r in rows if "carries no UA echo" in r["title"]]
         self.assertEqual(len(hit), 1)
         self.assertEqual(hit[0]["verdict"], 1)
         self.assertEqual(hit[0]["status"], "unconfirmed")
@@ -132,7 +132,7 @@ class EchoTest(unittest.TestCase):
         res = {"status": None, "headers": {},
                "error": "__error__ URLError: refused"}
         rows, meta = efc.audit("http://lab.local/headers", res)
-        hit = [r for r in rows if "tidak bisa diverifikasi" in r["title"]]
+        hit = [r for r in rows if "cannot be verified" in r["title"]]
         self.assertEqual(len(hit), 1)
         self.assertEqual(hit[0]["status"], "unconfirmed")
         # header respons echo ikut ter-redaksi di meta

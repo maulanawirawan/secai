@@ -1,32 +1,32 @@
-r"""[SAFETY: read-only] snaffler_log_triage — wave-9 triase OFFLINE output
-Snaffler (pemindai file/share AD yang menyusun temuan dgn tag warna
-{BLACK}/{RED}/{YELLOW}/{GREEN} — semakin gelap semakin bernilai): ringkas
-temuan kredensial/file sensitif per kelas. Parser toleran-format dari
-nol (varian output antar versi berbeda), stdlib murni, tanpa jaringan.
+r"""[SAFETY: read-only] snaffler_log_triage — wave-9 OFFLINE triage of
+Snaffler output (an AD file/share scanner that labels findings with colour tags
+{BLACK}/{RED}/{YELLOW}/{GREEN} — the darker, the more valuable): summarises
+credential/sensitive-file findings per class. Format-tolerant parser built from
+scratch (output varies across versions), pure stdlib, no network.
 
-Sinyal per artefak (semua deterministik dari data):
-  - snaffler-black-red : baris tag {BLACK}/{RED} — kelas temuan
-                         bernilai tinggi menurut taksonomi tool asal
-                         (kredensial/keys) — LEAD (high).
-  - snaffler-cred-marker : konten matched memuat marker kredensial
-                         deterministik (password=, BEGIN PRIVATE KEY,
-                         PFX/kdbx/id_rsa/unattend) — penguat.
-  - snaffler-file-class  : path file yang di-match memuat ekstensi/nama
-                         kelas sensitif (.kdbx/.pem/.pfx/id_rsa/unattend/
+Signals per artefact (all deterministic from the data):
+  - snaffler-black-red : {BLACK}/{RED} tagged lines — high-value finding
+                         class according to the source tool's taxonomy
+                         (credentials/keys) — LEAD (high).
+  - snaffler-cred-marker : matched content contains deterministic credential
+                         markers (password=, BEGIN PRIVATE KEY,
+                         PFX/kdbx/id_rsa/unattend) — corroborator.
+  - snaffler-file-class  : the matched file path contains a sensitive-class
+                         extension/name (.kdbx/.pem/.pfx/id_rsa/unattend/
                          web.config/.env) — lead.
-  - snaffler-low-tier    : HANYA tag {YELLOW}/{GREEN} — inventori temuan
-                         rendah (low).
-Skor = jumlah sinyal; >= 3 high, == 2 medium, == 1 low, 0 info. Log yang
-hanya berisi header tool / file bersih tanpa tag warna -> exit 2
-(bukan output Snaffler).
+  - snaffler-low-tier    : ONLY {YELLOW}/{GREEN} tags — low-value finding
+                         inventory (low).
+Score = number of signals; >= 3 high, == 2 medium, == 1 low, 0 info. A log that
+only contains the tool header / clean files without colour tags -> exit 2
+(not Snaffler output).
 
-Fail-closed: teks tanpa tag warna Snaffler sama sekali -> exit 2; file
-tidak ada -> exit 2. Temuan = LEAD (nilai match bisa false-positive dari
-tool asal — konfirmasi file sebelum klaim).
+Fail-closed: text without any Snaffler colour tags -> exit 2; missing
+file -> exit 2. Findings = LEAD (match values can be false positives from the
+source tool — confirm the file before claiming).
 
-Pemakaian:
+Usage:
   python tools/snaffler_log_triage.py --file snaffler.log --out o.json
-Exit: 0 sukses; 2 input error.
+Exit: 0 success; 2 input error.
 """
 from __future__ import annotations
 
@@ -51,10 +51,10 @@ _RE_FILE_CLASS = re.compile(
 
 
 def triage_text(text: str) -> dict:
-    """Triase output Snaffler -> dict hasil. Raise ValueError bila
-    tanpa konteks tag warna."""
+    """Triage Snaffler output -> result dict. Raises ValueError when
+    there is no colour-tag context."""
     if not _RE_CTX.search(text):
-        raise ValueError("teks tidak mengandung tag warna Snaffler "
+        raise ValueError("text contains no Snaffler colour tags "
                          "({BLACK}/{RED}/{YELLOW}/{GREEN})")
 
     signals: "list[str]" = []
@@ -114,9 +114,9 @@ def triage_text(text: str) -> dict:
                        "signals": signals,
                        "evidence": evidence}] if score > 0 else []),
         "clean_count": 0 if score > 0 else 1,
-        "note": "taksonomi warna milik tool asal (semakin gelap semakin "
-                "bernilai) — match bisa false-positive; konfirmasi file "
-                "asli sebelum klaim; parser toleran-format",
+        "note": "the colour taxonomy belongs to the source tool (the darker, the more "
+                "valuable) — matches can be false positives; confirm the original "
+                "file before claiming; format-tolerant parser",
         "read_only": True,
     }
 
@@ -124,12 +124,12 @@ def triage_text(text: str) -> dict:
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--file", required=True, help="output/log Snaffler")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     path = Path(args.file)
     if not path.is_file():
-        print(f"ERROR: file tidak ada: {path}", file=sys.stderr)
+        print(f"ERROR: file not found: {path}", file=sys.stderr)
         return 2
     text = path.read_text(encoding="utf-8", errors="replace")
     try:

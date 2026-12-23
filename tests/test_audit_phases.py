@@ -1,6 +1,6 @@
-"""Nol jaringan eksternal — test audit_phases (lawan = lab_target lokal).
+"""Zero network eksternal — test audit_phases (lawan = lab_target lokal).
 
-Yang dikunci:
+Locked in:
   - fase surface: target hidup = LIVE; target mati = exit 2 + report tetap;
   - probe: playbook registry jalan end-to-end di lab (IDOR terbukti L3+);
   - error satu playbook tidak membunuh audit (tercatat di ledger);
@@ -55,9 +55,9 @@ class BaseLab(unittest.TestCase):
 
 
 class TestAuditPhases(BaseLab):
-    """Nol jaringan — audit end-to-end di lab lokal."""
+    """Zero network — audit end-to-end di lab lokal."""
 
-    def test_idor_terbukti_dan_coverage_partial(self):
+    def test_idor_proven_and_coverage_partial(self):
         res = self._audit(["idor-orders"])
         l3 = [f for f in res["findings"] if f.get("verdict") == 3
               or (f.get("verdict") == 4)]
@@ -68,7 +68,7 @@ class TestAuditPhases(BaseLab):
         for f in res["findings"]:
             self.assertEqual(validate_finding(f), [])
 
-    def test_dua_playbook_error_tetap_lanjut(self):
+    def test_two_playbook_errors_still_continue(self):
         # playbook dengan params kosong = KeyError di dalam run -> error
         # tercatat di ledger, audit TIDAK crash, findings playbook lain tetap.
         res = self._audit(["idor-orders", "admin-access"],
@@ -79,7 +79,7 @@ class TestAuditPhases(BaseLab):
         self.assertEqual(ledger["idor-orders"], "error")
         self.assertIn("error", ledger["idor-orders"] or "error")
 
-    def test_playbook_tidak_dikenal_tercatat(self):
+    def test_unknown_playbook_recorded(self):
         res = self._audit(["idor-orders", "playbook-fantasi"])
         cov = res["coverage"]
         self.assertIn("playbook-fantasi", cov["unknown_requested"])
@@ -92,9 +92,9 @@ class TestAuditPhases(BaseLab):
 
 
 class TestVerifyPhase(unittest.TestCase):
-    """Nol jaringan — fase verify fail-closed pada bukti."""
+    """Zero network — fase verify fail-closed pada bukti."""
 
-    def test_confirmed_tanpa_bukti_diturunkan(self):
+    def test_confirmed_without_evidence_downgraded(self):
         finding = {"tool": "x", "title": "tanpa bukti", "severity": "high",
                    "status": "confirmed", "verdict": 4,
                    "evidence_kind": "poc-exploit", "request": "",
@@ -104,7 +104,7 @@ class TestVerifyPhase(unittest.TestCase):
         self.assertEqual(out["verdict"], 1)
         self.assertIn("fail-closed", out["extra"]["audit_verify_note"])
 
-    def test_confirmed_dengan_bukti_dipertahankan(self):
+    def test_confirmed_with_evidence_kept(self):
         finding = {"tool": "x", "title": "dengan bukti", "severity": "high",
                    "status": "confirmed", "verdict": 3,
                    "evidence_kind": "request-response",
@@ -114,7 +114,7 @@ class TestVerifyPhase(unittest.TestCase):
         self.assertEqual(out["status"], "confirmed")
         self.assertEqual(out["verdict"], 3)
 
-    def test_info_not_proven_tak_disentuh(self):
+    def test_info_not_proven_untouched(self):
         finding = {"tool": "x", "title": "not proven", "severity": "info",
                    "status": "confirmed", "verdict": 0,
                    "evidence_kind": "poc-exploit"}
@@ -124,7 +124,7 @@ class TestVerifyPhase(unittest.TestCase):
 
 
 class TestTierGate(unittest.TestCase):
-    """Nol jaringan — tangga tier fail-closed."""
+    """Zero network — tangga tier fail-closed."""
 
     def _dummy(self, t):
         from exploit_playbooks import BasePlaybook
@@ -138,38 +138,38 @@ class TestTierGate(unittest.TestCase):
                 return []
         return Dummy()
 
-    def test_tier3_tidak_pernah_dipilih(self):
+    def test_tier3_never_chosen(self):
         selected = ap._select_playbooks(["dummy-t3"], allow_tier2=True)
         self.assertEqual(selected, [])
 
-    def test_tier2_butuh_flag(self):
+    def test_tier2_needs_flag(self):
         with unittest.mock.patch.dict(ep.PLAYBOOKS, {"dummy-t2": self._dummy(2)}):
             self.assertEqual(ap._select_playbooks(["dummy-t2"], False), [])
             self.assertEqual(len(ap._select_playbooks(["dummy-t2"], True)), 1)
 
-    def test_tier1_default_dipilih(self):
+    def test_tier1_default_chosen(self):
         with unittest.mock.patch.dict(ep.PLAYBOOKS, {"dummy-t1": self._dummy(1)}):
             self.assertEqual(len(ap._select_playbooks(["dummy-t1"], False)), 1)
 
 
 class TestGateExternal(unittest.TestCase):
-    """Nol jaringan — gerbang non-loopback."""
+    """Zero network — gerbang non-loopback."""
 
-    def test_non_loopback_ditolak_tanpa_flag(self):
+    def test_non_loopback_rejected_without_flag(self):
         rc = ap.main(["--target", "https://example.com", "--out",
                       tempfile.mkdtemp()])
         self.assertEqual(rc, 2)
 
-    def test_non_http_ditolak(self):
+    def test_non_http_rejected(self):
         rc = ap.main(["--target", "ftp://127.0.0.1", "--out",
                       tempfile.mkdtemp()])
         self.assertEqual(rc, 2)
 
 
 class TestTargetDown(unittest.TestCase):
-    """Nol jaringan — target mati: exit 2, report tetap ditulis."""
+    """Zero network — target mati: exit 2, report tetap ditulis."""
 
-    def test_target_mati(self):
+    def test_dead_target(self):
         # port di 127.0.0.1 yang pasti tidak terpakai
         tmp = Path(tempfile.mkdtemp())
         rc = ap.main(["--target", "http://127.0.0.1:1", "--out", str(tmp)])

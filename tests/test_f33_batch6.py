@@ -3,7 +3,7 @@
 spf-dmarc-posture) + 2 playbook (sqli-error, register-enum) + helper
 skills/dns_light.py.
 
-NOL jaringan eksternal (lab 127.0.0.1 + mock DNS TCP/UDP lokal). Yang
+ZERO external network (lab 127.0.0.1 + mock DNS TCP/UDP lokal). Yang
 dikunci:
   - error-oracle: signature ketat db/stack = L2, debug = L1; 404
     generik = AMAN; 403/429 (challenge/WAF) = tanpa klaim; refleksi
@@ -147,7 +147,7 @@ class ErrorOracleTest(unittest.TestCase):
         self.assertEqual(rows[0]["verdict"], 1)
         self.assertEqual(rows[0]["severity"], "low")
 
-    def test_generic_404_is_aman(self):
+    def test_generic_404_is_clear(self):
         rows, meta = eo.audit(URL, {"status": 404,
                                     "body": "<h1>404 page not found</h1>"})
         self.assertIsNone(meta["hit"])
@@ -231,7 +231,7 @@ class SpfDmarcTest(unittest.TestCase):
         self.assertIn("p=none", rows[0]["title"])
         self.assertEqual(rows[0]["verdict"], 1)
 
-    def test_all_good_is_aman(self):
+    def test_all_good_is_clear(self):
         rows, meta = spd.audit("lab.example", {
             "txt": ["v=spf1 -all"],
             "dmarc_txt": ["v=DMARC1; p=reject"]})
@@ -261,7 +261,7 @@ class AxfrCheckTest(unittest.TestCase):
         self.assertEqual(rows[0]["cwe"], "CWE-200")
         self.assertEqual(rows[0]["severity"], "high")
 
-    def test_refused_is_aman(self):
+    def test_refused_is_clear(self):
         rows, meta = ax.audit("lab.example", {"ns": ["ns1.lab.example"],
                                               "axfr": {"ns1.lab.example":
                                                        {"rcode": 5,
@@ -274,7 +274,7 @@ class AxfrCheckTest(unittest.TestCase):
                                               "axfr": {"ns1.lab.example":
                                                        None}})
         self.assertEqual(meta["leaked"], [])
-        self.assertEqual(one(rows, "gagal")["status"], "unconfirmed")
+        self.assertEqual(one(rows, "failed")["status"], "unconfirmed")
 
     def test_ns_error_unconfirmed(self):
         rows, meta = ax.audit("lab.example", {"ns": None,
@@ -344,7 +344,7 @@ class Batch6E2E(LabTestCase):
                                              "safe_path":
                                              "/api/search-raw"}})
             self.assertEqual(rows[0]["verdict"], 0)
-            self.assertIn("tidak dapat dipercaya", rows[0]["title"])
+            self.assertIn("cannot be trusted", rows[0]["title"])
 
     def test_sqli_error_dirty_baseline_not_proven(self):
         with tempfile.TemporaryDirectory() as td:
@@ -379,7 +379,7 @@ class Batch6E2E(LabTestCase):
                                  "canary_email": "alice@example.com",
                                  "safe_path": "/api/register-safe"}})
             self.assertEqual(rows[0]["verdict"], 0)
-            self.assertIn("sinyal eksplisit", rows[0]["title"])
+            self.assertIn("no explicit existence signal", rows[0]["title"])
 
     def test_register_enum_control_also_signal_not_proven(self):
         with tempfile.TemporaryDirectory() as td:
@@ -389,7 +389,7 @@ class Batch6E2E(LabTestCase):
                                  "canary_email": "alice@example.com",
                                  "safe_path": "/api/register"}})
             self.assertEqual(rows[0]["verdict"], 0)
-            self.assertIn("tidak dapat dipercaya", rows[0]["title"])
+            self.assertIn("cannot be trusted", rows[0]["title"])
 
 
 if __name__ == "__main__":

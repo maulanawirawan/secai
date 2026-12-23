@@ -1,77 +1,77 @@
-r"""[AUDIT: read-only] sqlite_forensics — forensik OFFLINE berkas basis data
-SQLite generik (browser, aplikasi mobile, chat, cache): parse header
-100-byte, inventaris freelist (halaman terhapus), carving string dari
-halaman freelist + unallocated space + freeblock chain di halaman B-tree
-hidup, best-effort parse rekord teks dari halaman freelist yang
-headernya masih utuh, parse frame WAL (page inventory, restart, overlap
-freelist), status rollback journal, dan inventaris tabel/row aktif via
-sqlite3 read-only immutable. TANPA jaringan, tanpa tulis ke berkas
-sumber, tanpa kredensial.
+r"""[AUDIT: read-only] sqlite_forensics — OFFLINE forensics of generic SQLite
+database files (browsers, mobile apps, chat, caches): parse the 100-byte
+header, freelist inventory (deleted pages), string carving from
+freelist pages + unallocated space + freeblock chains in live B-tree
+pages, best-effort parsing of text records from freelist pages whose
+headers are still intact, WAL frame parsing (page inventory, restarts, freelist
+overlap), rollback journal status, and inventory of live tables/rows via
+read-only immutable sqlite3. NO network, no writes to the source
+file, no credentials.
 
-Pembagian ranah (TIDAK diduplikasi):
-  - skema browser (urls/visits/moz_places, epoch WebKit 1601) ->
-    browser_history_triage; di sini analisis STRUKTUR generik apa pun
-    berkas SQLite, termasuk rekord terhapus yang tidak dilihat tool
-    skema-browser.
-  - carving berkas biner generik -> carve_scan; di sini carve sadar-
-    struktur SQLite (halaman/freelist/freeblock/WAL).
-  - rekonstruksi rekord penuh lintas-overflow & corrupted-export
-    komersial = di luar kelas; scope: halaman tanpa-overflow, teks
-    per kolom best-effort.
+Scope split (NOT duplicated):
+  - browser schemas (urls/visits/moz_places, WebKit 1601 epoch) ->
+    browser_history_triage; here generic STRUCTURE analysis of any
+    SQLite file, including deleted records the browser-schema tool
+    does not see.
+  - generic binary file carving -> carve_scan; here SQLite structure-aware
+    carving (pages/freelist/freeblocks/WAL).
+  - full cross-overflow record reconstruction & commercial corrupted-export
+    tooling = outside the class; scope: pages without overflow, text
+    per column best-effort.
 
-Input -> mekanisme -> output:
-  - Input : --db FILE (wajib), --wal FILE, --journal FILE (opsional),
-            --min-len N (default 6), --max-strings N per halaman
-            (default 50). Baca-saja; sqlite3 dibuka mode=ro+immutable
-            (tidak pernah menulis).
-  - Mekanisme: header -> validasi -> freelist walk (cycle-guard) ->
-            carve per halaman -> WAL frame inventory -> journal magic ->
-            inventaris live via sqlite3 ro -> temuan deterministik.
+Input -> mechanism -> output:
+  - Input : --db FILE (required), --wal FILE, --journal FILE (optional),
+            --min-len N (default 6), --max-strings N per page
+            (default 50). Read-only; sqlite3 opened with mode=ro+immutable
+            (never writes).
+  - Mechanism: header -> validation -> freelist walk (cycle guard) ->
+            carve per page -> WAL frame inventory -> journal magic ->
+            live inventory via sqlite3 ro -> deterministic findings.
   - Output: JSON {schema, db, integrity, freelist, carved, wal, journal,
             tables, findings, notes, verdict}.
 
-Cek (temuan):
-  carved-credential-pattern (high): string ter-carve cocok pola
-                         kredensial (AKIA/ASIA, gh*_36, xox-, JWT,
+Checks (findings):
+  carved-credential-pattern (high): a carved string matches a credential
+                         pattern (AKIA/ASIA, gh*_36, xox-, JWT,
                          PRIVATE KEY, sk_live_, db://user:pass@) —
-                         REDAKSI (pola + halaman + panjang, tanpa nilai).
-  integrity-size-mismatch  (medium): ukuran berkas != page_count x
-                         page_size (terpotong/tamper; header bisa
-                         basi bila crash — tetap dilaporkan sbg fakta).
-  freelist-count-mismatch  (medium): jumlah halaman freelist hasil walk
-                         != header (freelist tak konsisten = korupsi /
-                         dimanipulasi).
-  freelist-chain-cycle     (medium): trunk chain melingkar (korupsi).
-  freelist-page-out-of-range (medium): nomor halaman freelist di luar
-                         ukuran berkas.
+                         REDACTED (pattern + page + length, no value).
+  integrity-size-mismatch  (medium): file size != page_count x
+                         page_size (truncated/tampered; the header can be
+                         stale after a crash — still reported as a fact).
+  freelist-count-mismatch  (medium): number of freelist pages from the walk
+                         != header (inconsistent freelist = corruption /
+                         manipulation).
+  freelist-chain-cycle     (medium): circular trunk chain (corruption).
+  freelist-page-out-of-range (medium): freelist page number outside the
+                         file size.
   wal-pagesize-mismatch    (medium): page size WAL != db.
-  wal-freelist-overlap     (medium): WAL menulis ulang halaman yang kini
-                         di freelist — kandidat data pasca-penghapusan.
-  journal-pending          (low)  : rollback journal valid & tidak kosong
-                         — transaksi belum selesai, data mungkin hanya
-                         ada di journal.
-  journal-magic-invalid    (medium): -journal berisi data tapi magic
-                         salah (bukan journal SQLite / korup).
+  wal-freelist-overlap     (medium): WAL rewrites pages that are now
+                         in the freelist — candidate post-deletion data.
+  journal-pending          (low)  : valid, non-empty rollback journal
+                         — unfinished transaction, data may only
+                         exist in the journal.
+  journal-magic-invalid    (medium): -journal contains data but a wrong
+                         magic (not an SQLite journal / corrupt).
 
-Catatan metode (bukan temuan):
-  - wal-frames-present: WAL berisi frame = data yang mungkin belum di-
-    checkpoint ke db utama — inventaris halaman disediakan.
-  - best-effort rekord terhapus: hanya halaman freelist dgn header B-tree
-    utuh & tanpa overflow; kegagalan parse dihitung, bukan dibungkam.
-  - zero freelist + zero unallocated = TIDAK diartikan "dibersihkan"
-    (bisa perilaku normal VACUUM) — anti-klaim.
+Method notes (not findings):
+  - wal-frames-present: the WAL contains frames = data that may not yet be
+    checkpointed into the main db — a page inventory is provided.
+  - best-effort deleted records: only freelist pages with an intact B-tree
+    header & no overflow; parse failures are counted, not silenced.
+  - zero freelist + zero unallocated is NOT read as "wiped"
+    (can be normal VACUUM behaviour) — anti-claim.
 
-Anti-FP: pola kredensial beranchored (kosakata paste_triage/repo-
-secret-scan); klasifikasi string eksplisit per kategori; cap output per
-halaman; encoding diikuti header (UTF-8/UTF-16le/be).
+Anti-FP: anchored credential patterns (paste_triage/repo-
+secret-scan vocabulary); explicit string classification per category; output cap per
+page; encoding follows the header (UTF-8/UTF-16le/be).
 
-Exit: 0 bersih; 1 ada temuan >= --fail-on (default low); 2 error input
-(bukan SQLite / page size tidak sah / berkas tak ada).
+Exit: 0 clean; 1 findings >= --fail-on (default low); 2 input error
+(not SQLite / invalid page size / file missing).
 
-Pemakaian:
+Usage:
   python tools/sqlite_forensics.py --db History --wal History-wal
   python tools/sqlite_forensics.py --db msgstore.db --min-len 8 \
-      --out forensik.json
+      --out forensics.json
 """
 from __future__ import annotations
 
@@ -133,11 +133,11 @@ def _add(findings: "list[dict]", fid: str, sev: str, msg: str,
 
 
 def _read_varint(buf: bytes, pos: int) -> "tuple[int, int]":
-    """(nilai, pos-berikut) varint SQLite; raise IndexError bila terpotong."""
+    """(value, next-pos) of an SQLite varint; raise IndexError when truncated."""
     value = 0
     for i in range(9):
         if pos + i >= len(buf):
-            raise IndexError("varint terpotong")
+            raise IndexError("varint truncated")
         byte = buf[pos + i]
         if i == 8:
             value = (value << 8) | byte
@@ -149,7 +149,7 @@ def _read_varint(buf: bytes, pos: int) -> "tuple[int, int]":
 
 
 def _decode_record(payload: bytes) -> "list[str]":
-    """Decode rekord SQLite (header serial types) -> nilai teks saja."""
+    """Decode an SQLite record (header serial types) -> text values only."""
     try:
         header_len, pos = _read_varint(payload, 0)
         if header_len < 1 or header_len > len(payload):
@@ -159,7 +159,7 @@ def _decode_record(payload: bytes) -> "list[str]":
             st, pos = _read_varint(payload, pos)
             types.append(st)
             if len(types) > 64:
-                return []  # pengaman: rekord tak masuk akal
+                return []  # guard: implausible record
         values: "list[str]" = []
         body = payload[header_len:]
         off = 0
@@ -181,7 +181,7 @@ def _decode_record(payload: bytes) -> "list[str]":
             elif st >= 13:
                 size = (st - 13) // 2          # text
             else:
-                return []                       # 10/11 reserved -> rusak
+                return []                       # 10/11 reserved -> corrupt
             if off + size > len(body):
                 return []
             if st >= 13 and size:
@@ -196,8 +196,8 @@ def _decode_record(payload: bytes) -> "list[str]":
 def _parse_leaf_cells(page: bytes, page_size: int, usable: int,
                       first_byte_offset: int
                       ) -> "tuple[int, int, list[list[str]]]":
-    """Best-effort parse halaman B-tree LEAF tabel (0x0D):
-    (ncells, gagal_parse, [nilai-teks per rekord]). Defensive bounds."""
+    """Best-effort parse of a table B-tree LEAF page (0x0D):
+    (ncells, parse_failures, [text values per record]). Defensive bounds."""
     try:
         ptype = page[first_byte_offset]
         if ptype != PAGE_TABLE_LEAF:
@@ -230,7 +230,7 @@ def _parse_leaf_cells(page: bytes, page_size: int, usable: int,
                 if payload_len > usable - pos or payload_len > usable // 2:
                     fails += 1
                     continue
-                # tanpa penanganan overflow: payload harus utuh
+                # no overflow handling: the payload must be whole
                 values = _decode_record(page[pos:pos + payload_len])
                 if values:
                     records.append(values)
@@ -245,9 +245,9 @@ def _parse_leaf_cells(page: bytes, page_size: int, usable: int,
 
 def _carve_strings(page: bytes, encoding: str, min_len: int,
                    limit: int) -> "list[str]":
-    """String printable dari blok byte mentah, encoding-aware."""
+    """Printable strings from a raw byte block, encoding-aware."""
     if encoding.startswith("utf-16"):
-        # decode run UTF-16: karakter ASCII pada byte genap/ganjil
+        # decode UTF-16 runs: ASCII characters on even/odd bytes
         step = 2
         nul = b"\x00\x00" if encoding.endswith("le") else b"\x00\x00"
         texts: "list[str]" = []
@@ -300,8 +300,8 @@ def _classify(strings: "list[str]") -> "dict[str, list[str]]":
 
 
 def _redact(s: str) -> str:
-    """Redaksi nilai kredensial di SEMUA output (temuan disimpulkan
-    dari string asli SEBELUM fungsi ini dipanggil)."""
+    """Redact credential values in ALL output (findings are derived
+    from the original string BEFORE this function is called)."""
     out = s
     for pname, pattern in VALUE_PATTERNS:
         out = pattern.sub(
@@ -316,9 +316,9 @@ def _check_credential(strings: "list[str]", label: str,
         for pname, pattern in VALUE_PATTERNS:
             if pattern.search(s):
                 _add(findings, "carved-credential-pattern", "high",
-                     f"{label}: string ter-carve cocok pola kredensial "
-                     f"'{pname}' (panjang {len(s)}) — verifikasi & "
-                     f"rotasi bila konteks sensitif",
+                     f"{label}: carved string matches credential pattern "
+                     f"'{pname}' (length {len(s)}) — verify & "
+                     f"rotate if the context is sensitive",
                      f"{label}:<redacted pattern={pname} len={len(s)}>")
                 break
 
@@ -343,7 +343,7 @@ def parse_header(data: bytes) -> dict:
 
 
 def walk_freelist(data: bytes, hdr: dict) -> "tuple[list[int], list[int], dict]":
-    """(trunks, leaves, stats) — walk trunk chain dgn cycle-guard."""
+    """(trunks, leaves, stats) — walk the trunk chain with a cycle guard."""
     page_size = hdr["page_size"]
     total_pages = max(hdr["page_count"], len(data) // page_size)
     trunks: "list[int]" = []
@@ -392,8 +392,8 @@ def analyze_wal(path: "Path | None", page_size: int,
                   "salt_changes": 0, "freelist_overlap": 0}
     if wpage != page_size:
         _add(findings, "wal-pagesize-mismatch", "medium",
-             f"page size WAL ({wpage}) != db ({page_size}) — WAL tidak "
-             f"cocok dgn berkas ini", str(path))
+             f"WAL page size ({wpage}) != db ({page_size}) — the WAL does not "
+             f"match this file", str(path))
         return info
     off = 32
     frame_size = 24 + page_size
@@ -411,9 +411,9 @@ def analyze_wal(path: "Path | None", page_size: int,
     info["distinct_pages"] = len(seen_pages)
     if info["freelist_overlap"]:
         _add(findings, "wal-freelist-overlap", "medium",
-             f"{info['freelist_overlap']} frame WAL menulis ulang "
-             f"halaman yang kini di freelist — kandidat data "
-             f"pasca-penghapusan di WAL", str(path))
+             f"{info['freelist_overlap']} WAL frames rewrite "
+             f"pages that are now in the freelist — candidate "
+             f"post-deletion data in the WAL", str(path))
     return info
 
 
@@ -429,29 +429,29 @@ def analyze_journal(path: "Path | None",
     data = path.read_bytes()
     if data[:8] == JOURNAL_MAGIC:
         _add(findings, "journal-pending", "low",
-             "rollback journal valid & tidak kosong — transaksi mungkin "
-             "belum selesai (data mungkin hanya di journal)",
+             "valid, non-empty rollback journal — a transaction may "
+             "be unfinished (data may only be in the journal)",
              str(path))
         return {"present": True, "size": size, "magic_valid": True,
                 "state": "pending"}
     if data[:8] == b"\x00" * 8:
-        # header journal ditulis dgn magic SAAT SYNC PERTAMA; transaksi
-        # yang masih terbuka sah punya kepala nol (fakta format, bukan
-        # korupsi) — tetap sinyal transaksi in-flight
+        # the journal header is written with the magic AT THE FIRST SYNC; a
+        # transaction still open legitimately has a zero head (format fact, not
+        # corruption) — still a signal of an in-flight transaction
         _add(findings, "journal-pending", "low",
-             f"rollback journal {size} byte dgn kepala belum-tertulis "
-             f"(transaksi in-flight, magic menyusul saat sync) — data "
-             f"mungkin hanya di journal", str(path))
+             f"rollback journal of {size} bytes with an unwritten head "
+             f"(in-flight transaction, magic follows at sync) — data "
+             f"may only be in the journal", str(path))
         return {"present": True, "size": size, "magic_valid": None,
                 "state": "in-flight"}
     _add(findings, "journal-magic-invalid", "medium",
-         f"berkas -journal berisi {size} byte tapi magic salah — bukan "
-         f"journal SQLite valid / korupsi", str(path))
+         f"-journal file contains {size} bytes but a wrong magic — not "
+         f"a valid SQLite journal / corruption", str(path))
     return {"present": True, "size": size, "magic_valid": False}
 
 
 def live_inventory(db_path: Path, notes: "list[str]") -> "list[dict]":
-    """Inventaris tabel aktif via sqlite3 mode=ro+immutable (no-write)."""
+    """Live table inventory via sqlite3 mode=ro+immutable (no-write)."""
     out: "list[dict]" = []
     uri = f"file:{db_path.as_posix()}?mode=ro&immutable=1"
     try:
@@ -465,30 +465,30 @@ def live_inventory(db_path: Path, notes: "list[str]") -> "list[dict]":
                     cnt = con.execute(
                         f'SELECT COUNT(*) FROM "{name}"').fetchone()[0]
                 except sqlite3.Error:
-                    cnt = None  # virtual table/corrupt — dihitung, bukan
-                    # dibuang senyap
+                    cnt = None  # virtual table/corrupt — counted, not
+                    # silently dropped
                 out.append({"name": name, "rows": cnt})
         finally:
             con.close()
     except sqlite3.Error as exc:
-        notes.append(f"sqlite3 ro gagal: {exc} — inventaris live kosong, "
-                     "carving struktur tetap berlaku")
+        notes.append(f"sqlite3 ro failed: {exc} — live inventory empty, "
+                     "structural carving still applies")
     return out
 
 
 def _parse_args(argv: "list[str] | None") -> argparse.Namespace:
     ap = argparse.ArgumentParser(
-        description="Forensik offline berkas SQLite generik "
+        description="Offline forensics of generic SQLite files "
                     "(freelist/WAL/unallocated)")
-    ap.add_argument("--db", required=True, help="berkas basis data SQLite")
-    ap.add_argument("--wal", help="berkas -wal pendamping")
-    ap.add_argument("--journal", help="berkas -journal pendamping")
+    ap.add_argument("--db", required=True, help="SQLite database file")
+    ap.add_argument("--wal", help="companion -wal file")
+    ap.add_argument("--journal", help="companion -journal file")
     ap.add_argument("--min-len", type=int, default=6,
-                    help="panjang minimum string ter-carve (default 6)")
+                    help="minimum carved string length (default 6)")
     ap.add_argument("--max-strings", type=int, default=50,
-                    help="cap string per halaman (default 50)")
+                    help="string cap per page (default 50)")
     ap.add_argument("--fail-on", choices=list(SEV_ORDER), default="low")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+    ap.add_argument("--out", help="write the JSON result to a file")
     return ap.parse_args(argv)
 
 
@@ -497,20 +497,20 @@ def main(argv: "list[str] | None" = None) -> int:
     db_path = Path(args.db)
     if not db_path.is_file():
         print(json.dumps({"schema": SCHEMA,
-                          "error": f"berkas tak ada: {args.db}"}),
+                          "error": f"file does not exist: {args.db}"}),
               file=sys.stderr)
         return 2
     data = db_path.read_bytes()
     if len(data) < 100 or data[:16] != MAGIC:
         print(json.dumps({"schema": SCHEMA,
-                          "error": "bukan berkas SQLite (magic header "
-                                   "tidak cocok)"}), file=sys.stderr)
+                          "error": "not an SQLite file (header magic "
+                                   "does not match)"}), file=sys.stderr)
         return 2
     hdr = parse_header(data)
     if hdr["page_size"] < 512 or hdr["page_size"] > 65536 or \
             hdr["page_size"] & (hdr["page_size"] - 1):
         print(json.dumps({"schema": SCHEMA,
-                          "error": f"page size tidak sah: "
+                          "error": f"invalid page size: "
                                    f"{hdr['page_size']}"}),
               file=sys.stderr)
         return 2
@@ -520,13 +520,13 @@ def main(argv: "list[str] | None" = None) -> int:
     usable = hdr["page_size"] - data[20]
     enc = ENCODINGS.get(hdr["text_encoding"], "utf-8")
 
-    # --- integritas ---
+    # --- integrity ---
     expected = hdr["page_count"] * hdr["page_size"]
     if expected != len(data):
         _add(findings, "integrity-size-mismatch", "medium",
-             f"ukuran berkas {len(data)} != page_count({hdr['page_count']})"
-             f" x page_size({hdr['page_size']}) = {expected} — terpotong "
-             f"atau header basi (crash)", f"size={len(data)}")
+             f"file size {len(data)} != page_count({hdr['page_count']})"
+             f" x page_size({hdr['page_size']}) = {expected} — truncated "
+             f"or stale header (crash)", f"size={len(data)}")
 
     # --- freelist ---
     trunks, leaves, fl_stats = walk_freelist(data, hdr)
@@ -538,20 +538,20 @@ def main(argv: "list[str] | None" = None) -> int:
     }
     if fl_stats.get("cycle"):
         _add(findings, "freelist-chain-cycle", "medium",
-             "trunk chain freelist melingkar — freelist korup",
+             "circular freelist trunk chain — corrupt freelist",
              "freelist")
     elif fl_stats.get("out_of_range"):
         _add(findings, "freelist-page-out-of-range", "medium",
-             f"halaman freelist {fl_stats['out_of_range']} di luar "
-             f"ukuran berkas", "freelist")
+             f"freelist pages {fl_stats['out_of_range']} outside "
+             f"the file size", "freelist")
     if len(trunks) + len(leaves) != hdr["freelist_count"] \
             and not fl_stats:
         _add(findings, "freelist-count-mismatch", "medium",
-             f"freelist walk = {len(trunks) + len(leaves)} halaman, "
-             f"header = {hdr['freelist_count']} — freelist tidak "
-             f"konsisten", "freelist")
+             f"freelist walk = {len(trunks) + len(leaves)} pages, "
+             f"header = {hdr['freelist_count']} — freelist "
+             f"inconsistent", "freelist")
 
-    # --- carving: halaman freelist ---
+    # --- carving: freelist pages ---
     carved: dict = {"freelist_pages": {}, "unallocated_pages": {},
                     "totals": {}}
     all_strings: "list[str]" = []
@@ -577,7 +577,7 @@ def main(argv: "list[str] | None" = None) -> int:
                 "records": len(records), "strings": cls}
     _check_credential(all_strings, "freelist", findings)
 
-    # --- carving: unallocated + freeblock di halaman hidup ---
+    # --- carving: unallocated + freeblocks in live pages ---
     total_pages = len(data) // hdr["page_size"]
     scanned_live = 0
     for pg in range(1, min(total_pages, 5000) + 1):
@@ -632,14 +632,14 @@ def main(argv: "list[str] | None" = None) -> int:
     journal_info = analyze_journal(
         Path(args.journal) if args.journal else None, findings)
     if isinstance(wal_info.get("frames"), int) and wal_info["frames"]:
-        notes.append(f"WAL berisi {wal_info['frames']} frame "
-                     f"({wal_info.get('distinct_pages', 0)} halaman "
-                     f"unik) — data mungkin belum di-checkpoint")
+        notes.append(f"WAL contains {wal_info['frames']} frames "
+                     f"({wal_info.get('distinct_pages', 0)} unique "
+                     f"pages) — data may not be checkpointed yet")
     if wal_info.get("salt_changes"):
-        notes.append(f"{wal_info['salt_changes']} frame WAL dgn salt "
-                     f"beda — sisa generasi checkpoint sebelumnya")
+        notes.append(f"{wal_info['salt_changes']} WAL frames with a different "
+                     f"salt — leftovers of an earlier checkpoint generation")
 
-    # --- inventaris live ---
+    # --- live inventory ---
     tables = live_inventory(db_path, notes)
 
     findings.sort(key=lambda f: -SEV_ORDER.get(f["severity"], 0))

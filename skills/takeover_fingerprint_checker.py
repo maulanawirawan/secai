@@ -1,19 +1,19 @@
-"""[SAFETY: bounded-requests] takeover-fingerprint-checker — verifikasi
-fingerprint respons pada CNAME dangling (konsep publik ala Subzy /
-can-i-take-over-xyz, signature kecil clean-room).
+"""[SAFETY: bounded-requests] takeover-fingerprint-checker — response
+fingerprint verification on a dangling CNAME (public concept in the
+style of Subzy / can-i-take-over-xyz, small clean-room signatures).
 
-Input: domain yang SEBELUMNYA ditandai dangling oleh
-takeover-cname-hygiene (hygiene saja). Skill ini menambah SATU langkah
-verifikasi: GET domain (maks 2 request: https, lalu http bila https
-gagal) dan mencari fingerprint respons layanan yang dikenal TIDAK
-dikelola (edge provider menolak tanpa klaim kepemilikan).
+Input: a domain PREVIOUSLY marked dangling by takeover-cname-hygiene
+(hygiene only). This skill adds ONE verification step: GET the domain
+(max 2 requests: https, then http if https fails) and look for the
+response fingerprint of a service that is known to be UNMANAGED (the
+edge provider refuses without an ownership claim).
 
-Zero-FP: lead L2 hanya bila fingerprint cocok PERSIS (string khas
-provider) — halaman 404 generik/Blok WAF tidak dihitung. L2 = kandidat
-takeover yang WAJIB diverifikasi manual (registrasi/klaim uji tidak
-pernah dilakukan skill ini).
+Zero-FP: an L2 lead only when the fingerprint matches EXACTLY (a
+provider-specific string) — generic 404 pages / WAF blocks do not
+count. L2 = a takeover candidate that MUST be verified manually (this
+skill never performs a registration/claim test).
 
-Pemakaian:
+Usage:
   python skills/takeover_fingerprint_checker.py --domain sub.example.com \
       --out f.json
 """
@@ -33,8 +33,8 @@ from ua import user_agent  # noqa: E402
 UA = user_agent()
 MAX_REQUESTS = 2
 
-# signature clean-room: string kegagalan khas edge provider saat
-# endpoint tidak diklaim siapa pun (publik, dikenal luas)
+# clean-room signatures: failure strings specific to edge providers
+# when an endpoint is unclaimed (public, widely known)
 SIGNATURES = [
     ("github-pages", "There isn't a GitHub Pages site here."),
     ("s3-bucket", "NoSuchBucket"),
@@ -48,7 +48,7 @@ SIGNATURES = [
 
 
 def probe(domain: str, timeout: float = 15.0) -> dict:
-    """Maks 2 request (https dulu)."""
+    """Max 2 requests (https first)."""
     out = {"requests": 0, "responses": []}
     for scheme in ("https", "http"):
         if out["requests"] >= MAX_REQUESTS:
@@ -62,12 +62,12 @@ def probe(domain: str, timeout: float = 15.0) -> dict:
                 out["responses"].append({"scheme": scheme,
                                          "status": r.status,
                                          "body_head": body[:2000]})
-                break  # hidup via https — cukup
+                break  # alive via https — enough
         except urllib.error.HTTPError as e:
             body = (e.read(16_000) or b"").decode("utf-8", "replace")
             out["responses"].append({"scheme": scheme, "status": e.code,
                                      "body_head": body[:2000]})
-            break  # server menjawab (4xx) — cukup
+            break  # the server answered (4xx) — enough
         except Exception as exc:
             out["responses"].append({"scheme": scheme, "status": None,
                                      "error": f"{type(exc).__name__}"})
@@ -91,17 +91,18 @@ def audit(domain: str, probe_result: dict) -> tuple[list[dict], dict]:
             tool="takeover-fingerprint-checker",
             title=f"Unclaimed service fingerprint on {domain} ({name})",
             severity="high",
-            description=f"Respons {resp.get('scheme')} {resp.get('status')} "
-                        f"memuat fingerprint '{name}' (string kegagalan "
-                        "khas edge provider untuk endpoint TIDAK "
-                        "DIKLAIM) — CNAME domain menunjuk ke layanan "
-                        "yang bisa diklaim pihak lain. L2 kandidat "
-                        "takeover: WAJIB verifikasi manual (cek rules "
-                        "klaim provider) sebelum dilaporkan; skill ini "
-                        "TIDAK melakukan klaim/uji registrasi.",
-            recommendation="Klaim/hapus entri DNS atau daftar ulang "
-                           "layanan; aktifkan verifikasi kepemilikan "
-                           "provider (TXT/ASUID).",
+            description=f"Response {resp.get('scheme')} {resp.get('status')} "
+                        f"carries fingerprint '{name}' (a failure string "
+                        "specific to the edge provider for an UNCLAIMED "
+                        "endpoint) — the domain CNAME points at a service "
+                        "that someone else could claim. L2 takeover "
+                        "candidate: manual verification is MANDATORY "
+                        "(check the provider's claim rules) before "
+                        "reporting; this skill does NOT claim or test "
+                        "registration.",
+            recommendation="Claim/remove the DNS entry or re-register the "
+                           "service; enable the provider's ownership "
+                           "verification (TXT/ASUID).",
             cwe="CWE-350",
             target_url=f"{resp.get('scheme')}://{domain}/",
             response=f"fingerprint '{name}': {sig} (status "
@@ -115,15 +116,15 @@ def audit(domain: str, probe_result: dict) -> tuple[list[dict], dict]:
         rows.append(make_finding(
             tool="takeover-fingerprint-checker",
             title=f"No unclaimed fingerprint on {domain}", severity="info",
-            description="Tidak ada fingerprint layanan tak-diklaim pada "
-                        f"{probe_result.get('requests', 0)} respons — "
-                        "bukan kandidat takeover berbasis fingerprint "
-                        "(AMAN/inventaris).",
+            description="No unclaimed-service fingerprint in "
+                        f"{probe_result.get('requests', 0)} responses — "
+                        "not a fingerprint-based takeover candidate "
+                        "(CLEAR/inventory).",
             target_url=domain,
             response=json.dumps(probe_result.get("responses", []))[:300],
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN", "safety_class": "bounded-requests"}))
+            extra={"category": "CLEAR", "safety_class": "bounded-requests"}))
     return rows, {"domain": domain,
                   "requests": probe_result.get("requests", 0),
                   "matched": matched[0] if matched else None}
@@ -138,7 +139,7 @@ def main() -> int:
     rows, meta = audit(args.domain, result)
     write_findings(args.out, rows, {**meta,
                                     "safety_class": "bounded-requests"})
-    print(f"takeover-fingerprint-checker: {len(rows)} temuan "
+    print(f"takeover-fingerprint-checker: {len(rows)} findings "
           f"(matched={meta.get('matched', '-')}) -> {args.out}")
     return 0
 

@@ -1,36 +1,36 @@
-"""[DEFEND] leak_triage — triase klaim kebocoran data sebelum panik/beraksi.
+"""[DEFEND] leak_triage — triage of data leak claims before panicking/acting.
 
-Konteks November 2026: klaim "N juta data instansi dijual di darkweb" beredar
-cepat di media sosial, sering TANPA sampel yang bisa diverifikasi, sementara
-instansi yang disebut sering membantah. Operator (SecOps/bank/instansi) butuh
-proses DISIPLIN: klaim tanpa bukti = UNVERIFIED — tidak boleh jadi dasar
-laporan, narasi publik, atau eskalasi (kontrak "No proof, no report").
-Konsep kategori berasal dari praktik IR standar (verifiable sample, official
-response, field fingerprint, corroboration); dibangun from scratch.
+Context November 2026: claims like "N million institution records sold on the dark web" spread
+fast on social media, often WITHOUT a verifiable sample, while the
+named institutions often deny them. Operators (SecOps/banks/institutions) need a
+DISCIPLINED process: a claim without evidence = UNVERIFIED — it must not become the basis of
+a report, a public narrative, or an escalation (the "No proof, no report" contract).
+The category concepts come from standard IR practice (verifiable sample, official
+response, field fingerprint, corroboration); built from scratch.
 
-Fail-closed tegas:
-  - klaim tanpa sampel bukti + tanpa sumber resmi  -> UNVERIFIED
-  - klaim dengan bukti sampel       -> VERIFIED-CANDIDATE (bukan "confirmed"
-    — konfirmasi akhir tetap milik pemilik data/responder)
-  - sampel terbukti tidak cocok (fingerprint tak konsisten dengan skema
-    yang dideklarasikan)             -> DEBUNKED-CANDIDATE
-Empat gerbang bukti (semua dihitung, tidak ada yang menyembunyikan):
-  1. sample        : sampel record tersedia + bisa direproduksi (file/hash)
-  2. fingerprint   : field-set sampel konsisten dgn skema sistem yang dituduh
-  3. corroboration : >= 2 sumber independen melaporkan sama (bukan re-post)
-  4. official      : respon resmi pemilik data (denial ATAU konfirmasi)
-Skor = jumlah gerbang lulus; verdict diturunkan dari skor + kombinasi
-(KOMBI-WAJIB: tanpa gerbang 1 = Maksimal UNVERIFIED, apa pun skornya).
+Strict fail-closed:
+  - a claim without sample evidence + without an official source  -> UNVERIFIED
+  - a claim with sample evidence    -> VERIFIED-CANDIDATE (not "confirmed"
+    — the final confirmation stays with the data owner/responder)
+  - a sample proven not to match (fingerprint inconsistent with the declared
+    schema)                          -> DEBUNKED-CANDIDATE
+Four evidence gates (all counted, none hidden):
+  1. sample        : record samples available + reproducible (file/hash)
+  2. fingerprint   : the sample's field set matches the accused system's schema
+  3. corroboration : >= 2 independent sources report the same (not re-posts)
+  4. official      : the data owner's official response (denial OR confirmation)
+Score = number of gates passed; the verdict is derived from the score + combination
+(MANDATORY-COMBO: without gate 1 = at most UNVERIFIED, whatever the score).
 
-Runbook IR (dicetak di report, dari praktik IR publik — bukan data rahasia):
-  UNVERIFIED   : pantau sumber resmi + telemetri; jangan amplifikasi klaim
-  VERIFIED-CAND: rotate kredensial terdampak, audit log akses, siap notifikasi
-                 regulator sesuai UU PDP, isolasi jalur eksfiltrasi
-  DEBUNKED-CAND: dokumentasikan pemberantasan klaim; satu siaran, lalu diam
+IR runbook (printed in the report, from public IR practice — not secret data):
+  UNVERIFIED   : monitor official sources + telemetry; do not amplify the claim
+  VERIFIED-CAND: rotate affected credentials, audit access logs, prepare regulator
+                 notification per the PDP Law (UU PDP), isolate the exfiltration path
+  DEBUNKED-CAND: document the claim's rebuttal; one statement, then silence
 
-Pemakaian:
-  python tools/leak_triage.py --claim "10M data Coretax dijual" \
-      --records 10000000 --fields "nik,nama,npwp,email" \
+Usage:
+  python tools/leak_triage.py --claim "10M Coretax records for sale" \
+      --records 10000000 --fields "nik,name,npwp,email" \
       --corroborators 1 --official "denial-DJP-2026-11-07" \
       --sample-hash "" --out triage.json
 """
@@ -47,17 +47,17 @@ VERDICTS = ("UNVERIFIED", "VERIFIED-CANDIDATE", "DEBUNKED-CANDIDATE")
 
 
 def _norm_fields(raw: str) -> list[str]:
-    """Normalisasi daftar field: spasi/;/| -> koma, lowercase, unik urut."""
+    """Normalise a field list: spaces/;/| -> commas, lowercase, unique and sorted."""
     parts = re.split(r"[;|,\s]+", (raw or "").strip().lower())
     return sorted({p for p in parts if p})
 
 
 def _fingerprint_overlap(claimed_fields: list[str],
                          sample_fields: list[str]) -> "tuple[float, list]":
-    """Irisan field yang dituduh vs field yang ada di sampel.
+    """Intersection of the accused fields vs the fields present in the sample.
 
-    Return (rasio 0..1, daftar field yang cocok). Rasio >= 0.6 dianggap
-    konsisten (klaim sering menyebut subset field).
+    Returns (ratio 0..1, list of matching fields). A ratio >= 0.6 is treated as
+    consistent (claims often mention a subset of fields).
     """
     if not claimed_fields:
         return 0.0, []
@@ -72,11 +72,11 @@ def triage(claim: str, records: int, fields: str,
            sample_fields: str = "",
            corroborators: int = 0,
            official: str = "") -> dict:
-    """Hitung verdict klaim kebocoran. Fail-closed — lihat docstring modul."""
+    """Compute the verdict of a leak claim. Fail-closed — see the module docstring."""
     if not claim or not claim.strip():
-        raise ValueError("klaim tidak boleh kosong")
+        raise ValueError("the claim must not be empty")
     if records < 0:
-        raise ValueError("jumlah record tidak boleh negatif")
+        raise ValueError("the record count must not be negative")
     claimed = _norm_fields(fields)
     sample = _norm_fields(sample_fields)
     official_norm = (official or "").strip().lower()
@@ -84,42 +84,42 @@ def triage(claim: str, records: int, fields: str,
     gates = {
         "sample": {
             "pass": bool(sample_available),
-            "detail": ("sampel tersedia" + (f" + hash {sample_hash[:12]}…"
-                       if sample_hash else " (tanpa hash)") )
+            "detail": ("sample available" + (f" + hash {sample_hash[:12]}…"
+                       if sample_hash else " (no hash)") )
                       if sample_available
-                      else "TIDAK ada sampel yang bisa diverifikasi",
+                      else "NO verifiable sample",
         },
         "fingerprint": {
             "pass": False,
-            "detail": "tanpa sampel, fingerprint tak bisa dihitung",
+            "detail": "without a sample, the fingerprint cannot be computed",
         },
         "corroboration": {
             "pass": corroborators >= 2,
-            "detail": f"{corroborators} sumber independen "
-                      f"({'>= 2 lulus' if corroborators >= 2 else '< 2'})",
+            "detail": f"{corroborators} independent sources "
+                      f"({'>= 2 passed' if corroborators >= 2 else '< 2'})",
         },
         "official": {
             "pass": bool(official_norm),
-            "detail": (f"respon resmi: {official_norm[:80]}"
+            "detail": (f"official response: {official_norm[:80]}"
                        if official_norm else
-                       "belum ada respon resmi pemilik data"),
+                       "no official response from the data owner yet"),
         },
     }
     if sample_available and sample:
         ratio, overlap = _fingerprint_overlap(claimed, sample)
         gates["fingerprint"] = {
             "pass": ratio >= 0.6,
-            "detail": f"irisan field {len(overlap)}/{len(claimed)} "
-                      f"(rasio {ratio}): {','.join(overlap) or '-'}",
+            "detail": f"field intersection {len(overlap)}/{len(claimed)} "
+                      f"(ratio {ratio}): {','.join(overlap) or '-'}",
         }
-        # sampel dengan fingerprint TIDAK konsisten = sinyal bantahan kuat
+        # a sample with an INCONSISTENT fingerprint = a strong rebuttal signal
         if ratio == 0.0 and claimed:
-            # field yang dituduh sama sekali tidak ada di sampel
-            gates["fingerprint"]["detail"] += " — TIDAK ADA irisan"
+            # the accused fields are not in the sample at all
+            gates["fingerprint"]["detail"] += " — NO intersection"
 
     score = sum(1 for g in gates.values() if g["pass"])
 
-    # verdict: fail-closed dengan kombinasi wajib
+    # verdict: fail-closed with a mandatory combination
     fp_consistent = gates["fingerprint"]["pass"]
     fp_decided = "fingerprint" in gates and sample_available and bool(sample)
     if fp_decided and not fp_consistent and score >= 2:
@@ -131,20 +131,20 @@ def triage(claim: str, records: int, fields: str,
 
     runbook = {
         "UNVERIFIED": [
-            "pantau kanal resmi pemilik data + telemetri internal",
-            "jangan amplifikasi klaim (repost menambah kepanikan tanpa bukti)",
-            "siapkan query hunting utk indikator yang disebut klaim",
+            "monitor the data owner's official channels + internal telemetry",
+            "do not amplify the claim (reposts add panic without evidence)",
+            "prepare hunting queries for the indicators named in the claim",
         ],
         "VERIFIED-CANDIDATE": [
-            "rotate/reset kredensial & token terdampak",
-            "audit log akses + cari anomali egress",
-            "siapkan notifikasi regulator sesuai UU PDP + timeline",
-            "konfirmasi akhir: pemilik data / responder resmi",
+            "rotate/reset affected credentials & tokens",
+            "audit access logs + look for egress anomalies",
+            "prepare regulator notification per the PDP Law + a timeline",
+            "final confirmation: the data owner / official responder",
         ],
         "DEBUNKED-CANDIDATE": [
-            "dokumentasikan bukti bantahan (fingerprint mismatch)",
-            "satu klarifikasi; tidak perlu repetisi",
-            "tetap log klaim utk korelasi klaim ulang berikutnya",
+            "document the rebuttal evidence (fingerprint mismatch)",
+            "one clarification; no need for repetition",
+            "still log the claim for correlation with later repeat claims",
         ],
     }[verdict]
 
@@ -156,36 +156,36 @@ def triage(claim: str, records: int, fields: str,
         "gates": gates,
         "score": score,
         "verdict": verdict,
-        "rule": ("tanpa sampel verifiable = maksimal UNVERIFIED, apa pun "
-                 "skornya" if not gates["sample"]["pass"]
-                 else "sample + skor >= 3 = VERIFIED-CANDIDATE"),
+        "rule": ("without a verifiable sample = at most UNVERIFIED, whatever "
+                 "the score" if not gates["sample"]["pass"]
+                 else "sample + score >= 3 = VERIFIED-CANDIDATE"),
         "runbook": runbook,
-        "disclaimer": "triage klaim = alat bantu keputusan, bukan penilaian "
-                      "hukum/forensik akhir; konfirmasi akhir milik pemilik "
-                      "data (no proof, no report).",
+        "disclaimer": "claim triage = a decision aid, not a final legal/forensic "
+                      "assessment; the final confirmation belongs to the data "
+                      "owner (no proof, no report).",
     }
 
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="leak_triage — triase klaim kebocoran data "
+        description="leak_triage — data leak claim triage "
                     "(fail-closed, no proof no report).")
-    ap.add_argument("--claim", required=True, help="teks klaim singkat")
+    ap.add_argument("--claim", required=True, help="short claim text")
     ap.add_argument("--records", type=int, default=0,
-                    help="jumlah record yang diklaim")
+                    help="number of records claimed")
     ap.add_argument("--fields", default="",
-                    help="field yang diklaim bocor (koma/; dipisah)")
+                    help="fields claimed to be leaked (comma/; separated)")
     ap.add_argument("--sample-available", action="store_true",
-                    help="sampel record tersedia & bisa diverifikasi")
+                    help="record samples available & verifiable")
     ap.add_argument("--sample-hash", default="",
-                    help="hash sampel (SHA-256) untuk reproducibility")
+                    help="sample hash (SHA-256) for reproducibility")
     ap.add_argument("--sample-fields", default="",
-                    help="field yang terlihat di sampel")
+                    help="fields visible in the sample")
     ap.add_argument("--corroborators", type=int, default=0,
-                    help="jumlah sumber independen (bukan re-post)")
+                    help="number of independent sources (not re-posts)")
     ap.add_argument("--official", default="",
-                    help="respon resmi pemilik data (mis. 'denial-2026-11-07')")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="the data owner's official response (e.g. 'denial-2026-11-07')")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     try:
@@ -196,7 +196,7 @@ def main(argv: "list[str] | None" = None) -> int:
                         corroborators=args.corroborators,
                         official=args.official)
     except ValueError as exc:
-        print(f"[leak-triage] input tidak valid: {exc}", file=sys.stderr)
+        print(f"[leak-triage] invalid input: {exc}", file=sys.stderr)
         return 2
     rendered = json.dumps(result, indent=2, ensure_ascii=False)
     if args.out:

@@ -1,17 +1,17 @@
-"""[F15] Program sweep — TIER 0 (data publik) ke semua program terbuka.
+"""[F15] Program sweep — TIER 0 (public data) across all open programs.
 
-Membaca programs/index.json, menjalankan `secai scan --mode tier0`
-untuk domain tiap program (DNS/CT/RDAP/security.txt/banner/TLS — semua
-data publik, nol testing aktif), lalu:
+Reads programs/index.json, runs `secai scan --mode tier0`
+for each program's domains (DNS/CT/RDAP/security.txt/banner/TLS — all
+public data, zero active testing), then:
   - findings per program  : findings/programs/<id>/findings.json
-  - security.txt ditemukan: dicatat balik ke programs/index.json
-    (field "discovered") sebagai kanal lapor resmi per program
+  - security.txt found    : recorded back into programs/index.json
+    (field "discovered") as the official reporting channel per program
   - summary sweep         : findings/programs/sweep-summary.json
 
-Tier-0 sah untuk domain apa pun (data publik). Testing aktif TIDAK
-dijalankan di sini — butuh policy dibaca + accepted=true per program.
+Tier 0 is legitimate for any domain (public data). Active testing is NOT
+run here — it needs the policy read + accepted=true per program.
 
-Pemakaian:
+Usage:
   python tools/program_sweep.py [--only id1,id2] [--out findings/programs]
 """
 from __future__ import annotations
@@ -26,12 +26,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 EXE = ROOT / "core-rs" / "target" / "release" / "secai.exe"
 INDEX = ROOT / "programs" / "index.json"
-DIFF_ADDED_CAP = 50  # jaga diff.json tetap ringkas (id deterministik tetap utuh)
+DIFF_ADDED_CAP = 50  # keep diff.json compact (deterministic ids stay intact)
 
 
 def load_last_findings(out_dir: Path) -> dict | None:
-    """Snapshot temuan run sebelumnya dari <out_dir>/findings.json —
-    {mtime_epoch, ids: {id: finding}}; None bila belum ada/cacat."""
+    """Snapshot of the previous run's findings from <out_dir>/findings.json —
+    {mtime_epoch, ids: {id: finding}}; None when missing/broken."""
     p = out_dir / "findings.json"
     if not p.exists():
         return None
@@ -45,9 +45,9 @@ def load_last_findings(out_dir: Path) -> dict | None:
 
 
 def diff_since_last(old: dict | None, new_doc: dict) -> dict:
-    """Diff berbasis ID temuan deterministik (sha256
-    tool|title|target|file|param) — judul yang berubah teks dihitung
-    temuan berbeda; catatan itu ikut di field metodologi."""
+    """Diff based on deterministic finding IDs (sha256
+    tool|title|target|file|param) — a title whose text changed counts as a
+    different finding; that note goes into the methodology field."""
     new_ids = {f.get("id"): f for f in new_doc.get("findings", [])
                if isinstance(f, dict) and f.get("id")}
     if old is None:
@@ -75,10 +75,10 @@ def diff_since_last(old: dict | None, new_doc: dict) -> dict:
 
 def evidence_scan(prog_id: str, domain: str, target: str, out_dir: Path,
                   root: Path, exe: Path) -> dict:
-    """Mode bukti (F19): SATU GET banner disimpan sebagai evidence
-    (--save-raw), lalu `secai scan --evidence` menjalankan keluarga
-    skill read-only berbasis bukti dengan NOL request ke target.
-    Return ringkasan {findings, requests, family_quorum} atau {error}."""
+    """Evidence mode (F19): ONE banner GET stored as evidence
+    (--save-raw), then `secai scan --evidence` runs the evidence-based
+    read-only skill family with ZERO requests to the target.
+    Returns a summary {findings, requests, family_quorum} or {error}."""
     ev_dir = out_dir / "evidence"
     ev_dir.mkdir(parents=True, exist_ok=True)
     banner_html = ev_dir / "banner.html"
@@ -104,15 +104,15 @@ def evidence_scan(prog_id: str, domain: str, target: str, out_dir: Path,
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--only", default=None, help="id program tertentu (koma)")
+    ap.add_argument("--only", default=None, help="specific program ids (comma-separated)")
     ap.add_argument("--out", default="findings/programs")
     ap.add_argument("--max-requests", type=int, default=None,
-                    help="budget request per program ke secai scan "
-                         "(default: biarkan orchestrator pakai default 64)")
+                    help="request budget per program for secai scan "
+                         "(default: let the orchestrator use its default of 64)")
     ap.add_argument("--with-evidence", action="store_true",
-                    help="tambah mode bukti per program: 1 GET banner "
-                         "disimpan, lalu scan --evidence (nol request) "
-                         "untuk keluarga skill read-only berbasis bukti")
+                    help="add evidence mode per program: 1 banner GET "
+                         "stored, then scan --evidence (zero requests) "
+                         "for the evidence-based read-only skill family")
     args = ap.parse_args()
 
     idx = json.loads(INDEX.read_text(encoding="utf-8"))
@@ -129,7 +129,7 @@ def main() -> int:
         domain = prog.get("domain") or prog.get("id")  # fallback
         target = prog.get("target") or f"https://{domain}/"
         out_dir = Path(args.out) / pid
-        last = load_last_findings(out_dir)  # snapshot SEBELUM scan menimpa
+        last = load_last_findings(out_dir)  # snapshot BEFORE the scan overwrites it
         t0 = time.perf_counter()
         r = subprocess.run(
             [str(EXE), "scan", "--mode", "tier0",
@@ -148,7 +148,7 @@ def main() -> int:
             budget = doc["data"].get("budget") or {}
             if budget.get("skipped"):
                 summary["budget_skipped"] = budget["skipped"]
-            # ambil security.txt yang ditemukan (kanal lapor resmi)
+            # take the security.txt found (official reporting channel)
             sectxt = [f for f in doc["findings"]
                       if f.get("tool") == "security-txt"
                       and f.get("title", "").startswith("security.txt found")]
@@ -156,12 +156,12 @@ def main() -> int:
                 summary["report_channel_discovered"] = {
                     k: sectxt[0].get(k) for k in ("contact", "policy")
                     if sectxt[0].get(k)}
-            # diff-since-last otomatis per target (F18): id deterministik,
-            # bukan judul — tahan perubahan redaksi
+            # automatic diff-since-last per target (F18): deterministic id,
+            # not the title — robust to wording changes
             d = diff_since_last(last, doc)
             diff_path = out_dir / "diff.json"
             diff_path.write_text(json.dumps(
-                {"program": pid, "method": "finding-id-deterministik",
+                {"program": pid, "method": "deterministic-finding-id",
                  **d}, indent=2, ensure_ascii=False), encoding="utf-8")
             summary["diff"] = {"first_sweep": d["first_sweep"],
                                "added": d["added_count"],
@@ -175,7 +175,7 @@ def main() -> int:
         results.append(summary)
         print(json.dumps(summary, ensure_ascii=False))
 
-    # catat kanal lapor ditemukan ke index (field "discovered")
+    # record the reporting channels found into the index (field "discovered")
     for prog in idx.get("programs", []):
         match = next((r for r in results if r["id"] == prog.get("id")
                       and r.get("report_channel_discovered")), None)
@@ -192,7 +192,7 @@ def main() -> int:
         "mode": "tier0-public-data",
         "results": results,
     }, indent=2, ensure_ascii=False), encoding="utf-8")
-    print(f"sweep selesai: {len(results)} program -> {out}")
+    print(f"sweep finished: {len(results)} programs -> {out}")
     return 0
 
 

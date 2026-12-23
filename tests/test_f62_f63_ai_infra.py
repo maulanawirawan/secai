@@ -1,6 +1,6 @@
 """Test F62+F63 — mcp-exposure + ollama-posture + rantai KB Probllama.
 
-NOL jaringan (urlopen di-mock). Yang dikunci:
+ZERO network (urlopen mocked). Locked in:
   - mcp-exposure: /sse endpoint-event = L1; /mcp JSON-RPC error shape =
     L1; token 'mcp' word-boundary dihitum, tanpa marker = AMAN; semua
     probe gagal jaringan = tanpa klaim AMAN;
@@ -113,7 +113,7 @@ class McpExposureTest(_UrlOpenMixin, unittest.TestCase):
         self.assertTrue(meta["detected"])
         self.assertEqual(rows[0]["verdict"], 1)
 
-    def test_no_marker_is_aman(self):
+    def test_no_marker_is_clear(self):
         bodies = {"/sse": "<html>plain page</html>",
                   "/mcp": "<html>nothing</html>",
                   "/messages": "<html>x</html>"}
@@ -122,14 +122,14 @@ class McpExposureTest(_UrlOpenMixin, unittest.TestCase):
         self.assertFalse(meta["detected"])
         self.assertEqual(rows[0]["verdict"], 0)
 
-    def test_all_network_error_no_aman_claim(self):
+    def test_all_network_error_no_clear_claim(self):
         def fake_urlopen(req, timeout=None):
             raise OSError("conn refused")
         with patch.object(mx.urllib.request, "urlopen", fake_urlopen):
             rows, meta = mx.audit("http://t.local")
         self.assertFalse(meta["detected"])
         self.assertTrue(rows[0].get("network_error"))
-        self.assertNotIn("AMAN/inventaris", rows[0]["description"])
+        self.assertNotIn("CLEAR/inventory", rows[0]["description"])
 
 
 # ----------------------------------------------------- ollama-posture
@@ -163,7 +163,7 @@ class OllamaPostureTest(_UrlOpenMixin, unittest.TestCase):
         self.assertTrue(meta["detected"])
         self.assertEqual(meta["versions"], [])
 
-    def test_no_marker_is_aman(self):
+    def test_no_marker_is_clear(self):
         bodies = {"/api/version": "404", "/api/tags": "404"}
         with self._patch(op, bodies):
             rows, meta = op.audit("http://t.local")

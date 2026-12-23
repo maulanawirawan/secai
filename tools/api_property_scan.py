@@ -1,39 +1,39 @@
-"""[AUDIT: read-only] api_property_scan — audit statis eksposur properti
-respons API dan kandidat mass-assignment dari body request yang
-ditangkap, SEPENUHNYA offline (JSON tangkapan, nol jaringan).
+"""[AUDIT: read-only] api_property_scan — static audit of API response
+property exposure and mass-assignment candidates from captured request
+bodies, ENTIRELY offline (captured JSON, zero network).
 
-  property-exposure  klasifikasi nama properti dalam objek respons
-                     terhadap taksonomi sensitivitas (critical/high/
-                     medium/low) — properti yang di-layak-ini keluar ke
-                     klien padahal tak diperlukan = excessive data
-                     exposure (BOPLA). Kalau allowlist field yang
-                     diharapkan diberikan (--expected), hanya properti
-                     DI LUAR allowlist yang dilaporkan.
-  mass-assignment    kandidat field istimewa di body request tangkapan
-                     (role/is_admin/account_balance/...) = LEAD; bukti
-                     diterimanya server hanya bisa via playbook live.
+  property-exposure  classifies property names in response objects
+                     against a sensitivity taxonomy (critical/high/
+                     medium/low) — properties that leak out to the
+                     client although they are not needed = excessive data
+                     exposure (BOPLA). When an allowlist of expected fields
+                     is given (--expected), only properties
+                     OUTSIDE the allowlist are reported.
+  mass-assignment    privileged field candidates in captured request bodies
+                     (role/is_admin/account_balance/...) = LEAD; proof that
+                     the server accepts them is only possible via a live playbook.
 
-Pencocokan nama = tokenisasi camelCase + pemisah non-alfanumerik:
-"role" cocok pada "userRole"/"user_role" tapi BUKAN pada "console"/
-"enrolled" (anti-FP). Nama majemuk ("credit_card", "api_key",
-"password_hash") dicek sebagai frasa ter-normalisasi.
+Name matching = camelCase tokenisation + non-alphanumeric separators:
+"role" matches "userRole"/"user_role" but NOT "console"/
+"enrolled" (anti-FP). Compound names ("credit_card", "api_key",
+"password_hash") are checked as normalised phrases.
 
 Input:
-  --file resp.json        satu objek/array JSON respons
+  --file resp.json        one JSON response object/array
   --file capture.jsonl    JSONL: {"path": "/api/x", "response": {...}}
-  --expected-file f.json  {"path": ["id","name"]} = field sah per path
-  --expected "/api/x=id,name"   bentuk CLI
-  --request-file body.json     body request tangkapan (kandidat
+  --expected-file f.json  {"path": ["id","name"]} = legitimate fields per path
+  --expected "/api/x=id,name"   CLI form
+  --request-file body.json     captured request body (mass-assignment
                                mass-assignment)
-Fail-closed: file kosong / nol objek ter-parse / JSON tidak valid ->
-exit 2. Output JSON deterministik terurut. Temuan = LEAD utk triase,
-bukan verdict kerentanan terkonfirmasi.
+Fail-closed: empty file / zero parsed objects / invalid JSON ->
+exit 2. Deterministic, sorted JSON output. Findings = LEADs for triage,
+not confirmed vulnerability verdicts.
 
-Pemakaian:
-  python tools/api_property_scan.py --file resp.json --out temuan.json
+Usage:
+  python tools/api_property_scan.py --file resp.json --out findings.json
   python tools/api_property_scan.py --file capture.jsonl --expected-file allow.json
   python tools/api_property_scan.py --file resp.json --request-file body.json
-Exit: 0 selesai (temuan tetap exit 0); 2 input error.
+Exit: 0 done (findings still exit 0); 2 input error.
 """
 from __future__ import annotations
 
@@ -46,8 +46,8 @@ from pathlib import Path
 SCHEMA = "secai.api-property-scan/1"
 MAX_FILE_BYTES = 8 * 1024 * 1024
 
-# dipetakan ulang). Frasa = nama ter-normalisasi (huruf kecil, tanpa
-# pemisah); token = kata tunggal hasil tokenisasi.
+# remapped). Phrase = normalised name (lowercase, without
+# separators); token = a single word from tokenisation.
 SENSITIVE_FRASES: dict[str, tuple[str, ...]] = {
     "critical": ("passwordhash", "secretkey", "privatekey", "accesstoken",
                  "refreshtoken", "apikey", "clientsecret", "authheader"),
@@ -67,11 +67,11 @@ SENSITIVE_TOKENS: dict[str, tuple[str, ...]] = {
     "medium": ("role", "permission", "privilege", "admin", "session"),
     "low": ("phone", "address", "gender", "ethnicity", "age", "dob"),
 }
-# Catatan: "password" berformat bcrypt/hash direspons = critical
-# (passwordhash); nama field "hash" saja TIDAK dianggap sensitif.
+# Note: a bcrypt/hash-formatted "password" in a response = critical
+# (passwordhash); a field named just "hash" is NOT considered sensitive.
 
-# Field istimewa yang TIDAK boleh diterima dari klien (kandidat
-# mass-assignment; konsep daftar sumber, verifikasi via playbook live).
+# Privileged fields that must NOT be accepted from the client (mass-assignment
+# candidates; source-list concept, verified via a live playbook).
 MASS_ASSIGN_TOKENS: frozenset[str] = frozenset({
     "role", "admin", "isadmin", "issuperuser", "isstaff", "isverified",
     "isactive", "emailverified", "verified", "accounttype", "tier",
@@ -88,8 +88,8 @@ MASS_ASSIGN_FRASES: frozenset[str] = frozenset({
 _TOKEN_RE = re.compile(r"[a-z]+|\d+")
 _SEV_RANK = ("critical", "high", "medium", "low")
 
-# Frasa yang mengandung kata sensitif tapi lazim TIDAK sensitif
-# (anti-FP): token paginasi/kursor, dsb.
+# Phrases containing sensitive words that are usually NOT sensitive
+# (anti-FP): pagination/cursor tokens, etc.
 _BENIGN_FRASES: frozenset[str] = frozenset({
     "nexttoken", "pagetoken", "paginationtoken", "cursortoken",
     "nextpagetoken", "tokencount", "tokenbucket", "ratelimit",
@@ -97,8 +97,8 @@ _BENIGN_FRASES: frozenset[str] = frozenset({
 
 
 def _norm_name(name: str) -> str:
-    """camelCase + pemisah -> frasa huruf kecil tanpa pemisah."""
-    # sisipkan spasi sebelum huruf besar lalu lower
+    """camelCase + separators -> lowercase phrase without separators."""
+    # insert a space before uppercase letters, then lower
     spaced = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", name)
     return re.sub(r"[^a-z0-9]+", "", spaced.lower())
 
@@ -109,7 +109,7 @@ def _tokens(name: str) -> list[str]:
 
 
 def classify_property(name: str) -> str | None:
-    """Kembalikan severity utk nama properti, atau None bila biasa."""
+    """Return the severity for a property name, or None when ordinary."""
     norm = _norm_name(name)
     if norm in _BENIGN_FRASES:
         return None
@@ -123,7 +123,7 @@ def classify_property(name: str) -> str | None:
 
 
 def is_privileged(name: str) -> bool:
-    """True bila nama properti termasuk kandidat mass-assignment."""
+    """True when the property name is a mass-assignment candidate."""
     norm = _norm_name(name)
     if norm in MASS_ASSIGN_FRASES:
         return True
@@ -134,10 +134,10 @@ def is_privileged(name: str) -> bool:
 def walk_objects(node: object, prefix: str = "",
                  out: list[tuple[str, str, str]] | None = None,
                  depth: int = 0) -> list[tuple[str, str, str]]:
-    """Kumpulkan (key_path, nama_properti_leaf, nilai_repr) dari objek.
+    """Collect (key_path, leaf_property_name, value_repr) from an object.
 
-    Daftar dilalui (indeks disederhanakan '[]') untuk menangkap field
-    di dalam array respons. Depth dibatasi utk mencegah struktur liar.
+    Lists are walked (indexes simplified to '[]') to catch fields
+    inside response arrays. Depth is limited to prevent runaway structures.
     """
     if out is None:
         out = []
@@ -159,14 +159,14 @@ def walk_objects(node: object, prefix: str = "",
 
 # ------------------------------------------------------------- parse
 def _load_objects(text: str, src: str) -> list[tuple[str, dict]]:
-    """Parse teks JSON/JSONL -> [(path, response_obj)].
+    """Parse JSON/JSONL text -> [(path, response_obj)].
 
-    Envelope dikenali: objek dengan kunci path/endpoint + response.
+    Recognised envelope: an object with a path/endpoint key + response.
     """
     stripped = text.strip()
     objs: list[object] = []
     if stripped.startswith("{") and "\n" in stripped:
-        # coba JSONL dulu: setiap baris satu objek JSON
+        # try JSONL first: each line is one JSON object
         try:
             objs = [json.loads(ln) for ln in stripped.splitlines()
                     if ln.strip()]
@@ -176,7 +176,7 @@ def _load_objects(text: str, src: str) -> list[tuple[str, dict]]:
         try:
             objs = [json.loads(stripped)]
         except json.JSONDecodeError as exc:
-            raise ValueError(f"{src}: JSON tidak valid ({exc})") from None
+            raise ValueError(f"{src}: invalid JSON ({exc})") from None
 
     out: list[tuple[str, dict]] = []
     for i, ob in enumerate(objs):
@@ -187,7 +187,7 @@ def _load_objects(text: str, src: str) -> list[tuple[str, dict]]:
             path, resp = "", ob
         if not isinstance(resp, (dict, list)):
             raise ValueError(
-                f"{src}#{i + 1}: response bukan objek/array JSON")
+                f"{src}#{i + 1}: response is not a JSON object/array")
         out.append((path, resp))
     return out
 
@@ -198,15 +198,15 @@ def _load_expected(path_pairs: list[str], exp_file: str | None) \
     if exp_file:
         p = Path(exp_file)
         if not p.is_file():
-            raise ValueError(f"expected-file tidak ada: {p}")
+            raise ValueError(f"expected-file not found: {p}")
         data = json.loads(p.read_text(encoding="utf-8"))
         if not isinstance(data, dict):
-            raise ValueError("expected-file harus objek {path: [field]}")
+            raise ValueError("expected-file must be an object {path: [field]}")
         for k, v in data.items():
             exp[k] = {str(x) for x in v}
     for pair in path_pairs:
         if "=" not in pair:
-            raise ValueError(f"--expected butuh bentuk path=f1,f2: {pair}")
+            raise ValueError(f"--expected needs the form path=f1,f2: {pair}")
         k, fields = pair.split("=", 1)
         exp[k] = {f.strip() for f in fields.split(",") if f.strip()}
     return exp
@@ -225,15 +225,15 @@ def scan(paths: list[tuple[str, object]],
             if sev is None:
                 continue
             if allowed and leaf in allowed:
-                continue  # field sah menurut allowlist
+                continue  # a legitimate field according to the allowlist
             findings.append({
                 "type": "property-exposure", "severity": sev,
                 "path": path, "property": kpath,
                 "in_allowlist": bool(allowed),
             })
         if allowed:
-            # properti sensitif di luar allowlist sudah ditangkap;
-            # catat nama allowlist yg tak ditemukan (kesalahan config)
+            # sensitive properties outside the allowlist are already captured;
+            # record allowlist names that were not found (config errors)
             present = {kp.rsplit(".", 1)[-1] for kp, _n, _v
                        in walk_objects(resp)}
             for miss in sorted(allowed - present):
@@ -260,39 +260,39 @@ def scan(paths: list[tuple[str, object]],
 # ------------------------------------------------------------- cli
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Audit statis eksposur properti respons API "
+        description="Static audit of API response property exposure "
                     "(BOPLA) — offline, fail-closed.")
     ap.add_argument("--file", action="append", default=[],
-                    help="file tangkapan respons (JSON/JSONL), diulang")
+                    help="captured response file (JSON/JSONL), repeatable")
     ap.add_argument("--expected", action="append", default=[],
                     metavar="PATH=f1,f2",
-                    help="allowlist field sah per path")
-    ap.add_argument("--expected-file", help="file JSON {path: [field]}")
-    ap.add_argument("--request-file", help="body request tangkapan")
-    ap.add_argument("--out", help="tulis JSON ke file (selain stdout)")
+                    help="allowlist of legitimate fields per path")
+    ap.add_argument("--expected-file", help="JSON file {path: [field]}")
+    ap.add_argument("--request-file", help="captured request body")
+    ap.add_argument("--out", help="write JSON to a file (in addition to stdout)")
     args = ap.parse_args(argv)
 
     try:
         if not args.file:
-            raise ValueError("--file wajib (JSON/JSONL tangkapan)")
+            raise ValueError("--file is required (captured JSON/JSONL)")
         paths: list[tuple[str, dict]] = []
         for fp in args.file:
             p = Path(fp)
             if not p.is_file():
-                raise ValueError(f"file tidak ada: {p}")
+                raise ValueError(f"file not found: {p}")
             if p.stat().st_size > MAX_FILE_BYTES:
-                raise ValueError(f"file melebihi "
+                raise ValueError(f"file exceeds "
                                  f"{MAX_FILE_BYTES} byte: {p}")
             text = p.read_text(encoding="utf-8", errors="replace")
             paths.extend(_load_objects(text, p.name))
         if not paths:
-            raise ValueError("nol objek respons ter-parse")
+            raise ValueError("zero response objects parsed")
         expected = _load_expected(args.expected, args.expected_file)
         request_obj = None
         if args.request_file:
             rp = Path(args.request_file)
             if not rp.is_file():
-                raise ValueError(f"request-file tidak ada: {rp}")
+                raise ValueError(f"request-file not found: {rp}")
             request_obj = json.loads(
                 rp.read_text(encoding="utf-8", errors="replace"))
     except ValueError as exc:

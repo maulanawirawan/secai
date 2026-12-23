@@ -1,6 +1,6 @@
 """Test F7 — intel sync (manifest/delta/TTL) + adapter nuclei.
 
-Semua jaringan di-mock; fokus pada logika keputusan segar, delta,
+Semua jaringan mocked; fokus pada logika keputusan segar, delta,
 pemetaan JSONL -> kontrak, dan fail-closed tanpa --lab.
 """
 from __future__ import annotations
@@ -74,7 +74,7 @@ class IntelSyncTest(unittest.TestCase):
         with patch.object(isl, "fetch", side_effect=fake_fetch):
             r = isl.sync_nuclei_templates()
         self.assertTrue(r.get("skipped"))
-        self.assertEqual(r.get("reason"), "versi sama")
+        self.assertEqual(r.get("reason"), "same version")
         # hanya API commit yang diakses — tarball TIDAK diunduh
         self.assertEqual(len([u for u in calls if "codeload" in u]), 0)
 
@@ -104,7 +104,7 @@ class NucleiRunnerTest(unittest.TestCase):
         self.assertEqual(len(findings), 2)  # baris no-match tidak jadi temuan
         by_id = {f["template_id"]: f for f in findings}
         self.assertNotIn("no-match", by_id)
-        # match nuclei = KANDIDAT (L1, unconfirmed) — bukan L3: mesin pihak
+        # match nuclei = CANDIDATES (L1, unconfirmed) — bukan L3: mesin pihak
         # ketiga tidak menaikkan verdict, verifikasi independen yang naik
         self.assertEqual(by_id["CVE-2024-1234"]["verdict"], 1)
         self.assertFalse(by_id["CVE-2024-1234"]["reportable"])

@@ -1,6 +1,6 @@
-"""Test doc_beacon_triage — NOL jaringan, dokumen di-mock in-memory.
+"""Test doc_beacon_triage — ZERO network, dokumen mocked in-memory.
 
-Kontrak yang dikunci:
+Contracts locked in:
   - OOXML external rel callback dinilai kualitasnya (ip/punycode/
     shortener/lure/protocol-handler), bukan sekadar keberadaan;
   - RTF \\objdata + token protokol = critical (kelas Follina);

@@ -1,18 +1,18 @@
-"""[F3] Generator laporan PDF kategorial via Typst.
+"""[F3] Categorical PDF report generator via Typst.
 
-Konsumen findings.json (satu pintu) -> PDF kategorial + metrik presisi
-per tool + pemetaan compliance indikatif + retest delta (--compare).
+Consumes findings.json (single entry point) -> categorical PDF + per-tool precision
+metrics + indicative compliance mapping + retest delta (--compare).
 Target: render <2 s, footprint pipeline <50 MB (typst binary ~20 MB,
-tanpa headless-browser).
+no headless browser).
 
-Cara kerja: generator menulis data.json + template typst ke folder build
-sementara, lalu `typst compile` — teks temuan TIDAK pernah masuk sebagai
-markup typst (bebas injeksi/escaping).
+How it works: the generator writes data.json + the typst template to a temporary
+build folder, then runs `typst compile` — finding text NEVER enters as
+typst markup (free of injection/escaping issues).
 
-Pemakaian:
-  python tools/report_pdf.py --findings findings/tier0-contoh/findings.json \
-      --out findings/tier0-contoh/report.pdf \
-      [--compare findings/run-lama/findings.json] \
+Usage:
+  python tools/report_pdf.py --findings findings/tier0-example/findings.json \
+      --out findings/tier0-example/report.pdf \
+      [--compare findings/old-run/findings.json] \
       [--title "..." --subtitle "..."]
 """
 from __future__ import annotations
@@ -34,17 +34,17 @@ sys.path.insert(0, str(ROOT / "core"))
 sys.path.insert(0, str(ROOT / "tools"))
 from findings import MIN_REPORT_LEVEL  # noqa: E402
 import triage_advisor  # noqa: E402  (F24 learning loop)
-import threat_model  # noqa: E402  (F74 konteks per program)
+import threat_model  # noqa: E402  (F74 per-program context)
 
 def _resolve_typst() -> str | None:
-    """Cari executable typst: env SECAI_TYPST -> binary vendored
-    (tools/bin, Windows) -> PATH. None = tidak tersedia (main() gagal
-    dengan pesan jelas — fail-closed)."""
+    """Find the typst executable: env SECAI_TYPST -> vendored binary
+    (tools/bin, Windows) -> PATH. None = unavailable (main() fails
+    with a clear message — fail-closed)."""
     env = os.environ.get("SECAI_TYPST")
     if env and Path(env).exists():
         return env
-    # vendored hanya untuk Windows — di linux, typst.exe yang ter-COPY ke
-    # image tak bisa jalan (subprocess gagal sunyi exit 1); pakai PATH.
+    # vendored only for Windows — on linux, a typst.exe COPIED into the
+    # image cannot run (subprocess fails silently with exit 1); use PATH.
     if sys.platform == "win32":
         vendored = (ROOT / "tools" / "bin"
                     / "typst-x86_64-pc-windows-msvc" / "typst.exe")
@@ -58,59 +58,59 @@ TEMPLATE = ROOT / "tools" / "report_template.typ"
 
 SEV_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
 
-# Strict contract untuk pre-render validation (fail-closed)
+# Strict contract for pre-render validation (fail-closed)
 STRICT_SEVERITIES = {"critical", "high", "medium", "low", "info"}
 STRICT_VERDICTS = {-1, 0, 1, 2, 3, 4, 5}
 
 LADDER = [
-    {"level": "L0", "name": "OBSERVED", "desc": "Fakta teramati (inventaris/posture), bukan klaim kerentanan."},
-    {"level": "L1", "name": "SUSPECTED (LEAD)", "desc": "Petunjuk patut dugaan — belum terbukti; diverifikasi lanjut berotorisasi."},
-    {"level": "L2", "name": "REPRODUCED", "desc": "Berhasil direproduksi sekali di lingkungan terkendali."},
-    {"level": "L3", "name": "DETERMINISTICALLY VERIFIED", "desc": "Bukti request-response deterministik; reportable."},
-    {"level": "L4", "name": "IMPACT VERIFIED", "desc": "Dampak nyata terbukti (mis. data terekspos terbaca)."},
-    {"level": "L5", "name": "BLIND VALIDATED", "desc": "Divalidasi pihak ketiga/recipient tanpa perlu detail internal."},
-    {"level": "L-x", "name": "REJECTED", "desc": "Tertolak (false positive terbukti) — dicatat sebagai disiplin."},
+    {"level": "L0", "name": "OBSERVED", "desc": "Observed fact (inventory/posture), not a vulnerability claim."},
+    {"level": "L1", "name": "SUSPECTED (LEAD)", "desc": "A reasonable lead — not yet proven; verify further with authorisation."},
+    {"level": "L2", "name": "REPRODUCED", "desc": "Reproduced once in a controlled environment."},
+    {"level": "L3", "name": "DETERMINISTICALLY VERIFIED", "desc": "Deterministic request-response evidence; reportable."},
+    {"level": "L4", "name": "IMPACT VERIFIED", "desc": "Real impact proven (e.g. exposed data is readable)."},
+    {"level": "L5", "name": "BLIND VALIDATED", "desc": "Validated by a third party/recipient without needing internal details."},
+    {"level": "L-x", "name": "REJECTED", "desc": "Rejected (proven false positive) — recorded as discipline."},
 ]
 
-# [F42] Lapisan bahasa awam: bucket sederhana yang DIPETAKAN
-# deterministik dari verdict ladder (tanpa penilaian tambahan di luar
-# bukti). Pembaca awam cukup paham: mana yang boleh dipercaya penuh,
-# mana yang masih perlu manusia mengecek, mana yang bersih, dan mana
-# yang tidak bisa dinilai karena alatnya gagal.
+# [F42] Plain-language layer: simple buckets MAPPED
+# deterministically from the verdict ladder (no extra judgement beyond the
+# evidence). A lay reader only needs to know: what can be fully trusted,
+# what still needs a human to check, what is clean, and what
+# could not be assessed because the tool failed.
 PLAIN_GUIDE = [
-    {"key": "proven", "label": "TERBUKTI", "color": "166534",
-     "meaning": "Bukti kuat dan bisa diulang (PoC). Boleh dilaporkan "
-                "sebagai temuan resmi."},
-    {"key": "check", "label": "PERLU DICEK", "color": "b45309",
-     "meaning": "Indikasi awal yang layak diperiksa manusia. BELUM boleh "
-                "disebut kerentanan."},
-    {"key": "clean", "label": "BERSIH", "color": "1f2937",
-     "meaning": "Sudah diperiksa; tidak ada masalah teramati (atau "
-                "catatan inventaris netral)."},
-    {"key": "unassessed", "label": "TIDAK BISA DINILAI", "color": "6b7280",
-     "meaning": "Alat gagal mengumpulkan data (jaringan/timeout/opt-in). "
-                "Bukan temuan — ulangi saat kondisi sehat."},
-    {"key": "filtered", "label": "TERSARING", "color": "6b7280",
-     "meaning": "Dugaan yang terbukti SALAH (false positive) — disaring "
-                "keluar sebagai disiplin."},
+    {"key": "proven", "label": "PROVEN", "color": "166534",
+     "meaning": "Strong, repeatable evidence (PoC). May be reported "
+                "as an official finding."},
+    {"key": "check", "label": "NEEDS CHECKING", "color": "b45309",
+     "meaning": "An early indication worth a human check. May NOT yet "
+                "be called a vulnerability."},
+    {"key": "clean", "label": "CLEAN", "color": "1f2937",
+     "meaning": "Already checked; no problem observed (or a neutral "
+                "inventory note)."},
+    {"key": "unassessed", "label": "CANNOT BE ASSESSED", "color": "6b7280",
+     "meaning": "The tool failed to collect data (network/timeout/opt-in). "
+                "Not a finding — repeat when conditions are healthy."},
+    {"key": "filtered", "label": "FILTERED", "color": "6b7280",
+     "meaning": "A suspicion proven WRONG (false positive) — filtered "
+                "out as discipline."},
 ]
 
 PLAIN_WHY = {
-    "proven": "Artinya: kelemahan terbukti dengan bukti yang bisa "
-              "diulang — layak dilaporkan.",
-    "check": "Artinya: petunjuk awal saja — wajib pemeriksaan manual "
-             "sebelum disebut kerentanan.",
-    "clean": "Artinya: pemeriksaan selesai tanpa masalah teramati.",
-    "unassessed": "Artinya: tidak dinilai karena pengumpulan data gagal "
-                  "— bukan temuan.",
-    "filtered": "Artinya: sudah terbukti salah (false positive) — tidak "
-                "masuk klaim.",
+    "proven": "Meaning: a weakness proven with repeatable evidence "
+              "— worth reporting.",
+    "check": "Meaning: an early lead only — manual checking is required "
+             "before calling it a vulnerability.",
+    "clean": "Meaning: the check finished with no problem observed.",
+    "unassessed": "Meaning: not assessed because data collection failed "
+                  "— not a finding.",
+    "filtered": "Meaning: already proven wrong (false positive) — not "
+                "part of the claims.",
 }
 
 
 def plain_status(r: dict) -> str:
-    """Pemetaan deterministik baris findings -> bucket bahasa awam.
-    Urutan keputusan: L-x duluan (tersaring), lalu status, lalu ladder."""
+    """Deterministic mapping of a findings row -> plain-language bucket.
+    Decision order: L-x first (filtered), then status, then the ladder."""
     if r.get("verdict", 0) == -1:
         return "filtered"
     if r.get("status") != "confirmed":
@@ -131,11 +131,11 @@ def plain_fields(r: dict) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# [F75 LANGKAH N] Langkah verifikasi manual spesifik untuk lead postur
-# murni (absensi/presence = fakta, TIDAK bisa naik L2/L3). Kunci = pola
-# judul; tiap entri wajib memuat URL/setting persis + kriteria lulus/
-# gagal. Fallback generik menjamin SETIAP lead dapat langkah — tanpa
-# mengubah verdict sedikit pun (ini kualitas laporan, bukan upgrade bukti).
+# [F75 STEP N] Specific manual verification steps for pure posture
+# leads (absence/presence = fact, CANNOT be raised to L2/L3). Key = title
+# pattern; every entry must contain the exact URL/setting + pass/
+# fail criteria. A generic fallback guarantees EVERY lead gets steps — without
+# changing the verdict at all (this is report quality, not an evidence upgrade).
 # ---------------------------------------------------------------------------
 _MANUAL_HEADER_HINTS = {
     "strict-transport-security": "HSTS",
@@ -146,7 +146,7 @@ _MANUAL_HEADER_HINTS = {
     "permissions-policy": "Permissions-Policy",
 }
 
-# alias lowercase judul -> kunci header (mis. "No HSTS on https host")
+# lowercase title alias -> header key (e.g. "No HSTS on https host")
 _MANUAL_ALIASES = {
     "strict-transport-security": "strict-transport-security",
     "hsts": "strict-transport-security",
@@ -162,52 +162,52 @@ _MANUAL_ALIASES = {
 
 
 def _manual_steps_for(header: str, target: str) -> list[str] | None:
-    """Langkah generik per header keamanan (kriteria lulus/gagal jelas)."""
+    """Generic steps per security header (clear pass/fail criteria)."""
     hint = _MANUAL_HEADER_HINTS.get(header.lower())
     if not hint:
         return None
     t = target or "<URL target>"
     if hint == "HSTS":
         return [
-            f"Jalankan `curl -sI {t}` (atau DevTools → Network → "
+            f"Run `curl -sI {t}` (or DevTools → Network → "
             "Response Headers).",
-            "Cari header `Strict-Transport-Security`.",
-            "Lulus: header ada (mis. `max-age=31536000; includeSubDomains`). "
-            "Gagal: tidak ada — aktifkan HSTS di panel server/CDN.",
+            "Look for the `Strict-Transport-Security` header.",
+            "Pass: the header is present (e.g. `max-age=31536000; includeSubDomains`). "
+            "Fail: missing — enable HSTS in the server/CDN panel.",
         ]
     if hint == "X-Frame-Options":
         return [
-            f"Jalankan `curl -sI {t}`.",
-            "Cari `X-Frame-Options` (atau CSP `frame-ancestors`).",
-            "Lulus: `DENY`/`SAMEORIGIN` (atau frame-ancestors 'none'). "
-            "Gagal: tidak ada — tambahkan header di server/CDN.",
+            f"Run `curl -sI {t}`.",
+            "Look for `X-Frame-Options` (or CSP `frame-ancestors`).",
+            "Pass: `DENY`/`SAMEORIGIN` (or frame-ancestors 'none'). "
+            "Fail: missing — add the header on the server/CDN.",
         ]
     if hint == "X-Content-Type-Options":
         return [
-            f"Jalankan `curl -sI {t}`.",
-            "Cari `X-Content-Type-Options`.",
-            "Lulus: nilainya `nosniff`. Gagal: tidak ada — tambahkan "
+            f"Run `curl -sI {t}`.",
+            "Look for `X-Content-Type-Options`.",
+            "Pass: its value is `nosniff`. Fail: missing — add the "
             "header di server/CDN.",
         ]
     if hint == "Content-Security-Policy":
         return [
-            f"Jalankan `curl -sI {t}` dan baca nilai `Content-Security-Policy`.",
-            "Nilai `upgrade-insecure-requests` saja TIDAK membatasi "
-            "sumber skrip — cek apakah ada `default-src`/`script-src` ketat.",
-            "Lulus: ada kebijakan ketat tanpa `unsafe-inline`. Gagal: "
-            "absen/kosong — susun CSP ketat lalu uji mode Report-Only dulu.",
+            f"Run `curl -sI {t}` and read the `Content-Security-Policy` value.",
+            "A bare `upgrade-insecure-requests` value does NOT restrict "
+            "script sources — check for a strict `default-src`/`script-src`.",
+            "Pass: a strict policy without `unsafe-inline`. Fail: "
+            "absent/empty — build a strict CSP and test it in Report-Only mode first.",
         ]
     return [
-        f"Jalankan `curl -sI {t}`.",
-        f"Cari header `{hint}`.",
-        f"Lulus: header terpasang. Gagal: tidak ada — tambahkan `{hint}` "
-        "di konfigurasi server/CDN.",
+        f"Run `curl -sI {t}`.",
+        f"Look for the `{hint}` header.",
+        f"Pass: the header is set. Fail: missing — add `{hint}` "
+        "in the server/CDN configuration.",
     ]
 
 
 def manual_verification(r: dict) -> list[str]:
-    """Tiga langkah verifikasi manual utk lead (PERLU DICEK) — deterministik
-    dari metadata baris; TIDAK mengubah verdict. Non-lead = kosong."""
+    """Three manual verification steps for leads (NEEDS CHECKING) — deterministic
+    from the row metadata; does NOT change the verdict. Non-leads = empty."""
     if plain_status(r) != "check":
         return []
     title = (r.get("title") or "")
@@ -215,9 +215,9 @@ def manual_verification(r: dict) -> list[str]:
     target = r.get("target_url") or r.get("target") or ""
     steps: list[str] | None = None
 
-    # 1) header keamanan absen (banner-posture / http-security-headers)
-    # greedy `.*` = kolom TERAKHIR (judul memuat URL dgn `https:` di
-    # dalamnya — jebakan non-greedy, tertangkap test)
+    # 1) missing security header (banner-posture / http-security-headers)
+    # greedy `.*` = the LAST column (the title contains a URL with `https:`
+    # inside — a non-greedy trap, caught by a test)
     m = re.search(r"security header absent .*:\s*(.+)$", tl)
     if m:
         steps = _manual_steps_for(m.group(1).strip(), target)
@@ -226,130 +226,130 @@ def manual_verification(r: dict) -> list[str]:
             if alias in tl:
                 steps = _manual_steps_for(key, target)
                 break
-    # 2) kelas DNS/email posture
+    # 2) DNS/email posture class
     if steps is None and "spf" in tl:
         host = target.split("//")[-1].strip("/") or "<domain>"
         steps = [
-            f"Jalankan `nslookup -type=TXT {host}` (atau `dig TXT {host} "
+            f"Run `nslookup -type=TXT {host}` (or `dig TXT {host} "
             "+short`).",
-            "Cari record TXT berawalan `v=spf1`.",
-            "Lulus: ada `v=spf1` (idealnya diakhiri `-all`). Gagal: tidak "
-            "ada — tambahkan record SPF di DNS (daftarkan semua pengirim "
-            "resmi: web host + layanan email).",
+            "Look for a TXT record starting with `v=spf1`.",
+            "Pass: `v=spf1` exists (ideally ending in `-all`). Fail: "
+            "missing — add an SPF record in DNS (list every official "
+            "sender: web host + email services).",
         ]
     if steps is None and "dmarc" in tl:
         host = target.split("//")[-1].strip("/") or "<domain>"
         steps = [
-            f"Jalankan `nslookup -type=TXT _dmarc.{host}`.",
-            "Cari record `v=DMARC1` dan nilai `p=`.",
-            "Lulus: `p=quarantine` atau `p=reject`. Gagal: tidak ada atau "
-            "`p=none` — tambahkan/perketat record DMARC (mulai `p=none` "
-            "dgn `rua=`, naikkan bertahap).",
+            f"Run `nslookup -type=TXT _dmarc.{host}`.",
+            "Look for the `v=DMARC1` record and the `p=` value.",
+            "Pass: `p=quarantine` or `p=reject`. Fail: missing or "
+            "`p=none` — add/tighten the DMARC record (start with `p=none` "
+            "plus `rua=`, raise it gradually).",
         ]
     if steps is None and "mta-sts" in tl:
         host = target.split("//")[-1].strip("/") or "<domain>"
         steps = [
-            f"Jalankan `nslookup -type=TXT _mta-sts.{host}`.",
-            f"Buka `https://mta-sts.{host}/.well-known/mta-sts.txt`.",
-            "Lulus: TXT policy id DAN file policy ada. Gagal: salah satu "
-            "kosong — terapkan MTA-STS (mode `testing` dulu, lalu "
+            f"Run `nslookup -type=TXT _mta-sts.{host}`.",
+            f"Open `https://mta-sts.{host}/.well-known/mta-sts.txt`.",
+            "Pass: the TXT policy id AND the policy file exist. Fail: either "
+            "is empty — deploy MTA-STS (`testing` mode first, then "
             "`enforce`).",
         ]
     if steps is None and re.search(r"\bcaa\b", tl):
         host = target.split("//")[-1].strip("/") or "<domain>"
         steps = [
-            f"Jalankan `nslookup -type=CAA {host}`.",
-            "Cari record `0 issue \"...\"` / `issuewild`.",
-            "Lulus: CAA membatasi CA penerbit sertifikat. Gagal: tidak "
-            "ada — tambahkan record CAA di DNS.",
+            f"Run `nslookup -type=CAA {host}`.",
+            "Look for `0 issue \"...\"` / `issuewild` records.",
+            "Pass: CAA restricts the issuing CAs. Fail: "
+            "missing — add a CAA record in DNS.",
         ]
-    # 3) kelas aplikasi (WordPress dsb.)
+    # 3) application class (WordPress etc.)
     if steps is None and ("xml-rpc" in tl or "xmlrpc" in tl):
         x = (target.rstrip("/") or "<URL target>")
         if not x.endswith("/xmlrpc.php"):
             x = x + "/xmlrpc.php"
         steps = [
-            f"Buka `{x}` di browser (tanpa kredensial).",
-            "Amati kode/status respons (405 = endpoint hidup tapi method "
-            "GET ditolak; 200 = hidup; 403/404 = diblokir).",
-            "Lulus (tutup): 403/404/blokir edge. Gagal (terbuka): 200/405 "
-            "— matikan/batasi XML-RPC (filter `xmlrpc_enabled`, blokir "
-            "path di server, atau aturan WAF).",
+            f"Open `{x}` in a browser (without credentials).",
+            "Observe the response code/status (405 = endpoint alive but the "
+            "GET method is rejected; 200 = alive; 403/404 = blocked).",
+            "Pass (closed): 403/404/edge block. Fail (open): 200/405 "
+            "— disable/restrict XML-RPC (the `xmlrpc_enabled` filter, block the "
+            "path on the server, or a WAF rule).",
         ]
     if steps is None and "login" in tl and "wordpress" in tl:
         x = (target.rstrip("/") or "<URL target>")
         if not x.endswith("/wp-login.php"):
             x = x + "/wp-login.php"
         steps = [
-            f"Buka `{x}` di browser (tanpa kredensial).",
-            "Amati apakah form login dirender bebas.",
-            "Lulus: dibatasi (403/proteksi password/CAPTCHA). Gagal: form "
-            "terbuka — tambah limit percobaan login, 2FA, dan proteksi "
-            "per-IP (plugin keamanan/WAF).",
+            f"Open `{x}` in a browser (without credentials).",
+            "Observe whether the login form renders freely.",
+            "Pass: restricted (403/password protection/CAPTCHA). Fail: the form "
+            "is open — add login attempt limits, 2FA and per-IP "
+            "protection (security plugin/WAF).",
         ]
     if steps is None and ("security.txt" in tl
-                          and ("no " in tl or "tidak" in tl)):
+                          and ("no " in tl or "missing" in tl)):
         host = target.split("//")[-1].strip("/") or "<domain>"
         steps = [
-            f"Buka `https://{host}/.well-known/security.txt` (fallback "
+            f"Open `https://{host}/.well-known/security.txt` (fallback "
             f"`https://{host}/security.txt`).",
-            "Cek status + field `Contact:` dan `Expires:`.",
-            "Lulus: 200 dgn field lengkap (RFC 9116). Gagal: 404 — "
-            "publikasikan security.txt agar peneliti tahu kanal lapor.",
+            "Check the status + the `Contact:` and `Expires:` fields.",
+            "Pass: 200 with complete fields (RFC 9116). Fail: 404 — "
+            "publish security.txt so researchers know the reporting channel.",
         ]
-    # 4) kelas throttling/antibot
+    # 4) throttling/antibot class
     if steps is None and ("rate-limit" in tl or "throttling" in tl):
         t = target or "<URL target>"
         steps = [
-            f"Dari satu mesin uji, kirim ~10 GET berurutan cepat ke `{t}` "
-            "(loop curl / alat load kecil — TANPA kredensial).",
-            "Amati kode respons + header `retry-after`/`x-ratelimit-*`.",
-            "Lulus: 429/46x atau header rate-limit muncul. Gagal: semua "
-            "2xx tanpa header — aktifkan rate limit per-IP/identitas di "
+            f"From one test machine, send ~10 quick sequential GETs to `{t}` "
+            "(curl loop / a small load tool — WITHOUT credentials).",
+            "Observe the response codes + `retry-after`/`x-ratelimit-*` headers.",
+            "Pass: 429/46x or rate-limit headers appear. Fail: all "
+            "2xx without headers — enable per-IP/identity rate limits at the "
             "edge (WAF/CDN/panel hosting).",
         ]
     if steps is None and "deterministic" in tl:
         t = target or "<URL target>"
         steps = [
-            f"Muat `{t}` dua kali di jendela privat; bandingkan sumber "
-            "halaman (Ctrl+U).",
-            "Cari nonce/token/varian per-request di HTML atau cookie "
-            "per-sesi.",
-            "Lulus: ada varian per-request. Gagal: byte-identik — "
-            "suntikkan nonce/per-request variance dan kaitkan token ke "
-            "sesi.",
+            f"Load `{t}` twice in a private window; compare the page "
+            "source (Ctrl+U).",
+            "Look for a per-request nonce/token/variance in the HTML or a "
+            "per-session cookie.",
+            "Pass: there is per-request variance. Fail: byte-identical — "
+            "inject a nonce/per-request variance and bind the token to the "
+            "session.",
         ]
-    # 5) fallback generik — SETIAP lead wajib dapat langkah
+    # 5) generic fallback — EVERY lead must get steps
     if steps is None:
         rec = (r.get("recommendation") or "").strip()
         desc = (r.get("description") or "").strip()
         steps = [
-            f"Buka `{target or '<URL target pada baris ini>'}` dan amati "
-            "perilaku yang disebut temuan.",
-            f"Periksa manual sesuai rekomendasi: {rec or desc[:160]}.",
-            "Lulus: kondisi yang disebut tidak lagi teramati. Gagal: "
-            "masih teramati — terapkan rekomendasi lalu pindai ulang.",
+            f"Open `{target or '<target URL on this row>'}` and observe "
+            "the behaviour the finding describes.",
+            f"Check manually per the recommendation: {rec or desc[:160]}.",
+            "Pass: the described condition is no longer observed. Fail: "
+            "still observed — apply the recommendation then rescan.",
         ]
     return [f"{i}. {s}" for i, s in enumerate(steps, 1)]
 
 
 def plain_bottom_line(counts: dict) -> str:
-    parts = [f"dari {sum(counts.values())} temuan",
-             f"{counts['proven']} TERBUKTI",
-             (f"{counts['check']} masih PERLU DICEK manusia "
-              "(masing-masing dilengkapi 3 langkah verifikasi manual)"),
-             f"{counts['clean']} BERSIH"]
+    parts = [f"of {sum(counts.values())} findings",
+             f"{counts['proven']} PROVEN",
+             (f"{counts['check']} still NEED CHECKING by a human "
+              "(each comes with 3 manual verification steps)"),
+             f"{counts['clean']} CLEAN"]
     if counts["unassessed"]:
-        parts.append(f"{counts['unassessed']} TIDAK BISA DINILAI "
-                     "(alat gagal)")
+        parts.append(f"{counts['unassessed']} CANNOT BE ASSESSED "
+                     "(tool failed)")
     if counts["filtered"]:
-        parts.append(f"{counts['filtered']} TERSARING (false positive)")
-    return ("Bacanya sederhana — " + ", ".join(parts)
-            + ". Hanya status TERBUKTI yang boleh menjadi laporan resmi; "
-              "sisanya petunjuk kerja, bukan kesimpulan.")
+        parts.append(f"{counts['filtered']} FILTERED (false positive)")
+    return ("Reading it is simple — " + ", ".join(parts)
+            + ". Only PROVEN status may become an official report; "
+              "the rest are working leads, not conclusions.")
 
 
-# Pemetaan indikatif CWE -> kerangka kepatuhan (bukan audit)
+# Indicative CWE -> compliance framework mapping (not an audit)
 COMPLIANCE_MAP = {
     "CWE-290": ("PCI DSS 6.4.3/8.3", "CC6.1", "A.8.4/A.5.14"),
     "CWE-319": ("PCI DSS 4.2.1", "CC6.7", "A.8.24"),
@@ -370,11 +370,11 @@ TARGET_KEYS = ("target_url", "target")
 def load_doc(path: Path) -> dict:
     doc = json.loads(Path(path).read_text(encoding="utf-8"))
     if not doc.get("ok"):
-        raise SystemExit(f"{path}: ok=false — tidak dirender")
+        raise SystemExit(f"{path}: ok=false — not rendered")
     for i, f in enumerate(doc.get("findings", [])):
         for k in ("tool", "title", "severity", "verdict", "verdict_tag", "id"):
             if k not in f:
-                raise SystemExit(f"{path}: findings[{i}] tanpa field '{k}' — bukan findings.json kontrak")
+                raise SystemExit(f"{path}: findings[{i}] without field '{k}' — not a contract findings.json")
     return doc
 
 
@@ -385,7 +385,7 @@ def validate_findings_strict(docs: list[dict]) -> None:
             for k in ("tool", "title", "severity", "verdict", "verdict_tag", "id"):
                 if k not in f:
                     raise SystemExit(
-                        f"pre-render validation: docs[{doc_idx}] findings[{i}] tanpa field '{k}' — fail-closed"
+                        f"pre-render validation: docs[{doc_idx}] findings[{i}] without field '{k}' — fail-closed"
                     )
             sev = f.get("severity")
             if sev not in STRICT_SEVERITIES:
@@ -445,8 +445,8 @@ def precision_per_tool(rows: list[dict], tool_requests: dict | None = None
 
 
 def density_metrics(rows: list[dict], requests: int, elapsed_s: float) -> dict:
-    """Metrik kepadatan run (F18): temuan per unit biaya — request jaringan
-    ke target dan detik waktu run. Angka None dirender sebagai em-dash."""
+    """Run density metrics (F18): findings per unit of cost — network requests
+    to the target and seconds of run time. None values render as an em-dash."""
     total = len(rows)
     reportable = sum(1 for r in rows if r.get("verdict", 0) >= MIN_REPORT_LEVEL)
     return {
@@ -507,23 +507,23 @@ def build_data(docs: list[dict], compare: Path | None, title: str, subtitle: str
                     tool_requests.get(str(s["skill"]), 0)
                     + int(s.get("requests", 0) or 0))
 
-    # Kategori: dari field category; temuan dikelompokkan, urut severity
+    # Categories: from the category field; findings grouped, sorted by severity
     def sort_key(r):
-        # runtut: baris confirmed (lead kuat dulu) -> unconfirmed/gagal paling akhir
+        # ordering: confirmed rows (strong leads first) -> unconfirmed/failed last
         conf = 0 if r.get("status") == "confirmed" else 1
         return (conf, -r.get("verdict", 0),
                 SEV_ORDER.get(r.get("severity", "info"), 9), r.get("title", ""))
     rows_sorted = sorted(rows, key=sort_key)
-    # badan laporan = baris confirmed saja; baris unconfirmed (gagal
-    # jaringan / dilewati opt-in) masuk section tersendiri di akhir —
-    # pembaca tidak mencampur lead dengan kegagalan lingkungan
+    # the report body = confirmed rows only; unconfirmed rows (network
+    # failure / skipped opt-in) go into a separate section at the end —
+    # readers do not mix leads with environment failures
     rows_confirmed = [r for r in rows_sorted
                       if r.get("status") == "confirmed"]
     rows_unconfirmed = [r for r in rows_sorted
                         if r.get("status") != "confirmed"]
     cats: dict[str, list[dict]] = {}
     for r in rows_confirmed:
-        cat = r.get("category") or "LAINNYA"
+        cat = r.get("category") or "OTHER"
         cats.setdefault(cat, []).append(r)
     categories = [{
         "name": c,
@@ -544,8 +544,8 @@ def build_data(docs: list[dict], compare: Path | None, title: str, subtitle: str
             "family_quorum": r.get("family_quorum"),
             "family_sources": r.get("family_sources") or [],
             **plain_fields(r),
-            # [F75 LANGKAH N] lead (PERLU DICEK) selalu bawa 3 langkah
-            # verifikasi manual spesifik; proven/clean = kosong
+            # [F75 STEP N] leads (NEEDS CHECKING) always carry 3 specific
+            # manual verification steps; proven/clean = empty
             "manual_steps": manual_verification(r),
         } for r in fs],
     } for c, fs in cats.items()]
@@ -557,7 +557,7 @@ def build_data(docs: list[dict], compare: Path | None, title: str, subtitle: str
         **plain_fields(r),
     } for r in rows_unconfirmed]
 
-    # [F42] hitungan bucket bahasa awam + panduan + baris bawah
+    # [F42] plain-language bucket counts + guide + bottom line
     plain_counts = {b["key"]: 0 for b in PLAIN_GUIDE}
     for r in rows:
         plain_counts[plain_status(r)] += 1
@@ -568,9 +568,9 @@ def build_data(docs: list[dict], compare: Path | None, title: str, subtitle: str
     rejected_count = sum(1 for r in rows if r.get("verdict", 0) == -1)
     lead_count = len(rows) - reportable_count - rejected_count
 
-    # cakupan efektif: skill yang dijalankan (meta.sources) vs skill yang
-    # SELURUH barisnya unconfirmed (gagal jaringan/opt-in) — pembaca
-    # langsung tahu seberapa luas cakupan run ini
+    # effective coverage: skills run (meta.sources) vs skills whose
+    # rows are ALL unconfirmed (network failure/opt-in) — readers
+    # immediately see how wide this run's coverage is
     attempted = {str(s.get("skill")) for s in sources_acc
                  if s.get("skill")}
     tools_seen: dict[str, bool] = {}
@@ -585,10 +585,10 @@ def build_data(docs: list[dict], compare: Path | None, title: str, subtitle: str
         "clean": len(attempted - set(failed_tools)),
         "failed_tools": failed_tools,
         "note": (f"{len(attempted - set(failed_tools))}/{len(attempted)} "
-                 "skill selesai bersih" if attempted else ""),
+                 "skills finished clean" if attempted else ""),
     }
 
-    # tabel verdict + top-3 lead untuk ringkasan eksekutif
+    # verdict table + top-3 leads for the executive summary
     verdict_counts = {
         "l2plus": sum(1 for r in rows if r.get("verdict", 0) >= 2),
         "l1": sum(1 for r in rows if r.get("verdict", 0) == 1),
@@ -625,16 +625,16 @@ def build_data(docs: list[dict], compare: Path | None, title: str, subtitle: str
     fq_count = sum(1 for r in rows if r.get("family_quorum"))
     fq_note = ""
     if fq_count:
-        fq_note = (f" Sebanyak {fq_count} temuan terkonfirmasi lintas "
-                   "3 tool keluarga header (FAO family quorum).")
+        fq_note = (f" {fq_count} findings are confirmed across "
+                   "3 header-family tools (FAO family quorum).")
     summary = (
-        f"Dokumen ini merangkum {len(rows)} temuan dari data kontrak "
-        f"findings.json. {n_l3plus} temuan berada di level reportable "
-        f"(L3+), {lead_count} berstatus lead (belum terbukti), dan "
-        f"{rejected_count} tertolak. Sesuai disiplin verdict ladder, "
-        "hanya temuan L3+ yang disajikan sebagai klaim; lead dilaporkan "
-        "sebagai petunjuk dengan bukti mentahnya, bukan sebagai "
-        "kerentanan terbukti." + fq_note
+        f"This document summarises {len(rows)} findings from the contract data "
+        f"findings.json. {n_l3plus} findings are at the reportable level "
+        f"(L3+), {lead_count} are leads (not yet proven), and "
+        f"{rejected_count} were rejected. Per the verdict ladder discipline, "
+        "only L3+ findings are presented as claims; leads are reported "
+        "as pointers with their raw evidence, not as "
+        "proven vulnerabilities." + fq_note
     )
     return {
         "title": title,
@@ -681,29 +681,29 @@ def sha256_file(p: Path) -> str:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--findings", action="append", required=True,
-                    help="file findings.json; boleh diulang")
+                    help="findings.json file; repeatable")
     ap.add_argument("--egress", default=None,
-                    help="state JSON dari tools/egress_preflight.py — "
-                         "kesehatan jalur keluar ditampilkan di ringkasan")
+                    help="state JSON from tools/egress_preflight.py — "
+                         "egress path health is shown in the summary")
     ap.add_argument("--compare", default=None,
-                    help="findings.json run sebelumnya (retest delta)")
+                    help="findings.json of a previous run (retest delta)")
     ap.add_argument("--threat-model", default=None,
-                    help="threat_model.md program (opsional) — konteks "
-                         "triage operator dirender di laporan")
+                    help="program threat_model.md (optional) — operator triage "
+                         "context rendered in the report")
     ap.add_argument("--out", required=True)
-    ap.add_argument("--title", default="Laporan Security Assessment")
-    ap.add_argument("--subtitle", default="Ringkasan kategorial berbasis bukti (verdict ladder)")
-    ap.add_argument("--date", default=None, help="tanggal untuk determinisme (default: hari ini; pakai YYYY-MM-DD atau string bebas)")
+    ap.add_argument("--title", default="Security Assessment Report")
+    ap.add_argument("--subtitle", default="Evidence-based categorical summary (verdict ladder)")
+    ap.add_argument("--date", default=None, help="date for determinism (default: today; use YYYY-MM-DD or a free string)")
     ap.add_argument("--learning", action="append", default=None,
-                    help="file outcomes untuk tabel riwayat kelas (default: "
-                         f"{triage_advisor.DEFAULT_LEARNING} bila ada)")
+                    help="outcomes file for the class history table (default: "
+                         f"{triage_advisor.DEFAULT_LEARNING} when present)")
     ap.add_argument("--no-learning", action="store_true",
-                    help="matikan integrasi learning loop")
+                    help="disable the learning loop integration")
     args = ap.parse_args()
 
     if not TYPST:
-        raise SystemExit("typst tidak ditemukan — set SECAI_TYPST, "
-                         "letakkan binary di tools/bin/, atau PATH")
+        raise SystemExit("typst not found — set SECAI_TYPST, "
+                         "put the binary in tools/bin/, or PATH")
 
     docs = [load_doc(Path(p)) for p in args.findings]
     for doc in docs:
@@ -716,7 +716,7 @@ def main() -> int:
                 raise SystemExit(f"report fail-closed: confidence out of range at {i}")
     validate_findings_strict(docs)
     compare = Path(args.compare) if args.compare else None
-    # F24 learning loop: tabel riwayat kelas dari outcomes (read-only).
+    # F24 learning loop: class history table from outcomes (read-only).
     class_history: list[dict] = []
     if not args.no_learning:
         if args.learning:
@@ -732,18 +732,18 @@ def main() -> int:
         if _ep.exists():
             egress_state = json.loads(_ep.read_text(encoding="utf-8"))
         else:
-            print(f"peringatan: egress state tidak ada: {_ep}",
+            print(f"warning: egress state does not exist: {_ep}",
                   file=sys.stderr)
-    # [F74] threat model program (opsional — riset oss-scanner): konteks
-    # triage operator di laporan; verdict ladder TIDAK berubah.
+    # [F74] program threat model (optional — oss-scanner research): operator
+    # triage context in the report; the verdict ladder does NOT change.
     tm_meta = None
     if args.threat_model:
         tm_meta = threat_model.load_path(args.threat_model)
         if tm_meta is None:
-            print(f"peringatan: threat model tidak ada: {args.threat_model}",
+            print(f"warning: threat model does not exist: {args.threat_model}",
                   file=sys.stderr)
         elif tm_meta.get("rejected"):
-            print(f"peringatan: threat model ditolak: {tm_meta['rejected']}",
+            print(f"warning: threat model rejected: {tm_meta['rejected']}",
                   file=sys.stderr)
             tm_meta = None
     data = build_data(docs, compare, args.title, args.subtitle,
@@ -763,15 +763,15 @@ def main() -> int:
         render_s = time.perf_counter() - t0
         if r.returncode != 0:
             sys.stderr.write(r.stdout[-3000:] + r.stderr[-3000:])
-            raise SystemExit(f"typst compile gagal (exit {r.returncode})")
+            raise SystemExit(f"typst compile failed (exit {r.returncode})")
         out = Path(args.out)
         out.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(build_dir / "report.pdf", out)
     finally:
         shutil.rmtree(build_dir, ignore_errors=True)
 
-    # Deterministik: normalisasi CreationDate/ModDate + XMP stream agar hash stabil
-    # Typst selalu tulis waktu compile -> hash berubah tiap detik. Kita pin ke fixed.
+    # Deterministic: normalise CreationDate/ModDate + the XMP stream so the hash is stable
+    # Typst always writes the compile time -> the hash changes every second. We pin it.
     try:
         import fitz as _fitz2
         import re as _re2
@@ -785,7 +785,7 @@ def main() -> int:
         d2.save(tmp_pdf, garbage=4, deflate=True)
         d2.close()
         Path(tmp_pdf).replace(out)
-        # Lapisan 2: normalisasi XMP + trailer ID via bytes agar hash deterministik
+        # Layer 2: normalise XMP + the trailer ID via bytes so the hash is deterministic
         raw = Path(out).read_bytes()
         raw = _re2.sub(rb"<xmp:CreateDate>.*?</xmp:CreateDate>", b"<xmp:CreateDate>2020-01-01T00:00:00+07:00</xmp:CreateDate>", raw)
         raw = _re2.sub(rb"<xmp:ModifyDate>.*?</xmp:ModifyDate>", b"<xmp:ModifyDate>2020-01-01T00:00:00+07:00</xmp:ModifyDate>", raw)
@@ -797,18 +797,18 @@ def main() -> int:
     except Exception:
         pass
 
-    # Validasi hasil dengan pymupdf: konten wajib ada di halaman mana pun
+    # Validate the result with pymupdf: required content must be on some page
     import fitz
     doc = fitz.open(str(out))
     pages = doc.page_count
     all_text = "\n".join(doc[i].get_text() for i in range(pages))
     title_probe = data["title"]
     doc.close()
-    ok_text = ("Metodologi" in all_text and "Verdict" in all_text
-               and "Cara membaca" in all_text and "TERBUKTI" in all_text
+    ok_text = ("Methodology" in all_text and "Verdict" in all_text
+               and "How to read" in all_text and "PROVEN" in all_text
                and title_probe in all_text)
     if not ok_text or pages < 1:
-        raise SystemExit("PDF dihasilkan tetapi konten tidak sesuai — fail-closed")
+        raise SystemExit("PDF produced but its content does not match — fail-closed")
 
     print(json.dumps({
         "ok": True, "out": str(out), "pages": pages,

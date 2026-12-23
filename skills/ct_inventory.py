@@ -1,15 +1,15 @@
 """[SAFETY: read-only] Certificate Transparency subdomain inventory.
 
-Skill v2 (produk SecAI). Membaca CT log via API publik SSLMate Cert
-Spotter (fallback terbukti lapangan; crt.sh sering 502). Murni data
-sertifikat publik — NOL trafik ke target. Hasil: inventaris nama dari
-sertifikat yang menerbitkan untuk domain (permukaan aset), plus temuan
-nama yang menarik perhatian (kata kunci admin/test/staging/poc) sebagai
-LEAD L1 — bukan klaim kerentanan.
+Skill v2 (SecAI product). Reads CT logs via the public SSLMate Cert
+Spotter API (field-proven fallback; crt.sh often returns 502). Purely
+public certificate data — ZERO traffic to the target. Result: an
+inventory of names from certificates issued for the domain (asset
+surface), plus findings for noteworthy names (admin/test/staging/poc
+keywords) as L1 LEADs — not a vulnerability claim.
 
-Pemakaian:
+Usage:
   python skills/ct_inventory.py --domain example.go.id \
-      --out findings/tier0-contoh/ct_inventory.json
+      --out findings/tier0-example/ct_inventory.json
 """
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ INTERESTING = ("admin", "test", "stage", "staging", "dev", "poc", "uat",
                "backup", "old", "legacy", "panel", "cpanel", "console")
 
 
-MAX_RESPONSE_BYTES = 262_144  # 256 KB — cap bukti; lebih besar = fail-closed
+MAX_RESPONSE_BYTES = 262_144  # 256 KB — evidence cap; larger = fail-closed
 
 
 def fetch_ct(domain: str, timeout: float = 60.0):
@@ -74,9 +74,10 @@ def audit(domain: str) -> tuple[list[dict], dict]:
         tool="ct-inventory",
         title=f"CT inventory on {domain}: {len(own)} unique hostnames "
               f"({len(data)} issuances)", severity="info",
-        description="Inventaris permukaan dari sertifikat publik "
-                    "(Certificate Transparency) — NOL trafik ke target. "
-                    "Daftar nama tersimpan sebagai bukti di data laporan.",
+        description="Surface inventory from public certificates "
+                    "(Certificate Transparency) — ZERO traffic to the "
+                    "target. The name list is stored as evidence in the "
+                    "report data.",
         target_url=domain, response=json.dumps(own[:50])[:300],
         evidence_kind="dns", finding_class="posture", confidence=1.0,
         status="confirmed", verdict=0,
@@ -87,10 +88,10 @@ def audit(domain: str) -> tuple[list[dict], dict]:
             tool="ct-inventory",
             title=f"Interesting CT hostname on {domain}: {n}",
             severity="info",
-            description="Nama host dari CT log dengan kata kunci yang "
-                        "biasanya menandai lingkungan non-produksi/"
-                        "administratif — LEAD untuk verifikasi manual "
-                        "berotorisasi, bukan kerentanan.",
+            description="Hostname from CT logs with keywords that "
+                        "usually mark a non-production/administrative "
+                        "environment — a LEAD for authorized manual "
+                        "verification, not a vulnerability.",
             target_url=domain, evidence_kind="dns", finding_class="posture",
             status="unconfirmed", verdict=1,
             extra={"category": "SURFACE", "safety_class": "read-only"}))
@@ -103,7 +104,7 @@ def main() -> int:
     ap.add_argument("--domain", required=True)
     ap.add_argument("--out", default="ct_findings.json")
     ap.add_argument("--save-names", default=None,
-                    help="path opsional untuk daftar hostname (json)")
+                    help="optional path for the hostname list (json)")
     args = ap.parse_args()
     rows, meta = audit(args.domain)
     write_findings(args.out, rows, {**meta, "safety_class": "read-only"})
@@ -111,7 +112,7 @@ def main() -> int:
         p = Path(args.save_names)
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps(meta["hostnames"], indent=2), encoding="utf-8")
-    print(f"ct-inventory: {len(rows)} temuan -> {args.out}")
+    print(f"ct-inventory: {len(rows)} findings -> {args.out}")
     return 0
 
 

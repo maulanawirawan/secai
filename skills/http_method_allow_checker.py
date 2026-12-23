@@ -1,5 +1,5 @@
 """[SAFETY: read-only] http-method-allow-checker — HTTP Allow header posture — 0 request
-Nol request — hanya baca evidence headers JSON sibling (.headers).
+Zero requests: only reads the sibling headers JSON evidence (.headers).
 """
 from __future__ import annotations
 import argparse, json, sys, re
@@ -11,7 +11,7 @@ def _load_headers(from_raw, headers_file):
     if headers_file:
         p = Path(headers_file)
         if not p.exists():
-            print(f"WARN: headers-file {p} tidak ditemukan", file=sys.stderr)
+            print(f"WARN: headers-file {p} not found", file=sys.stderr)
             return {}
         try:
             d=json.loads(p.read_text(encoding="utf-8-sig"))
@@ -36,9 +36,9 @@ def audit(url, headers):
     val=low.get("allow")
     sval=str(val).strip() if val else ""
     if sval:
-        rows.append(make_finding(tool="http-method-allow-checker", title=f"Allow header present on {url}", severity="info", description=f"Allow header: {sval[:200]}", target_url=url, response=sval[:300], evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=0, extra={"category":"AMAN","safety_class":"read-only","header":"allow"}))
+        rows.append(make_finding(tool="http-method-allow-checker", title=f"Allow header present on {url}", severity="info", description=f"Allow header: {sval[:200]}", target_url=url, response=sval[:300], evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=0, extra={"category":"CLEAR","safety_class":"read-only","header":"allow"}))
     else:
-        rows.append(make_finding(tool="http-method-allow-checker", title=f"Allow header absent on {url}", severity="info", description="Tidak ada Allow header — inventaris permukaan (SURFACE), bukan kerentanan.", target_url=url, response=f"headers present: {sorted(low.keys())}", evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=0, extra={"category":"SURFACE","safety_class":"read-only","header":"allow"}))
+        rows.append(make_finding(tool="http-method-allow-checker", title=f"Allow header absent on {url}", severity="info", description="No Allow header: surface inventory (SURFACE), not a vulnerability.", target_url=url, response=f"headers present: {sorted(low.keys())}", evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=0, extra={"category":"SURFACE","safety_class":"read-only","header":"allow"}))
     return rows, {"url":url, "requests":0, "checked":"allow"}
 
 
@@ -48,9 +48,9 @@ def main(url, headers):
     val=low.get("allow")
     has=bool(val and str(val).strip())
     if has:
-        rows.append(make_finding(tool="http-method-allow-checker", title=f"Allow header present on {url}", severity="info", description=f"{check_desc}: {str(val)[:200]}", target_url=url, response=str(val)[:300], evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=0, extra={"category":"AMAN","safety_class":"read-only","header":"allow"}))
+        rows.append(make_finding(tool="http-method-allow-checker", title=f"Allow header present on {url}", severity="info", description=f"{check_desc}: {str(val)[:200]}", target_url=url, response=str(val)[:300], evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=0, extra={"category":"CLEAR","safety_class":"read-only","header":"allow"}))
     else:
-        rows.append(make_finding(tool="http-method-allow-checker", title=f"Allow header absent on {url}", severity="low", description=f"Allow tidak ada — belum dikonfigurasi (lead).", recommendation="Setel Allow header", cwe=None, target_url=url, response=f"headers present: {sorted(low.keys())}", evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=1, extra={"category":"MISC","safety_class":"read-only","header":"allow"}))
+        rows.append(make_finding(tool="http-method-allow-checker", title=f"Allow header absent on {url}", severity="low", description=f"Allow missing: not configured (lead).", recommendation="Set the Allow header", cwe=None, target_url=url, response=f"headers present: {sorted(low.keys())}", evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=1, extra={"category":"MISC","safety_class":"read-only","header":"allow"}))
     return rows, {"url":url, "requests":0, "checked":"allow"}
 
 def main():
@@ -64,8 +64,8 @@ def main():
     rows,meta=audit(args.url, headers)
     meta["safety_class"]="read-only"
     write_findings(args.out, rows, meta)
-    aman=sum(1 for r in rows if r.get("category")=="AMAN")
-    print(f"http-method-allow-checker: {len(rows)} temuan ({aman} AMAN) (0 request) -> {args.out}")
+    clear=sum(1 for r in rows if r.get("category") in ("CLEAR","AMAN"))
+    print(f"http-method-allow-checker: {len(rows)} findings ({clear} CLEAR) (0 request) -> {args.out}")
     return 0
 if __name__=="__main__":
     raise SystemExit(main())

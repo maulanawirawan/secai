@@ -1,18 +1,18 @@
 """[SAFETY: bounded-requests] file-exposure-checker — backup/SCM file
-terbuka di path umum (CWE-538/200) — port dari dir_probe legacy.
+exposed on common paths (CWE-538/200) — ported from legacy dir_probe.
 
-5 GET (satu per path kandidat, sesuai estimasi budget bounded-requests).
-ZERO-FP: path dianggap TERBUKA hanya bila status 200 DAN isi respons
-cocok dengan bentuk khas file-nya (magic/signature), bukan halaman
-error/log-in generik:
+5 GETs (one per candidate path, matching the bounded-requests budget
+estimate). ZERO-FP: a path counts as EXPOSED only when the status is
+200 AND the response body matches that file's characteristic shape
+(magic/signature), not a generic error/login page:
 
-  /.git/config    -> baris "[core]" / "[branch" / "[remote"
-  /.env           -> baris KEY=value (≥1, kunci huruf/underscore)
-  /.svn/wc.db     -> magic SQLite "SQLite format 3"
-  /.DS_Store      -> magic Bud1
-  /backup.zip     -> magic PK\x03\x04
+  /.git/config    -> a "[core]" / "[branch" / "[remote" line
+  /.env           -> KEY=value lines (>=1, key of letters/underscores)
+  /.svn/wc.db     -> SQLite magic "SQLite format 3"
+  /.DS_Store      -> Bud1 magic
+  /backup.zip     -> PK\x03\x04 magic
 
-Fail-closed: 404/403/redirect = bukan temuan (AMAN).
+Fail-closed: 404/403/redirect = not a finding (CLEAR).
 """
 from __future__ import annotations
 
@@ -28,9 +28,9 @@ from findings import make_finding, write_findings  # noqa: E402
 from ua import user_agent  # noqa: E402
 
 UA = user_agent()
-MAX_PATHS = 5  # = estimasi bounded-requests orchestrator; jangan dilebihi
+MAX_PATHS = 5  # = orchestrator bounded-requests estimate; do not exceed
 
-# (path, nama, verifikasi bentuk isi) — verifikasi bentuk = zero-FP
+# (path, name, body-shape check) — the shape check is what makes it zero-FP
 CANDIDATES = [
     ("/.git/config", "git-config",
      lambda b: any(f"[{s}" in b for s in ("core", "branch", "remote"))),
@@ -47,7 +47,7 @@ CANDIDATES = [
 
 
 def probe(base_url: str, timeout: float = 15.0) -> dict:
-    """SATU GET per path kandidat (maks 5). Return {path: hasil}."""
+    """ONE GET per candidate path (max 5). Returns {path: result}."""
     out: dict = {}
     for path, name, _check in CANDIDATES[:MAX_PATHS]:
         req = urllib.request.Request(base_url.rstrip("/") + path,
@@ -76,14 +76,15 @@ def audit(base_url: str, results: dict) -> tuple[list[dict], dict]:
                 tool="file-exposure-checker",
                 title=f"Sensitive file exposed on {base_url}{path} ({name})",
                 severity="medium",
-                description=f"File '{name}' terbuka tanpa otentikasi di "
-                            f"{path} — isi cocok dengan bentuk khas file "
-                            "(verifikasi signature, bukan halaman generik). "
-                            "Repo metadata/.env/backup = peta serangan + "
-                            "kredensial potensial (lead).",
-                recommendation="Blokir akses publik ke path SCM/backup "
-                               "(web server rule), pindahkan di luar "
-                               "webroot, hapus dari deploy.",
+                description=f"File '{name}' is exposed without "
+                            f"authentication at {path} — the body matches "
+                            "that file's characteristic shape (signature "
+                            "check, not a generic page). Repo "
+                            "metadata/.env/backup = an attack map + "
+                            "potential credentials (lead).",
+                recommendation="Block public access to SCM/backup paths "
+                               "(web server rule), move them outside the "
+                               "webroot, drop them from the deploy.",
                 cwe="CWE-538",
                 target_url=base_url.rstrip("/") + path,
                 response=str(res.get("body", ""))[:300],
@@ -96,17 +97,17 @@ def audit(base_url: str, results: dict) -> tuple[list[dict], dict]:
         tool="file-exposure-checker",
         title=f"File exposure posture on {base_url}",
         severity="info",
-        description=(f"{len(exposed)} dari {len(results)} path kandidat "
-                     f"terbuka: {exposed}" if exposed else
-                     "Tidak ada file backup/SCM terbuka pada 5 path "
-                     "kandidat (AMAN, inventaris)."),
+        description=(f"{len(exposed)} of {len(results)} candidate paths "
+                     f"are exposed: {exposed}" if exposed else
+                     "No backup/SCM file is exposed on the 5 candidate "
+                     "paths (CLEAR, inventory)."),
         target_url=base_url,
         response=json.dumps({p: r.get("status") for p, r in
                              results.items()})[:300],
         evidence_kind="request-response", finding_class="posture",
         confidence=1.0, status="confirmed",
         verdict=1 if exposed else 0,
-        extra={"category": "EXPOSURE" if exposed else "AMAN",
+        extra={"category": "EXPOSURE" if exposed else "CLEAR",
                "safety_class": "bounded-requests",
                "exposed": exposed, "checked": len(results)}))
     return rows, {"url": base_url, "requests": len(results),
@@ -122,8 +123,9 @@ def main() -> int:
     rows, meta = audit(args.url, results)
     write_findings(args.out, rows, {**meta,
                                     "safety_class": "bounded-requests"})
-    print(f"file-exposure-checker: {len(rows)} temuan "
-          f"({len(meta.get('exposed', []))} terbuka, {meta.get('requests', 0)} request) "
+    print(f"file-exposure-checker: {len(rows)} findings "
+          f"({len(meta.get('exposed', []))} exposed, "
+          f"{meta.get('requests', 0)} requests) "
           f"-> {args.out}")
     return 0
 

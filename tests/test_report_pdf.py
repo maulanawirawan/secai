@@ -152,7 +152,7 @@ class DensityTest(unittest.TestCase):
                              "id": "fq", "family_quorum": 3}]}
         data = rp.build_data([doc], None, "Judul", "Sub")
         self.assertIn("FAO family quorum", data["executive_summary"])
-        self.assertIn("1 temuan terkonfirmasi lintas 3 tool",
+        self.assertIn("1 findings are confirmed across 3 header-family tools",
                       data["executive_summary"])
         # tanpa family quorum -> kalimat tidak muncul
         doc2 = {"ok": True, "data": {"run": "x"}, "requests": 0,
@@ -195,8 +195,8 @@ class PlainLanguageTest(unittest.TestCase):
         self.assertEqual(sum(pc.values()), 4)
         self.assertEqual((pc["proven"], pc["check"], pc["clean"],
                           pc["unassessed"]), (1, 1, 1, 1))
-        self.assertIn("1 TERBUKTI", data["bottom_line"])
-        self.assertIn("Hanya status TERBUKTI", data["bottom_line"])
+        self.assertIn("1 PROVEN", data["bottom_line"])
+        self.assertIn("Only PROVEN status", data["bottom_line"])
         # panduan membawa angka + makna; urutan stabil
         self.assertEqual([g["key"] for g in data["plain_guide"]],
                          ["proven", "check", "clean", "unassessed", "filtered"])
@@ -204,20 +204,20 @@ class PlainLanguageTest(unittest.TestCase):
                             for g in data["plain_guide"]))
         # tiap temuan kategori membawa label + kalimat artinya
         f0 = data["categories"][0]["findings"][0]
-        self.assertEqual(f0["plain_label"], "TERBUKTI")
-        self.assertIn("bisa diulang", f0["plain_why"])
+        self.assertEqual(f0["plain_label"], "PROVEN")
+        self.assertIn("repeatable evidence", f0["plain_why"])
 
     def test_bottom_line_omits_zero_buckets(self):
         counts = {"proven": 0, "check": 2, "clean": 3, "unassessed": 0,
                   "filtered": 0}
         s = rp.plain_bottom_line(counts)
-        self.assertNotIn("TIDAK BISA DINILAI", s)
-        self.assertNotIn("TERSARING", s)
-        self.assertIn("2 masih PERLU DICEK", s)
+        self.assertNotIn("CANNOT BE ASSESSED", s)
+        self.assertNotIn("FILTERED", s)
+        self.assertIn("2 still NEED CHECKING", s)
 
 
 @unittest.skipUnless(
-    TYPST_OK, "typst tidak tersedia (SECAI_TYPST / tools/bin / PATH)")
+    TYPST_OK, "typst not available (SECAI_TYPST / tools/bin / PATH)")
 class RenderTest(unittest.TestCase):
     """Render end-to-end via typst — butuh fixture findings.json."""
 
@@ -254,9 +254,9 @@ class RenderTest(unittest.TestCase):
         d = fitz.open(stream=pdf, filetype="pdf")
         txt = chr(10).join(d[i].get_text() for i in range(d.page_count))
         d.close()
-        self.assertIn("Cara membaca laporan ini", txt)
-        for label in ("TERBUKTI", "PERLU DICEK", "BERSIH",
-                      "TIDAK BISA DINILAI", "TERSARING"):
+        self.assertIn("How to read this report", txt)
+        for label in ("PROVEN", "NEEDS CHECKING", "CLEAN",
+                      "CANNOT BE ASSESSED", "FILTERED"):
             self.assertIn(label, txt)
         self.assertIn("Baris bawah:", txt)
         self.assertIn("Artinya:", txt)
@@ -397,7 +397,7 @@ class RenderTest(unittest.TestCase):
 
 
 @unittest.skipUnless(
-    TYPST_OK, "typst tidak tersedia (SECAI_TYPST / tools/bin / PATH)")
+    TYPST_OK, "typst not available (SECAI_TYPST / tools/bin / PATH)")
 class ExposureRenderTest(RenderTest):
     """F54 — temuan bundle-exposure ter-render jadi PDF client dgn
     lapisan bahasa awam (alur docs/EXPOSURE-AUDIT.md)."""
@@ -412,7 +412,7 @@ class ExposureRenderTest(RenderTest):
         txt = chr(10).join(d[i].get_text() for i in range(d.page_count))
         d.close()
         self.assertIn("Baris bawah", txt)
-        self.assertIn("Cara membaca laporan ini", txt)
+        self.assertIn("How to read this report", txt)
         self.assertIn("bundle-exposure", txt)
 
 

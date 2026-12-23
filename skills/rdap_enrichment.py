@@ -1,24 +1,25 @@
-"""[SAFETY: read-only] rdap-enrichment — postur domain + deteksi perubahan
-antar-run (drift). NOL request tambahan selain satu query RDAP publik.
+"""[SAFETY: read-only] rdap-enrichment — domain posture + change detection
+between runs (drift). ZERO extra requests beyond one public RDAP query.
 
-Eskalasi 2026-10 (keputusan operator: default rekomendasi desain
-DESIGN-RDAP-RDRS-CTI.md §3 diterapkan — rdap-enrichment duluan, seed
-dari watchlist, tanpa vendor CTI, polling mengikuti nightrun harian,
-hasil masuk export OSS).
+2026-10 escalation (operator decision: the default recommendation of the
+DESIGN-RDAP-RDRS-CTI.md §3 design is applied — rdap-enrichment first,
+seeded from the watchlist, no CTI vendor, polling follows the daily
+nightrun, results go into the OSS export).
 
-Lapisan di atas rdap_whois.py: selain postur sesaat (registrar, expiry,
-transfer lock, NS), skill ini menyimpan SNAPSHOT per domain di
-findings/night-run/state/rdap/<domain>.json dan membandingkan dengan run
-sebelumnya. Perubahan yang dilaporkan (maks L1 — fakta, bukan klaim jahat):
-  - registrar berganti
-  - nameserver berubah (daftar lama -> baru)
-  - status baru: clientHold/serverHold (pembekuan/sengketa)
-  - expiry mendekat (< 30 hari)
-Zero-FP: semua temuan = perbandingan fakta snapshot; tanpa snapshot lama
-= baseline saja (bukan temuan drift).
+A layer on top of rdap_whois.py: besides the point-in-time posture
+(registrar, expiry, transfer lock, NS), this skill stores a per-domain
+SNAPSHOT in findings/night-run/state/rdap/<domain>.json and compares it
+with the previous run. Reported changes (at most L1 — facts, not a claim
+of malice):
+  - registrar changed
+  - nameservers changed (old list -> new)
+  - new status: clientHold/serverHold (freeze/dispute)
+  - expiry approaching (< 30 days)
+Zero-FP: every finding is a comparison of snapshot facts; without an old
+snapshot it is only a baseline (not a drift finding).
 
-Pemakaian (via orchestrator: needs=domain):
-  python skills/rdap_enrichment.py --domain contoh.id --out f.json
+Usage (via the orchestrator: needs=domain):
+  python skills/rdap_enrichment.py --domain example.id --out f.json
 """
 from __future__ import annotations
 
@@ -37,7 +38,7 @@ from ua import user_agent  # noqa: E402
 UA = user_agent()
 RDAP = "https://rdap.org/domain/{domain}"
 STATE_DIR = ROOT / "findings" / "night-run" / "state" / "rdap"
-MAX_RESPONSE_BYTES = 262_144  # 256 KB — cap bukti; lebih besar = fail-closed
+MAX_RESPONSE_BYTES = 262_144  # 256 KB — evidence cap; larger = fail-closed
 EXPIRY_WARN_DAYS = 30
 
 
@@ -50,8 +51,9 @@ def fetch_rdap(domain: str, timeout: float = 30.0) -> dict:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             raw = r.read(MAX_RESPONSE_BYTES + 1)
             if len(raw) > MAX_RESPONSE_BYTES:
-                return {"__error__": (f"respons melewati cap "
-                                      f"{MAX_RESPONSE_BYTES}B — fail-closed")}
+                return {"__error__": (f"response over the "
+                                      f"{MAX_RESPONSE_BYTES}B cap — "
+                                      f"fail-closed")}
             return json.loads(raw.decode())
     except Exception as exc:  # noqa: BLE001
         return {"__error__": f"{type(exc).__name__}: {exc}"}
@@ -116,7 +118,7 @@ def load_state(domain: str) -> dict | None:
     try:
         return json.loads(p.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
-        return None  # state rusak = anggap baseline baru (bukan klaim)
+        return None  # corrupt state = treat as a new baseline (no claim)
 
 
 def save_state(domain: str, snap: dict) -> None:
@@ -137,7 +139,7 @@ def drift_findings(domain: str, old: dict | None, snap: dict,
             description=desc, recommendation="",
             target_url=target_url, evidence_kind="file-manifest",
             finding_class="posture", confidence=1.0, status="confirmed",
-            verdict=0,  # fakta perubahan = OBSERVED, bukan klaim kerentanan
+            verdict=0,  # a change is a FACT = OBSERVED, not a vuln claim
             response=json.dumps(evidence, ensure_ascii=False)[:400],
             lab_only=False,
             extra={"category": "DOMAIN-POSTURE", "safety_class": "read-only",
@@ -146,35 +148,38 @@ def drift_findings(domain: str, old: dict | None, snap: dict,
 
     if old.get("registrar") and snap["registrar"] \
             and old["registrar"] != snap["registrar"]:
-        f(f"Registrar {domain} berganti: {old['registrar']} -> {snap['registrar']}",
-          "Perubahan registrar terdeteksi antar-run. Umumnya administratif "
-          "(transfer), namun berganti ke registrar berisiko tinggi layak "
-          "diperiksa (pengambilalihan domain).",
+        f(f"Registrar for {domain} changed: {old['registrar']} -> "
+          f"{snap['registrar']}",
+          "A registrar change was detected between runs. Usually "
+          "administrative (a transfer), but a move to a high-risk "
+          "registrar is worth checking (domain takeover).",
           {"from": old["registrar"], "to": snap["registrar"]})
 
     old_ns, new_ns = old.get("nameservers") or [], snap["nameservers"]
     if old_ns and new_ns and old_ns != new_ns:
-        f(f"Nameserver {domain} berubah: {len(old_ns)} -> {len(new_ns)} entri",
-          "Pergantian nameserver mengubah arah seluruh layanan domain — pola "
-          "yang juga dipakai saat pembajakan DNS. Cocokkan dengan rencana "
-          "perubahan yang diketahui.",
+        f(f"Nameservers for {domain} changed: {len(old_ns)} -> "
+          f"{len(new_ns)} entries",
+          "A nameserver change redirects every service of the domain — a "
+          "pattern also seen in DNS hijacking. Match it against known "
+          "planned changes.",
           {"from": old_ns, "to": new_ns})
 
     old_st, new_st = set(old.get("statuses") or []), set(snap["statuses"])
     held = new_st - old_st
     for s in sorted(held):
         if "hold" in s.lower():
-            f(f"Status {s} muncul pada {domain}",
-              "Status hold (clientHold/serverHold) menandakan domain dibekukan "
-              "registry/registrar — indikasi sengketa, penipuan, atau penonaktifan.",
+            f(f"Status {s} appeared on {domain}",
+              "A hold status (clientHold/serverHold) means the registry or "
+              "registrar froze the domain — an indication of a dispute, "
+              "fraud, or a takedown.",
               {"added": s})
 
     days = _expiry_days({"events": [{"eventAction": "expiration",
                                      "eventDate": snap.get("expiration")}]})
     if days is not None and days <= EXPIRY_WARN_DAYS:
-        f(f"Domain {domain} kedaluwarsa dalam {days} hari",
-          f"Masa berlaku berakhir {snap.get('expiration')} (< "
-          f"{EXPIRY_WARN_DAYS} hari) — risiko drop catch.",
+        f(f"Domain {domain} expires in {days} days",
+          f"Registration ends {snap.get('expiration')} (< "
+          f"{EXPIRY_WARN_DAYS} days) — drop-catch risk.",
           {"expiration": snap.get("expiration"), "days_left": days})
     return rows
 
@@ -190,13 +195,13 @@ def audit(domain: str) -> tuple[list[dict], dict]:
     target_url = f"rdap:{domain}"
     rows: list[dict] = []
 
-    # postur saat ini (L0 — inventaris, selalu)
+    # current posture (L0 — inventory, always)
     if snap["registrar"]:
         rows.append(make_finding(
             tool="rdap-enrichment",
-            title=f"Postur domain {domain}: registrar {snap['registrar']}",
+            title=f"Domain posture {domain}: registrar {snap['registrar']}",
             severity="info",
-            description="Inventaris registrasi saat ini (snapshot RDAP publik).",
+            description="Current registration inventory (public RDAP snapshot).",
             target_url=target_url, evidence_kind="file-manifest",
             finding_class="posture", confidence=1.0, status="confirmed",
             verdict=0, lab_only=False,
@@ -207,7 +212,7 @@ def audit(domain: str) -> tuple[list[dict], dict]:
     meta = {"ok": True, "domain": domain, "requests": 1,
             "safety_class": "read-only",
             "baseline": old is None,
-            # make_finding me-flatten extra ke top-level (kontrak findings.json)
+            # make_finding flattens extra to top level (findings.json contract)
             "drift_findings": sum(1 for r in rows if r.get("drift")),
             "snapshot": snap}
     return rows, meta
@@ -220,11 +225,11 @@ def main() -> int:
     args = ap.parse_args()
     rows, meta = audit(args.domain)
     if not meta.get("ok"):
-        print(f"GAGAL: {meta.get('error')} (fail-closed, "
-              "bukan klaim bersih)", file=sys.stderr)
+        print(f"FAILED: {meta.get('error')} (fail-closed, "
+              "not a clean claim)", file=sys.stderr)
         return 1
     write_findings(args.out, rows, meta)
-    print(f"rdap-enrichment: {args.domain} — {len(rows)} temuan "
+    print(f"rdap-enrichment: {args.domain} — {len(rows)} findings "
           f"(baseline={meta['baseline']}) -> {args.out}")
     return 0
 

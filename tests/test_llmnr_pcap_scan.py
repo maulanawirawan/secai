@@ -1,8 +1,8 @@
-"""Test llmnr_pcap_scan — NOL jaringan, pcap dibangun sintetis di
+"""Test llmnr_pcap_scan — ZERO network, pcap dibangun sintetis di
 memori (byte Ethernet II + IPv4 + UDP + LLMNR RFC 4795 / NBT-NS
 RFC 1002); tidak ada capture file asli dan tidak ada trafik.
 
-Kontrak yang dikunci:
+Contracts locked in:
   - clean: satu query LLMNR + satu responder (pemilik nama sah)
     -> 0 temuan, verdict CLEAN, exit 0;
   - poisoning: satu nama dijawab 2 IP -> llmnr-multiple-responders
@@ -10,7 +10,7 @@ Kontrak yang dikunci:
   - wildcard: satu IP menjawab >= 8 nama -> llmnr-wildcard-claim;
   - NBT-NS: nama encoded RFC 1001 ter-decode, poisoning terdeteksi;
   - fail-closed: capture tanpa LLMNR/NBT-NS sama sekali -> exit 2;
-    magic pcap tidak dikenal -> 2; file hilang -> 2;
+    magic pcap tidak dikenal -> 2; missing file -> 2;
   - paket terpotong -> truncated tercatat.
 """
 from __future__ import annotations

@@ -2,7 +2,7 @@
 
 evidence_hash Python harus replikasi persis fao.rs (empatis terverifikasi
 saat stamping 11 program: 0 HASH_MISMATCH = parity Rust/Python OK).
-NOL jaringan.
+ZERO network.
 """
 from __future__ import annotations
 

@@ -1,59 +1,59 @@
-r"""[AUDIT: read-only] ransom_artifact_triage — triase OFFLINE artefak
-ransomware dari daftar berkas yang DIKUMPUL + isi ransom note: petunjuk
-varian dari ekstensi, nama berkas ransom-note, IOC dalam note, window
-waktu enkripsi, dan konsentrasi mass-encryption per direktori.
+r"""[AUDIT: read-only] ransom_artifact_triage — OFFLINE triage of ransomware
+artifacts from a COLLECTED file list + ransom note content: variant
+hints from extensions, ransom-note file names, IOCs in notes, the encryption
+time window and per-directory mass-encryption concentration.
 
-Ranah tetangga eksplisit (jangan dipindah ke sini):
+Explicit neighbouring domains (do not move them here):
   - cmdline vssadmin/bcdedit/wbadmin (T1490) = sysmon_triage /
-    lolbin_scan / win_persist_triage — tool ini TIDAK mem-parse log
-    proses, hanya nama berkas di manifest;
-  - entropi PE / packer = packer_scan;
-  - dokumen berbahaya (maldoc/pdf) = maldoc_triage / pdf_triage;
-  - blok PEM private key = repo_secret_scan (disarikan saja di summary);
-  - timeline event Windows = win_*_triage; tool ini memakai mtime
-    manifest, bukan event log.
+    lolbin_scan / win_persist_triage — this tool does NOT parse process
+    logs, only file names in the manifest;
+  - PE entropy / packers = packer_scan;
+  - malicious documents (maldoc/pdf) = maldoc_triage / pdf_triage;
+  - PEM private key blocks = repo_secret_scan (only summarised in summary);
+  - Windows event timelines = win_*_triage; this tool uses manifest
+    mtimes, not event logs.
 
-Input -> mekanisme -> output:
-  - Input : --listing FILE (WAJIB) — JSON {"files": [...]} atau array:
-            entri {"path": str, "size"?: int, "mtime"?: ISO-8601/epoch};
-            ATAU daftar teks satu path per baris (tanpa mtime — window
-            tidak bisa dihitung dan dicatat sbg keterbatasan). Also:
-            --note FILE (boleh berulang) — berkas ransom note (teks).
-  - Mekanisme: klasifikasi ekstensi per berkas -> pencocokan pola nama
-            note -> ekstraksi IOC dari isi note (bitcoin/monero/onion/
-            email) -> window waktu per ekstensi -> agregasi per
-            direktori utk konsentrasi mass-encryption.
-  - Output: temuan {check, severity, object, field, message} + summary
-            (jumlah, varian, window, IOC terkumpul) + notes + errors;
-            exit 1 bila temuan >= --fail-on (default medium), exit 2
-            bila listing hilang/JSON korup.
+Input -> mechanism -> output:
+  - Input : --listing FILE (REQUIRED) — JSON {"files": [...]} or array:
+            entries {"path": str, "size"?: int, "mtime"?: ISO-8601/epoch};
+            OR a text list with one path per line (no mtime — the window
+            cannot be computed and is recorded as a limitation). Also:
+            --note FILE (repeatable) — ransom note file (text).
+  - Mechanism: per-file extension classification -> note name pattern
+            matching -> IOC extraction from note content (bitcoin/monero/onion/
+            email) -> time window per extension -> per-directory
+            aggregation for mass-encryption concentration.
+  - Output: findings {check, severity, object, field, message} + summary
+            (counts, variants, window, collected IOCs) + notes + errors;
+            exit 1 when findings >= --fail-on (default medium), exit 2
+            when the listing is missing/JSON corrupt.
 
-Cek (semua verdict = LEAD untuk triase, bukan kesimpulan keluarga):
-  variant-extension-match    (high)  : ekstensi pada tabel keluarga
-                                       spesifik (mis. .lockbit, .akira);
-                                       ekstensi generik (.enc dst.)
-                                       SENGAJA tidak masuk tabel (anti-FP)
-  ransom-note-filename       (medium): nama berkas berpola note MAJEMUK
-                                       (readme-UNTUK-decrypt, how_to_-
+Checks (every verdict = LEAD for triage, not a family conclusion):
+  variant-extension-match    (high)  : extension in the family-specific
+                                       table (e.g. .lockbit, .akira);
+                                       generic extensions (.enc etc.)
+                                       DELIBERATELY not in the table (anti-FP)
+  ransom-note-filename       (medium): file name with a COMPOUND note pattern
+                                       (readme-FOR-decrypt, how_to_-
                                        restore, ransom, !!!..., #...#;
-                                       README.md/txt polos dan
-                                       "decryptor" TIDAK kena — anti-FP)
-  note-content-ransom-iocs   (medium): isi note memuat onion ATAU
-                                       alamat kripto (BTC/XMR); email
-                                       sendirian TIDAK menandai (anti-FP)
-  mass-encrypted-files       (medium): >= --min-mass berkas dgn ekstensi
-                                       generik sama di SATU direktori
+                                       plain README.md/txt and
+                                       "decryptor" are NOT hit — anti-FP)
+  note-content-ransom-iocs   (medium): note content contains onion OR
+                                       crypto addresses (BTC/XMR); email
+                                       alone does NOT flag (anti-FP)
+  mass-encrypted-files       (medium): >= --min-mass files with the same
+                                       generic extension in ONE directory
                                        (whitelist via --allow-ext)
-Fail-closed: entri listing tanpa path / mtime tak terurai -> errors +
-            tidak dihitung bersih; note biner -> error, bukan diam;
-            note absen -> error (argumen eksplisit).
+Fail-closed: listing entries without a path / unparsable mtime -> errors +
+            not counted as clean; binary note -> error, not silent;
+            absent note -> error (explicit argument).
 
-Pemakaian:
+Usage:
   python tools/ransom_artifact_triage.py --listing files.json \
       --note note1.txt --note note2.html
   python tools/ransom_artifact_triage.py --listing paths.txt \
       --min-mass 50 --fail-on high
-Exit: 0 selesai bersih; 1 temuan gagal ambang; 2 input error.
+Exit: 0 done clean; 1 findings fail the threshold; 2 input error.
 """
 from __future__ import annotations
 
@@ -69,9 +69,9 @@ MAX_NOTE_BYTES = 1024 * 1024
 
 SEVERITY_ORDER = {"high": 3, "medium": 2, "low": 1}
 
-# Ekstensi yang SPESIFIK ke keluarga (publik diketahui, No More Ransom /
-# advisori vendor). Ekstensi generik (.enc/.crypt dst.) sengaja di luar
-# tabel ini agar tidak memicu FP — mereka ditangani cek mass-encryption.
+# FAMILY-SPECIFIC extensions (publicly known, No More Ransom /
+# vendor advisories). Generic extensions (.enc/.crypt etc.) are deliberately outside
+# this table so they do not trigger FPs — they are handled by the mass-encryption check.
 VARIANT_EXT = {
     ".lockbit": "LockBit",
     ".lockbit3": "LockBit 3.0",
@@ -110,24 +110,24 @@ VARIANT_EXT = {
     ".chifr": "Chaos/Chifr",
 }
 
-# Ekstensi terenkripsi-GENERIK: hanya dievaluasi lewat konsentrasi massa,
-# bukan per berkas (satu .enc sah tidak bermakna).
+# GENERIC encrypted extensions: evaluated only via mass concentration,
+# not per file (a single legitimate .enc means nothing).
 GENERIC_EXT = {".encrypted", ".locked", ".crypted", ".crypt", ".enc"}
 
-# Pola nama berkas ransom-note (diterapkan pada basename lowercase).
-# Anti-FP: token HARUS majemuk (README_FOR_DECRYPT, bukan README.md
-# polos), "decryptor" dikecualikan (alat dekripsi sah), "recovery_plan"
-# tidak kena (recover diikuti huruf, bukan pemisah).
+# Ransom-note file name patterns (applied to the lowercase basename).
+# Anti-FP: the token MUST be compound (README_FOR_DECRYPT, not plain
+# README.md), "decryptor" is excluded (legitimate decryption tools), "recovery_plan"
+# is not hit (recover followed by a letter, not a separator).
 NOTE_NAME_PATTERNS = (
     r"decrypt(?!or)",
     r"ransom",
     r"how[-_]?to[-_]?(decrypt|restore|recover)",
     r"(^|[^a-z0-9])(restore|recover)[-_. ]",
     r"your[-_]?files",
-    r"^!",  # gaya "!!!READ_ME!!!.txt" / "!!!-WARNING-!!!"
-    r"^#[a-z0-9#]+(\.[a-z0-9.]+)?$",  # gaya "#RECOVERY#.txt" / "###READ_IT###"
-    # "readme/read_me" polos hanya saat ekstensi dropper (bukan .md/.txt
-    # dokumen proyek):
+    r"^!",  # style "!!!READ_ME!!!.txt" / "!!!-WARNING-!!!"
+    r"^#[a-z0-9#]+(\.[a-z0-9.]+)?$",  # style "#RECOVERY#.txt" / "###READ_IT###"
+    # plain "readme/read_me" only with a dropper extension (not .md/.txt
+    # project documents):
     r"read[_-]?me.*\.(hta|lnk|vbs|js|url)$",
 )
 
@@ -140,8 +140,8 @@ RE_EMAIL = re.compile(
 
 
 def _parse_mtime(raw) -> "datetime | None":
-    """ISO-8601 atau epoch numerik -> datetime aware UTC; None bila absen.
-    Melempar ValueError bila format tidak bisa diurai (fail-closed)."""
+    """ISO-8601 or numeric epoch -> aware UTC datetime; None when absent.
+    Raises ValueError when the format cannot be parsed (fail-closed)."""
     if raw is None:
         return None
     if isinstance(raw, (int, float)) and not isinstance(raw, bool):
@@ -157,12 +157,12 @@ def _parse_mtime(raw) -> "datetime | None":
         if dt.tzinfo is None:
             dt = dt.replace(tzinfo=timezone.utc)
         return dt.astimezone(timezone.utc)
-    raise ValueError(f"mtime bertipe aneh: {type(raw).__name__}")
+    raise ValueError(f"mtime of odd type: {type(raw).__name__}")
 
 
 def _read_listing(path: Path, errors: "list[str]") -> "list[dict]":
-    """Baca manifest -> list entri {path, size?, mtime?} (teks/JSON).
-    Bila JSON korup -> ValueError (pemanggil exit 2)."""
+    """Read the manifest -> list of entries {path, size?, mtime?} (text/JSON).
+    When the JSON is corrupt -> ValueError (caller exits 2)."""
     raw = path.read_text(encoding="utf-8", errors="strict")
     stripped = raw.lstrip()
     entries: "list[dict]" = []
@@ -171,16 +171,16 @@ def _read_listing(path: Path, errors: "list[str]") -> "list[dict]":
         if isinstance(data, dict):
             data = data.get("files", data.get("entries"))
             if data is None:
-                raise ValueError("JSON objek tanpa kunci 'files'/'entries'")
+                raise ValueError("JSON object without a 'files'/'entries' key")
         if not isinstance(data, list):
-            raise ValueError("JSON listing harus array atau objek 'files'")
+            raise ValueError("JSON listing must be an array or a 'files' object")
         for i, item in enumerate(data):
             if isinstance(item, str):
                 item = {"path": item}
             if not isinstance(item, dict) or not str(item.get("path", "")):
                 errors.append(
-                    f"listing: entri #{i} tanpa 'path' — dilewati "
-                    "(tidak dihitung bersih)")
+                    f"listing: entry #{i} without 'path' — skipped "
+                    "(not counted as clean)")
                 continue
             entries.append(item)
         return entries
@@ -201,7 +201,7 @@ def _match_note_name(basename: str) -> "str | None":
 
 
 def analyze_note(text: str) -> dict:
-    """Ekstraksi IOC kelas ransom dari isi note (tanpa jaringan)."""
+    """Extract ransom-class IOCs from note content (no network)."""
     return {
         "bitcoin": sorted(set(RE_BTC_LEGACY.findall(text))
                           | set(RE_BTC_BECH32.findall(text))),
@@ -216,18 +216,18 @@ def main(argv: "list[str] | None" = None) -> int:
     ap.add_argument("--listing", type=Path, required=True,
                     metavar="FILE",
                     help="manifest JSON {'files':[...]} / array / "
-                         "daftar path teks")
+                         "text path list")
     ap.add_argument("--note", type=Path, action="append", default=[],
-                    metavar="FILE", help="ransom note (boleh berulang)")
+                    metavar="FILE", help="ransom note (repeatable)")
     ap.add_argument("--min-mass", type=int, default=25, metavar="N",
-                    help="ambang konsentrasi ekstensi generik per "
-                         "direktori (default 25)")
+                    help="generic extension concentration threshold per "
+                         "directory (default 25)")
     ap.add_argument("--allow-ext", action="append", default=[],
                     metavar="EXT",
-                    help="ekstensi dikecualikan dari cek mass (boleh "
-                         "berulang, dgn titik: .enc)")
+                    help="extension excluded from the mass check (repeatable, "
+                         "with dot: .enc)")
     ap.add_argument("--allow-check", action="append", default=[],
-                    metavar="NAME", help="cek dilewati (sadar, dicatat)")
+                    metavar="NAME", help="skipped check (deliberate, recorded)")
     ap.add_argument("--fail-on", choices=SEVERITY_ORDER, default="medium")
     ap.add_argument("--out", type=Path)
     args = ap.parse_args(argv)
@@ -246,7 +246,7 @@ def main(argv: "list[str] | None" = None) -> int:
     if not args.listing.is_file():
         print(json.dumps({
             "schema": SCHEMA,
-            "error": f"listing tidak ada/bukan berkas: {args.listing} — "
+            "error": f"listing missing/not a file: {args.listing} — "
                      "fail-closed",
         }), file=sys.stderr)
         return 2
@@ -256,7 +256,7 @@ def main(argv: "list[str] | None" = None) -> int:
     except (ValueError, UnicodeDecodeError) as exc:
         print(json.dumps({
             "schema": SCHEMA,
-            "error": f"listing tidak bisa diurai: {exc} — fail-closed",
+            "error": f"listing cannot be parsed: {exc} — fail-closed",
         }), file=sys.stderr)
         return 2
 
@@ -292,8 +292,8 @@ def main(argv: "list[str] | None" = None) -> int:
             try:
                 dt = _parse_mtime(mt_raw)
             except ValueError as exc:
-                errors.append(f"{p}: mtime tak terurai ({exc}) — "
-                              "tidak dihitung utk window")
+                errors.append(f"{p}: mtime unparsable ({exc}) — "
+                              "not counted for the window")
                 continue
             if dt is None:
                 continue
@@ -308,25 +308,25 @@ def main(argv: "list[str] | None" = None) -> int:
                 if bucket["last"] is None or dt > bucket["last"]:
                     bucket["last"] = dt
 
-    # findings: varian
+    # findings: variants
     for variant in sorted(variant_hits):
         b = variant_hits[variant]
         add("variant-extension-match", "high", b["example"],
             f"ext={b['ext']}",
-            f"{b['count']} berkas dgn ekstensi '{b['ext']}' = petunjuk "
-            f"keluarga {variant} — LEAD: konfirmasi dgn isi note/sampel, "
-            "ekstensi bisa dipinjam keluarga lain")
+            f"{b['count']} files with extension '{b['ext']}' = hint of "
+            f"family {variant} — LEAD: confirm with note content/samples, "
+            "extensions can be borrowed by other families")
 
-    # findings: konsentrasi mass-encryption
+    # findings: mass-encryption concentration
     for parent, exts in sorted(generic_by_dir.items()):
         for ext, count in sorted(exts.items()):
             if count >= args.min_mass:
                 add("mass-encrypted-files", "medium",
                     "/".join(parent) or "<root>", f"ext={ext}",
-                    f"{count} berkas '{ext}' di satu direktori "
-                    f"(>= --min-mass {args.min_mass}) = pola enkripsi "
-                    "massal — LEAD; ekstensi generik juga dipakai alat "
-                    "sah (whitelist --allow-ext bila ya)")
+                    f"{count} '{ext}' files in one directory "
+                    f"(>= --min-mass {args.min_mass}) = mass encryption "
+                    "pattern — LEAD; generic extensions are also used by legitimate "
+                    "tools (whitelist with --allow-ext if so)")
 
     # notes
     iocs = {"bitcoin": set(), "monero": set(), "onion": set(),
@@ -334,21 +334,21 @@ def main(argv: "list[str] | None" = None) -> int:
     notes_read = 0
     note_names: "set[str]" = set()
     if not args.note:
-        notes_out.append("tidak ada --note diberikan — cek isi note "
-                         "dilewati (nama berkas di listing tetap cek)")
+        notes_out.append("no --note given — note content check "
+                         "skipped (file names in the listing are still checked)")
     for np in args.note:
         if not np.is_file():
             print(json.dumps({
                 "schema": SCHEMA,
-                "error": f"note tidak ada/bukan berkas: {np} — "
+                "error": f"note missing/not a file: {np} — "
                          "fail-closed",
             }), file=sys.stderr)
             return 2
         note_names.add(np.name.lower())
         data = np.read_bytes()
         if b"\x00" in data[:4096]:
-            errors.append(f"{np.name}: tampak biner (NUL byte) — isi "
-                          "tidak dianalisis, nama tetap dicatat")
+            errors.append(f"{np.name}: looks binary (NUL byte) — content "
+                          "not analysed, name still recorded")
         else:
             try:
                 text = data.decode("utf-8")
@@ -361,23 +361,23 @@ def main(argv: "list[str] | None" = None) -> int:
             if found["onion"] or found["bitcoin"] or found["monero"]:
                 add("note-content-ransom-iocs", "medium", np.name,
                     "note-ioc",
-                    f"note memuat: "
+                    f"note contains: "
                     + ", ".join(
                         f"{k}={len(v)}" for k, v in found.items() if v)
-                    + " — IOC terkumpul di bagian iocs laporan")
+                    + " — IOCs collected in the iocs section of the report")
         pat = _match_note_name(np.name)
         if pat:
             add("ransom-note-filename", "medium", np.name,
                 f"pattern={pat}",
-                "argumen --note berpola nama ransom-note")
+                "--note argument has a ransom-note name pattern")
 
-    # nama berkas berpola note di listing (di luar --note)
+    # file names with a note pattern in the listing (outside --note)
     seen_note_paths: "set[str]" = set()
     for item in entries:
         p = str(item["path"]).replace("\\", "/")
         fname = p.rsplit("/", 1)[-1]
         if fname.lower() in note_names:
-            continue  # sudah dilaporkan sbg --note (hindari duplikat)
+            continue  # already reported as --note (avoid duplicates)
         if fname in seen_note_paths:
             continue
         if _match_note_name(fname):
@@ -385,12 +385,12 @@ def main(argv: "list[str] | None" = None) -> int:
             ext = fname.lower().rsplit(".", 1)[-1]
             sev = "medium"
             add("ransom-note-filename", sev, p, "name-pattern",
-                "berkas berpola nama ransom-note"
-                + (" (.hta = dropper note, sering dieksekusi user)"
+                "file with a ransom-note name pattern"
+                + (" (.hta = dropper note, often executed by the user)"
                    if ext == "hta" else "")
-                + " — cek isinya")
+                + " — check its content")
 
-    # window enkripsi di summary
+    # encryption window in summary
     window_out = {}
     for variant, b in sorted(variant_hits.items()):
         if b["first"] and b["last"]:
@@ -402,26 +402,26 @@ def main(argv: "list[str] | None" = None) -> int:
                     (b["last"] - b["first"]).total_seconds() / 60.0, 1),
             }
     if entries and mtimes_total == 0 and not window_out:
-        notes_out.append("listing tanpa mtime (atau mode teks) — window "
-                         "waktu enkripsi tidak bisa dihitung")
+        notes_out.append("listing without mtime (or text mode) — encryption "
+                         "time window cannot be computed")
 
     threshold = SEVERITY_ORDER[args.fail_on]
     hit = any(SEVERITY_ORDER.get(f["severity"], 0) >= threshold
               for f in findings)
     if args.allow_check:
-        notes_out.append(f"check disaring: {', '.join(sorted(args.allow_check))}")
+        notes_out.append(f"check filtered: {', '.join(sorted(args.allow_check))}")
     if args.allow_ext:
-        notes_out.append(f"ekstensi di-whitelist utk cek mass: "
+        notes_out.append(f"extensions whitelisted for the mass check: "
                          f"{', '.join(sorted(allow_ext))}")
     notes_out.extend([
-        "audit statis atas manifest + note yang DIKUMPUL — bukan hasil "
-        "live host; keandalan mengikuti kelengkapan akuisisi",
-        "semua verdict = LEAD triase, bukan kesimpulan keluarga "
-        "ransomware — identifikasi final via sampel + note + IOC gabungan",
-        "ekstensi generik (.enc/.crypt dst.) sengaja tidak masuk tabel "
-        "varian (anti-FP) — dievaluasi lewat konsentrasi massal saja",
-        "runbook live (Volatility, ID Ransomware online, pembersihan) "
-        "= di luar tool — acuan internal memegangnya",
+        "static audit of a COLLECTED manifest + notes — not a "
+        "live host result; reliability follows acquisition completeness",
+        "every verdict = triage LEAD, not a ransomware family "
+        "conclusion — final identification via samples + notes + combined IOCs",
+        "generic extensions (.enc/.crypt etc.) are deliberately not in the variant "
+        "table (anti-FP) — evaluated via mass concentration only",
+        "live runbook (Volatility, ID Ransomware online, cleanup) "
+        "= outside the tool — the internal reference holds it",
     ])
 
     report = {

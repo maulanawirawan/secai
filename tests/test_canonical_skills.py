@@ -1,12 +1,12 @@
-"""Test kanonik F18 — golden marker + fail-closed, 2 test per skill.
+"""Canonical F18 tests: golden marker + fail-closed, 2 tests per skill.
 
-Aturan main:
-  - NOL jaringan: semua input di-mock (headers dict, html string,
-    dokumen DoH/fetch hasil injeksi).
-  - GOLDEN: marker klasik yang WAJIB terdeteksi (temuan tepat dengan
-    verdict/severity/cwe yang diharapkan).
-  - FAIL-CLOSED: input kosong/gagal TIDAK boleh menghasilkan klaim
-    palsu — hanya AMAN L0 (inventaris) atau info unconfirmed.
+Ground rules:
+  - ZERO network: every input is mocked (headers dict, html string,
+    injected DoH/fetch documents).
+  - GOLDEN: a classic marker that MUST be detected (exact finding with
+    the expected verdict/severity/cwe).
+  - FAIL-CLOSED: empty/failed input must NOT produce a false claim,
+    only CLEAR L0 (inventory) or unconfirmed info.
 """
 from __future__ import annotations
 
@@ -69,11 +69,11 @@ class ClickjackingTest(unittest.TestCase):
         self.assertEqual(f["verdict"], 1)
         self.assertEqual(f["cwe"], "CWE-1021")
 
-    def test_fail_closed_present_is_aman(self):
+    def test_fail_closed_present_is_clear(self):
         rows, _ = cj.audit(URL, {"X-Frame-Options": "DENY"})
         f = one(rows, "Clickjacking protection present")
         self.assertEqual(f["verdict"], 0)
-        self.assertEqual(f["category"], "AMAN")
+        self.assertEqual(f["category"], "CLEAR")
 
 
 class CacheControlTest(unittest.TestCase):
@@ -82,7 +82,7 @@ class CacheControlTest(unittest.TestCase):
         f = one(rows, "Cache-Control absent")
         self.assertEqual(f["verdict"], 1)
 
-    def test_fail_closed_present_is_aman(self):
+    def test_fail_closed_present_is_clear(self):
         rows, _ = cc.audit(URL, {"Cache-Control": "no-store"})
         f = one(rows, "Cache-Control present")
         self.assertEqual(f["verdict"], 0)
@@ -93,7 +93,7 @@ class XssProtectionHeaderTest(unittest.TestCase):
         rows, _ = xssprot.audit(URL, {})
         self.assertEqual(one(rows, "X-XSS-Protection absent")["verdict"], 1)
 
-    def test_fail_closed_present_is_aman(self):
+    def test_fail_closed_present_is_clear(self):
         rows, _ = xssprot.audit(URL, {"X-XSS-Protection": "1; mode=block"})
         self.assertEqual(one(rows, "X-XSS-Protection present")["verdict"], 0)
 
@@ -108,7 +108,7 @@ class CdnDetectorTest(unittest.TestCase):
     def test_fail_closed_absent_is_not_lead(self):
         rows, _ = cdn.audit(URL, {})
         f = one(rows, "CDN header absent")
-        self.assertEqual(f["verdict"], 0, "tanpa CDN bukan kelemahan")
+        self.assertEqual(f["verdict"], 0, "no CDN is not a weakness")
         self.assertEqual(f["category"], "SURFACE")
 
 
@@ -163,21 +163,21 @@ class CookieFlagsTest(unittest.TestCase):
         self.assertEqual(f["cwe"], "CWE-614")
         self.assertIn("secure", f["missing"])
 
-    def test_fail_closed_no_cookie_is_aman(self):
+    def test_fail_closed_no_cookie_is_clear(self):
         rows, _ = ckf.audit(URL, {})
         f = one(rows, "No Set-Cookie")
         self.assertEqual(f["verdict"], 0)
-        self.assertEqual(f["category"], "AMAN")
+        self.assertEqual(f["category"], "CLEAR")
 
 
 class HstsPreloadTest(unittest.TestCase):
-    def test_golden_ready_is_aman(self):
+    def test_golden_ready_is_clear(self):
         h = {"Strict-Transport-Security":
              "max-age=31536000; includeSubDomains; preload"}
         rows, _ = hsts.audit(URL, h)
         f = one(rows, "HSTS preload ready")
         self.assertEqual(f["verdict"], 0)
-        self.assertEqual(f["category"], "AMAN")
+        self.assertEqual(f["category"], "CLEAR")
 
     def test_fail_closed_not_ready_is_lead_only(self):
         rows, _ = hsts.audit(URL, {"Strict-Transport-Security": "max-age=300"})
@@ -193,7 +193,7 @@ class ServerVersionDisclosureTest(unittest.TestCase):
         self.assertEqual(f["verdict"], 1)
         self.assertEqual(f["cwe"], "CWE-200")
 
-    def test_fail_closed_no_version_is_aman(self):
+    def test_fail_closed_no_version_is_clear(self):
         rows, _ = svd.audit(URL, {"Server": "nginx"})
         self.assertEqual(one(rows, "No version leak")["verdict"], 0)
 
@@ -208,7 +208,7 @@ class HttpSecurityHeadersCanonicalTest(unittest.TestCase):
         self.assertIn("missing", meta)
 
     def test_fail_closed_version_leak_subcheck_and_complete(self):
-        # sub-check bocor versi (dulu x-powered-by-leak) + keadaan lengkap
+        # version-leak sub-check (formerly x-powered-by-leak) + complete state
         rows, _ = hsh.audit(URL, {
             "Strict-Transport-Security": "max-age=31536000",
             "Content-Security-Policy": "default-src 'self'",
@@ -233,12 +233,12 @@ class CspAnalyzerTest(unittest.TestCase):
         self.assertEqual(f["cwe"], "CWE-693")
         self.assertFalse(meta["csp_present"])
 
-    def test_fail_closed_restrictive_csp_is_aman(self):
+    def test_fail_closed_restrictive_csp_is_clear(self):
         rows, _ = cspa.audit(URL, {"Content-Security-Policy":
                                    "default-src 'self'; object-src 'none'"})
         f = one(rows, "CSP present and restrictive")
         self.assertEqual(f["verdict"], 0)
-        self.assertEqual(f["category"], "AMAN")
+        self.assertEqual(f["category"], "CLEAR")
 
 
 class SriCheckerTest(unittest.TestCase):
@@ -250,7 +250,7 @@ class SriCheckerTest(unittest.TestCase):
         self.assertEqual(f["cwe"], "CWE-829")
         self.assertEqual(meta["unsafe"], 1)
 
-    def test_fail_closed_integrity_present_is_aman(self):
+    def test_fail_closed_integrity_present_is_clear(self):
         html = ('<script src="https://cdn.example/lib.js" '
                 'integrity="sha384-abc" crossorigin="anonymous"></script>')
         rows, _ = sri.audit(URL, html)
@@ -268,7 +268,7 @@ class MixedContentTest(unittest.TestCase):
         f = one(rows, "Mixed-content http found")
         self.assertEqual(f["verdict"], 1)
 
-    def test_fail_closed_https_only_is_aman(self):
+    def test_fail_closed_https_only_is_clear(self):
         rows, _ = mxd.audit(URL, '<img src="https://lab.local/x.png">')
         self.assertEqual(one(rows, "No mixed-content")["verdict"], 0)
 
@@ -278,7 +278,7 @@ class SourcemapTest(unittest.TestCase):
         rows, _ = smap.audit(URL, '//# sourceMappingURL=app.min.js.map"')
         self.assertEqual(one(rows, "Sourcemap exposure found")["verdict"], 1)
 
-    def test_fail_closed_clean_is_aman(self):
+    def test_fail_closed_clean_is_clear(self):
         rows, _ = smap.audit(URL, "<html><body>ok</body></html>")
         self.assertEqual(one(rows, "No sourcemap exposure")["verdict"], 0)
 
@@ -290,13 +290,13 @@ class DirectoryListingTest(unittest.TestCase):
         self.assertEqual(f["verdict"], 1)
         self.assertEqual(f["cwe"], "CWE-548")
 
-    def test_fail_closed_clean_is_aman(self):
+    def test_fail_closed_clean_is_clear(self):
         rows, _ = dld.audit(URL, "<html>halaman biasa</html>")
         self.assertEqual(one(rows, "No directory listing")["verdict"], 0)
 
 
 class DirectoryListingStrictTest(unittest.TestCase):
-    """F75 — signature ketat + verify reproduced (strategi D)."""
+    """F75: strict signature + verify reproduced (strategy D)."""
 
     APACHE = ('<html><head><title>Index of /files</title></head><body>'
               '<h1>Directory listing</h1>'
@@ -307,31 +307,31 @@ class DirectoryListingStrictTest(unittest.TestCase):
         # label pertama sesuai urutan _STRICT_TEXTS (title duluan)
         self.assertEqual(dld.strict_listing(self.APACHE),
                          "title-index-of")
-        # apache tanpa title index-of: label parent-directory
+        # apache without an index-of title: parent-directory label
         html = ('<html><head><title>files</title></head><body>'
                 '<ul><li><a href="../">Parent Directory</a></li>'
                 '<li><a href="a.sql">a.sql</a></li></ul></body></html>')
         self.assertEqual(dld.strict_listing(html), "parent-directory")
-        # title index-of juga strict (anchor + title)
+        # an index-of title is strict too (anchor + title)
         html = ('<html><title>Index of /b</title><body>'
                 '<a href="../">../</a></body></html>')
         self.assertEqual(dld.strict_listing(html), "title-index-of")
 
-    def test_loose_teks_tanpa_anchor_tidak_strict(self):
-        # artikel soal nginx: teks "Index of /" TANPA anchor ../ = bukan
-        # signature ketat (anti-FP)
-        html = ("<html><title>Index of / di nginx</title>"
-                "<body>ulasan</body></html>")
+    def test_loose_text_without_anchor_is_not_strict(self):
+        # an article about nginx: "Index of /" text WITHOUT a ../ anchor is not
+        # a strict signature (anti-FP)
+        html = ("<html><title>Index of / in nginx</title>"
+                "<body>review</body></html>")
         self.assertIsNone(dld.strict_listing(html))
         rows, meta = dld.audit(URL, html)
         self.assertEqual(meta["strict"], None)
-        self.assertEqual(meta["matched"], True)  # tetap lead L1
+        self.assertEqual(meta["matched"], True)  # stays lead L1
 
-    def test_anchor_tanpa_teks_khas_tidak_strict(self):
-        html = '<html><body><a href="../">naik</a></body></html>'
+    def test_anchor_without_typical_text_is_not_strict(self):
+        html = '<html><body><a href="../">up</a></body></html>'
         self.assertIsNone(dld.strict_listing(html))
 
-    def test_verify_reproduced_naik_l3(self):
+    def test_verify_reproduced_raises_to_l3(self):
         rows, meta = dld.audit(URL, self.APACHE)
         self.assertEqual(rows[0]["verdict"], 1)
         res = {"status": 200, "body": self.APACHE}
@@ -343,22 +343,22 @@ class DirectoryListingStrictTest(unittest.TestCase):
         self.assertIn("capture-2", lead["response"])
         self.assertTrue(lead["extra"]["verify"]["reproduced"])
 
-    def test_verify_tidak_cocok_tetap_l1(self):
+    def test_verify_mismatch_stays_l1(self):
         rows, meta = dld.audit(URL, self.APACHE)
         res = {"status": 403, "body": "forbidden"}
         rows, meta = dld.apply_verify(rows, meta, URL + "/files/", res)
         self.assertEqual(meta["verify"]["outcome"], "not-reproduced")
         self.assertEqual(rows[0]["verdict"], 1)
-        self.assertIn("TIDAK menampilkan", rows[0]["description"])
+        self.assertIn("did NOT show", rows[0]["description"])
 
-    def test_verify_error_jaringan_tetap_l1(self):
+    def test_verify_network_error_stays_l1(self):
         rows, meta = dld.audit(URL, self.APACHE)
         res = {"status": None, "body": "", "error": "URLError"}
         rows, meta = dld.apply_verify(rows, meta, URL + "/files/", res)
         self.assertEqual(meta["verify"]["outcome"], "error")
         self.assertEqual(rows[0]["verdict"], 1)
 
-    def test_verify_tanpa_lead_noop(self):
+    def test_verify_without_lead_is_noop(self):
         rows, meta = dld.audit(URL, "<html>bersih</html>")
         res = {"status": 200, "body": self.APACHE}
         rows, meta = dld.apply_verify(rows, meta, URL, res)
@@ -386,7 +386,7 @@ class PasswordAutocompleteTest(unittest.TestCase):
         f = one(rows, "Password autocomplete risk")
         self.assertEqual(f["verdict"], 1)
 
-    def test_fail_closed_ok_is_aman(self):
+    def test_fail_closed_ok_is_clear(self):
         html = '<form><input type="password" autocomplete="new-password"></form>'
         rows, _ = pwac.audit(URL, html)
         self.assertEqual(one(rows, "Password autocomplete posture OK")["verdict"], 0)
@@ -402,7 +402,7 @@ class TechFingerprintTest(unittest.TestCase):
         self.assertIn("WordPress", f["title"])
 
     def test_fail_closed_clean_html_no_claim(self):
-        rows, _ = tfp.audit(URL, "<html><body>halaman kosong</body></html>")
+        rows, _ = tfp.audit(URL, "<html><body>empty page</body></html>")
         f = one(rows, "No tech fingerprint")
         self.assertEqual(f["verdict"], 0)
 
@@ -420,12 +420,12 @@ class GraphQLSurfaceTest(unittest.TestCase):
 
 class OpenRedirectSurfaceTest(unittest.TestCase):
     def test_golden_redirect_param_is_lead(self):
-        html = '<a href="/login?next=https://evil.example">masuk</a>'
+        html = '<a href="/login?next=https://evil.example">sign in</a>'
         rows, _ = ored.audit(URL, html)
         f = one(rows, "Open-redirect surface found")
         self.assertEqual(f["verdict"], 1)
 
-    def test_fail_closed_clean_is_aman(self):
+    def test_fail_closed_clean_is_clear(self):
         rows, _ = ored.audit(URL, '<a href="/about">tentang</a>')
         self.assertEqual(one(rows, "No open-redirect surface")["verdict"], 0)
 
@@ -434,16 +434,16 @@ class JsLibraryVersionTest(unittest.TestCase):
     def test_golden_jquery_version_is_lead(self):
         rows, _ = jlv.audit(URL, '<script src="jquery-3.5.1.min.js"></script>')
         f = one(rows, "JS library version found")
-        self.assertEqual(f["verdict"], 1)  # versi tua = lead, bukan AMAN
+        self.assertEqual(f["verdict"], 1)  # old version = lead, not CLEAR
         self.assertEqual(f["severity"], "low")
 
     def test_fail_closed_clean_is_no_claim(self):
-        rows, _ = jlv.audit(URL, "<html>tanpa library</html>")
+        rows, _ = jlv.audit(URL, "<html>no library</html>")
         self.assertEqual(one(rows, "No JS library version")["verdict"], 0)
 
 
 # ---------------------------------------------------------------------------
-# Jaringan di-mock — DoH / HTTP / probe
+# Network is mocked: DoH / HTTP / probe
 # ---------------------------------------------------------------------------
 
 class CtInventoryTest(unittest.TestCase):
@@ -473,7 +473,7 @@ class TakeoverCnameTest(unittest.TestCase):
         rows, _ = tch.audit("lab.local", doh_result=doc)
         f = one(rows, "CNAME dangling hygiene")
         self.assertEqual(f["verdict"], 1)
-        self.assertIn("hygiene saja", f["description"])  # bukan claim takeover
+        self.assertIn("hygiene only", f["description"])  # not a takeover claim
 
     def test_fail_closed_nxdomain_is_surface_only(self):
         doc = {"Status": 3, "Answer": []}
@@ -504,11 +504,11 @@ class RobotsTxtTest(unittest.TestCase):
         self.assertEqual(f["verdict"], 1)
         self.assertEqual(meta["requests"], 1)
 
-    def test_fail_closed_404_is_aman(self):
+    def test_fail_closed_404_is_clear(self):
         rows, _ = rbt.audit(URL + "robots.txt", {"status": 404, "body": ""})
         f = one(rows, "No resource on")
         self.assertEqual(f["verdict"], 0)
-        self.assertEqual(f["category"], "AMAN")
+        self.assertEqual(f["category"], "CLEAR")
 
 
 class TlsCipherSuitesTest(unittest.TestCase):

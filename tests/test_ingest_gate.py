@@ -1,5 +1,5 @@
 """test_ingest_gate — gerbang pra-ingesti konten tak tepercaya (#0420),
-nol jaringan.
+zero network.
 
 Fixture = HTML/teks sintetis dari spesifikasi lapisan tersembunyi
 (komentar, css-hidden, hidden-attr, alt, unicode-tag, base64, rot13)

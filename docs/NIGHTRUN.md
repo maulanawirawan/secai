@@ -1,60 +1,63 @@
-# Nightrun — scan tier0 harian + drift detection (F23)
+# Nightrun — daily tier0 scan + drift detection (F23)
 
-Orchestrator scan malam: tier0 (data publik, nol testing aktif) ke semua
-program target dari satu config, lalu deteksi drift temuan vs run
-sebelumnya (by ID deterministik + perubahan verdict) dan akumulasi
-ringkasan mingguan + PDF.
+Night scan orchestrator: tier0 (public data, zero active testing) over
+every target program from a single config, then drift detection of the
+findings vs the previous run (by deterministic ID + verdict change) and a
+rolling weekly summary + PDF.
 
 ## Config
 
-File JSON (contoh `nightrun.json` di root repo, TIDAK ikut release):
+A JSON file (e.g. `nightrun.json` in the repo root, NOT part of the release):
 
 ```json
 {
-  "note": "opsional",
+  "note": "optional",
   "programs": [
-    {"id": "prog-a", "name": "Nama Program", "domain": "contoh.go.id",
-     "target": "https://contoh.go.id/", "budget": 32},
-    {"id": "prog-b", "domain": "contoh2.go.id", "budget": 0}
+    {"id": "prog-a", "name": "Program Name", "domain": "example.com",
+     "target": "https://example.com/", "budget": 32},
+    {"id": "prog-b", "domain": "example.org", "budget": 0}
   ]
 }
 ```
 
-- `id` unik, `domain` wajib; `target` default `https://<domain>/`;
-- `budget` = `--max-requests` untuk scan itu (int >= 0). **budget 0 =
-  program di-skip dengan baris audit** (bukan senyap);
-- konflik config (id duplikat, key tak dikenal, budget negatif) =
-  error keras exit 2 — fail-closed.
+- `id` must be unique, `domain` is required; `target` defaults to
+  `https://<domain>/`;
+- `budget` = `--max-requests` for that scan (int >= 0). **budget 0 = the
+  program is skipped with an audit line** (not silently);
+- config conflicts (duplicate id, unknown key, negative budget) = a hard
+  error, exit 2 — fail-closed.
 
-## Pemakaian
+## Usage
 
 ```
 python tools/nightrun.py --config nightrun.json [--out findings/night-run]
-secai nightrun --config nightrun.json --dry-run   # rencana tanpa scan
+secai nightrun --config nightrun.json --dry-run   # plan without scanning
 ```
 
 Output per run (`findings/night-run/<run-id>/`): `nightrun-summary.json`
-+ `nightrun-report.pdf` (bila typst tersedia). State per program yang
-stabil lintas-run: `findings/night-run/state/<id>/` (findings.json +
-drift.json — drift dihitung SEBELUM snapshot lama ditimpa, pola
-program_sweep). Akumulasi mingguan: `findings/night-run/weekly-summary.json`.
++ `nightrun-report.pdf` (when typst is available). Per-program state that
+is stable across runs: `findings/night-run/state/<id>/` (findings.json +
+drift.json — drift is computed BEFORE the old snapshot is overwritten, the
+program_sweep pattern). Weekly accumulation:
+`findings/night-run/weekly-summary.json`.
 
-Exit code: 0 semua scan ok / skip-by-budget; 1 ada scan gagal (scheduler
-bisa alert); 2 config error.
+Exit code: 0 every scan ok / skipped by budget; 1 some scan failed (the
+scheduler can alert); 2 config error.
 
-## Windows scheduler (schtasks siap-pakai — TIDAK di-install otomatis)
+## Windows scheduler (ready-to-use schtasks — NOT installed automatically)
 
-Jalankan manual sekali di PowerShell (dari root repo):
+Run once by hand in PowerShell (from the repo root):
 
 ```powershell
 schtasks /Create /TN "secai-nightrun" /SC DAILY /ST 02:00 /TR `
   "python tools\nightrun.py --config nightrun.json --out findings\night-run --no-pdf"
 ```
 
-Catatan:
-- `/TR` maks ~260 karakter — kalau path repo panjang, bungkus di
-  `run-nightrun.cmd` satu baris lalu pakai path .cmd di `/TR`.
-- Cek log: `schtasks /Query /TN "secai-nightrun" /V`; hasil run
-  selalu ada di `nightrun-summary.json` (exit code != 0 = gagal).
-- Hapus: `schtasks /Delete /TN "secai-nightrun" /F`.
-- PDF butuh typst (lihat docs/INSTALL.md); `--no-pdf` kalau tidak perlu.
+Notes:
+- `/TR` is limited to ~260 characters — if the repo path is long, wrap it
+  in a one-line `run-nightrun.cmd` and use the .cmd path in `/TR`.
+- Check the log: `schtasks /Query /TN "secai-nightrun" /V`; the run result
+  is always in `nightrun-summary.json` (exit code != 0 = failed).
+- Remove: `schtasks /Delete /TN "secai-nightrun" /F`.
+- The PDF needs typst (see docs/INSTALL.md); use `--no-pdf` if you do not
+  need it.

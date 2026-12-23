@@ -1,17 +1,17 @@
-"""[F17] Impact narrative builder — obat untuk reject "dampak tidak jelas".
+"""[F17] Impact narrative builder — the cure for "impact not clear" rejections.
 
-Pelajaran triage lapangan: laporan SSRF XML-RPC pingback + multicall
-amplification DITOLAK karena "demonstrated impact is not clear".
-Program menuntut: "a clear, high-impact exploitation scenario".
+A field triage lesson: an SSRF XML-RPC pingback + multicall
+amplification report was REJECTED because "demonstrated impact is not clear".
+The program demanded: "a clear, high-impact exploitation scenario".
 
-Modul ini menyusun NARASI DAMPAK per kelas temuan dengan CHECKLIST
-BUKTI YANG HARUS TERUKUR — laporan tanpa checklist terpenuhi ditandai
-belum-siap-kirim. Bukan penggelembungan: yang diminta adalah bukti
-terukur, bukan kata-kata bombastis.
+This module builds an IMPACT NARRATIVE per finding class with a CHECKLIST of
+EVIDENCE THAT MUST BE MEASURED — reports without a completed checklist are flagged
+not-ready-to-send. Not inflation: what is asked for is measured evidence,
+not bombastic words.
 
-Pemakaian:
+Usage:
   python tools/impact_narrative.py --class ssrf-amplification \
-      --target event.contoh.id --out narrative.json
+      --target event.example.id --out narrative.json
 """
 from __future__ import annotations
 
@@ -25,119 +25,119 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from findings import make_finding, write_findings  # noqa: E402
 import triage_advisor  # noqa: E402  (F24 learning loop)
 
-# Checklist bukti terukur per kelas (dari kriteria triage nyata)
+# Measured evidence checklist per class (from real triage criteria)
 REQUIREMENTS = {
     "ssrf-amplification": {
         "title": "SSRF via XML-RPC pingback / system.multicall",
         "required_evidence": [
-            "Bukti pingback menyentuh HOST INTERNAL (IP privat/localhost) "
-            "— tangkapan respons atau callback yang diterima",
-            "Faktor amplifikasi TERUKUR: 1 request -> N outbound "
-            "(ukur: 1 system.multicall berisi k pingback = k request "
-            "keluar dari server target; laporkan rasionya)",
-            "Skenario dampak konkret: scan internal 10.0.0.0/8 via "
-            "pingback, SSRF ke metadata cloud (169.254.169.254) — "
-            "Buktikan keterjangkauan, jangan teori",
-            "Rate & batas: tunjukkan laporan ini TIDAK DoS (jumlah "
-            "request total + window)",
+            "Evidence that the pingback reaches an INTERNAL HOST (private IP/localhost) "
+            "— a captured response or a received callback",
+            "A MEASURED amplification factor: 1 request -> N outbound "
+            "(measure: 1 system.multicall with k pingbacks = k requests "
+            "leaving the target server; report the ratio)",
+            "A concrete impact scenario: an internal 10.0.0.0/8 scan via "
+            "pingback, SSRF to cloud metadata (169.254.169.254) — "
+            "Prove reachability, not theory",
+            "Rates & limits: show that this report is NOT a DoS (total "
+            "requests + window)",
         ],
-        "acceptance_hint": "program menuntut 'clear, high-impact "
-                           "exploitation scenario' — sertakan minimal 3 "
-                           "dari 4 bukti di atas",
+        "acceptance_hint": "the program demands a 'clear, high-impact "
+                           "exploitation scenario' — include at least 3 "
+                           "of the 4 pieces of evidence above",
     },
     "debug-page-exposure": {
-        "title": "Debug/verbose page di produksi",
+        "title": "Debug/verbose page in production",
         "required_evidence": [
-            "Marker halaman debug (Whoops/Ignition/Traceback) + konteks",
-            "Info yang bocor: path absolut, versi, env vars, kredensial "
-            "(blur bila sensitif)",
-            "Repro: URL + kondisi pemicu (method/param/error)",
+            "Debug page markers (Whoops/Ignition/Traceback) + context",
+            "Leaked info: absolute paths, versions, env vars, credentials "
+            "(blur if sensitive)",
+            "Repro: URL + trigger conditions (method/param/error)",
         ],
-        "acceptance_hint": "kelas ini DITERIMA triage nyata (-> Fixing)",
+        "acceptance_hint": "this class was ACCEPTED in real triage (-> Fixing)",
     },
     "rate-limit-missing": {
-        "title": "Login tanpa rate limit / lockout",
+        "title": "Login without rate limiting / lockout",
         "required_evidence": [
-            "Jumlah percobaan (N) + respons (tanpa 429/lockout/captcha)",
-            "Timing per percobaan (tanpa backoff)",
-            "Skenario dampak: credential stuffing N akun/detik",
+            "Number of attempts (N) + responses (no 429/lockout/captcha)",
+            "Timing per attempt (no backoff)",
+            "Impact scenario: credential stuffing of N accounts/second",
         ],
-        "acceptance_hint": "kelas ini DITERIMA triage nyata (-> Fixing)",
+        "acceptance_hint": "this class was ACCEPTED in real triage (-> Fixing)",
     },
     "email-posture": {
         "title": "SPF/DMARC posture",
         "required_evidence": [
-            "Query DNS mentah (2 resolver independen)",
-            "DUPLICATE-RISK: kelas ini hampir pasti sudah dilaporkan "
-            "orang lain di org besar — cek known-list program DULU",
+            "Raw DNS queries (2 independent resolvers)",
+            "DUPLICATE-RISK: this class has almost certainly been reported "
+            "by others at large orgs — check the program's known list FIRST",
         ],
-        "acceptance_hint": "2/5 laporan serupa ditolak triage karena duplikat di kelas ini",
+        "acceptance_hint": "2/5 similar reports were rejected by triage as duplicates in this class",
     },
-    # --- kelas baru (skill pendamping ada di registry) ---
+    # --- new classes (companion skills exist in the registry) ---
     "open-redirect": {
-        "title": "Open redirect pada parameter navigasi",
+        "title": "Open redirect on a navigation parameter",
         "required_evidence": [
-            "URL reproduksi lengkap dengan payload — host-nya TARGET "
-            "(bukan link pihak ketiga), redirect nyata teramati "
-            "(header Location atau JS) via tangkapan HTTP",
-            "Bukti validasi dilewati: whitelist/regex yang dipanjat "
-            "(//host-luar, /\\host-luar, double-encoding) — satu kasus cukup",
-            "Skenario dampak konkret: phishing memakai reputasi domain "
-            "target, atau token SSO/OAuth di query yang ikut terbawa",
-            "Batas: redirect murni sering dinilai informatif — cek "
-            "kebijakan program dulu; jangan klaim XSS bila buktinya "
-            "hanya redirect (zero-FP)",
+            "A complete reproduction URL with the payload — its host is the TARGET "
+            "(not a third-party link), a real redirect observed "
+            "(Location header or JS) via an HTTP capture",
+            "Evidence the validation is bypassed: a whitelist/regex that is climbed "
+            "(//external-host, /\\external-host, double encoding) — one case is enough",
+            "A concrete impact scenario: phishing using the target domain's "
+            "reputation, or SSO/OAuth tokens in the query carried along",
+            "Limits: plain redirects are often rated informative — check "
+            "the program policy first; do not claim XSS when the evidence "
+            "is only a redirect (zero-FP)",
         ],
-        "acceptance_hint": "kuatkan dengan konteks SSO/OAuth atau posisikan "
-                           "sebagai satu mata rantai, bukan temuan berdiri sendiri",
+        "acceptance_hint": "strengthen it with SSO/OAuth context or position it "
+                           "as one link in a chain, not a standalone finding",
     },
     "subdomain-takeover": {
-        "title": "Subdomain takeover via CNAME menggantung",
+        "title": "Subdomain takeover via a dangling CNAME",
         "required_evidence": [
-            "CNAME mentah dari 2 resolver independen menunjuk layanan "
-            "yang TIDAK terklaim (NXDOMAIN / halaman not-found layanan)",
-            "Fingerprint layanan spesifik dari respons produksi "
-            "(markah 'tidak ada halaman di sini' khas layanan tsb) — "
-            "bukan tebakan dari nama record",
-            "Bukti klaimable: sisi target layanan itu bisa diklaim "
-            "ulang lewat akun milik peneliti — tanpa menyentuh halaman "
-            "atau data siapa pun",
-            "Batas: NOL perubahan pada target — bukti hanya baca; "
-            "tanpa fingerprint = LEAD, bukan klaim (fail-closed)",
+            "Raw CNAMEs from 2 independent resolvers pointing to a service "
+            "that is NOT claimed (NXDOMAIN / the service's not-found page)",
+            "A specific service fingerprint from the production response "
+            "(the 'no page here' marker typical of that service) — "
+            "not a guess from the record name",
+            "Claimability evidence: the target side of that service can be claimed "
+            "again through an account owned by the researcher — without touching anyone's "
+            "pages or data",
+            "Limits: ZERO changes to the target — read-only evidence; "
+            "without a fingerprint = a LEAD, not a claim (fail-closed)",
         ],
-        "acceptance_hint": "L3+ hanya bila fingerprint + klaimability "
-                           "terbukti berdua; salah satu saja = laporkan sebagai lead",
+        "acceptance_hint": "L3+ only when the fingerprint + claimability "
+                           "are both proven; only one of them = report it as a lead",
     },
     "cors-misconfig": {
-        "title": "CORS tidak aman (origin dicerminkan + kredensial)",
+        "title": "Insecure CORS (origin reflected + credentials)",
         "required_evidence": [
-            "Pasangan request/response mentah: Origin terkontrol "
-            "peneliti + Access-Control-Allow-Origin yang mencerminkan "
-            "origin itu + Access-Control-Allow-Credentials: true",
-            "Endpoint yang dibaca lintas-origin memuat data sensitif "
-            "berbasis sesi/cookie — bukan endpoint publik",
-            "PoC baca lintas-origin (fetch with credentials) dari "
-            "origin eksternal — tangkapan respons, bukan klaim",
-            "Batas: ACAO: * TANPA kredensial bukan temuan (zero-FP) — "
-            "jangan dilaporkan",
+            "A raw request/response pair: a researcher-controlled Origin "
+            "+ an Access-Control-Allow-Origin that reflects "
+            "that origin + Access-Control-Allow-Credentials: true",
+            "The endpoint read cross-origin contains sensitive "
+            "session/cookie-based data — not a public endpoint",
+            "A cross-origin read PoC (fetch with credentials) from an "
+            "external origin — a captured response, not a claim",
+            "Limits: ACAO: * WITHOUT credentials is not a finding (zero-FP) — "
+            "do not report it",
         ],
-        "acceptance_hint": "kunci kelas ini: origin reflektif + kredensial; "
-                           "wildcard tanpa kredensial ditolak triage",
+        "acceptance_hint": "the key of this class: a reflective origin + credentials; "
+                           "wildcards without credentials are rejected by triage",
     },
     "secret-leakage": {
-        "title": "Secret terekspos di artefak klien (JS/sourcemap/apk)",
+        "title": "Secret exposed in client artefacts (JS/sourcemap/apk)",
         "required_evidence": [
-            "URL artefak produksi persis + lokasi (baris/regex) + "
-            "potongan isi secret (disamarkan sebagian saat publikasi)",
-            "Validasi jenis secret: kredensial sungguhan vs placeholder "
-            "vs public-by-design — uji non-destruktif keaktifannya bila "
-            "kebijakan program mengizinkan",
-            "Repro: cara menemukan ulang dari nol (path/permintaan)",
-            "DUPLICATE-RISK: kelas ini ramai dilaporkan — cek "
-            "known-list program DULU",
+            "The exact production artefact URL + location (line/regex) + "
+            "a snippet of the secret (partially masked when published)",
+            "Secret type validation: a real credential vs a placeholder "
+            "vs public-by-design — non-destructively test whether it is active when "
+            "the program policy allows it",
+            "Repro: how to find it again from scratch (path/request)",
+            "DUPLICATE-RISK: this class is reported a lot — check "
+            "the program's known list FIRST",
         ],
-        "acceptance_hint": "public-by-design (mis. client ID OAuth publik) "
-                           "bukan temuan — jangan dilaporkan",
+        "acceptance_hint": "public-by-design (e.g. a public OAuth client ID) "
+                           "is not a finding — do not report it",
     },
 }
 
@@ -146,8 +146,8 @@ def build(finding_class: str, target: str) -> dict:
     req = REQUIREMENTS.get(finding_class)
     if not req:
         return {"ok": False,
-                "error": f"kelas '{finding_class}' belum ada template — "
-                         f"kelas tersedia: {sorted(REQUIREMENTS)}"}
+                "error": f"class '{finding_class}' has no template yet — "
+                         f"available classes: {sorted(REQUIREMENTS)}"}
     return {"ok": True, "finding_class": finding_class, "target": target,
             **req}
 
@@ -158,17 +158,17 @@ def main_with_args(argv: list[str] | None = None) -> int:
     ap.add_argument("--target", default="")
     ap.add_argument("--out", default="impact-narrative.json")
     ap.add_argument("--learning", action="append", default=None,
-                    help="file outcomes untuk learning loop (default: "
-                         f"{triage_advisor.DEFAULT_LEARNING} bila ada)")
+                    help="outcomes file for the learning loop (default: "
+                         f"{triage_advisor.DEFAULT_LEARNING} when present)")
     ap.add_argument("--no-learning", action="store_true",
-                    help="matikan integrasi learning loop")
+                    help="turn off the learning loop integration")
     args = ap.parse_args(argv)
     data = build(args.cls, args.target)
     if not data.get("ok"):
         print(data["error"], file=sys.stderr)
         return 2
-    # F24 learning loop: kelas yang historinya ditolak dampak/duplikat
-    # mendapat peringatan + acceptance_hint otomatis dari outcomes nyata.
+    # F24 learning loop: classes historically rejected for impact/duplicates
+    # get warnings + an automatic acceptance_hint from real outcomes.
     if not args.no_learning:
         if args.learning:
             paths = [Path(p) for p in args.learning]
@@ -180,9 +180,9 @@ def main_with_args(argv: list[str] | None = None) -> int:
         tool="impact-narrative",
         title=f"Impact narrative — {data['title']} on {args.target}",
         severity="info",
-        description="Checklist bukti terukur agar laporan memenuhi kriteria "
-                    "acceptance program (pelajaran: SSRF ditolak karena "
-                    "dampak tidak jelas).",
+        description="A measured evidence checklist so the report meets the "
+                    "program's acceptance criteria (lesson: SSRF rejected because "
+                    "the impact was unclear).",
         target_url=args.target or None,
         evidence_kind="file-manifest", finding_class="posture",
         confidence=1.0, status="confirmed", verdict=0,

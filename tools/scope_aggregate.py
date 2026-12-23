@@ -1,52 +1,52 @@
-"""[SAFETY: read-only] scope_aggregate — gabung ekspor kebijakan
+"""[SAFETY: read-only] scope_aggregate — merge multi-program policy
 multi-program.
 
-Pertanyaan yang dijawab: "daftar aset ter-konsolidasi lintas program apa
-yang AMAN dikerjakan, dan aset mana yang KONFLIK sehingga wajib diklarifikasi
-dulu?" Satu aset yang diizinkan program A tapi dilarang program B (atau
-kontradiksi di dalam satu program) = jangan diuji sebelum jelas.
+Question answered: "which consolidated cross-program asset list is
+SAFE to work on, and which assets CONFLICT and must be clarified
+first?" One asset allowed by program A but forbidden by program B (or a
+contradiction inside one program) = do not test it until it is clear.
 
-Konsep dari awarexone/Agentic-Bug-Hunter (MIT) — agregator scope lintas
-platform bug bounty. Dibangun from scratch TANPA menyalin kode: versi ABH
-menarik dump platform via jaringan (bbscope/bounty-targets-data); di sini
-NOL jaringan — input adalah ekspor kebijakan JSON yang sudah dimiliki
-operator (bentuk sama dengan tools/scope_gate.py), diproses murni lokal.
+Concept from awarexone/Agentic-Bug-Hunter (MIT) — a cross-platform bug bounty
+scope aggregator. Built from scratch WITHOUT copying code: the ABH version
+pulls platform dumps over the network (bbscope/bounty-targets-data); here it is
+ZERO network — the input is JSON policy exports the operator already
+owns (same shape as tools/scope_gate.py), processed purely locally.
 
-Read-only, NOL jaringan. Parser kanonik dipakai ulang dari scope_gate
-(SATU parser untuk semua keputusan scope — tidak ada parser kedua yang
-bisa menyimpang).
+Read-only, ZERO network. The canonical parser is reused from scope_gate
+(ONE parser for every scope decision — there is no second parser that
+could diverge).
 
-Yang dikerjakan:
-  - dedup aset antar program (kunci kanonik dari komponen rule: wildcard/
-    base/port/path, atau jaringan IP) + pencatatan klaim per program;
-  - deteksi KONFLIK (temuan MEDIUM, perlu klarifikasi):
-      * intra : KUNCI KANONIK SAMA in-scope DAN out-of-scope di program
-                yang SAMA (kebijakan kontradiktif). Carve-out normal
-                (wildcard in-scope + eksklusi subdomain di program yang
-                sama) BUKAN konflik — itu struktur kebijakan yang wajar
-                (deny-dinilai-dulu di gate), bukan kontradiksi.
-      * cross : aset in-scope di program A tapi out-of-scope di program B
-                (klaim bertabrakan antar program) — dideteksi SEMANTIK,
-                bukan string sama persis: wildcard in-scope "*.target.com"
-                kontra out-of-scope "staging.target.com" tetap kena
-                (subdomain tertentang), CIDR beririsan juga kena.
-    Himpunan yang dipertentangkan mengikuti semantik gate: out-of-scope
-    eksak melarang host DAN subdomennya; wildcard (kedua sisi) tidak
-    menutup apex; in-scope eksak hanya host itu. Port/path pembatas
-    diabaikan saat deteksi (konflik dilaporkan lebih luas — aman, bukan
-    lebih sempit). Kunci in-scope yang tertentang lintas program TIDAK
-    dibuang dari daftar bersih (kebijakan programnya sendiri tetap sah);
-    aset yang disengketakan tetap masuk daftar konflik dan dikeluarkan
-    dari daftar bersih.
-  - ringkasan per program (jumlah rule unik in/out) + catatan klaim ganda
-    (aset sama in-scope di >= 2 program = info, bukan temuan).
+What it does:
+  - dedups assets across programs (canonical key from rule components: wildcard/
+    base/port/path, or IP network) + records claims per program;
+  - detects CONFLICTS (MEDIUM finding, needs clarification):
+      * intra : the SAME CANONICAL KEY in-scope AND out-of-scope in the
+                SAME program (contradictory policy). A normal carve-out
+                (wildcard in-scope + subdomain exclusion in the same
+                program) is NOT a conflict — that is a reasonable policy structure
+                (deny-evaluated-first in the gate), not a contradiction.
+      * cross : asset in-scope in program A but out-of-scope in program B
+                (colliding claims across programs) — detected SEMANTICALLY,
+                not by exact string: wildcard in-scope "*.target.com"
+                against out-of-scope "staging.target.com" is still caught
+                (contested subdomain), overlapping CIDRs are caught too.
+    The contested sets follow gate semantics: an exact out-of-scope
+    forbids the host AND its subdomains; a wildcard (either side) does not
+    cover the apex; an exact in-scope is only that host. Limiting ports/paths
+    are ignored during detection (conflicts are reported more broadly — safe, not
+    narrower). In-scope keys contested across programs are NOT
+    dropped from the clean list (their own program's policy stays valid);
+    the disputed asset still goes into the conflict list and is removed
+    from the clean list.
+  - per-program summary (number of unique in/out rules) + note on double claims
+    (same asset in-scope in >= 2 programs = info, not a finding).
 
-Pemakaian:
+Usage:
   python tools/scope_aggregate.py --policy a.json --policy b.json --out agg.json
-  python tools/scope_aggregate.py --policy a.json --policy b.json --list bersih.txt
-Exit: 0 = konsolidasi bersih; 1 = ada konflik (kecuali --fail-on none);
-2 = kebijakan/input tak bisa dinilai (fail-closed — konsolidasi parsial
-tidak boleh diam-diam dipakai).
+  python tools/scope_aggregate.py --policy a.json --policy b.json --list clean.txt
+Exit: 0 = clean consolidation; 1 = there are conflicts (unless --fail-on none);
+2 = a policy/input cannot be assessed (fail-closed — a partial consolidation
+must not be used silently).
 """
 from __future__ import annotations
 
@@ -59,17 +59,17 @@ from typing import Optional
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
-import scope_gate as sg  # noqa: E402  (parser kanonik dipakai ulang)
+import scope_gate as sg  # noqa: E402  (canonical parser reused)
 
 SCHEMA = "secai.scope-aggregate/1"
 TOOL = "scope_aggregate"
 
 
 def _rule_key(rule: sg.Rule) -> str:
-    """Kunci kanonik aset dari komponen rule (bukan string mentah).
+    """Canonical asset key from rule components (not the raw string).
 
-    "TARGET.com" dan "target.com" jatuh di kunci sama; "target.com" vs
-    "target.com:8443" vs "target.com/api/" tetap berbeda (lingkup beda).
+    "TARGET.com" and "target.com" fall under the same key; "target.com" vs
+    "target.com:8443" vs "target.com/api/" stay different (different scope).
     """
     if rule["kind"] == "ip":
         return str(rule["network"])
@@ -82,14 +82,14 @@ def _rule_key(rule: sg.Rule) -> str:
 
 
 def _domain_conflict(in_rule: sg.Rule, out_rule: sg.Rule) -> bool:
-    """True bila himpunan aset yang DIIZINKAN in_rule beririsan dengan
-    himpunan yang DILARANG out_rule.
+    """True when the asset set ALLOWED by in_rule overlaps the
+    set FORBIDDEN by out_rule.
 
-    Himpunan (mengikuti semantik gate):
-      in eksak  H  -> {H}
-      in wild  *.B  -> sub(B)          (apex TIDAK termasuk)
-      out eksak  H -> {H} U sub(H)     (melarang itu melarang cabangnya)
-      out wild  *.B -> sub(B)          (apex TIDAK termasuk)
+    Sets (following gate semantics):
+      in exact  H  -> {H}
+      in wild  *.B  -> sub(B)          (apex NOT included)
+      out exact  H -> {H} U sub(H)     (forbidding it forbids its branches)
+      out wild  *.B -> sub(B)          (apex NOT included)
     """
     if in_rule["wild"]:
         bi = in_rule["base"]
@@ -105,35 +105,35 @@ def _domain_conflict(in_rule: sg.Rule, out_rule: sg.Rule) -> bool:
 
 
 def _rules_conflict(in_rule: sg.Rule, out_rule: sg.Rule) -> bool:
-    """Konflik in-scope vs out-of-scope untuk semua jenis rule."""
+    """In-scope vs out-of-scope conflict for every rule kind."""
     if in_rule["kind"] == "ip" or out_rule["kind"] == "ip":
         if in_rule["kind"] != out_rule["kind"]:
-            return False  # IPv4 vs IPv6 tidak pernah beririsan
+            return False  # IPv4 vs IPv6 never overlap
         return in_rule["network"].overlaps(out_rule["network"])
     return _domain_conflict(in_rule, out_rule)
 
 
 def _more_specific_key(a: sg.Rule, b: sg.Rule) -> str:
-    """Kunci aset yang LEBIH SPESIFIK dari dua rule yang bertentangan —
-    eksak di atas wildcard; IP tunggal di atas CIDR; CIDR sempit di atas
-    lebar. Laporan konflik menunjuk aset konkret yang disengketakan."""
+    """The MORE SPECIFIC asset key of two conflicting rules —
+    exact over wildcard; single IP over CIDR; narrow CIDR over
+    wide. The conflict report points at the concrete disputed asset."""
     if a["kind"] == "ip":
         if a["network"].prefixlen != b["network"].prefixlen:
             return _rule_key(a if a["network"].prefixlen > b["network"].prefixlen
                              else b)
         return _rule_key(a)
     if a["wild"] != b["wild"]:
-        return _rule_key(b if a["wild"] else a)  # yang eksak menang
-    return _rule_key(a)  # dua wildcard/eaksak sama — pilih deterministik
+        return _rule_key(b if a["wild"] else a)  # the exact one wins
+    return _rule_key(a)  # two wildcards/exacts alike — pick deterministically
 
 
 def _own_oos_denies(in_policy: sg.ParsedPolicy, probe_host: str) -> bool:
-    """True bila kebijakan in-side SENDIRI sudah menolak probe_host.
+    """True when the in-side policy ITSELF already denies probe_host.
 
-    Digunakan utk membuang konflik cross palsu: bila program A juga
-    meng-exclude aset yang disengketakan (carve-out yang SAMA antar
-    program), A tidak benar-benar mengizinkannya — tidak ada
-    pertentangan yang perlu diklarifikasi."""
+    Used to drop false cross conflicts: when program A also
+    excludes the disputed asset (the SAME carve-out across
+    programs), A does not really allow it — there is no
+    contradiction to clarify."""
     target = {"kind": "domain", "host": probe_host, "port": None,
               "path": "/", "scheme": "https"}
     for rule in in_policy.out_rules:
@@ -143,10 +143,10 @@ def _own_oos_denies(in_policy: sg.ParsedPolicy, probe_host: str) -> bool:
 
 
 def consolidate(policies: list) -> dict:
-    """Gabung kebijakan ter-parse jadi konsolidasi + konflik + ringkasan.
+    """Merge parsed policies into consolidation + conflicts + summary.
 
-    policies: list[(ParsedPolicy, program_name)]. Semua harus valid —
-    konsolidasi parsial tidak pernah dihasilkan (fail-closed di pemanggil).
+    policies: list[(ParsedPolicy, program_name)]. All must be valid —
+    a partial consolidation is never produced (fail-closed in the caller).
     """
     assets: dict = {}
 
@@ -172,10 +172,10 @@ def consolidate(policies: list) -> dict:
         for rule in policy.out_rules:
             _record(rule, program, "out")
 
-    # --- deteksi konflik: setiap pasangan (in-rule, out-rule) ---------------
+    # --- conflict detection: every (in-rule, out-rule) pair ---------------
     seen: set = set()
     conflicts: list = []
-    conflicted_keys: set = set()  # aset disengketakan — tidak layak daftar bersih
+    conflicted_keys: set = set()  # disputed assets — not eligible for the clean list
     for in_policy, in_program in policies:
         for in_rule in in_policy.in_rules:
             for out_policy, out_program in policies:
@@ -183,12 +183,12 @@ def consolidate(policies: list) -> dict:
                     same_program = in_program == out_program
                     exact_key = _rule_key(in_rule) == _rule_key(out_rule)
                     if same_program:
-                        # Carve-out (wildcard in-scope vs eksklusi
-                        # subdomain-nya sendiri) = struktur kebijakan
-                        # normal, bukan kontradiksi — gate menilai deny
-                        # dulu memang dengan desain begitu. Hanya
-                        # tabrakan kunci eksak yang membuat satu
-                        # kebijakan melarang apa yang diizinkannya.
+                        # A carve-out (wildcard in-scope vs an exclusion
+                        # of its own subdomain) = normal policy structure,
+                        # not a contradiction — the gate evaluates deny
+                        # first by design. Only an exact
+                        # key collision makes one
+                        # policy forbid what it allows.
                         if not exact_key:
                             continue
                     elif not _rules_conflict(in_rule, out_rule):
@@ -201,11 +201,11 @@ def consolidate(policies: list) -> dict:
                     disputed = _more_specific_key(in_rule, out_rule)
                     if kind == "cross" and in_rule["kind"] == "domain" \
                             and out_rule["kind"] == "domain":
-                        # buang konflik palsu: kebijakan in-side sendiri
-                        # sudah menolak aset yang disengketakan (carve-out
-                        # sama antar program) -> tidak ada pertentangan.
-                        # (Pasangan rule IP dilewati — klaim CIDR cukup
-                        # dinilai dari irisan jaringan.)
+                        # drop false conflicts: the in-side policy itself
+                        # already denies the disputed asset (same carve-out
+                        # across programs) -> no contradiction.
+                        # (IP rule pairs are skipped — CIDR claims are
+                        # assessed from the network overlap alone.)
                         key_rule = (in_rule
                                     if disputed == _rule_key(in_rule)
                                     else out_rule)
@@ -218,16 +218,16 @@ def consolidate(policies: list) -> dict:
                     if kind == "intra":
                         conflicted_keys.add(_rule_key(in_rule))
                         reason = (
-                            f"kebijakan {in_program!r} kontradiktif: "
-                            f"{_rule_key(in_rule)} in-scope tapi "
+                            f"policy {in_program!r} is contradictory: "
+                            f"{_rule_key(in_rule)} in-scope but "
                             f"{_rule_key(out_rule)} out-of-scope — "
-                            f"perlu klarifikasi ke program")
+                            f"needs clarification with the program")
                     else:
                         reason = (
-                            f"{_rule_key(in_rule)} in-scope di program "
-                            f"{in_program!r} tapi out-of-scope di program "
+                            f"{_rule_key(in_rule)} in-scope in program "
+                            f"{in_program!r} but out-of-scope in program "
                             f"{out_program!r} ({_rule_key(out_rule)}) — "
-                            f"perlu klarifikasi sebelum diuji")
+                            f"needs clarification before testing")
                     conflicts.append({
                         "asset": disputed,
                         "kind": out_rule["kind"],
@@ -247,10 +247,10 @@ def consolidate(policies: list) -> dict:
         rec["out_programs"] = sorted(set(rec["out_programs"]))
         rec["conflict"] = key in conflicted_keys
         if len(rec["in_programs"]) > 1:
-            rec["note"] = ("di-klaim in-scope oleh >= 2 program: "
+            rec["note"] = ("claimed in-scope by >= 2 programs: "
                            + ", ".join(rec["in_programs"]))
         elif rec["conflict"]:
-            rec["note"] = "konflik — wajib klarifikasi sebelum diuji"
+            rec["note"] = "conflict — clarification required before testing"
         else:
             rec["note"] = None
 
@@ -270,26 +270,26 @@ def consolidate(policies: list) -> dict:
 
 def main(argv: Optional[list] = None) -> int:
     parser = argparse.ArgumentParser(
-        description=("Konsolidasi ekspor kebijakan scope multi-program: "
-                     "dedup, deteksi konflik, ringkasan per program. "
-                     "NOL jaringan. NOL jaringan."))
+        description=("Consolidate multi-program scope policy exports: "
+                     "dedup, conflict detection, per-program summary. "
+                     "ZERO network. ZERO network."))
     parser.add_argument("--policy", action="append", required=True,
                         metavar="FILE",
-                        help="ekspor kebijakan JSON (boleh diulang)")
+                        help="JSON policy export (repeatable)")
     parser.add_argument("--out", metavar="FILE",
-                        help="tulis bukti JSON konsolidasi ke file")
+                        help="write the consolidation JSON evidence to a file")
     parser.add_argument("--list", metavar="FILE",
-                        help="tulis daftar aset in-scope bersih "
-                             "(tanpa konflik), satu per baris")
+                        help="write the list of clean in-scope assets "
+                             "(no conflicts), one per line")
     parser.add_argument("--json", action="store_true",
-                        help="cetak JSON ke stdout")
+                        help="print JSON to stdout")
     parser.add_argument("--fail-on", choices=("any", "none"), default="any",
-                        help="ambang exit 1: any = konflik -> exit 1 "
-                             "(default), none = lapor saja")
+                        help="exit-1 threshold: any = conflict -> exit 1 "
+                             "(default), none = report only")
     args = parser.parse_args(argv)
 
-    # Parse SEMUA kebijakan dulu; satu saja gagal = gagal total (exit 2) —
-    # konsolidasi dari pemahaman parsial tidak boleh dipakai.
+    # Parse ALL policies first; a single failure = total failure (exit 2) —
+    # a consolidation from partial understanding must not be used.
     policies: list = []
     errors: list = []
     for path in args.policy:
@@ -302,8 +302,8 @@ def main(argv: Optional[list] = None) -> int:
     if errors:
         for err in errors:
             print(f"ERROR: {err}", file=sys.stderr)
-        print(f"ERROR: {len(errors)} dari {len(args.policy)} kebijakan "
-              f"gagal dinilai — fail-closed, konsolidasi dibatalkan",
+        print(f"ERROR: {len(errors)} of {len(args.policy)} policies "
+              f"could not be assessed — fail-closed, consolidation cancelled",
               file=sys.stderr)
         return 2
 
@@ -320,7 +320,7 @@ def main(argv: Optional[list] = None) -> int:
                 "source": policy.path,
                 "in_scope": len(policy.in_rules),
                 "out_of_scope": len(policy.out_rules),
-                "skipped_non_jaringan": sum(
+                "skipped_non_network": sum(
                     1 for s in policy.skipped if s["reason"] == "non_network"),
                 "skipped_unparseable": sum(
                     1 for s in policy.skipped if s["reason"] == "unparseable"),
@@ -340,7 +340,7 @@ def main(argv: Optional[list] = None) -> int:
                 json.dumps(evidence, indent=2, ensure_ascii=False) + "\n",
                 encoding="utf-8")
         except OSError as exc:
-            print(f"ERROR: bukti tak bisa ditulis {args.out!r}: {exc}",
+            print(f"ERROR: evidence could not be written {args.out!r}: {exc}",
                   file=sys.stderr)
             return 2
     if args.list:
@@ -351,7 +351,7 @@ def main(argv: Optional[list] = None) -> int:
             Path(args.list).write_text(
                 "".join(a + "\n" for a in clean), encoding="utf-8")
         except OSError as exc:
-            print(f"ERROR: daftar tak bisa ditulis {args.list!r}: {exc}",
+            print(f"ERROR: list could not be written {args.list!r}: {exc}",
                   file=sys.stderr)
             return 2
     if args.json:
@@ -359,19 +359,19 @@ def main(argv: Optional[list] = None) -> int:
     else:
         for pol in evidence["policies"]:
             skipped = ""
-            if pol["skipped_non_jaringan"] or pol["skipped_unparseable"]:
-                skipped = (f", dilewati: {pol['skipped_non_jaringan']} "
-                           f"non-jaringan + {pol['skipped_unparseable']} "
-                           f"tak-terparse")
+            if pol["skipped_non_network"] or pol["skipped_unparseable"]:
+                skipped = (f", skipped: {pol['skipped_non_network']} "
+                           f"non-network + {pol['skipped_unparseable']} "
+                           f"unparsable")
             print(f"[{pol['program']}] in={pol['in_scope']} "
                   f"out={pol['out_of_scope']}{skipped} ({pol['source']})")
         for c in conflicts:
-            print(f"KONFLIK-{c['conflict'].upper()} (medium): {c['asset']} "
+            print(f"CONFLICT-{c['conflict'].upper()} (medium): {c['asset']} "
                   f"— {c['reason']}")
         s = result["summary"]
-        print(f"Ringkasan: {s['programs']} program, {s['unique_assets']} "
-              f"aset unik, {s['conflicts']} konflik, "
-              f"{s['clean_in_scope']} aset in-scope bersih -> exit {exit_code}")
+        print(f"Summary: {s['programs']} programs, {s['unique_assets']} "
+              f"unique assets, {s['conflicts']} conflicts, "
+              f"{s['clean_in_scope']} clean in-scope assets -> exit {exit_code}")
 
     return exit_code
 

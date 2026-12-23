@@ -1,5 +1,5 @@
 """test_lambda_config_audit — audit konfigurasi serverless offline
-(#0890), nol jaringan.
+(#0890), zero network.
 
 Fixture = ekspor JSON sintetis mengikuti bentuk publik AWS CLI
 (list-functions / get-function-configuration / get-policy /
@@ -83,7 +83,7 @@ POLICIES = [
     },
     {
         "FunctionName": "broken-policy",
-        "Policy": "{bukan json",
+        "Policy": "{not json",
     },
 ]
 
@@ -280,7 +280,7 @@ def test_fail_closed(tmp_path: Path) -> None:
     assert lca.main([]) == 2
     # JSON rusak -> exit 2
     bad = tmp_path / "bad.json"
-    bad.write_text("{bukan json", encoding="utf-8")
+    bad.write_text("{not json", encoding="utf-8")
     assert lca.main(["--functions", str(bad)]) == 2
     # file tak ada -> exit 2
     assert lca.main(["--functions",

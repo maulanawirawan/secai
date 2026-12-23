@@ -1,5 +1,5 @@
 """test_dcom_lateral_scan — triase Sysmon EID 1/3 utk DCOM lateral
-movement (#0540), nol jaringan.
+movement (#0540), zero network.
 
 Fixture = ekspor Sysmon XML sintetis dari pola artefak DCOM publik
 (MMC20.Application / ShellWindows / COM surrogate / port 135); bukan
@@ -56,7 +56,7 @@ def test_invalid_xml_exit2(tmp_path):
     p = tmp_path / "bad.xml"
     p.write_text("<Events><Event>", encoding="utf-8")
     rc, out, err = _run("--log", str(p))
-    assert rc == 2 and out is None and "tidak valid" in err
+    assert rc == 2 and out is None and "invalid" in err
 
 
 def test_no_watched_events_exit2(tmp_path):
@@ -157,7 +157,7 @@ def test_no_chain_across_hosts(tmp_path):
     assert "dcom-lateral-chain" not in _checks(out)
 
 
-# ------------------------------------------------------- telemetri
+# ------------------------------------------------------- telemetry
 def test_missing_eid3_note(tmp_path):
     p = _file(tmp_path, _ev(1, {
         "Image": "C:\\Windows\\system32\\cmd.exe",

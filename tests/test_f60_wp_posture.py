@@ -1,6 +1,6 @@
 """Test F60 — wp-posture (postur WordPress, bounded 6 GET).
 
-NOL jaringan (urlopen di-mock). Yang dikunci:
+ZERO network (urlopen mocked). Locked in:
   - WP + users REST 200 (guest) = L3 reportable dgn daftar slug;
   - versi generator = L1 + fakta; xmlrpc hidup = L1; wp-login = L1;
   - debug.log terbaca = L2; wp-config backup = L2;
@@ -79,7 +79,7 @@ class UrlOpenTest(unittest.TestCase):
         users_row = next(r for r in rows if r.get("users"))
         self.assertEqual(users_row["verdict"], 3)
         self.assertEqual(users_row["users"], ["admbvy5at", "adminbaik"])
-        self.assertIn("Enumerasi user", users_row["title"])
+        self.assertIn("user enumeration", users_row["title"])
         # debug.log L2
         self.assertTrue(any(r.get("cwe") == "CWE-538" and r["verdict"] == 2
                             for r in rows))
@@ -88,7 +88,7 @@ class UrlOpenTest(unittest.TestCase):
         self.assertTrue(any("XML-RPC" in r["title"] for r in rows))
         self.assertTrue(all(validate_finding(r) == [] for r in rows))
 
-    def test_not_wordpress_is_aman(self):
+    def test_not_wordpress_is_clear(self):
         with self._patch({
                 "/": (200, "<html><body>builder x</body></html>")}), \
                 patch.object(wp.urllib.request, "urlopen",

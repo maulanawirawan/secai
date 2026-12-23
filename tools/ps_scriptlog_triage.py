@@ -1,42 +1,42 @@
-r"""[SAFETY: read-only] ps_scriptlog_triage — triase OFFLINE ekspor XML log
+r"""[SAFETY: read-only] ps_scriptlog_triage — OFFLINE triage of XML exports of the
 Microsoft-Windows-PowerShell/Operational (Event 4104 script block + 4103
-module logging) utk indikasi AMSI bypass, download cradle, payload
-ter-encode, dan akses kredensial via skrip (T1059.001). TANPA jaringan.
+module logging) for signs of AMSI bypasses, download cradles, encoded
+payloads, and credential access via scripts (T1059.001). NO network.
 
-Input -> mekanisme -> output:
-  - Input : file XML ekspor PowerShell/Operational (bisa berisi banyak
-            <Event>), atau --dir berisi beberapa file.
-  - Mekanisme: parse event -> reassembled blok per ScriptBlockId
-            (urut MessageNumber/Total bila ada, else urut waktu) ->
-            cek token deterministik per blok.
-  - Output: temuan {check, severity, scriptblock_id, path?, snippet,
-            message} + stats + notes telemetri (4104 absen = script
-            block logging tidak menyala — kegelapan tidak pernah
-            dilaporkan bersih).
+Input -> mechanism -> output:
+  - Input : a PowerShell/Operational XML export file (may contain many
+            <Event>s), or --dir containing several files.
+  - Mechanism: parse events -> reassemble blocks per ScriptBlockId
+            (ordered by MessageNumber/Total when present, else by time) ->
+            deterministic token checks per block.
+  - Output: findings {check, severity, scriptblock_id, path?, snippet,
+            message} + stats + telemetry notes (missing 4104 = script
+            block logging is off — darkness is never
+            reported as clean).
 
-Cek:
+Checks:
   amsi-bypass        (high)  : token amsiutils/amsiinitfailed/
-                               amsiscanbuffer di teks skrip — patch
-                               refleksi AMSI (T1562.001 sisi payload).
-  download-cradle    (high)  : verb unduh (downloadstring/file/data)
-                               BERSAMA webclient/iex-invoke di blok
-                               yang SAMA — cradle klasik.
-  download-lead      (medium): verb unduh sendirian (butuh konteks).
+                               amsiscanbuffer in the script text — AMSI
+                               reflection patch (T1562.001 payload side).
+  download-cradle    (high)  : a download verb (downloadstring/file/data)
+                               TOGETHER with webclient/iex-invoke in the
+                               SAME block — a classic cradle.
+  download-lead      (medium): a download verb alone (needs context).
   encoded-payload    (medium): -enc/encodedcommand/frombase64string
-                               di teks — decode dulu sebelum menilai.
+                               in the text — decode first before judging.
   cred-dump-script   (high)  : sekurlsa::/lsadump::/mimikatz/comsvcs
-                               MiniDump di teks skrip (T1003).
-  script-4103-only   (info)  : hanya 4103 teramati — isi skrip tidak
-                               tercatat (telemetri parsial).
+                               MiniDump in the script text (T1003).
+  script-4103-only   (info)  : only 4103 observed — script content was not
+                               recorded (partial telemetry).
 
 Fail-closed:
-  - XML tidak valid / nol event ter-parse -> exit 2.
-  - 4104 tidak ada di bukti -> notes eksplisit (bukan klaim bersih).
-  - Snippet dibatasi + kredensial tidak dirender penuh (triase aman).
+  - invalid XML / zero parsed events -> exit 2.
+  - 4104 missing from the evidence -> explicit notes (not a clean claim).
+  - Snippets are capped + credentials are not fully rendered (safe triage).
 
-Exit: 0 bersih; 1 ada temuan >= --fail-on (default high); 2 error input.
+Exit: 0 clean; 1 findings >= --fail-on (default high); 2 input error.
 
-Pemakaian:
+Usage:
   python tools/ps_scriptlog_triage.py --log pshell.xml
   python tools/ps_scriptlog_triage.py --dir exports/ --fail-on medium
 """
@@ -68,16 +68,16 @@ _RE_CRED = re.compile(
 
 
 def _local(tag: str) -> str:
-    """Nama lokal elemen (namespace-agnostic, pola sysmon_triage)."""
+    """Local element name (namespace-agnostic, sysmon_triage pattern)."""
     return tag.rsplit("}", 1)[-1]
 
 
 def parse_events(path: Path) -> "list[dict]":
-    """Parse ekspor XML -> list event {eid, time, computer, data}."""
+    """Parse an XML export -> list of events {eid, time, computer, data}."""
     try:
         tree = ET.parse(path)
     except ET.ParseError as exc:
-        raise ValueError(f"XML tidak valid: {path}: {exc}") from exc
+        raise ValueError(f"invalid XML: {path}: {exc}") from exc
     root = tree.getroot()
     events: "list[dict]" = []
     for ev in root.iter():
@@ -116,12 +116,12 @@ def parse_events(path: Path) -> "list[dict]":
             "data": data,
         })
     if not events:
-        raise ValueError(f"nol event PowerShell ter-parse: {path}")
+        raise ValueError(f"zero PowerShell events parsed: {path}")
     return events
 
 
 def reassemble(events: "list[dict]") -> "list[dict]":
-    """Gabung 4104 per ScriptBlockId (urut MessageNumber/waktu)."""
+    """Merge 4104 per ScriptBlockId (ordered by MessageNumber/time)."""
     blocks: "dict[str, dict]" = {}
     for ev in events:
         if ev["eid"] != 4104:
@@ -164,19 +164,19 @@ def scan(blocks: "list[dict]", n_4103: int) -> "tuple[list[dict], list[str]]":
                 "check": "amsi-bypass", "severity": "high",
                 "scriptblock_id": blk["id"], "path": blk["path"],
                 "snippet": _snippet(text),
-                "message": "Token bypass AMSI di teks skrip 4104 — "
-                           "payload berupaya mematikan inspeksi "
-                           "(patch refleksi AmsiScanBuffer).",
+                "message": "AMSI bypass token in 4104 script text — "
+                           "the payload tries to disable inspection "
+                           "(AmsiScanBuffer reflection patch).",
             })
         if _RE_CRED.search(text):
             findings.append({
                 "check": "cred-dump-script", "severity": "high",
                 "scriptblock_id": blk["id"], "path": blk["path"],
                 "snippet": _snippet(text),
-                "message": "Token akses kredensial (sekurlsa/lsadump/"
-                           "mimikatz/comsvcs MiniDump) di teks skrip "
-                           "(T1003) — kredensial yang terekspos wajib "
-                           "direset.",
+                "message": "Credential access token (sekurlsa/lsadump/"
+                           "mimikatz/comsvcs MiniDump) in the script text "
+                           "(T1003) — exposed credentials must be "
+                           "reset.",
             })
         has_download = bool(_RE_DOWNLOAD.search(text))
         has_invoke = bool(_RE_INVOKE.search(text))
@@ -185,25 +185,25 @@ def scan(blocks: "list[dict]", n_4103: int) -> "tuple[list[dict], list[str]]":
                 "check": "download-cradle", "severity": "high",
                 "scriptblock_id": blk["id"], "path": blk["path"],
                 "snippet": _snippet(text),
-                "message": "Verb unduh + invoke di blok yang sama — "
-                           "cradle unduh-dan-jalankan (T1059.001).",
+                "message": "Download verb + invoke in the same block — "
+                           "a download-and-run cradle (T1059.001).",
             })
         elif has_download:
             findings.append({
                 "check": "download-lead", "severity": "medium",
                 "scriptblock_id": blk["id"], "path": blk["path"],
                 "snippet": _snippet(text),
-                "message": "Verb unduh di skrip (lead) — tanpa invoke "
-                           "di blok sama; lanjutkan ke URL yang "
-                           "diunduh.",
+                "message": "Download verb in the script (lead) — no invoke "
+                           "in the same block; follow up on the downloaded "
+                           "URL.",
             })
         if _RE_ENCODED.search(text):
             findings.append({
                 "check": "encoded-payload", "severity": "medium",
                 "scriptblock_id": blk["id"], "path": blk["path"],
                 "snippet": _snippet(text),
-                "message": "Payload ter-encode di teks — decode dulu "
-                           "sebelum menilai (deep_decode).",
+                "message": "Encoded payload in the text — decode first "
+                           "before judging (deep_decode).",
             })
 
     if not blocks and n_4103:
@@ -211,18 +211,18 @@ def scan(blocks: "list[dict]", n_4103: int) -> "tuple[list[dict], list[str]]":
             "check": "script-4103-only", "severity": "info",
             "scriptblock_id": "", "path": "",
             "snippet": "",
-            "message": "Hanya 4103 teramati — isi skrip tidak tercatat "
-                       "(script block logging mati); telemetri parsial.",
+            "message": "Only 4103 observed — script content was not recorded "
+                       "(script block logging off); partial telemetry.",
         })
     if not blocks:
         notes.append(
-            "4104 tidak ada di bukti — script block logging kemungkinan "
-            "tidak menyala; 'tidak ada temuan' di sini BUKAN bersih.")
+            "4104 missing from the evidence — script block logging is probably "
+            "off; 'no findings' here is NOT clean.")
     if not n_4103:
-        notes.append("4103 (module logging) tidak ada di bukti — cakupan "
-                     "telemetri parsial.")
+        notes.append("4103 (module logging) missing from the evidence — "
+                     "partial telemetry coverage.")
     notes.append(
-        "ranah: isi skrip 4104. Obfuskasi file .ps1 = ps_obf_scan; "
+        "scope: 4104 script content. .ps1 file obfuscation = ps_obf_scan; "
         "cmdline EID 1/11 = lolbin_scan/sysmon_triage.")
     return findings, notes
 
@@ -232,14 +232,14 @@ SEVERITY_ORDER = {"info": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Triase ekspor XML PowerShell/Operational 4104/4103 "
-                    "(offline, nol jaringan).")
+        description="Triage of PowerShell/Operational 4104/4103 XML exports "
+                    "(offline, zero network).")
     grp = ap.add_mutually_exclusive_group(required=True)
-    grp.add_argument("--log", help="satu file XML ekspor")
-    grp.add_argument("--dir", help="direktori file XML (rekursif)")
+    grp.add_argument("--log", help="one XML export file")
+    grp.add_argument("--dir", help="directory of XML files (recursive)")
     ap.add_argument("--fail-on", default="high",
                     choices=["medium", "high"],
-                    help="severity minimum yang memicu exit 1 (default high)")
+                    help="minimum severity that triggers exit 1 (default high)")
     ap.add_argument("--out", default=None)
     args = ap.parse_args(argv)
 
@@ -248,7 +248,7 @@ def main(argv: "list[str] | None" = None) -> int:
              else sorted(p for p in root.rglob("*.xml") if p.is_file()))
     if not files or not root.exists():
         print(json.dumps({"schema": SCHEMA,
-                          "error": f"tidak ada file XML: {root}"}),
+                          "error": f"no XML files: {root}"}),
               file=sys.stderr)
         return 2
 

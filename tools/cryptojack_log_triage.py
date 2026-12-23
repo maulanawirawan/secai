@@ -1,37 +1,37 @@
-"""[SAFETY: read-only] cryptojack_log_triage — triase OFFLINE log proxy/DNS
-untuk indikasi cryptojacking (coin-miner) di jaringan yang dipantau.
+"""[SAFETY: read-only] cryptojack_log_triage — OFFLINE triage of proxy/DNS logs
+for signs of cryptojacking (coin miners) on the monitored network.
 
-Format input yang dikenali (deteksi otomatis per baris):
+Recognised input formats (auto-detected per line):
   - Squid access.log    : 'IP IDENT USER [ts] "METHOD URL" STATUS BYTES ...'
-  - format sederhana    : 'ts<TAB>src<TAB>method<TAB>host<TAB>uri<TAB>port
-                           <TAB>status<TAB>bytes' (ts epoch atau '-'),
-                           'IP host uri' juga diterima
-  - DNS sederhana       : 'IP query [QTYPE]' (token pertama WAJIB IP valid)
-Baris yang tak cocok format mana pun TIDAK dibuang: dihitung + disampel.
+  - simple format       : 'ts<TAB>src<TAB>method<TAB>host<TAB>uri<TAB>port
+                           <TAB>status<TAB>bytes' (ts epoch or '-'),
+                           'IP host uri' is accepted too
+  - simple DNS          : 'IP query [QTYPE]' (the first token MUST be a valid IP)
+Lines that match no format are NOT dropped: they are counted + sampled.
 
-Mekanisme deteksi (semua lead berbasis bukti, ambang bisa diatur):
-  - pool-domain      : host/zona cocok indikator pool penambangan yang
-                       dikenal umum (nama pool populer + akhiran generik
-                       pool, via kata kunci — daftar statis deterministik)
-  - stratum-port     : tujuan port stratum umum (3333/4444/5555/7777/
+Detection mechanisms (all evidence-based leads, configurable thresholds):
+  - pool-domain      : host/zone matches commonly known mining pool
+                       indicators (popular pool names + generic pool
+                       suffixes, via keywords — a deterministic static list)
+  - stratum-port     : destination is a common stratum port (3333/4444/5555/7777/
                        14444/14433/9999)
-  - jsonrpc-mining   : URI/query mengandung token JSON-RPC miner
+  - jsonrpc-mining   : URI/query contains miner JSON-RPC tokens
                        ("mining.submit", "mining.subscribe", "eth_",
                        "stratum")
-  - highhash-uri     : URI memuat pola hashrate (hashrate, "Mh/s", "H/s",
+  - highhash-uri     : URI contains hashrate patterns (hashrate, "Mh/s", "H/s",
                        xmrig, cryptonight)
-  - long-uniform     : (proxy) sesi ke host sama >= --conn-min koneksi
-                       dengan interval berstempel waktu relatif teratur
-                       (stdev <= --uniform-sd detik) dan durasi total
-                       >= --uniform-mins menit
+  - long-uniform     : (proxy) sessions to the same host >= --conn-min connections
+                       with relatively regular timestamped intervals
+                       (stdev <= --uniform-sd seconds) and a total duration
+                       >= --uniform-mins minutes
 
-Fail-closed: file kosong / nol baris ter-parse -> exit 2. Semua temuan =
-LEAD "teramati di log" untuk investigasi, bukan klaim infeksi terkonfirmasi.
+Fail-closed: empty file / zero parsed lines -> exit 2. All findings =
+LEADs "observed in the log" for investigation, not confirmed infection claims.
 
-Pemakaian:
-  python tools/cryptojack_log_triage.py --log proxy.log --out triase.json
+Usage:
+  python tools/cryptojack_log_triage.py --log proxy.log --out triage.json
   python tools/cryptojack_log_triage.py --log dns.log --conn-min 20
-Exit: 0 sukses (temuan tetap exit 0); 2 input error.
+Exit: 0 success (findings still exit 0); 2 input error.
 """
 from __future__ import annotations
 
@@ -45,7 +45,7 @@ from pathlib import Path
 
 SCHEMA = "secai.cryptojack-log-triage/1"
 
-# Kata kunci pool penambangan yang dikenal umum (statis, deterministik).
+# Commonly known mining pool keywords (static, deterministic).
 _POOL_KEYS = (
     "xmrpool", "nanopool", "f2pool", "ethermine", "supportxmr", "minexmr",
     "2miners", "nicehash", "miningpoolhub", "coinhive", "deepminer",
@@ -74,7 +74,7 @@ def _pool_hit(host: str) -> str | None:
     for key in _POOL_KEYS:
         if key in low:
             return key
-    # akhiran generik: label pool-like dengan TLD berbasis pool umum
+    # generic suffixes: pool-like labels with common pool-based TLDs
     if re.search(r"(pool|mine|miner)[a-z0-9\-]*\.(com|net|org|io|xyz|pro)$",
                  low):
         return "generic-pool-suffix"
@@ -82,8 +82,8 @@ def _pool_hit(host: str) -> str | None:
 
 
 def parse_log(text: str):
-    """Parse baris log -> list (src, host_or_query, port, ts_or_None,
-    bytes, fmt). Baris tak dikenal -> unparsed."""
+    """Parse log lines -> list of (src, host_or_query, port, ts_or_None,
+    bytes, fmt). Unknown lines -> unparsed."""
     rows, unparsed = [], []
     for ln in text.splitlines():
         line = ln.strip()
@@ -113,7 +113,7 @@ def parse_log(text: str):
                 host, port = m2.group(1), m2.group(2) or ""
             fmt = "squid"
         else:
-            # DNS sederhana: 'IP query [QTYPE]'
+            # simple DNS: 'IP query [QTYPE]'
             m3 = re.match(r"^(\d{1,3}(?:\.\d{1,3}){3})\s+(\S+)(?:\s+(\w+))?$",
                           line)
             if m3 and _HOST_RE.match(m3.group(2)) or (
@@ -121,9 +121,9 @@ def parse_log(text: str):
                 src, host, fmt = m3.group(1), m3.group(2), "dns"
                 uri = host
             else:
-                # format sederhana TAB/SPASI: ts src method host uri port
-                # status bytes (parts[1] wajib host-like — mencegah baris
-                # DNS 'IP query QTYPE' salah masuk jalur ini)
+                # simple TAB/SPACE format: ts src method host uri port
+                # status bytes (parts[1] must be host-like — prevents
+                # 'IP query QTYPE' DNS lines from wrongly taking this path)
                 parts = line.split()
                 if (len(parts) >= 4 and _NUM_RE.match(parts[0])
                         and (_IP_RE.match(parts[1]) or _HOST_RE.match(parts[1]))):
@@ -186,19 +186,19 @@ def analyze(rows, conn_min: int, uniform_sd: float, uniform_mins: float):
         findings.append({
             "type": "pool-domain", "severity": "high",
             "src": src,
-            "detail": (f"{st['hits']} permintaan ke host pool penambangan "
-                       f"({', '.join(sorted(st['pool_keys']))}) dari {src}"),
+            "detail": (f"{st['hits']} requests to mining pool hosts "
+                       f"({', '.join(sorted(st['pool_keys']))}) from {src}"),
             "evidence": {"hits": st["hits"], "hosts": sorted(st["hosts"])[:5],
                          "pool_keys": sorted(st["pool_keys"])},
         })
 
-    # 2. stratum-port / skema stratum
+    # 2. stratum-port / stratum scheme
     for src, st in sorted(stratum_by_src.items()):
         findings.append({
             "type": "stratum-usage", "severity": "high",
             "src": src,
-            "detail": (f"{st['hits']} permintaan dengan indikator stratum "
-                       f"(skema/port pool) dari {src}"),
+            "detail": (f"{st['hits']} requests with stratum indicators "
+                       f"(pool scheme/port) from {src}"),
             "evidence": {"hits": st["hits"], "hosts": sorted(st["hosts"])[:5]},
         })
 
@@ -207,13 +207,13 @@ def analyze(rows, conn_min: int, uniform_sd: float, uniform_mins: float):
         findings.append({
             "type": "mining-token-uri", "severity": "high",
             "src": src,
-            "detail": (f"{st['hits']} URI/query memuat token miner "
-                       f"(jsonrpc/stratum/hashrate) dari {src}"),
+            "detail": (f"{st['hits']} URIs/queries contain miner tokens "
+                       f"(jsonrpc/stratum/hashrate) from {src}"),
             "evidence": {"hits": st["hits"],
                          "samples": st["samples"]},
         })
 
-    # 4. long-uniform: koneksi berinterval teratur & berdurasi panjang
+    # 4. long-uniform: long-lived connections at regular intervals
     for (src, host), tss in sorted(per_conn.items()):
         if len(tss) < conn_min:
             continue
@@ -227,9 +227,9 @@ def analyze(rows, conn_min: int, uniform_sd: float, uniform_mins: float):
             findings.append({
                 "type": "long-uniform", "severity": "medium",
                 "src": src,
-                "detail": (f"{len(tss)} koneksi ke {host[:80]} berinterval "
-                           f"teratur (stdev {sd:.1f}s) selama "
-                           f"{duration_min:.0f} menit"),
+                "detail": (f"{len(tss)} connections to {host[:80]} at regular "
+                           f"intervals (stdev {sd:.1f}s) over "
+                           f"{duration_min:.0f} minutes"),
                 "evidence": {"connections": len(tss),
                              "interval_stdev_s": round(sd, 2),
                              "duration_min": round(duration_min, 1),
@@ -242,10 +242,10 @@ def triage_file(path: Path, conn_min: int, uniform_sd: float,
                 uniform_mins: float) -> dict:
     text = path.read_text(encoding="utf-8", errors="replace")
     if not text.strip():
-        raise ValueError("file kosong")
+        raise ValueError("empty file")
     rows, unparsed = parse_log(text)
     if not rows:
-        raise ValueError("tidak ada baris log yang ter-parse")
+        raise ValueError("no log lines parsed")
     fmt_hist = Counter(r[5] for r in rows)
     findings = analyze(rows, conn_min, uniform_sd, uniform_mins)
     return {
@@ -261,32 +261,32 @@ def triage_file(path: Path, conn_min: int, uniform_sd: float,
         "findings": findings,
         "thresholds": {"conn_min": conn_min, "uniform_sd": uniform_sd,
                        "uniform_mins": uniform_mins},
-        "note": "semua temuan = LEAD teramati di log, bukan klaim infeksi "
-                "terkonfirmasi",
+        "note": "all findings = LEADs observed in the log, not confirmed "
+                "infection claims",
         "read_only": True,
     }
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Triase log proxy/DNS utk indikasi cryptojacking "
-                    "(read-only, NOL jaringan)")
+        description="Proxy/DNS log triage for signs of cryptojacking "
+                    "(read-only, ZERO network)")
     ap.add_argument("--log", required=True,
                     help="file log proxy/DNS (squid access log / DNS "
-                         "sederhana / format simple)")
+                         "simple / simple format)")
     ap.add_argument("--conn-min", type=int, default=10,
-                    help="koneksi minimum utk analisis long-uniform "
+                    help="minimum connections for long-uniform analysis "
                          "(default 10)")
     ap.add_argument("--uniform-sd", type=float, default=2.0,
-                    help="stdev interval maksimum (detik, default 2.0)")
+                    help="maximum interval stdev (seconds, default 2.0)")
     ap.add_argument("--uniform-mins", type=float, default=5.0,
-                    help="durasi total minimum (menit, default 5.0)")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="minimum total duration (minutes, default 5.0)")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     path = Path(args.log)
     if not path.is_file():
-        print(f"ERROR: file tidak ada: {path}", file=sys.stderr)
+        print(f"ERROR: file not found: {path}", file=sys.stderr)
         return 2
     try:
         result = triage_file(path, args.conn_min, args.uniform_sd,

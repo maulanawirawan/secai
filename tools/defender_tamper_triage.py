@@ -1,36 +1,36 @@
-"""[SAFETY: read-only] defender_tamper_triage — wave-4 Defender: skor OFFLINE
-dump event log Windows Defender / MPLog / teks perintah terhadap pola
-tampering AV (menonaktifkan/melumpuhkan proteksi sebelum eksekusi payload).
+"""[SAFETY: read-only] defender_tamper_triage — wave-4 Defender: OFFLINE scoring
+of Windows Defender event log / MPLog / command text dumps against AV
+tampering patterns (disabling/crippling protection before payload execution).
 
-Sinyal per dump (semua deterministik dari data):
-  - rtp-disabled       : EventID 5001 (real-time protection dimatikan)
-                         ATAU MPLog "Real-Time Scan ... disabled"
-  - config-tamper      : EventID 5007 (konfigurasi Defender diubah) +
-                         teks Set-MpPreference yang mematikan fitur
+Signals per dump (all deterministic from the data):
+  - rtp-disabled       : EventID 5001 (real-time protection turned off)
+                         OR MPLog "Real-Time Scan ... disabled"
+  - config-tamper      : EventID 5007 (Defender configuration changed) +
+                         Set-MpPreference text that disables features
                          (DisableRealtimeMonitoring/DisableBehavior
                          Monitoring/DisableIOAVProtection/DisableScript
-                         Scanning) ATAU Remove-MpPreference -Exclusion*
-  - exclusion-add      : Add-MpPreference -Exclusion* (mengecualikan
-                         path/proses dari pemindaian — pola pra-eksekusi
+                         Scanning) OR Remove-MpPreference -Exclusion*
+  - exclusion-add      : Add-MpPreference -Exclusion* (excludes
+                         paths/processes from scanning — pre-execution
                          payload)
-  - av-suspend         : PsSuspend/Suspend terhadap proses AV (MsMpEng,
-                         NisSrv) atau service stop (Stop-Service windefend)
-  - sig-store-removed  : penghapusan aset signature (folder
+  - av-suspend         : PsSuspend/Suspend against AV processes (MsMpEng,
+                         NisSrv) or service stop (Stop-Service windefend)
+  - sig-store-removed  : removal of signature assets (folder
                          Definition Updates / mpengine / mpasbase*.vdm)
                          — "cripple defender by deleting signatures"
   - tamper-protect-off : Set-MpPreference -DisableTamperProtection 1 /
                          registry DisableAntiSpyware/DisableAntiVirus = 1
-Skor = jumlah sinyal; >= 3 high, == 2 medium, == 1 low, 0 info (log
-Defender normal — scan completed, signature update sukses, definition
-download — TIDAK dihitung; zero-FP).
+Score = number of signals; >= 3 high, == 2 medium, == 1 low, 0 info (log
+Defender log — scan completed, signature update succeeded, definition
+download — is NOT counted; zero-FP).
 
-Fail-closed: dump tanpa kata kunci Defender sama sekali -> exit 2.
-Temuan = LEAD untuk direview manual (konfirmasi via host asli, bukan
-dari dump).
+Fail-closed: dump without any Defender keyword -> exit 2.
+Findings = LEAD for manual review (confirm on the real host, not
+from the dump).
 
-Pemakaian:
-  python tools/defender_tamper_triage.py --file events.txt --out hasil.json
-Exit: 0 sukses; 2 input error.
+Usage:
+  python tools/defender_tamper_triage.py --file events.txt --out result.json
+Exit: 0 success; 2 input error.
 """
 from __future__ import annotations
 
@@ -72,7 +72,7 @@ _RE_TAMPER_OFF = re.compile(
     r"DisableAntiSpyware\s*[=:]?\s*(1|true)|"
     r"DisableAntiVirus\s*[=:]?\s*(1|true))", re.I)
 
-# kalimat normal yang TIDAK boleh dianggap sinyal (zero-FP)
+# normal sentences that must NOT be treated as signals (zero-FP)
 _RE_BENIGN_RTP = re.compile(
     r"(Real-?[Tt]ime .{0,20}(enabled|running|active)\b|"
     r"signature (update|version) (succeeded|completed|ok)|"
@@ -80,7 +80,7 @@ _RE_BENIGN_RTP = re.compile(
 
 
 def audit_dump(text: str) -> dict | None:
-    """Skor satu dump. None = bukan artefak Defender (tanpa konteks)."""
+    """Score one dump. None = not a Defender artefact (no context)."""
     if not _RE_DEFENDER_CTX.search(text):
         return None
     signals: list[str] = []
@@ -88,13 +88,13 @@ def audit_dump(text: str) -> dict | None:
 
     if _RE_RTP_OFF.search(text) and not (
             _RE_BENIGN_RTP.search(text) and not _RE_RTP_OFF.pattern):
-        pass  # pola disable spesifik sudah cukup presisi
+        pass  # the specific disable patterns are precise enough
     if re.search(r"(EventID[\"':= ]+5001\b|\b5001\b.{0,60}defender|"
                  r"defender.{0,60}\b5001\b)", text, re.I):
         signals.append("rtp-disabled")
         evidence["rtp_off_marker"] = "5001"
     elif _RE_RTP_OFF.search(text) and _RE_DEFENDER_CTX.search(text):
-        # non-event teks yang eksplisit mematikan RTP
+        # non-event text that explicitly turns off RTP
         if re.search(r"(disabled|off|false)", text, re.I) and not \
                 _RE_BENIGN_RTP.search(text):
             signals.append("rtp-disabled")
@@ -132,8 +132,8 @@ def audit_dump(text: str) -> dict | None:
 def triage_text(text: str) -> dict:
     res = audit_dump(text)
     if res is None:
-        raise ValueError("dump tidak mengandung konteks Defender — "
-                         "bukan artefak yang relevan")
+        raise ValueError("dump contains no Defender context — "
+                         "not a relevant artefact")
     score = res["score"]
     severity = ("high" if score >= 3 else
                 "medium" if score == 2 else
@@ -152,8 +152,8 @@ def triage_text(text: str) -> dict:
                        "signals": res["signals"],
                        "evidence": res["evidence"]}] if score > 0 else []),
         "clean_count": 0 if score > 0 else 1,
-        "note": "skor heuristik pola tampering AV — konfirmasi via host "
-                "asli sebelum ditindak",
+        "note": "heuristic AV tampering pattern score — confirm on the real "
+                "host before acting",
         "read_only": True,
     }
 
@@ -161,13 +161,13 @@ def triage_text(text: str) -> dict:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--file", required=True,
-                    help="dump event Defender / MPLog / teks perintah")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="Defender event dump / MPLog / command text")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     path = Path(args.file)
     if not path.is_file():
-        print(f"ERROR: file tidak ada: {path}", file=sys.stderr)
+        print(f"ERROR: file not found: {path}", file=sys.stderr)
         return 2
     text = path.read_text(encoding="utf-8", errors="replace")
     try:

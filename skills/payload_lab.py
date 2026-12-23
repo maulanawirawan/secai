@@ -1,15 +1,16 @@
-"""[SAFETY: lab-only] Payload lab — generator payload pentest + encoder chain.
+"""[SAFETY: lab-only] Payload lab — pentest payload generator + encoder chain.
 
-F14 — untuk pengujian berotorisasi di LAB. Generator offline (tanpa
-konektivitas): paket payload per kelas kerentanan umum + rantai encoder
-(URL, double-URL, base64, hex, unicode, HTML entity) dengan SEED
-deterministik (reproducible). Keluaran: paket JSON siap dipakai skill
-attack atau dicek manual di lab.
+F14 — for authorized testing in a LAB. Offline generator (no
+connectivity): a payload pack per common vulnerability class + encoder
+chains (URL, double-URL, base64, hex, unicode, HTML entity) with a
+deterministic SEED (reproducible). Output: a JSON pack ready for an
+attack skill or for manual checking in the lab.
 
-Fail-closed: butuh --lab (payload bukan untuk dijalankan ke target tanpa
-otorisasi; skill ini hanya MENYUSUN, tidak mengirim apa pun).
+Fail-closed: requires --lab (payloads are not meant to be fired at a
+target without authorization; this skill only BUILDS them, it sends
+nothing).
 
-Pemakaian:
+Usage:
   python skills/payload_lab.py --classes sqli,xss,ssti,traversal,cmd,ssrf \
       --out payloads.json [--encode base64,url] [--lab]
 """
@@ -27,8 +28,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "core"))
 from findings import make_finding, write_findings  # noqa: E402
 
-# Payload generik standar industri (mirip PayloadsAllTheThings) — dipakai
-# untuk verifikasi kerentanan di LAB berotorisasi.
+# Industry-standard generic payloads (similar to PayloadsAllTheThings) —
+# used to verify vulnerabilities in an authorized LAB.
 PAYLOADS = {
     "sqli": ["' OR '1'='1", "' OR '1'='1' --", "1' ORDER BY 1--",
              "1 UNION SELECT NULL,version()--", "1'; WAITFOR DELAY '0:0:5'--",
@@ -83,8 +84,8 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--classes", default="sqli,xss,ssti,traversal,cmd,ssrf")
     ap.add_argument("--encode", default="url,base64",
-                    help="rantai encoder dipisah koma; '+' menggabungkan "
-                         "(contoh: base64+url)")
+                    help="comma-separated encoder chains; '+' combines "
+                         "them (example: base64+url)")
     ap.add_argument("--seed", default="lab-1")
     ap.add_argument("--out", default="payload-pack.json")
     ap.add_argument("--lab", action="store_true")
@@ -92,8 +93,9 @@ def main() -> int:
 
     import os
     if not args.lab and os.environ.get("LAB") != "1":
-        print("DITOLAK: payload generator butuh --lab / LAB=1 (fail-closed — "
-              "pakai hanya di lab berotorisasi)", file=sys.stderr)
+        print("DENIED: payload generator requires --lab / LAB=1 "
+              "(fail-closed — use only in an authorized lab)",
+              file=sys.stderr)
         return 3
 
     classes = [c.strip() for c in args.classes.split(",") if c.strip()]
@@ -110,9 +112,9 @@ def main() -> int:
         title=f"Payload pack built: {total} payloads, "
               f"{len(classes)} classes, chains={chains}",
         severity="info",
-        description="Paket payload generik tersusun OFFLINE (nol trafik). "
-                    "Dipakai di lab berotorisasi; setiap payload ber-ID "
-                    "deterministik (seeded) sehingga verifikasi "
+        description="Generic payload pack built OFFLINE (zero traffic). "
+                    "For use in an authorized lab; every payload has a "
+                    "deterministic (seeded) ID so verification is "
                     "reproducible.",
         target_url=None, evidence_kind="arithmetic",
         finding_class="posture", confidence=1.0, status="confirmed",
@@ -121,7 +123,7 @@ def main() -> int:
     write_findings(str(Path(args.out).with_suffix(".findings.json")),
                    rows, {"run": "payload-lab", "requests": 0,
                           "safety_class": "lab-only"})
-    print(f"payload-lab: {total} payload ({len(classes)} kelas) -> {args.out}")
+    print(f"payload-lab: {total} payloads ({len(classes)} classes) -> {args.out}")
     return 0
 
 

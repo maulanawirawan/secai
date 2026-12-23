@@ -1,22 +1,22 @@
-"""Triase OFFLINE (stdlib-only, NOL jaringan).
+"""OFFLINE triage (stdlib-only, ZERO network).
 
-Mekanisme deteksi (semua lead berbasis bukti, ambang bisa diatur):
-  - asrep-roastable   : user dengan dontreqpreauth=true (AS-REP roastable)
-  - pwd-not-required  : user dengan passwordnotrequired=true
-  - pwd-never-expires : user dengan pwdneverexpires=true (≥ --never-min
-                        untuk membatasi noise, default 0 = semua)
-  - unconstrained-del : computer/OU dengan unconstrained delegation
-  - gpp-password      : GPO dengan GPMLocalUsers password field terisi
-                        (cpassword di bawah Groups) — kredensial statik
-  - dcsync-capable    : non-admin dengan ExtendedRight DCsync pada domain
+Detection mechanisms (all evidence-based leads, configurable thresholds):
+  - asrep-roastable   : users with dontreqpreauth=true (AS-REP roastable)
+  - pwd-not-required  : users with passwordnotrequired=true
+  - pwd-never-expires : users with pwdneverexpires=true (≥ --never-min
+                        to limit noise, default 0 = all)
+  - unconstrained-del : computers/OUs with unconstrained delegation
+  - gpp-password      : GPOs with a filled GPMLocalUsers password field
+                        (cpassword under Groups) — static credentials
+  - dcsync-capable    : non-admins with the DCsync ExtendedRight on the domain
                         (GetChanges + GetChangesAll)
-  - spn-kerberoastable: user dengan servicePrincipalNames non-empty
-                        (opsional --spn off utk mematikan noise)
+  - spn-kerberoastable: users with non-empty servicePrincipalNames
+                        (optional --spn off to silence the noise)
 
-Pemakaian:
-  python tools/bh_ingest_triage.py --dir export/ --out triase.json
+Usage:
+  python tools/bh_ingest_triage.py --dir export/ --out triage.json
   python tools/bh_ingest_triage.py --zip 20261113.zip --spn off
-Exit: 0 sukses; 2 input error.
+Exit: 0 success; 2 input error.
 """
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ _KIND_KEYS = {
 
 
 def _iter_collection(data: dict | list):
-    """JSON BloodHound 4.x {"data":[...]} atau list lama -> yield item."""
+    """BloodHound 4.x JSON {"data":[...]} or a legacy list -> yield items."""
     if isinstance(data, list):
         yield from data
     elif isinstance(data, dict):
@@ -61,7 +61,7 @@ def _kind_of(item: dict, filename: str) -> str | None:
 
 
 def load_items(path: Path) -> tuple[list[dict], list[str]]:
-    """Baca folder/ZIP/file JSON -> (items bertanda file, file terabaikan)."""
+    """Read a folder/ZIP/JSON file -> (items tagged with their file, ignored files)."""
     items: list[dict] = []
     skipped: list[str] = []
     files: list[Path] = []
@@ -84,7 +84,7 @@ def load_items(path: Path) -> tuple[list[dict], list[str]]:
     elif path.is_file():
         files = [path]
     else:
-        raise ValueError(f"path tidak ditemukan: {path}")
+        raise ValueError(f"path not found: {path}")
 
     for p in files:
         try:
@@ -128,7 +128,7 @@ def analyze(items: list[dict], never_min: int, spn_on: bool) -> list[dict]:
     if asrep:
         findings.append({
             "type": "asrep-roastable", "severity": "high",
-            "detail": (f"{len(asrep)} user tanpa pre-auth (AS-REP "
+            "detail": (f"{len(asrep)} users without pre-auth (AS-REP "
                        f"roastable): "
                        f"{', '.join(_name(it) for it, _ in asrep[:6])}"),
             "evidence": {"users": [_name(it) for it, _ in asrep][:20],
@@ -140,7 +140,7 @@ def analyze(items: list[dict], never_min: int, spn_on: bool) -> list[dict]:
     if pnr:
         findings.append({
             "type": "pwd-not-required", "severity": "high",
-            "detail": (f"{len(pnr)} user dengan 'password not required': "
+            "detail": (f"{len(pnr)} users with 'password not required': "
                        f"{', '.join(_name(it) for it, _ in pnr[:6])}"),
             "evidence": {"users": [_name(it) for it, _ in pnr][:20],
                          "count": len(pnr)},
@@ -152,7 +152,7 @@ def analyze(items: list[dict], never_min: int, spn_on: bool) -> list[dict]:
         findings.append({
             "type": "pwd-never-expires", "severity": "low",
             "detail": (f"{len(pne)} user password-never-expires "
-                       f"(ambang {never_min})"),
+                       f"(threshold {never_min})"),
             "evidence": {"users": [_name(it) for it, _ in pne][:20],
                          "count": len(pne)},
         })
@@ -162,14 +162,14 @@ def analyze(items: list[dict], never_min: int, spn_on: bool) -> list[dict]:
     if uc:
         findings.append({
             "type": "unconstrained-del", "severity": "high",
-            "detail": (f"{len(uc)} computer dengan unconstrained "
+            "detail": (f"{len(uc)} computers with unconstrained "
                        f"delegation: "
                        f"{', '.join(_name(it) for it, _ in uc[:6])}"),
             "evidence": {"computers": [_name(it) for it, _ in uc][:20],
                          "count": len(uc)},
         })
 
-    # 5. GPP password (cpassword terisi)
+    # 5. GPP password (cpassword filled in)
     gpp = []
     for it, pr in gpos:
         gpc = pr.get("gpcmachineextensionnames") or ""
@@ -178,14 +178,14 @@ def analyze(items: list[dict], never_min: int, spn_on: bool) -> list[dict]:
     if gpp:
         findings.append({
             "type": "gpp-password", "severity": "high",
-            "detail": (f"{len(gpp)} GPO memuat konfigurasi Groups.xml "
-                       f"(kandidat GPP password — verifikasi cpassword): "
+            "detail": (f"{len(gpp)} GPOs contain a Groups.xml configuration "
+                       f"(GPP password candidates — verify the cpassword): "
                        f"{', '.join(_name(it) for it in gpp[:4])}"),
             "evidence": {"gpos": [_name(it) for it in gpp][:10],
                          "count": len(gpp)},
         })
 
-    # 6. DCSync-capable non-admin (heuristik ACE di domain object)
+    # 6. DCSync-capable non-admins (ACE heuristic on the domain object)
     admin_rx = re.compile(r"(domain admins|enterprise admins|administrators)",
                           re.I)
     dcsync: list[str] = []
@@ -211,8 +211,8 @@ def analyze(items: list[dict], never_min: int, spn_on: bool) -> list[dict]:
     if dcsync:
         findings.append({
             "type": "dcsync-capable", "severity": "high",
-            "detail": (f"{len(dcsync)} principal non-admin dengan right "
-                       f"replikasi (kandidat DCSync): "
+            "detail": (f"{len(dcsync)} non-admin principals with replication "
+                       f"rights (DCSync candidates): "
                        f"{', '.join(dcsync[:6])}"),
             "evidence": {"principals": dcsync[:20], "count": len(dcsync)},
         })
@@ -224,7 +224,7 @@ def analyze(items: list[dict], never_min: int, spn_on: bool) -> list[dict]:
         if spns:
             findings.append({
                 "type": "spn-kerberoastable", "severity": "medium",
-                "detail": (f"{len(spns)} user dengan SPN (kerberoastable): "
+                "detail": (f"{len(spns)} users with SPNs (kerberoastable): "
                            f"{', '.join(_name(it) for it, _ in spns[:6])}"),
                 "evidence": {"users": [_name(it) for it, _ in spns][:20],
                              "count": len(spns)},
@@ -235,7 +235,7 @@ def analyze(items: list[dict], never_min: int, spn_on: bool) -> list[dict]:
 def triage(path: Path, never_min: int, spn_on: bool) -> dict:
     items, skipped = load_items(path)
     if not items:
-        raise ValueError("tidak ada item BloodHound valid ditemukan")
+        raise ValueError("no valid BloodHound items found")
     findings = analyze(items, never_min, spn_on)
     kinds: dict[str, int] = {}
     for it in items:
@@ -250,8 +250,8 @@ def triage(path: Path, never_min: int, spn_on: bool) -> dict:
         "finding_count": len(findings),
         "findings": findings,
         "thresholds": {"never_min": never_min, "spn": spn_on},
-        "note": "triase pasif atas ekspor BloodHound milik sendiri/berizin "
-                "— tanpa koleksi, tanpa LDAP, tanpa jaringan",
+        "note": "passive triage of your own/authorised BloodHound export "
+                "— no collection, no LDAP, no network",
         "read_only": True,
     }
 
@@ -261,23 +261,23 @@ _SKIPPED_MAX = 10
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Triase ekspor BloodHound utk konfigurasi AD berisiko "
-                    "(read-only, NOL jaringan, NOL LDAP)")
+        description="Triage a BloodHound export for risky AD configuration "
+                    "(read-only, ZERO network, ZERO LDAP)")
     g = ap.add_mutually_exclusive_group(required=True)
-    g.add_argument("--dir", help="folder berisi JSON BloodHound")
+    g.add_argument("--dir", help="folder containing BloodHound JSON")
     g.add_argument("--zip", dest="zipfile_path",
-                   help="ZIP koleksi BloodHound")
+                   help="BloodHound collection ZIP")
     ap.add_argument("--never-min", type=int, default=0,
-                    help="jumlah minimum pwd-never-expires utk temuan "
+                    help="minimum pwd-never-expires count for a finding "
                          "(default 0)")
     ap.add_argument("--spn", choices=["on", "off"], default="on",
-                    help="temuan kerberoastable SPN (default on)")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="SPN kerberoastable findings (default on)")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     path = Path(args.dir or args.zipfile_path)
     if not path.exists():
-        print(f"ERROR: path tidak ada: {path}", file=sys.stderr)
+        print(f"ERROR: path not found: {path}", file=sys.stderr)
         return 2
     try:
         result = triage(path, args.never_min, args.spn == "on")

@@ -1,6 +1,6 @@
-"""Test script_assoc_audit — NOL jaringan, dump registry di-mock.
+"""Test script_assoc_audit — ZERO network, dump registry mocked.
 
-Kontrak yang dikunci:
+Contracts locked in:
   - .reg hijack .vbs -> exe di \\Users\\pub\\evil.exe -> 4 sinyal
     (override + unexpected-bin + lolbin? tidak — evil.exe bukan lolbin
     list; override + unexpected + external = 3) -> high;
@@ -14,7 +14,7 @@ Kontrak yang dikunci:
     (fail-closed, bukan target);
   - format reg query ((Default) REG_SZ ...) juga ter-parse;
   - mutasi reg add /ve pada .js -> assoc-mutation-command;
-  - file hilang -> exit 2.
+  - missing file -> exit 2.
 """
 from __future__ import annotations
 

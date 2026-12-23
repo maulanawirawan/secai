@@ -1,5 +1,5 @@
 """test_api_property_scan — audit statis eksposur properti API (#0392),
-nol jaringan.
+zero network.
 
 Fixture = tangkapan respons API sintetis dari spesifikasi taksonomi
 sensitivitas (critical/high/medium/low) + allowlist + kandidat
@@ -52,7 +52,7 @@ def _run(*args: str) -> tuple[int, dict | None]:
     return proc.returncode, out
 
 
-# ------------------------------------------------------- klasifikasi
+# ------------------------------------------------------- classification
 def test_taxonomy_severity():
     assert aps.classify_property("password_hash") == "critical"
     assert aps.classify_property("passwordHash") == "critical"
@@ -149,7 +149,7 @@ def test_cli_fail_closed(tmp_path):
     rc, _ = _run()
     assert rc == 2
     bad = tmp_path / "bad.json"
-    bad.write_text("{ini bukan json", encoding="utf-8")
+    bad.write_text("{ini not json", encoding="utf-8")
     rc, _ = _run("--file", str(bad))
     assert rc == 2
     rc, _ = _run("--file", str(tmp_path / "hilang.json"))

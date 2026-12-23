@@ -1,4 +1,4 @@
-"""Nol jaringan — test arp_pcap_scan (deteksi ARP poisoning dari pcap).
+"""Zero network — test arp_pcap_scan (deteksi ARP poisoning dari pcap).
 
 Fixture = frame ARP sintetis yang dibangun langsung di memori (byte
 Ethernet II + ARP RFC 826); tidak ada file capture dan tidak ada trafik.
@@ -60,9 +60,9 @@ def checks(fnds: "list[dict]") -> "set[str]":
 
 
 class TestScan(unittest.TestCase):
-    """Nol jaringan — pipeline scan pcap ARP sintetis."""
+    """Zero network — pipeline scan pcap ARP sintetis."""
 
-    def test_lalu_lintas_sehat_bersih(self):
+    def test_healthy_traffic_clean(self):
         # request + reply normal gateway<->host, bergantian cukup jauh
         pkts = []
         t = 1.0
@@ -77,7 +77,7 @@ class TestScan(unittest.TestCase):
         self.assertEqual(r["arp_requests"], 5)
         self.assertEqual(r["arp_replies"], 5)
 
-    def test_duplicate_ip_dua_mac(self):
+    def test_duplicate_ip_two_macs(self):
         pkts = [
             (1.0, eth_arp(2, GW_MAC, GW, tha=HOST_MAC, tpa=HOST)),
             (2.0, eth_arp(2, ATK, GW, tha=HOST_MAC, tpa=HOST)),
@@ -89,7 +89,7 @@ class TestScan(unittest.TestCase):
         self.assertEqual(f["ip"], GW)
         self.assertEqual(set(f["macs"]), {GW_MAC, ATK})
 
-    def test_flip_flop_bergantian(self):
+    def test_flip_flop_alternating(self):
         pkts = []
         t = 1.0
         for i in range(8):  # 7 transisi A->B->A->...
@@ -101,7 +101,7 @@ class TestScan(unittest.TestCase):
         f = next(f for f in r["findings"] if f["check"] == "mac-flip-flop")
         self.assertEqual(f["transitions"], 7)
 
-    def test_tanpa_bergantian_tidak_flip(self):
+    def test_no_alternation_no_flip(self):
         # satu MAC saja berulang -> tidak ada flip-flop maupun duplicate
         pkts = [(1.0 + i, eth_arp(2, GW_MAC, GW, tha=HOST_MAC, tpa=HOST))
                 for i in range(6)]
@@ -119,7 +119,7 @@ class TestScan(unittest.TestCase):
         self.assertEqual(f["sender"], ATK)
         self.assertEqual(f["count"], 12)
 
-    def test_gratuitous_sedikit_tidak_flood(self):
+    def test_few_gratuitous_not_flood(self):
         pkts = [(1.0 + i * 5.0, eth_arp(2, GW_MAC, GW)) for i in range(6)]
         r = aps.scan(pcap_bytes(pkts), flood_count=10)
         self.assertNotIn("gratuitous-flood", checks(r["findings"]))
@@ -148,7 +148,7 @@ class TestScan(unittest.TestCase):
                  if f["check"] == "gateway-mac-change")
         self.assertEqual(f["ip"], GW)
 
-    def test_non_arp_dan_malformed_dicatat(self):
+    def test_non_arp_and_malformed_recorded(self):
         raw_http = _mac("ff:ff:ff:ff:ff:ff") + _mac(GW_MAC) \
             + struct.pack(">H", 0x0800) + b"\x45\x00" + b"\x00" * 30
         arp_pendek = _mac("ff:ff:ff:ff:ff:ff") + _mac(GW_MAC) \
@@ -159,11 +159,11 @@ class TestScan(unittest.TestCase):
         # frame ARP (termasuk malformed) terhitung; frame IP tidak
         self.assertEqual(r["arp_frames"], 1)
 
-    def test_fail_closed_bukan_pcap(self):
+    def test_fail_closed_not_pcap(self):
         with self.assertRaises(ValueError):
             aps.scan(b"bukan pcap sama sekali" * 4)
 
-    def test_truncated_paket_terakhir(self):
+    def test_truncated_last_packet(self):
         full = eth_arp(1, HOST_MAC, HOST, tpa=GW)
         data = pcap_bytes([(1.0, full), (2.0, full)])
         r = aps.scan(data[:-6])  # potong 6 byte paket terakhir
@@ -172,9 +172,9 @@ class TestScan(unittest.TestCase):
 
 
 class TestCLI(unittest.TestCase):
-    """Nol jaringan — CLI: exit code 0/1/2 + JSON."""
+    """Zero network — CLI: exit code 0/1/2 + JSON."""
 
-    def test_exit_1_ada_temuan_high(self):
+    def test_exit_1_on_high_finding(self):
         data = pcap_bytes([
             (1.0, eth_arp(2, GW_MAC, GW, tha=HOST_MAC, tpa=HOST)),
             (2.0, eth_arp(2, ATK, GW, tha=HOST_MAC, tpa=HOST)),
@@ -194,7 +194,7 @@ class TestCLI(unittest.TestCase):
         finally:
             Path(p).unlink()
 
-    def test_exit_0_bersih_dan_exit_2_error(self):
+    def test_exit_0_clean_and_exit_2_error(self):
         data = pcap_bytes([(1.0, eth_arp(1, HOST_MAC, HOST, tpa=GW))])
         with tempfile.NamedTemporaryFile(suffix=".pcap", delete=False) as fh:
             fh.write(data)

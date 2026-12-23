@@ -1,4 +1,4 @@
-"""Nol jaringan — test ct_baseline_diff (mesin diff baseline CT)."""
+"""Zero network — test ct_baseline_diff (mesin diff baseline CT)."""
 from __future__ import annotations
 
 import json
@@ -178,7 +178,7 @@ class TestDiffRules(unittest.TestCase):
         base = [cbd.normalize_record(rec("a.com"))]
         cur = [cbd.normalize_record(rec("b.com", serial="0117"))]
         res = cbd.diff_ct(base, cur, domains=set(), allowlist=None, now=NOW)
-        self.assertIn("new-subdomain (tanpa domain terpantau)",
+        self.assertIn("new-subdomain (no monitored domain)",
                       res["meta"]["rules_skipped"])
         self.assertEqual(res["findings"], [])
 
@@ -206,7 +206,7 @@ class TestCli(unittest.TestCase):
                            str(Path(tmp) / "tidakada.json")])
             self.assertEqual(rc, 2)
             bad = Path(tmp) / "bad.json"
-            bad.write_text("{bukan json", encoding="utf-8")
+            bad.write_text("{not json", encoding="utf-8")
             rc = cbd.main(["--baseline", base, "--current", str(bad)])
             self.assertEqual(rc, 2)
             empty = Path(tmp) / "empty.json"

@@ -1,18 +1,18 @@
-"""[SAFETY: read-only] wordpress-rest-surface — WordPress REST surface
-(/wp-json, ?rest_route=) pasif — 0 request dari evidence.
+"""[SAFETY: read-only] wordpress-rest-surface: passive WordPress REST surface
+(/wp-json, ?rest_route=), 0 requests, from evidence.
 
-Flag opt-in --verify (+1 GET ke REST root; URL dari evidence bila ada,
-fallback --rest-url eksplisit):
-  - 200 + JSON dgn "routes" (dict) + "namespaces" berisi "wp/v2" =
-    **L3** — index REST API WordPress asli terbaca utuh (signature
-    eksklusif WP; host = target sendiri, atribusi inheren). Bukti
-    ter-sanitasi: jumlah route + daftar namespace saja (daftar path
-    route TIDAK disimpan — zero-retention);
-  - 200 JSON bukan shape WP / 200 HTML = tidak direproduksi -> tetap
-    L1 + catatan;
-  - 401/403 = endpoint terlindungi di edge -> tetap L1 + catatan
-    (lead dari evidence tetap sah);
-  - gagal jaringan = tetap L1 (fail-closed).
+Opt-in --verify flag (+1 GET to the REST root; the URL from the evidence when
+present, fallback an explicit --rest-url):
+  - 200 + JSON with "routes" (dict) + "namespaces" containing "wp/v2" =
+    **L3**: the real WordPress REST API index is read in full (a signature
+    exclusive to WP; the host = the target itself, attribution is inherent).
+    Sanitised evidence: route count + the namespace list only (the route
+    path list is NOT kept: zero-retention);
+  - 200 JSON without the WP shape / 200 HTML = not reproduced -> stays
+    L1 + a note;
+  - 401/403 = the endpoint is protected at the edge -> stays L1 + a note
+    (the lead from the evidence stays valid);
+  - network failure = stays L1 (fail-closed).
 """
 from __future__ import annotations
 import argparse, json, sys, re, urllib.error, urllib.request
@@ -24,7 +24,7 @@ from ua import user_agent  # noqa: E402
 UA = user_agent()
 
 PAT = re.compile(r"""wp-json|\?rest_route=""", re.I | re.S)
-# URL wp-json absolut dari evidence (link/og:shortlink dsb.)
+# Absolute wp-json URL from the evidence (link/og:shortlink etc.)
 _WPJSON_URL = re.compile(r"https?://[^\s'\"<>]+/wp-json/?", re.I)
 
 
@@ -36,11 +36,11 @@ def wpjson_url_from_evidence(html: str) -> str | None:
 
 
 def strict_wpjson(body: str) -> dict | None:
-    """Signature eksklusif index REST WP: "routes" dict (kunci berawalan
-    "/") + "namespaces" list. wp/v2 TIDAK diwajibkan — plugin keamanan
-    bisa memfilter namespace itu sementara index tetap nyata (kasus
-    nyata: wp/v2 difilter, oembed/jetpack tampil). Return ringkasan
-    ter-sanitasi atau None."""
+    """The exclusive WP REST index signature: a "routes" dict (keys start
+    with "/") + a "namespaces" list. wp/v2 is NOT required: a security plugin
+    can filter that namespace while the index is still real (a real
+    case: wp/v2 filtered, oembed/jetpack shown). Returns a sanitised
+    summary or None."""
     try:
         doc = json.loads(body)
     except Exception:
@@ -54,7 +54,7 @@ def strict_wpjson(body: str) -> dict | None:
     if not routes or not ns:
         return None
     if not all(str(k).startswith("/") for k in list(routes)[:5]):
-        return None  # kunci route selalu path-prefix (bentuk WP)
+        return None  # route keys are always path prefixes (the WP shape)
     return {"n_routes": len(routes),
             "namespaces": [str(x) for x in ns][:12],
             "wp_v2_open": "wp/v2" in ns}
@@ -64,9 +64,9 @@ def _fetch(url: str, timeout: float = 15.0) -> dict:
     req = urllib.request.Request(url, headers={"User-Agent": UA})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
-            # index WP dgn banyak plugin bisa >256 KB (kasus nyata:
-            # jetpack/rttpg memperluas routes) — batas baca 1 MB
-            # (bounded); lebih besar = JSON terpotong = fail-closed
+            # a WP index with many plugins can be >256 KB (a real case:
+            # jetpack/rttpg widen the routes): a 1 MB read cap
+            # (bounded); larger = truncated JSON = fail-closed
             return {"status": r.status,
                     "body": r.read(1_000_000).decode("utf-8", "replace")}
     except urllib.error.HTTPError as e:
@@ -87,20 +87,20 @@ def audit(url, html):
     if m:
         sample = str(m[:3])[:300]
         desc = (f"WordPress REST surface (/wp-json, ?rest_route=) "
-                f"pasif — 0 request: {sample} — (lead, 0 request).")
+                f"passive, 0 request: {sample} (lead, 0 request).")
         if rest_url:
-            desc += (f" URL REST root terbaca dari evidence ({rest_url}) "
-                     "— jalur --verify tersedia utk naik L3.")
-        rows.append(make_finding(tool="wordpress-rest-surface", title=f"WordPress REST surface found on {url}", severity="low", description=desc, recommendation="Periksa konfigurasi.", cwe=None, target_url=url, response=sample, evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=1, extra={"category":"MISC","safety_class":"read-only","rest_url": rest_url}))
+            desc += (f" REST root URL read from the evidence ({rest_url}): "
+                     "the --verify path is available to reach L3.")
+        rows.append(make_finding(tool="wordpress-rest-surface", title=f"WordPress REST surface found on {url}", severity="low", description=desc, recommendation="Review the configuration.", cwe=None, target_url=url, response=sample, evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=1, extra={"category":"MISC","safety_class":"read-only","rest_url": rest_url}))
     else:
-        rows.append(make_finding(tool="wordpress-rest-surface", title=f"No WordPress REST surface on {url}", severity="info", description=f"Tidak ada wordpress rest surface (/wp-json, ?rest_route=) pasif — 0 request di HTML evidence — AMAN observation (0 request).", target_url=url, response=f"len={len(html) if html else 0}", evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=0, extra={"category":"AMAN","safety_class":"read-only"}))
+        rows.append(make_finding(tool="wordpress-rest-surface", title=f"No WordPress REST surface on {url}", severity="info", description=f"No passive WordPress REST surface (/wp-json, ?rest_route=) in the HTML evidence: CLEAR observation (0 request).", target_url=url, response=f"len={len(html) if html else 0}", evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=0, extra={"category":"CLEAR","safety_class":"read-only"}))
     return rows, {"url":url, "requests":0, "matched":bool(m),
                   "rest_url": rest_url}
 
 
 def apply_verify(rows, meta, verify_url: str, res: dict):
-    """Naikkan lead L1 -> L3 bila GET ulang membaca index REST WP asli
-    (signature eksklusif). Gagal/terlindungi = tetap L1 + catatan."""
+    """Raise the L1 lead -> L3 when a re-GET reads the real WP REST index
+    (exclusive signature). Failure/protected = stays L1 + a note."""
     lead = next((r for r in rows if r.get("verdict") == 1), None)
     meta["verify"] = {"url": verify_url, "status": res.get("status"),
                       "outcome": None}
@@ -110,8 +110,8 @@ def apply_verify(rows, meta, verify_url: str, res: dict):
     if res.get("status") is None:
         meta["verify"]["outcome"] = "error"
         lead["description"] = (str(lead["description"])
-                               + f" Verifikasi gagal jaringan "
-                                 f"({res.get('error')}) — tetap lead "
+                               + f" Verification failed at the network level "
+                                 f"({res.get('error')}): stays a lead "
                                  "(fail-closed).")
         return rows, meta
     info = strict_wpjson(res.get("body", "") or "")
@@ -124,8 +124,8 @@ def apply_verify(rows, meta, verify_url: str, res: dict):
         lead["verdict"] = 3
         from findings import verdict_tag as _vt
         lead["verdict_tag"] = _vt(3)
-        lead["reportable"] = True  # kontrak: L3 => reportable
-        lead["request"] = f"GET {verify_url} (verifikasi REST root)"
+        lead["reportable"] = True  # contract: L3 => reportable
+        lead["request"] = f"GET {verify_url} (REST root verification)"
         lead["response"] = json.dumps(
             {"status": 200, "n_routes": info["n_routes"],
              "namespaces": info["namespaces"],
@@ -134,33 +134,33 @@ def apply_verify(rows, meta, verify_url: str, res: dict):
         lead["evidence_kind"] = "request-response"
         lead["finding_class"] = "weakness"
         wp_v2_note = (
-            "namespace wp/v2 TERDAFTAR — cek enumerasi user (wp/v2/"
-            "users) utk guest, lihat wp-posture."
+            "the wp/v2 namespace is REGISTERED: check user enumeration (wp/v2/"
+            "users) for guests, see wp-posture."
             if wp_v2 else
-            "namespace wp/v2 TIDAK terdaftar (difilter plugin keamanan/"
-            "konfigurasi) — enumerasi user via REST kemungkinan diblokir "
-            "di sisi ini (postur, bukan jaminan).")
+            "the wp/v2 namespace is NOT registered (filtered by a security plugin/"
+            "configuration): user enumeration via REST is likely blocked "
+            "on this side (posture, not a guarantee).")
         lead["description"] = (
-            "Index REST API WordPress TERBACA utuh via GET ulang "
+            "The WordPress REST API index is READ in full via a re-GET "
             f"({info['n_routes']} route, namespaces: "
-            f"{', '.join(info['namespaces'])}) — signature eksklusif WP, "
-            f"deterministik. {wp_v2_note} Daftar path route TIDAK "
-            "disimpan di bukti (zero-retention).")
+            f"{', '.join(info['namespaces'])}): a signature exclusive to WP, "
+            f"deterministic. {wp_v2_note} The route path list is NOT "
+            "kept in the evidence (zero-retention).")
         lead["extra"] = {**(lead.get("extra") or {}), "verify": True}
         return rows, meta
     if res.get("status") in (401, 403):
         meta["verify"]["outcome"] = "protected"
         lead["description"] = (str(lead["description"])
-                               + f" GET ulang -> {res.get('status')} "
-                                 "(REST root terlindungi di lapis "
-                                 "edge — referensi di evidence tetap "
-                                 "lead, verifikasi manual).")
+                               + f" re-GET -> {res.get('status')} "
+                                 "(the REST root is protected at the edge "
+                                 "layer: the reference in the evidence stays a "
+                                 "lead, verify manually).")
         return rows, meta
     meta["verify"]["outcome"] = "not-reproduced"
     lead["description"] = (str(lead["description"])
-                           + f" GET ulang -> HTTP {res.get('status')}, "
-                             "bukan index REST WP — tidak direproduksi; "
-                             "verifikasi manual (fail-closed).")
+                           + f" re-GET -> HTTP {res.get('status')}, "
+                             "not a WP REST index: not reproduced; "
+                             "verify manually (fail-closed).")
     return rows, meta
 
 
@@ -170,9 +170,9 @@ def main():
     ap.add_argument("--from-raw", required=True, help="path HTML evidence (0 request)")
     ap.add_argument("--out", default="wordpress_rest_surface_findings.json")
     ap.add_argument("--verify", action="store_true",
-                    help="opt-in: 1 GET ke REST root utk bukti L3")
+                    help="opt-in: 1 GET to the REST root for L3 evidence")
     ap.add_argument("--rest-url", default=None,
-                    help="URL REST root eksplisit (default: dari evidence)")
+                    help="explicit REST root URL (default: from the evidence)")
     args=ap.parse_args()
     html=Path(args.from_raw).read_text(encoding="utf-8-sig", errors="replace") if Path(args.from_raw).exists() else ""
     rows,meta=audit(args.url, html)
@@ -181,14 +181,14 @@ def main():
         if raw and any(r.get("verdict") == 1 for r in rows):
             rows, meta = apply_verify(rows, meta, raw, _fetch(raw))
         else:
-            # tidak ada lead / tidak ada URL — NOL request (bounded)
+            # no lead / no URL: ZERO requests (bounded)
             meta["verify"] = {"url": raw, "outcome": "no-lead",
                               "status": None, "requests": 0}
     meta["safety_class"]="read-only"
     write_findings(args.out, rows, meta)
-    aman=sum(1 for r in rows if r.get("category")=="AMAN")
+    clear = sum(1 for r in rows if r.get("category") in ("CLEAR", "AMAN"))
     vinfo = meta.get("verify") or {}
-    print(f"wordpress-rest-surface: {len(rows)} temuan ({aman} AMAN) "
+    print(f"wordpress-rest-surface: {len(rows)} findings ({clear} CLEAR) "
           f"(0 request{' +1 verify: ' + str(vinfo.get('outcome')) if vinfo else ''}) -> {args.out}")
     return 0
 if __name__=="__main__":

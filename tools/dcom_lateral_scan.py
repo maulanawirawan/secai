@@ -1,47 +1,47 @@
-r"""[SAFETY: read-only] dcom_lateral_scan — triase OFFLINE log Sysmon (XML,
-EID 1 ProcessCreate + EID 3 NetworkConnect) utk indikasi lateral
-movement via DCOM (T1021.003): instansiasi remote MMC20.Application /
-ShellBrowserWindow / ShellWindows yang mengeksekusi proses tanpa
-menjatuhkan file. TANPA jaringan.
+r"""[SAFETY: read-only] dcom_lateral_scan — OFFLINE triage of Sysmon logs (XML,
+EID 1 ProcessCreate + EID 3 NetworkConnect) for signs of lateral
+movement via DCOM (T1021.003): remote instantiation of MMC20.Application /
+ShellBrowserWindow / ShellWindows that executes processes without
+dropping files. NO network.
 
-Input -> mekanisme -> output:
-  - Input : file XML ekspor Sysmon (Event Viewer "Export XML" atau
-            wevtutil /x), atau --dir beberapa file.
-  - Mekanisme: parse event -> cek per event + korelasi per host
-            (proses DCOM teramati + koneksi RPC-nya di file sama
-            = rantai, bukan dua sinyal lepas).
-  - Output: temuan {check, severity, eid, host?, message} + stats +
-            notes telemetri (EID absen dicatat; tanpa telemetri EID 1
-            'tidak ada temuan' TIDAK berarti bersih).
+Input -> mechanism -> output:
+  - Input : a Sysmon XML export file (Event Viewer "Export XML" or
+            wevtutil /x), or --dir with several files.
+  - Mechanism: parse events -> per-event checks + per-host correlation
+            (an observed DCOM process + its RPC connection in the same file
+            = a chain, not two separate signals).
+  - Output: findings {check, severity, eid, host?, message} + stats +
+            telemetry notes (missing EIDs recorded; without EID 1 telemetry
+            'no findings' does NOT mean clean).
 
-Cek:
-  dcom-mmc-child      (high)  : EID 1 mmc.exe beranak dari svchost
-                                (DcomLaunch) — instansiasi remote
+Checks:
+  dcom-mmc-child      (high)  : EID 1 mmc.exe spawned by svchost
+                                (DcomLaunch) — remote instantiation of
                                 MMC20.Application.
-  dcom-dllhost-child  (high)  : EID 1 cmd/powershell beranak dari
-                                dllhost.exe — eksekusi via COM surrogate.
-  dcom-explorer-shell (medium) : EID 1 cmd/powershell beranak dari
+  dcom-dllhost-child  (high)  : EID 1 cmd/powershell spawned by
+                                dllhost.exe — execution via a COM surrogate.
+  dcom-explorer-shell (medium) : EID 1 cmd/powershell spawned by
                                 explorer.exe (ShellWindows/
-                                ShellBrowserWindow) — WAJAR juga bila
-                                user membuka terminal; filter dgn
+                                ShellBrowserWindow) — ALSO normal when
+                                a user opens a terminal; filter with
                                 --allow-explorer-child.
-  dcom-rpc-egress     (medium) : EID 3 dari mmc.exe/dllhost.exe ke
-                                port 135 / RPC dinamis (>49151).
-  dcom-lateral-chain  (high)  : korelasi dlm file: proses DCOM
-                                beranak di host X DAN koneksi RPC
-                                dari proses sama di host X — dua
-                                sinyal berangkai (confidence naik).
+  dcom-rpc-egress     (medium) : EID 3 from mmc.exe/dllhost.exe to
+                                port 135 / dynamic RPC (>49151).
+  dcom-lateral-chain  (high)  : in-file correlation: a DCOM process
+                                spawned on host X AND an RPC connection
+                                from the same process on host X — two
+                                chained signals (higher confidence).
 
 Fail-closed:
-  - XML tidak valid / nol event Sysmon ter-parse -> exit 2.
-  - EID 1/3 absen dari bukti dicatat di notes (coverage tidak
-    disimpulkan dari kegelapan).
-  - dcom-explorer-shell selalu menyertakan catatan "bisa sah" — medium
-    bukan confirmed compromise.
+  - invalid XML / zero parsed Sysmon events -> exit 2.
+  - Missing EID 1/3 in the evidence is recorded in notes (coverage is not
+    inferred from darkness).
+  - dcom-explorer-shell always includes a "can be legitimate" note — medium,
+    not a confirmed compromise.
 
-Exit: 0 bersih; 1 ada temuan >= --fail-on (default high); 2 error input.
+Exit: 0 clean; 1 findings >= --fail-on (default high); 2 input error.
 
-Pemakaian:
+Usage:
   python tools/dcom_lateral_scan.py --log sysmon.xml
   python tools/dcom_lateral_scan.py --dir exports/ --fail-on medium
   python tools/dcom_lateral_scan.py --log s.xml \
@@ -77,11 +77,11 @@ def _basename(path: str) -> str:
 
 
 def parse_events(path: Path) -> "list[dict]":
-    """Parse XML ekspor Sysmon -> event EID 1/3 yang diawasi."""
+    """Parse a Sysmon XML export -> watched EID 1/3 events."""
     try:
         tree = ET.parse(path)
     except ET.ParseError as exc:
-        raise ValueError(f"XML tidak valid: {path}: {exc}") from exc
+        raise ValueError(f"invalid XML: {path}: {exc}") from exc
     root = tree.getroot()
     events: "list[dict]" = []
     for ev in root.iter():
@@ -136,9 +136,9 @@ def scan(events: "list[dict]",
                     "check": "dcom-mmc-child", "severity": "high",
                     "eid": 1, "host": host,
                     "message": (
-                        "mmc.exe beranak dari svchost (DcomLaunch) — "
-                        "instansiasi remote MMC20.Application "
-                        "(T1021.003); verifikasi perintah shell-nya di "
+                        "mmc.exe spawned by svchost (DcomLaunch) — "
+                        "remote instantiation of MMC20.Application "
+                        "(T1021.003); verify its shell command in "
                         "CommandLine."),
                 })
             if parent == "dllhost.exe" and image in SHELLS:
@@ -146,8 +146,8 @@ def scan(events: "list[dict]",
                     "check": "dcom-dllhost-child", "severity": "high",
                     "eid": 1, "host": host,
                     "message": (
-                        f"{image} beranak dari dllhost.exe (COM "
-                        "surrogate) — eksekusi via COM tanpa file "
+                        f"{image} spawned by dllhost.exe (COM "
+                        "surrogate) — fileless execution via COM "
                         "(T1021.003)."),
                 })
             if parent == "explorer.exe" and image in SHELLS:
@@ -168,9 +168,9 @@ def scan(events: "list[dict]",
                     "check": "dcom-rpc-egress", "severity": "medium",
                     "eid": 3, "host": host,
                     "message": (
-                        f"{image} membuka koneksi ke port {dport} "
-                        "(RPC endpoint mapper / RPC dinamis) — normal "
-                        "untuk operasi COM sah; bandingkan dgn "
+                        f"{image} opens a connection to port {dport} "
+                        "(RPC endpoint mapper / dynamic RPC) — normal "
+                        "for legitimate COM operations; compare with the "
                         "baseline host."),
                 })
 
@@ -179,18 +179,18 @@ def scan(events: "list[dict]",
             "check": "dcom-explorer-shell", "severity": "medium",
             "eid": 1, "host": explorer_hits[0].split(":")[0],
             "message": (
-                "Shell beranak dari explorer.exe (ShellWindows/"
-                "ShellBrowserWindow; T1021.003 bila berasal dari "
-                "remote activation) — BISA SAH (user membuka "
-                "terminal); tinjau host: " + "; ".join(explorer_hits[:8])
-                + " — allowlist proses sah lab via "
+                "Shell spawned by explorer.exe (ShellWindows/"
+                "ShellBrowserWindow; T1021.003 when it comes from "
+                "remote activation) — CAN BE LEGITIMATE (a user opening a "
+                "terminal); review the hosts: " + "; ".join(explorer_hits[:8])
+                + " — allowlist legitimate lab processes via "
                 "--allow-explorer-child."),
         })
 
-    # Korelasi: host yang punya proses DCOM-anak DAN koneksi RPC-nya.
-    # Proses-DCOM anak ditandai oleh temuan mmc/dllhost di atas;
-    # sinyal koneksi ditandai dcom-rpc-egress. Chain bila keduanya
-    # ada di host sama.
+    # Correlation: hosts that have a DCOM child process AND its RPC connection.
+    # DCOM child processes are marked by the mmc/dllhost findings above;
+    # the connection signal is marked by dcom-rpc-egress. A chain when both
+    # exist on the same host.
     hosts_with_child = {f["host"] for f in findings
                         if f["check"] in ("dcom-mmc-child",
                                           "dcom-dllhost-child")}
@@ -201,25 +201,25 @@ def scan(events: "list[dict]",
             "check": "dcom-lateral-chain", "severity": "high",
             "eid": None, "host": host,
             "message": (
-                "Rantai teramati di host ini: proses DCOM beranak DAN "
-                "koneksi RPC dari proses serupa (dua sinyal "
-                "berangkai) — perlakukan sbg kandidat lateral "
-                "movement T1021.003 berbobot, bukan noise."),
+                "Chain observed on this host: a spawned DCOM process AND "
+                "an RPC connection from a similar process (two chained "
+                "signals) — treat it as a weighted T1021.003 lateral "
+                "movement candidate, not noise."),
         })
 
     if not n1:
-        notes.append("EID 1 (ProcessCreate) tidak ada di bukti — rantai "
-                     "proses tidak dapat dinilai dari kegelapan.")
+        notes.append("EID 1 (ProcessCreate) missing from the evidence — the process "
+                     "chain cannot be assessed from darkness.")
     if not n3:
-        notes.append("EID 3 (NetworkConnect) tidak ada di bukti — sisi "
-                     "koneksi RPC tidak dapat dinilai dari kegelapan.")
+        notes.append("EID 3 (NetworkConnect) missing from the evidence — the RPC "
+                     "connection side cannot be assessed from darkness.")
     notes.append(
-        "ranah: rantai DCOM EID 1/3. EID 8/10/25/7 + dump/WMI/UAC = "
+        "scope: the EID 1/3 DCOM chain. EID 8/10/25/7 + dump/WMI/UAC = "
         "sysmon_triage; LOLBin/schtasks EID 1/11 = lolbin_scan.")
     notes.append(
-        "instansiasi DCOM sah (RSAT, konsol admin remote) bisa memicu "
-        "dcom-mmc-child — konfirmasi via baseline & CommandLine; satu "
-        "sinyal = lead, bukan kesimpulan.")
+        "legitimate DCOM instantiation (RSAT, remote admin consoles) can trigger "
+        "dcom-mmc-child — confirm via a baseline & CommandLine; one "
+        "signal = a lead, not a conclusion.")
     return findings, notes
 
 
@@ -228,17 +228,17 @@ SEVERITY_ORDER = {"info": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Triase Sysmon XML EID 1/3 utk DCOM lateral movement "
-                    "(offline, nol jaringan).")
+        description="Sysmon XML EID 1/3 triage for DCOM lateral movement "
+                    "(offline, zero network).")
     grp = ap.add_mutually_exclusive_group(required=True)
-    grp.add_argument("--log", help="satu file XML ekspor Sysmon")
-    grp.add_argument("--dir", help="direktori file XML (rekursif)")
+    grp.add_argument("--log", help="one Sysmon XML export file")
+    grp.add_argument("--dir", help="directory of XML files (recursive)")
     ap.add_argument("--allow-explorer-child", default="",
-                    help="daftar proses sah beranak explorer.exe "
-                         "(koma, mis. cmd.exe,pwsh.exe)")
+                    help="list of legitimate processes spawned by explorer.exe "
+                         "(comma, e.g. cmd.exe,pwsh.exe)")
     ap.add_argument("--fail-on", default="high",
                     choices=["medium", "high"],
-                    help="severity minimum yang memicu exit 1 (default high)")
+                    help="minimum severity that triggers exit 1 (default high)")
     ap.add_argument("--out", default=None)
     args = ap.parse_args(argv)
 
@@ -247,7 +247,7 @@ def main(argv: "list[str] | None" = None) -> int:
              else sorted(p for p in root.rglob("*.xml") if p.is_file()))
     if not files or not root.exists():
         print(json.dumps({"schema": SCHEMA,
-                          "error": f"tidak ada file XML: {root}"}),
+                          "error": f"no XML files: {root}"}),
               file=sys.stderr)
         return 2
 
@@ -267,7 +267,7 @@ def main(argv: "list[str] | None" = None) -> int:
     if not events:
         print(json.dumps({
             "schema": SCHEMA,
-            "error": "nol event Sysmon EID 1/3 ter-parse dari bukti",
+            "error": "zero Sysmon EID 1/3 events parsed from the evidence",
         }), file=sys.stderr)
         return 2
 

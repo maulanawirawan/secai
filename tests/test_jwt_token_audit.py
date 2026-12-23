@@ -1,5 +1,5 @@
 """test_jwt_token_audit — audit OFFLINE konten token JWT utk vektor
-header & higiene exp (#0498), nol jaringan.
+header & higiene exp (#0498), zero network.
 
 Fixture = token sintetis (base64url dibangun langsung di test dgn
 formula standar base64url, independen dari dekoder tool).
@@ -194,4 +194,4 @@ def test_e2e_missing_file_exit_2(tmp_path):
 def test_e2e_no_input_exit_2():
     code, out, err = _run()
     assert code == 2
-    assert "butuh" in err
+    assert "need --tokens" in err

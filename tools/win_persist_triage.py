@@ -1,34 +1,34 @@
-r"""[SAFETY: read-only] win_persist_triage — triase OFFLINE log Windows
-(Sysmon XML EID 1/11/12/13 + Security XML 4697/4698/4699/4702) untuk
-LOKASI PERSISTENSI klasik (TA0003): Run/RunOnce keys (T1547.001),
+r"""[SAFETY: read-only] win_persist_triage — OFFLINE triage of Windows logs
+(Sysmon XML EID 1/11/12/13 + Security XML 4697/4698/4699/4702) for
+classic PERSISTENCE LOCATIONS (TA0003): Run/RunOnce keys (T1547.001),
 Winlogon helper (T1547.004), IFEO Debugger (T1546.012), AppInit_DLLs
 (T1546.010), COM InprocServer32 (T1546.015), folder Startup (T1547.001),
-scheduled task (T1053.005), service install (T1543.003). TANPA jaringan.
+scheduled task (T1053.005), service install (T1543.003). NO network.
 
-Pembagian ranah (TIDAK diduplikasi):
+Scope split (NOT duplicated):
   - WMI subscription EID 19/20/21 -> sysmon_triage (B16, #0466-#0471)
   - schtasks /create di cmdline -> lolbin_scan (B15, #0428-#0431)
   - service 7045 (System log)   -> win_auth_triage (B15)
-  - 4697 (Security log) diperiksa di sini karena berbagi file input
-    dgn 4698; 7045 tetap ranah win_auth_triage.
+  - 4697 (Security log) is checked here because it shares the input file
+    with 4698; 7045 stays in win_auth_triage's scope.
 
-Input -> mekanisme -> output:
-  - Input : file XML ekspor Windows (Sysmon dan/atau Security),
-            atau --dir berisi beberapa file.
-  - Mekanisme: dispatch per event ID -> cek path/konten deterministik.
-  - Output: temuan {check, severity, eid, host, path, message} + stats
-            + notes (EID keluarga absen dicatat — kegelapan tidak
-            dilaporkan "bersih").
+Input -> mechanism -> output:
+  - Input : a Windows XML export file (Sysmon and/or Security),
+            or --dir containing several files.
+  - Mechanism: dispatch per event ID -> deterministic path/content checks.
+  - Output: findings {check, severity, eid, host, path, message} + stats
+            + notes (missing EID families recorded — darkness is not
+            reported as "clean").
 
-Cek (verdict = LEAD; instalasi software sah kerap menulis Run key/
-InprocServer32 — pakai --allow-key/--allow-path utk allowlist lab):
+Checks (verdict = LEAD; legitimate software installs often write Run keys/
+InprocServer32 — use --allow-key/--allow-path to allowlist a lab):
   run-key-write         (high/med): EID 13 SetValue di ...\Run(Once)\
-                                   (+Policies\Explorer\Run); high bila
-                                   Details mencurigakan (encoded PS,
+                                   (+Policies\Explorer\Run); high when
+                                   Details are suspicious (encoded PS,
                                    LOLBin, Temp/AppData/ProgramData/
                                    Public/Downloads, http/UNC);
-                                   medium = penulisan teramati.
-                                   EID 12 create-key di path sama =
+                                   medium = a write observed.
+                                   EID 12 create-key on the same path =
                                    medium (T1547.001).
   winlogon-modify       (high)   : EID 12/13 TargetObject di
                                    ...\Winlogon (Shell/Userinit/
@@ -37,43 +37,43 @@ InprocServer32 — pakai --allow-key/--allow-path utk allowlist lab):
                                    SilentProcessExit di
                                    Image File Execution Options
                                    (T1546.012).
-  appinit-dll           (high)   : EID 13 penulisan AppInit_DLLs
+  appinit-dll           (high)   : EID 13 writes to AppInit_DLLs
                                    (T1546.010).
-  com-hijack            (high/med): EID 13 InprocServer32; high bila
-                                   konten mencurigakan (T1546.015).
+  com-hijack            (high/med): EID 13 InprocServer32; high when
+                                   the content is suspicious (T1546.015).
   startup-folder-file   (high/med): EID 11 file di ...Start Menu\
-                                   Programs\Startup\; high utk
-                                   ekstensi eksekusi/script
+                                   Programs\Startup\; high for
+                                   executable/script extensions
                                    (.exe/.lnk/.bat/.cmd/.vbs/.js/
                                    .ps1/.hta/.scr/.pif/.wsf) (T1547.001).
-  startup-folder-exec   (high)   : EID 1 proses yang Image/CommandLine-
-                                   nya di folder Startup.
-  task-action-suspicious(high)   : 4698/4702 TaskContent berisi
-                                   interpreter/payload mencurigakan
+  startup-folder-exec   (high)   : EID 1 processes whose Image/CommandLine
+                                   is in the Startup folder.
+  task-action-suspicious(high)   : 4698/4702 TaskContent contains
+                                   suspicious interpreter/payload
                                    (powershell/cmd/wscript/cscript/
                                    mshta/rundll32/regsvr32/msbuild/
                                    certutil, -enc, Temp/AppData/
                                    Downloads, http/https/UNC)
                                    (T1053.005).
-  task-outside-microsoft(medium) : 4698/4702 TaskName di luar
-                                   \Microsoft\ — kandidat inventaris.
-  task-trigger          (medium) : 4698 trigger logon/boot atau
-                                   interval pendek (<= 5 menit).
-  service-install-susp  (high)   : 4697 BinaryPathName mencurigakan
-                                   (pola sama dgn task-action)
-                                   (T1543.003); 4699/4700 dihitung
-                                   stats saja.
+  task-outside-microsoft(medium) : 4698/4702 TaskNames outside
+                                   \Microsoft\ — inventory candidates.
+  task-trigger          (medium) : 4698 logon/boot triggers or a
+                                   short interval (<= 5 minutes).
+  service-install-susp  (high)   : 4697 suspicious BinaryPathName
+                                   (same patterns as task-action)
+                                   (T1543.003); 4699/4700 are only counted
+                                   in stats.
 
 Fail-closed:
-  - XML tidak valid / nol event ter-parse -> exit 2.
-  - Keluarga EID wajib absen dicatat di notes (coverage tidak
-    disimpulkan dari kegelapan).
-  - TaskContent gagal di-parse XML = konten RAW di-scan regex; hasil
-    tidak ter-parse tidak pernah "lolos bersih".
+  - invalid XML / zero parsed events -> exit 2.
+  - Missing required EID families are recorded in notes (coverage is not
+    inferred from darkness).
+  - TaskContent that fails XML parsing = the RAW content is regex-scanned; unparsed
+    results never "pass as clean".
 
-Exit: 0 bersih; 1 ada temuan >= --fail-on (default high); 2 error input.
+Exit: 0 clean; 1 findings >= --fail-on (default high); 2 input error.
 
-Pemakaian:
+Usage:
   python tools/win_persist_triage.py --log sysmon.xml
   python tools/win_persist_triage.py --dir exports/ --fail-on medium
   python tools/win_persist_triage.py --log ev.xml \
@@ -145,13 +145,13 @@ SVC_PATH_RE = re.compile(
 
 
 def parse_event_file(path: Path) -> tuple[list[dict], int]:
-    """Parse satu file XML Windows -> (event tervalidasi, total <Event>).
-    Event tanpa EventID/di luar WATCHED_EIDS dilewati (dihitung)."""
+    """Parse one Windows XML file -> (validated events, total <Event>s).
+    Events without an EventID/outside WATCHED_EIDS are skipped (counted)."""
     raw = path.read_text(encoding="utf-8", errors="replace")
     try:
         root = ET.fromstring(raw)
     except ET.ParseError as exc:
-        raise ValueError(f"XML tidak valid: {path.name}: {exc}") from exc
+        raise ValueError(f"invalid XML: {path.name}: {exc}") from exc
     events: list[dict] = []
     total = 0
     for ev in root.iter():
@@ -207,18 +207,18 @@ def _check_registry(ev: dict, allow_keys: frozenset[str],
     base = dict(host=ev["host"], time=ev["time"], path=target)
     if APPINIT_RE.search(target):
         out.append(_f("appinit-dll", "high", ev["eid"], **base,
-                      message=f"Penulisan AppInit_DLLs: {target} = "
-                              f"{details or '(kosong)'} (T1546.010)"))
+                      message=f"AppInit_DLLs write: {target} = "
+                              f"{details or '(empty)'} (T1546.010)"))
         return
     if WINLOGON_RE.search(target):
         out.append(_f("winlogon-modify", "high", ev["eid"], **base,
-                      message=f"Modifikasi nilai Winlogon: {target} = "
-                              f"{details or '(kosong)'} (T1547.004)"))
+                      message=f"Winlogon value modified: {target} = "
+                              f"{details or '(empty)'} (T1547.004)"))
         return
     if IFEO_RE.search(target) and IFEO_VALUE_RE.search(target):
         out.append(_f("ifeo-hijack", "high", ev["eid"], **base,
-                      message=f"Nilai Debugger/SilentProcessExit di IFEO: "
-                              f"{target} = {details or '(kosong)'} "
+                      message=f"Debugger/SilentProcessExit value in IFEO: "
+                              f"{target} = {details or '(empty)'} "
                               "(T1546.012)"))
         return
     if RUN_KEY_RE.search(target):
@@ -228,26 +228,26 @@ def _check_registry(ev: dict, allow_keys: frozenset[str],
             out.append(_f(
                 "run-key-write", "high" if sus else "medium", ev["eid"],
                 **base,
-                message=f"Penulisan Run key: {target} = "
-                        f"{details or '(kosong)'}"
-                        + (" — konten mencurigakan (T1547.001)"
-                           if sus else " (LEAD; instalasi sah biasa "
-                                       "menulis Run key — verifikasi "
-                                       "vendor/prosesnya)")))
+                message=f"Run key write: {target} = "
+                        f"{details or '(empty)'}"
+                        + (" — suspicious content (T1547.001)"
+                           if sus else " (LEAD; legitimate installs usually "
+                                       "write Run keys — verify the "
+                                       "vendor/process)")))
         else:
             out.append(_f("run-key-write", "medium", ev["eid"], **base,
-                          message=f"Key dibuat di bawah Run: {target} "
+                          message=f"Key created under Run: {target} "
                                   "(T1547.001)"))
         return
     if COM_INPROC_RE.search(target):
         sus = bool(details) and bool(SUSPICIOUS_VALUE_RE.search(details))
         out.append(_f(
             "com-hijack", "high" if sus else "medium", ev["eid"], **base,
-            message=f"Penulisan COM InprocServer32: {target} = "
-                    f"{details or '(kosong)'}"
-                    + (" — konten mencurigakan (T1546.015)" if sus
-                       else " (LEAD; installer sah kerap menulis — "
-                            "verifikasi)")))
+            message=f"COM InprocServer32 write: {target} = "
+                    f"{details or '(empty)'}"
+                    + (" — suspicious content (T1546.015)" if sus
+                       else " (LEAD; legitimate installers often write it — "
+                            "verify)")))
 
 
 def _check_file(ev: dict, allow_paths: frozenset[str],
@@ -265,7 +265,7 @@ def _check_file(ev: dict, allow_paths: frozenset[str],
             "startup-folder-file", "high" if bad else "medium",
             ev["eid"], host=ev["host"], time=ev["time"], path=target,
             message=f"File di folder Startup: {target}"
-                    + (" — ekstensi eksekusi/script (T1547.001)" if bad
+                    + (" — executable/script extension (T1547.001)" if bad
                        else " (LEAD)")))
 
 
@@ -284,13 +284,13 @@ def _check_process(ev: dict, allow_paths: frozenset[str],
         out.append(_f(
             "startup-folder-exec", "high", ev["eid"], host=ev["host"],
             time=ev["time"], path=image,
-            message=f"Proses dieksekusi dari folder Startup: {image} "
+            message=f"Process executed from the Startup folder: {image} "
                     f"cmdline={cmdline} (T1547.001)"))
 
 
 def _task_parts(content: str) -> tuple[list[str], bool, bool, bool]:
-    """Ekstrak (perintah, ada_trigger_logon/boot, interval_pendek,
-    ter-parse) dari isi TaskContent XML."""
+    """Extract (commands, has_logon/boot_trigger, short_interval,
+    parsed) from TaskContent XML."""
     cmds: list[str] = []
     for m in TASK_CMD_RE.finditer(content or ""):
         cmds.append(re.sub(r"\s+", " ", m.group(1)).strip())
@@ -316,7 +316,7 @@ def _check_task(ev: dict, allow_paths: frozenset[str],
     content = d.get("TaskContent", "")
     subject = d.get("SubjectUserName", "")
     base = dict(host=ev["host"], time=ev["time"],
-                path=task_name or "(tanpa nama)")
+                path=task_name or "(no name)")
     allowed = _allowed(task_name + " " + content, allow_paths)
     if allowed:
         return
@@ -326,25 +326,25 @@ def _check_task(ev: dict, allow_paths: frozenset[str],
         if scan_text and TASK_SUSPICIOUS_RE.search(scan_text):
             out.append(_f(
                 "task-action-suspicious", "high", ev["eid"], **base,
-                message=f"Scheduled task {ev['eid']}: {task_name} oleh "
-                        f"{subject} menjalankan konten mencurigakan: "
+                message=f"Scheduled task {ev['eid']}: {task_name} by "
+                        f"{subject} runs suspicious content: "
                         f"{scan_text[:200]} (T1053.005)"))
         if task_name and not task_name.upper().startswith("\\MICROSOFT"):
             out.append(_f(
                 "task-outside-microsoft", "medium", ev["eid"], **base,
-                message=f"Task di luar \\Microsoft\\: {task_name} "
-                        f"({'dibuat' if ev['eid'] == 4698 else 'diubah'} "
-                        f"oleh {subject}) — kandidat inventaris "
-                        "persistence"))
+                message=f"Task outside \\Microsoft\\: {task_name} "
+                        f"({'created' if ev['eid'] == 4698 else 'changed'} "
+                        f"by {subject}) — persistence inventory "
+                        "candidate"))
         if logon_boot or short:
             trig = []
             if logon_boot:
                 trig.append("logon/boot")
             if short:
-                trig.append("interval <= 5 menit")
+                trig.append("interval <= 5 minutes")
             out.append(_f(
                 "task-trigger", "medium", ev["eid"], **base,
-                message=f"Trigger menarik pada task {task_name}: "
+                message=f"Notable trigger on task {task_name}: "
                         f"{', '.join(trig)}"))
 
 
@@ -355,7 +355,7 @@ def _check_service(ev: dict, allow_paths: frozenset[str],
     path = d.get("ImagePath", "") or d.get("BinaryPathName", "")
     subject = d.get("SubjectUserName", "")
     if ev["eid"] == 4699:
-        return  # delete service: stats saja
+        return  # delete service: stats only
     if not path:
         return
     if _allowed(path + " " + svc, allow_paths):
@@ -364,8 +364,8 @@ def _check_service(ev: dict, allow_paths: frozenset[str],
         out.append(_f(
             "service-install-suspicious", "high", ev["eid"],
             host=ev["host"], time=ev["time"], path=path,
-            message=f"Service '{svc}' oleh {subject} dgn path "
-                    f"mencurigakan: {path} (T1543.003)"))
+            message=f"Service '{svc}' by {subject} with a suspicious "
+                    f"path: {path} (T1543.003)"))
 
 
 def analyze(events: list[dict], allow_keys: frozenset[str],
@@ -382,9 +382,9 @@ def analyze(events: list[dict], allow_keys: frozenset[str],
     }
     for label, fam in families.items():
         if not (eids & fam):
-            notes.append(f"{label} tidak ada di log — sumber itu "
-                         "kemungkinan tidak menyala; ketiadaan temuan "
-                         "dari sumber tsb bukan bukti bersih "
+            notes.append(f"{label} missing from the log — that source "
+                         "is probably not enabled; the absence of findings "
+                         "from that source is not proof of clean "
                          "(fail-closed).")
     for ev in events:
         out: list[dict] = []
@@ -409,23 +409,23 @@ def _gather_files(args: argparse.Namespace) -> list[Path]:
         return sorted(
             p for p in args.dir.iterdir()
             if p.is_file() and p.suffix.lower() in {".xml", ".evtx.xml"})
-    raise ValueError("butuh --log atau --dir")
+    raise ValueError("need --log or --dir")
 
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Triase OFFLINE lokasi persistensi Windows (Run "
+        description="OFFLINE triage of Windows persistence locations (Run "
                     "keys/Winlogon/IFEO/AppInit/COM/Startup/task/"
-                    "service) — read-only, nol jaringan.")
+                    "service) — read-only, zero network.")
     ap.add_argument("--log", type=Path, help="file XML Windows")
-    ap.add_argument("--dir", type=Path, help="direktori berisi XML")
-    ap.add_argument("--out", type=Path, help="simpan laporan JSON")
+    ap.add_argument("--dir", type=Path, help="directory containing XML")
+    ap.add_argument("--out", type=Path, help="save the JSON report")
     ap.add_argument("--fail-on", choices=["low", "medium", "high"],
                     default="high")
     ap.add_argument("--allow-key", default="",
-                    help="CSV substring registry path sah (anti-FP)")
+                    help="CSV of legitimate registry path substrings (anti-FP)")
     ap.add_argument("--allow-path", default="",
-                    help="CSV substring path/proses sah (anti-FP)")
+                    help="CSV of legitimate path/process substrings (anti-FP)")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args(argv)
 
@@ -435,10 +435,10 @@ def main(argv: "list[str] | None" = None) -> int:
     total_events = 0
     for p in files:
         if not p.is_file():
-            print(f"error: file tidak ada: {p}", file=sys.stderr)
+            print(f"error: file not found: {p}", file=sys.stderr)
             return 2
         if p.stat().st_size > MAX_FILE_BYTES:
-            print(f"error: file terlalu besar (> {MAX_FILE_BYTES} B): {p}",
+            print(f"error: file too large (> {MAX_FILE_BYTES} B): {p}",
                   file=sys.stderr)
             return 2
         try:
@@ -448,8 +448,8 @@ def main(argv: "list[str] | None" = None) -> int:
         except ValueError as exc:
             print(f"error: {exc}", file=sys.stderr)
     if total_events == 0:
-        print("error: tidak ada event Windows ter-parse (XML kosong/"
-              "bukan ekspor Event Viewer?)", file=sys.stderr)
+        print("error: no Windows events parsed (empty XML/"
+              "not an Event Viewer export?)", file=sys.stderr)
         return 2
 
     allow_keys = frozenset(
@@ -470,8 +470,8 @@ def main(argv: "list[str] | None" = None) -> int:
         for f in findings:
             print(f"[{f['severity'].upper():6}] {f['check']}: "
                   f"{f['message']}")
-        print(f"-- {stats['findings']} temuan, {stats['events_total']} "
-              f"event dari {stats['files']} file")
+        print(f"-- {stats['findings']} findings, {stats['events_total']} "
+              f"events from {stats['files']} files")
         for n in notes:
             print(f"note: {n}")
     return 1 if any(rank[f["severity"]] >= rank[args.fail_on]

@@ -1,4 +1,4 @@
-"""Test F23 — night-run orchestrator + drift detection. NOL jaringan:
+"""Test F23 — night-run orchestrator + drift detection. ZERO network:
 `secai scan` disimulasikan lewat mock run_cmd yang menulis
 findings.json kontrak ke --out yang diminta (pola test orchestrator).
 """

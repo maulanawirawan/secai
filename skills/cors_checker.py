@@ -1,10 +1,10 @@
-"""[SAFETY: 1-request] CORS policy checker — satu GET dengan header Origin.
+"""[SAFETY: 1-request] CORS policy checker: one GET with an Origin header.
 
-Menganalisis kebijakan CORS dari respons: apakah Origin asing direfleksikan
-(berbahaya bila kredensial ikut), wildcard, atau tidak diizinkan.
-Fail-closed: tanpa header CORS = AMAN L0 (bukan temuan).
+Analyses the CORS policy in the response: is a foreign Origin reflected
+(dangerous when credentials come along), a wildcard, or not allowed.
+Fail-closed: no CORS header = CLEAR L0 (not a finding).
 
-Pemakaian:
+Usage:
   python skills/cors_checker.py --url https://host/ --out f.json
 """
 from __future__ import annotations
@@ -25,9 +25,9 @@ PROBE_ORIGIN = "https://evil-probe.example"
 
 def probe(url: str, timeout: float = 20.0,
           origin_suffix: str | None = None) -> dict:
-    """SATU GET membawa Origin asing (khas browser lintas origin).
-    Bila origin_suffix diisi: SATU GET tambahan dengan Origin subdomain
-    di bawah suffix target (uji trust wildcard-subdomain)."""
+    """ONE GET carrying a foreign Origin (typical of a cross-origin browser).
+    When origin_suffix is set: ONE extra GET with a subdomain Origin
+    under the target suffix (tests wildcard-subdomain trust)."""
     req = urllib.request.Request(url, headers={
         "User-Agent": UA, "Origin": PROBE_ORIGIN})
     try:
@@ -81,38 +81,38 @@ def audit(url: str, result: dict,
 
     if acao is None:
         finding(f"No CORS policy on {url} (safe default)", "info",
-                "Respons tidak mengizinkan origin asing mana pun — "
-                "default aman browser berlaku.",
-                category="AMAN", verdict=0)
+                "The response allows no foreign origin: "
+                "the safe browser default applies.",
+                category="CLEAR", verdict=0)
     elif acao.strip() == "*":
         finding(f"CORS wildcard on {url} (no credentials possible)",
                 "info",
-                "Access-Control-Allow-Origin: * — semua origin boleh baca, "
-                "TAPI kredensial tidak bisa disertakan (browser melarang). "
-                "Risiko terbatas pada data publik.",
+                "Access-Control-Allow-Origin: *: every origin may read, "
+                "BUT credentials cannot be included (the browser forbids it). "
+                "The risk is limited to public data.",
                 category="MISC", verdict=0)
     elif acao.strip() == PROBE_ORIGIN:
         if acac == "true":
             finding(f"CORS reflects arbitrary origin WITH credentials on {url}",
                     "high",
-                    f"Server merefleksikan Origin asing ({PROBE_ORIGIN}) dan "
-                    "mengizinkan kredensial — situs mana pun dapat membaca "
-                    "data ter-autentikasi korban dari domain ini.",
-                    rec="Izinkan origin eksplisit (allowlist), jangan refleksi; "
-                        "kredensial hanya untuk origin terpercaya.",
+                    f"The server reflects a foreign Origin ({PROBE_ORIGIN}) and "
+                    "allows credentials: any site can read the victim's "
+                    "authenticated data from this domain.",
+                    rec="Allow explicit origins (an allowlist), do not reflect; "
+                        "credentials only for trusted origins.",
                     cwe="CWE-942", category="WEAKNESS", verdict=1)
         else:
             finding(f"CORS reflects arbitrary origin on {url} "
                     "(no credentials)", "low",
-                    f"Server merefleksikan Origin asing ({PROBE_ORIGIN}) "
-                    "tanpa kredensial — data publik bisa dibaca lintas "
-                    "origin; risiko terbatas.",
-                    rec="Gunakan allowlist origin eksplisit.",
+                    f"The server reflects a foreign Origin ({PROBE_ORIGIN}) "
+                    "without credentials: public data can be read cross-"
+                    "origin; limited risk.",
+                    rec="Use an explicit origin allowlist.",
                     cwe="CWE-942", category="MISC", verdict=1)
     else:
         finding(f"CORS allowlist on {url}: {acao}", "info",
-                "Origin asing tidak direfleksikan; kebijakan eksplisit.",
-                category="AMAN", verdict=0)
+                "A foreign Origin is not reflected; an explicit policy.",
+                category="CLEAR", verdict=0)
 
     sub_reflected = None
     if origin_suffix and result.get("status") is not None:
@@ -122,39 +122,39 @@ def audit(url: str, result: dict,
         s_acac = sh.get("access-control-allow-credentials", "").lower()
         s_origin = sub.get("origin", "")
         if s_acao.strip() == s_origin and s_origin:
-            # refleksi origin subdomain di bawah suffix = trust berbasis
-            # suffix, bukan allowlist eksplisit (CWE-942)
+            # reflecting a subdomain origin under the suffix = suffix-based
+            # trust, not an explicit allowlist (CWE-942)
             sub_reflected = True
             if s_acac == "true":
                 finding(
                     f"CORS trusts subdomain wildcard on {url} "
                     f"({s_origin} + credentials)",
                     "medium",
-                    f"Origin subdomain di bawah suffix '{origin_suffix}' "
-                    "DIREFELEKSI dan diberi kredensial — allowlist yang "
-                    "dipakai berbasis suffix, bukan origin eksplisit. "
-                    "Subdomain yang direbut/di-host di bawah suffix itu "
-                    "bisa membaca data ter-autentikasi korban.",
-                    rec="Allowlist origin eksplisit per-host, jangan "
-                        "pencocokan suffix.",
+                    f"A subdomain Origin under the suffix '{origin_suffix}' "
+                    "is REFLECTED and given credentials: the allowlist "
+                    "in use is suffix-based, not explicit origins. "
+                    "A subdomain taken over/hosted under that suffix "
+                    "can read the victim's authenticated data.",
+                    rec="Use an explicit per-host origin allowlist, not "
+                        "suffix matching.",
                     cwe="CWE-942", category="WEAKNESS", verdict=2)
             else:
                 finding(
                     f"CORS trusts subdomain wildcard on {url} "
                     "(no credentials)", "low",
-                    f"Origin subdomain '{s_origin}' direfleksikan tanpa "
-                    "kredensial — data publik bisa dibaca dari subdomain "
-                    "mana pun di bawah suffix.",
-                    rec="Allowlist origin eksplisit per-host.",
+                    f"The subdomain Origin '{s_origin}' is reflected without "
+                    "credentials: public data can be read from any "
+                    "subdomain under the suffix.",
+                    rec="Use an explicit per-host origin allowlist.",
                     cwe="CWE-942", category="MISC", verdict=1)
         elif result.get("sub", {}).get("status") is not None:
             sub_reflected = False
             finding(f"CORS subdomain suffix not trusted on {url}",
                     "info",
-                    f"Origin subdomain '{s_origin}' TIDAK direfleksikan — "
-                    "allowlist eksplisit berlaku untuk subdomain juga "
-                    "(AMAN).",
-                    category="AMAN", verdict=0)
+                    f"The subdomain Origin '{s_origin}' is NOT reflected: "
+                    "the explicit allowlist applies to subdomains too "
+                    "(CLEAR).",
+                    category="CLEAR", verdict=0)
 
     meta = {"url": url, "acao": acao, "acac": acac,
             "requests": 2 if origin_suffix else 1}
@@ -171,7 +171,7 @@ def main() -> int:
     result = probe(args.url)
     rows, meta = audit(args.url, result)
     write_findings(args.out, rows, {**meta, "safety_class": "1-request"})
-    print(f"cors-checker: {len(rows)} temuan -> {args.out}")
+    print(f"cors-checker: {len(rows)} findings -> {args.out}")
     return 0
 
 

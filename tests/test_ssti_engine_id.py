@@ -1,5 +1,5 @@
 """test_ssti_engine_id — identifikasi mesin template dari bukti probe
-SSTI offline (#0511), nol jaringan.
+SSTI offline (#0511), zero network.
 
 Fixture = bukti probe sintetis dari spesifikasi internal (polyglot
 aritmetika + pembeda mesin publik); bukan salinan kode alat sumber.
@@ -50,9 +50,9 @@ def test_jsonl_and_array_both_parse(tmp_path):
 
 def test_invalid_input_exit2(tmp_path):
     p = tmp_path / "bad.jsonl"
-    p.write_text("bukan json\n", encoding="utf-8")
+    p.write_text("not json\n", encoding="utf-8")
     rc, out, err = _run("--probes", str(p))
-    assert rc == 2 and out is None and "tidak valid" in err
+    assert rc == 2 and out is None and "invalid" in err
 
 
 def test_empty_file_exit2(tmp_path):
@@ -137,7 +137,7 @@ def test_no_engine_without_discriminator_notes_recommend(tmp_path):
     ])
     rc, out, _ = _run("--probes", str(p))
     assert out["engine"] is None
-    assert any("pembeda belum diuji" in n for n in out["notes"])
+    assert any("discriminators" in n for n in out["notes"])
     assert "{{7*'7'}}" in "".join(out["notes"])
 
 

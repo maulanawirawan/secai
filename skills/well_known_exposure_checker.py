@@ -1,20 +1,20 @@
-"""[SAFETY: bounded-requests] well-known-exposure-checker — Well-known
-exposure (/.well-known/) — MAKS 2 GET: 1 GET resource + 1 GET canary
-differensial HANYA bila resource menjawab 200 (kontrol anti-FP, pola
+"""[SAFETY: bounded-requests] well-known-exposure-checker: well-known
+exposure (/.well-known/), MAX 2 GETs: 1 GET of the resource + 1 GET canary
+differential ONLY when the resource answers 200 (anti-FP control, pattern
 F75).
 
-Canary = path sengaja-tidak-ada (`.cx-canary-wellknown-7f3a.txt`) di
-origin yang sama:
-  - canary 200 dgn body IDENTIK = host wildcard-200 TERBUKTI:
-    * resource HTML (suspicion) -> tetap tidak dapat dinilai, kini dgn
-      bukti deterministik (fail-closed jujur);
-    * resource non-HTML ("exposes resource") -> lead DITOLAK L-x
-      (status false-positive — 200 tak berarti resource ada).
-  - canary 4xx = respons resource SPESIFIK (bukan wildcard) -> lead
-    dipertahankan/diperkuat;
-  - canary gagal/beda konten = tanpa kesimpulan (perilaku lama).
-Fail-closed: 4xx resource = "No resource" (AMAN — fix bug kelas
-benchmark 2026-10-30), 5xx/gagal = tidak dapat dinilai.
+Canary = a deliberately missing path (`.cx-canary-wellknown-7f3a.txt`) on the same
+origin:
+  - canary 200 with an IDENTICAL body = a PROVEN wildcard-200 host:
+    * an HTML resource (suspicion) -> still cannot be judged, now with
+      deterministic evidence (honest fail-closed);
+    * a non-HTML resource ("exposes resource") -> the lead is REJECTED L-x
+      (status false-positive: a 200 does not mean the resource exists).
+  - canary 4xx = a SPECIFIC resource response (not a wildcard) -> the lead
+    is kept/strengthened;
+  - canary failed/different content = no conclusion (old behaviour).
+Fail-closed: 4xx resource = "No resource" (CLEAR: the 2026-10-30 benchmark
+bug class fix), 5xx/failure = cannot be judged.
 """
 from __future__ import annotations
 import argparse, json, sys, urllib.error, urllib.request
@@ -32,9 +32,9 @@ def fetch(url, timeout=20):
             body=r.read(8192).decode(errors="replace")
             return {"status":r.status, "headers":{k.lower():v for k,v in r.headers.items()}, "body":body}
     except urllib.error.HTTPError as e:
-        # 4xx = jawaban server eksplisit (resource tidak ada) — status
-        # asli agar masuk jalur "No resource" (AMAN), bukan "Fetch
-        # failed" (bug kelas benchmark 2026-10-30; fix sama dgn robots).
+        # 4xx = an explicit server answer (the resource does not exist): keep
+        # the real status so it takes the "No resource" (CLEAR) path, not "Fetch
+        # failed" (the 2026-10-30 benchmark bug class; same fix as robots).
         try:
             body=e.read(8192).decode(errors="replace")
         except Exception:
@@ -48,14 +48,14 @@ def fetch(url, timeout=20):
         return {"status":None, "headers":{}, "body":f"__error__ {type(e).__name__}: {e}"}
 
 def fetch_canary(target, timeout=20):
-    """1 GET path sengaja-tak-ada di origin yang sama (kontrol)."""
+    """1 GET of a deliberately missing path on the same origin (control)."""
     from urllib.parse import urlparse
     p = urlparse(target)
     base = f"{p.scheme or 'https'}://{p.netloc}"
     return fetch(base + CANARY_PATH, timeout=timeout)
 
 def _canary_outcome(result):
-    """Klasifikasi differensial canary vs resource — deterministik.
+    """Deterministic differential classification of canary vs resource.
     Return (outcome, note): none|wildcard-proven|specific-404|
     inconclusive|error."""
     c = result.get("canary")
@@ -64,24 +64,24 @@ def _canary_outcome(result):
     res_body = str(result.get("body", "") or "")
     cst = c.get("status")
     if cst is None:
-        return "error", " canary gagal jaringan — tanpa kesimpulan."
+        return "error", " canary failed at the network level: no conclusion."
     if 200 <= cst < 300:
         if str(c.get("body", "") or "") == res_body:
             return ("wildcard-proven",
-                    f" Canary differensial: GET {CANARY_PATH} -> 200 dgn "
-                    "body IDENTIK — host wildcard-200 TERBUKTI "
-                    "(respons 200 tidak membuktikan keberadaan resource).")
+                    f" Canary differential: GET {CANARY_PATH} -> 200 with an "
+                    "IDENTICAL body: wildcard-200 host PROVEN "
+                    "(a 200 response does not prove the resource exists).")
         return ("inconclusive",
-                f" Canary differensial: GET {CANARY_PATH} -> 200 beda "
-                "konten — inkonklusif.")
+                f" Canary differential: GET {CANARY_PATH} -> 200 with different "
+                "content: inconclusive.")
     if 400 <= cst < 500:
         return ("specific-404",
-                f" Canary differensial: GET {CANARY_PATH} -> {cst} (path "
-                "sengaja tak ada) — respons resource SPESIFIK, bukan "
+                f" Canary differential: GET {CANARY_PATH} -> {cst} (path "
+                "deliberately missing): a SPECIFIC resource response, not a "
                 "wildcard.")
     return ("inconclusive",
-            f" Canary differensial: GET {CANARY_PATH} -> {cst} — "
-            "inkonklusif.")
+            f" Canary differential: GET {CANARY_PATH} -> {cst}: "
+            "inconclusive.")
 
 def audit(target, result):
     rows=[]
@@ -93,19 +93,19 @@ def audit(target, result):
                    "path": CANARY_PATH if result.get("canary") else None}
     if st==200 and ("text/html" in ct.lower()
                     or body.lstrip()[:15].lower().startswith("<!doctype html")):
-        # zero-FP (pelajaran soft-404 microsoft /sitemap.xml): 200 bisa
-        # berupa halaman HTML dari redirect/error — bukan resource.
-        # [F75] canary menambah bukti deterministik utk baris ini.
+        # zero-FP (soft-404 lesson from microsoft /sitemap.xml): a 200 can
+        # be an HTML page from a redirect/error, not the resource.
+        # [F75] the canary adds deterministic evidence for this row.
         rows.append(make_finding(tool="well-known-exposure-checker", title=f"{target} resource not determinable (soft-404 suspicion)", severity="info",
-            description=f"GET 200 tapi konten HTML (content-type: {ct or 'tidak ada'}) — untuk resource non-HTML ini indikasi halaman error/redirect (soft-404). Tidak diklaim (fail-closed); verifikasi manual bila perlu.{note}",
+            description=f"GET 200 but HTML content (content-type: {ct or 'none'}): for this non-HTML resource that indicates an error/redirect page (soft-404). Not claimed (fail-closed); verify manually if needed.{note}",
             target_url=target, response=body[:300], evidence_kind="request-response", finding_class="posture", confidence=1.0, status="unconfirmed", verdict=1, extra={"category":"MISC","safety_class":"bounded-requests","canary": canary_meta}))
     elif st==200:
         if outcome == "wildcard-proven":
-            # [F75] FP-ELIMINATED: path sengaja-tak-ada membalas body
-            # identik -> klaim "resource ada" TERBUKTI salah (disiplin
-            # L-x, pola reconciliation dependency F68b).
-            rows.append(make_finding(tool="well-known-exposure-checker", title=f"{target} exposes resource — DITOLAK (wildcard-200 terbukti via canary)", severity="info",
-                description=f"GET 200 non-HTML dulu dicatat sebagai lead; canary differensial GET {CANARY_PATH} -> 200 dgn body IDENTIK — host wildcard-200 TERBUKTI, klaim 'resource ada' gugur (false positive tereliminasi dgn bukti tersimpan).",
+            # [F75] FP-ELIMINATED: a deliberately missing path answered an
+            # identical body -> the "resource exists" claim PROVEN wrong (the
+            # L-x discipline, the F68b dependency reconciliation pattern).
+            rows.append(make_finding(tool="well-known-exposure-checker", title=f"{target} exposes resource: REJECTED (wildcard-200 proven via canary)", severity="info",
+                description=f"A non-HTML GET 200 was first recorded as a lead; the canary differential GET {CANARY_PATH} -> 200 with an IDENTICAL body: wildcard-200 host PROVEN, the 'resource exists' claim falls (false positive eliminated with stored evidence).",
                 target_url=target,
                 response=json.dumps({"resource_status": 200,
                                      "canary_path": CANARY_PATH,
@@ -114,11 +114,11 @@ def audit(target, result):
                                     separators=(",", ":"))[:300],
                 evidence_kind="request-response", finding_class="posture", confidence=1.0, status="false-positive", verdict=-1, extra={"category":"FP-ELIMINATED","safety_class":"bounded-requests","canary": canary_meta}))
         else:
-            rows.append(make_finding(tool="well-known-exposure-checker", title=f"{target} exposes resource — 1 GET observed", severity="low", description=f"GET 200 — resource ada (lead, SURFACE). Body preview: {result.get('body','')[:200]}{note or ' Canary tidak dijalankan.'}", cwe=None, target_url=target, response=result.get("body","")[:300], evidence_kind="request-response", finding_class="posture", confidence=1.0, status="confirmed", verdict=1, extra={"category":"MISC","safety_class":"bounded-requests","canary": canary_meta}))
+            rows.append(make_finding(tool="well-known-exposure-checker", title=f"{target} exposes resource: 1 GET observed", severity="low", description=f"GET 200: the resource exists (lead, SURFACE). Body preview: {result.get('body','')[:200]}{note or ' Canary not run.'}", cwe=None, target_url=target, response=result.get("body","")[:300], evidence_kind="request-response", finding_class="posture", confidence=1.0, status="confirmed", verdict=1, extra={"category":"MISC","safety_class":"bounded-requests","canary": canary_meta}))
     elif st is None:
         rows.append(make_finding(tool="well-known-exposure-checker", title=f"Fetch failed for {target} (well-known-exposure-checker)", severity="info", description=result.get("body","")[:300], target_url=target, evidence_kind="request-response", finding_class="posture", confidence=1.0, status="unconfirmed", verdict=1, extra={"category":"MISC","safety_class":"bounded-requests"}))
     else:
-        rows.append(make_finding(tool="well-known-exposure-checker", title=f"No resource on {target} (well-known-exposure-checker): {st}", severity="info", description=f"GET {st} — tidak terekspos (AMAN).", target_url=target, response=f"status {st}", evidence_kind="request-response", finding_class="posture", confidence=1.0, status="confirmed", verdict=0, extra={"category":"AMAN","safety_class":"bounded-requests"}))
+        rows.append(make_finding(tool="well-known-exposure-checker", title=f"No resource on {target} (well-known-exposure-checker): {st}", severity="info", description=f"GET {st}: not exposed (CLEAR).", target_url=target, response=f"status {st}", evidence_kind="request-response", finding_class="posture", confidence=1.0, status="confirmed", verdict=0, extra={"category":"CLEAR","safety_class":"bounded-requests"}))
     n_req = 1 + (1 if result.get("canary") else 0)
     return rows, {"target":target, "status":st, "canary": outcome,
                   "requests":n_req}
@@ -126,15 +126,15 @@ def audit(target, result):
 def main():
     ap=argparse.ArgumentParser(description="[SAFETY: bounded-requests] well-known-exposure-checker")
     ap.add_argument("--url", default=None, help="target URL")
-    ap.add_argument("--domain", default=None, help="domain untuk well-known (akan jadi https://domain/.well-known/security.txt)")
+    ap.add_argument("--domain", default=None, help="domain for well-known (becomes https://domain/.well-known/security.txt)")
     ap.add_argument("--target", default=None, help="alias --url")
     ap.add_argument("--no-canary", action="store_true",
-                    help="matikan canary differensial (kembali 1 GET)")
+                    help="turn off the canary differential (back to 1 GET)")
     ap.add_argument("--out", default="well_known_exposure_checker_findings.json")
     args=ap.parse_args()
     target=args.url or args.target or (f"https://{args.domain}/.well-known/security.txt" if args.domain else None)
     if not target:
-        ap.error("--url/--target atau --domain wajib")
+        ap.error("--url/--target or --domain is required")
     from urllib.parse import urlparse
     p=urlparse(target)
     if not p.scheme:
@@ -145,7 +145,7 @@ def main():
     rows,meta=audit(target, result)
     meta["safety_class"]="bounded-requests"
     write_findings(args.out, rows, meta)
-    print(f"well-known-exposure-checker: {len(rows)} temuan "
+    print(f"well-known-exposure-checker: {len(rows)} findings "
           f"(canary: {meta.get('canary')}) -> {args.out}")
     return 0
 if __name__=="__main__":

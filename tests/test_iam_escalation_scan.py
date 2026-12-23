@@ -1,4 +1,4 @@
-"""Nol jaringan — test iam_escalation_scan (analisis artefak IAM offline).
+"""Zero network — test iam_escalation_scan (analisis artefak IAM offline).
 
 Artefak 'get-account-authorization-details' sintetis dibangun di memori
 (format struktur mengikuti dokumentasi AWS publik). Tidak ada panggilan
@@ -52,14 +52,14 @@ def checks(fnds):
 
 
 class TestEvaluateDocument(unittest.TestCase):
-    """Nol jaringan — evaluasi satu policy document."""
+    """Zero network — evaluasi satu policy document."""
 
     def test_admin_wildcard(self):
         v = iam.evaluate_document({"Statement": [stmt(actions=("*",))]})
         self.assertIn("admin-wildcard", checks(v))
         self.assertEqual(v[0]["severity"], "high")
 
-    def test_deny_bukan_temuan(self):
+    def test_deny_is_not_a_finding(self):
         v = iam.evaluate_document({"Statement": [
             stmt(effect="Deny", actions=("*",))]})
         self.assertEqual(v, [])
@@ -84,7 +84,7 @@ class TestEvaluateDocument(unittest.TestCase):
             stmt(actions=("iam:PassRole",))]})
         self.assertNotIn("passrole-combo", checks(v3))
 
-    def test_credential_dan_assume(self):
+    def test_credential_and_assume(self):
         v = iam.evaluate_document({"Statement": [
             stmt(actions=("iam:CreateAccessKey",))]})
         self.assertIn("credential-forgery", checks(v))
@@ -104,7 +104,7 @@ class TestEvaluateDocument(unittest.TestCase):
                  resource=f"arn:aws:secretsmanager:us-east-1:{ACC}:secret/x")]})
         self.assertNotIn("wildcard-sensitive", checks(v2))
 
-    def test_notaction_dicatat_info(self):
+    def test_notaction_recorded_info(self):
         v = iam.evaluate_document({"Statement": [
             {"Effect": "Allow", "NotAction": "iam:DeleteUser",
              "Resource": "*"}]})
@@ -113,9 +113,9 @@ class TestEvaluateDocument(unittest.TestCase):
 
 
 class TestScan(unittest.TestCase):
-    """Nol jaringan — pipeline artefak penuh."""
+    """Zero network — pipeline artefak penuh."""
 
-    def test_artefak_berisiko(self):
+    def test_risky_artifact(self):
         art = auth(
             users=[{"UserName": "admin-asal",
                     "AttachedManagedPolicies": [attach("Administrator")],
@@ -138,7 +138,7 @@ class TestScan(unittest.TestCase):
         self.assertIn("passrole-combo", checks(r["findings"]))
         self.assertIn("trust-wildcard", checks(r["findings"]))
 
-    def test_role_tanpa_trust_baik(self):
+    def test_role_without_trust_is_good(self):
         art = auth(
             roles=[{"RoleName": "rapi",
                     "AttachedManagedPolicies": [],
@@ -154,7 +154,7 @@ class TestScan(unittest.TestCase):
         self.assertEqual(r["findings"], [])
         self.assertEqual(r["verdict"], "CLEAN_NO_KNOWN_VECTOR")
 
-    def test_policy_doc_missing_tidak_diam(self):
+    def test_policy_doc_missing_not_silent(self):
         art = auth(users=[{"UserName": "u",
                            "AttachedManagedPolicies": [
                                {"PolicyName": "Ghost",
@@ -164,7 +164,7 @@ class TestScan(unittest.TestCase):
         r = iam.scan(art)
         self.assertIn("policy-doc-missing", checks(r["findings"]))
 
-    def test_inline_policy_user_dievaluasi(self):
+    def test_inline_policy_user_evaluated(self):
         art = auth(users=[{"UserName": "u2",
                            "AttachedManagedPolicies": [],
                            "UserPolicyList": [
@@ -180,7 +180,7 @@ class TestScan(unittest.TestCase):
 
 
 class TestCLI(unittest.TestCase):
-    """Nol jaringan — CLI exit code + fail-closed."""
+    """Zero network — CLI exit code + fail-closed."""
 
     def _run(self, *extra):
         return subprocess.run(

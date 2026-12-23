@@ -1,14 +1,14 @@
-"""[AUDIT: read-only] risk_matrix_80030 — penskoran register risiko
-kualitatif ala NIST SP 800-30 Rev 1 (likelihood x impact -> level).
+"""[AUDIT: read-only] risk_matrix_80030 — scoring of a qualitative risk register
+in the style of NIST SP 800-30 Rev 1 (likelihood x impact -> level).
 
-Skala 5 level (qualitative, NIST 800-30): very_low, low, moderate,
-high, very_high. Alias diterima case-insensitive: vl/l/m/h/vh,
-medium->moderate, atau angka 1..5 (1=very_low .. 5=very_high).
-Level di luar itu DITOLAK (fail-closed) — tidak ada pemetaan senyap
-skala 0-10/0-100; konversi skala adalah keputusan operator.
+5-level scale (qualitative, NIST 800-30): very_low, low, moderate,
+high, very_high. Case-insensitive aliases accepted: vl/l/m/h/vh,
+medium->moderate, or the numbers 1..5 (1=very_low .. 5=very_high).
+Levels outside that are DENIED (fail-closed) — there is no silent mapping of
+0-10/0-100 scales; scale conversion is the operator's decision.
 
-Matriks (likelihood baris, impact kolom; VL..VH) — monotonic,
-makin tinggi salah satunya, makin tinggi risiko:
+Matrix (likelihood rows, impact columns; VL..VH) — monotonic,
+the higher either of them, the higher the risk:
 
             VL   L    M    H    VH
     VL      VL   VL   VL   L    M
@@ -17,26 +17,26 @@ makin tinggi salah satunya, makin tinggi risiko:
     H       L    M    H    VH   VH
     VH      M    H    VH   VH   VH
 
-Fitur:
-  - risiko inheren per item (likelihood x impact) + peringkat
-    (very_high dulu);
-  - opsional residual: field residual_likelihood/residual_impact ->
-    level residu + arah perubahan (unchanged/lowered/raised/worse);
-  - opsional treatment (mitigate/transfer/avoid/accept) sekadar
-    dibawa tembus ke output (tidak dinilai);
-  - ringkasan distribusi per level + daftar top-risks.
+Features:
+  - inherent risk per item (likelihood x impact) + ranking
+    (very_high first);
+  - optional residual: residual_likelihood/residual_impact fields ->
+    residual level + direction of change (unchanged/lowered/raised/worse);
+  - optional treatment (mitigate/transfer/avoid/accept) is simply
+    passed through to the output (not scored);
+  - distribution summary per level + a top-risks list.
 
 Fail-closed:
-  - source tidak ada / JSON tidak valid / bukan list  -> exit 2;
-  - likelihood/impact tak dikenal / item tanpa id / field bukan
-    string-angka -> item dicatat di "errors" TANPA level risiko dan
-    tidak pernah ikut peringkat;
-  - skala hasil matriks dicantumkan di output (keterlacakan model).
+  - missing source / invalid JSON / not a list  -> exit 2;
+  - unknown likelihood/impact / item without an id / field that is not a
+    string-number -> the item is recorded in "errors" WITHOUT a risk level and
+    never enters the ranking;
+  - the matrix scale is stated in the output (model traceability).
 
-Pemakaian:
+Usage:
   python tools/risk_matrix_80030.py --source register.json --out risks.json
   python tools/risk_matrix_80030.py --source reg.json --fail-on very_high
-Exit: 0 selesai; 1 item mencapai ambang --fail-on; 2 input error.
+Exit: 0 done; 1 an item reaches the --fail-on threshold; 2 input error.
 """
 from __future__ import annotations
 
@@ -61,7 +61,7 @@ ALIASES = {
 NUM_ALIAS = {1: "very_low", 2: "low", 3: "moderate", 4: "high",
              5: "very_high"}
 
-# baris = likelihood (VL..VH), kolom = impact (VL..VH)
+# rows = likelihood (VL..VH), columns = impact (VL..VH)
 RISK_MATRIX: tuple[tuple[str, ...], ...] = (
     ("very_low", "very_low", "very_low", "low", "moderate"),
     ("very_low", "very_low", "low", "moderate", "high"),
@@ -74,10 +74,10 @@ TREATMENTS = ("mitigate", "transfer", "avoid", "accept")
 
 
 def normalize_level(value: object) -> str:
-    """Terima nama level/alias/angka 1..5 -> nama kanonik; selain itu
-    ValueError (fail-closed, tanpa pemetaan senyap)."""
+    """Accept a level name/alias/number 1..5 -> canonical name; anything else
+    is a ValueError (fail-closed, no silent mapping)."""
     if isinstance(value, bool):
-        raise ValueError(f"level bukan skala valid: {value!r}")
+        raise ValueError(f"level is not a valid scale: {value!r}")
     if isinstance(value, int) and value in NUM_ALIAS:
         return NUM_ALIAS[value]
     if isinstance(value, float) and value.is_integer() \
@@ -88,11 +88,11 @@ def normalize_level(value: object) -> str:
         return NUM_ALIAS[int(text)]
     if text in ALIASES:
         return ALIASES[text]
-    raise ValueError(f"level bukan skala valid: {value!r}")
+    raise ValueError(f"level is not a valid scale: {value!r}")
 
 
 def risk_level(likelihood: str, impact: str) -> str:
-    """Lookup matriks 5x5; input sudah nama kanonik."""
+    """5x5 matrix lookup; inputs are already canonical names."""
     return RISK_MATRIX[LEVEL_INDEX[likelihood]][LEVEL_INDEX[impact]]
 
 
@@ -108,11 +108,11 @@ def assess(records: list[dict]) -> dict:
     errors: list[str] = []
     for idx, rec in enumerate(records):
         if not isinstance(rec, dict):
-            errors.append(f"#index-{idx}: record bukan objek")
+            errors.append(f"#index-{idx}: record is not an object")
             continue
         ref = rec.get("id")
         if not str(ref or "").strip():
-            errors.append(f"#index-{idx}: item tanpa id")
+            errors.append(f"#index-{idx}: item without an id")
             continue
         ref = str(ref)
         try:
@@ -133,7 +133,7 @@ def assess(records: list[dict]) -> dict:
         treatment = str(rec.get("treatment") or "").strip().lower()
         if treatment:
             if treatment not in TREATMENTS:
-                errors.append(f"{ref}: treatment tak dikenal: {treatment!r}")
+                errors.append(f"{ref}: unknown treatment: {treatment!r}")
                 row["treatment"] = treatment
                 row["treatment_valid"] = False
             else:
@@ -190,14 +190,14 @@ def _matrix_markdown() -> str:
 
 def _parse_args(argv: "list[str] | None" = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(
-        description="risk_matrix_80030 — penskoran register risiko "
-                    "kualitatif NIST SP 800-30 (read-only, nol jaringan, "
+        description="risk_matrix_80030 — scoring of a qualitative NIST SP 800-30 "
+                    "risk register (read-only, zero network, "
                     "fail-closed).")
     ap.add_argument("--source", required=True,
-                    help="file JSON register risiko (list item)")
+                    help="risk register JSON file (list of items)")
     ap.add_argument("--fail-on", choices=LEVELS + ("any",),
-                    help="exit 1 bila ada item pada level itu")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="exit 1 when an item is at that level")
+    ap.add_argument("--out", help="write the JSON result to a file")
     return ap.parse_args(argv)
 
 
@@ -205,20 +205,20 @@ def main(argv: "list[str] | None" = None) -> int:
     args = _parse_args(argv)
     source = Path(args.source)
     if not source.exists():
-        print(f"[risk-80030] source tidak ada: {source}", file=sys.stderr)
+        print(f"[risk-80030] source not found: {source}", file=sys.stderr)
         return 2
     try:
         raw = source.read_bytes()
         if len(raw) > MAX_FILE_BYTES:
-            raise ValueError(f"file terlalu besar (> {MAX_FILE_BYTES} byte)")
+            raise ValueError(f"file too large (> {MAX_FILE_BYTES} byte)")
         data = json.loads(raw.decode("utf-8-sig", errors="replace"))
     except (OSError, ValueError) as exc:
-        print(f"[risk-80030] gagal: {exc}", file=sys.stderr)
+        print(f"[risk-80030] failed: {exc}", file=sys.stderr)
         return 2
     if isinstance(data, dict):
         data = data.get("risks")
     if not isinstance(data, list):
-        print("[risk-80030] JSON harus list atau objek berisi 'risks'",
+        print("[risk-80030] JSON must be a list or an object containing 'risks'",
               file=sys.stderr)
         return 2
     result = assess(data)
@@ -238,12 +238,12 @@ def main(argv: "list[str] | None" = None) -> int:
     s = result["summary"]
     dist = ", ".join(f"{k}={v}" for k, v in s["by_level"].items()
                      if v or k == "very_high")
-    print(f"[risk-80030] {s['total']} item dinilai "
+    print(f"[risk-80030] {s['total']} items scored "
           f"({dist}); error={s['errors']}")
     for row in result["ranked"][:10]:
         extra = ""
         if row.get("residual_risk_level"):
-            extra = (f", residu={row['residual_risk_level']} "
+            extra = (f", residual={row['residual_risk_level']} "
                      f"({row['residual_direction']})")
         print(f"  [{row['risk_level']:10}] {row['id']}{extra}")
     if result["errors"]:

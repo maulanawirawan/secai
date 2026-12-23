@@ -1,9 +1,9 @@
 """Test F40 — detection freshness (jangan sampai jadul).
 
-NOL jaringan (manifest dummy, waktu dibekukan). Yang dikunci:
+ZERO network (manifest dummy, waktu dibekukan). Locked in:
   - komponen segar (<= TTL) + count cocok = AMAN L0;
   - stale (> TTL) = L1 dengan saran perintah refresh;
-  - komponen hilang dari manifest = lead "belum pernah di-sync";
+  - komponen hilang dari manifest = lead "has never been synced";
   - drift jumlah nyata vs manifest = lead tersendiri.
 """
 from __future__ import annotations
@@ -41,7 +41,7 @@ class FreshnessTest(unittest.TestCase):
         p0.start()
         self.addCleanup(p0.stop)
 
-    def test_all_fresh_is_aman(self):
+    def test_all_fresh_is_clear(self):
         rows, meta = df.freshness_report(
             manifest_with(**{"nuclei-templates": 2, "kev": 2, "cwe": 2,
                              "watchlist": 2, "nvd-ranges": 2}),
@@ -63,7 +63,7 @@ class FreshnessTest(unittest.TestCase):
     def test_missing_component_is_lead(self):
         m = {"components": {"nuclei-templates": {"synced_at": NOW - H}}}
         rows, meta = df.freshness_report(m, now_epoch=NOW)
-        f = [r for r in rows if "belum pernah di-sync" in r["title"]]
+        f = [r for r in rows if "has never been synced" in r["title"]]
         # komponen hilang: kev + cwe + watchlist + nvd-ranges
         self.assertEqual(len(f), 4)
         self.assertIn("kev", meta["stale"])
@@ -79,7 +79,7 @@ class FreshnessTest(unittest.TestCase):
                                  "watchlist": 1, "nvd-ranges": 1}),
                 now_epoch=NOW)
         self.assertEqual(meta["drift"], 1)
-        self.assertTrue(any("tidak cocok" in r["title"] for r in rows))
+        self.assertTrue(any("do not match" in r["title"] for r in rows))
 
     def test_custom_max_age(self):
         rows, meta = df.freshness_report(

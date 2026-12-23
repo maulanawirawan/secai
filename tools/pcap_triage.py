@@ -1,62 +1,62 @@
-r"""[SAFETY: read-only] pcap_triage — triase forensik OFFLINE file pcap
-klasik (Ethernet/RawIP/Linux-SLL): protokol, percakapan, top talker,
-kueri DNS, permintaan HTTP, kredensial cleartext (FTP/HTTP Basic), SNI
-TLS, kandidat beacon & port scan. TANPA jaringan.
+r"""[SAFETY: read-only] pcap_triage — OFFLINE forensic triage of classic pcap
+files (Ethernet/RawIP/Linux-SLL): protocols, conversations, top talkers,
+DNS queries, HTTP requests, cleartext credentials (FTP/HTTP Basic), TLS
+SNI, beacon & port scan candidates. NO network.
 
-Pembagian ranah (TIDAK diduplikasi):
+Scope split (NOT duplicated):
   - frame ARP poisoning -> arp_pcap_scan; deauth 802.11 ->
-    deauth_pcap_scan (parser pcap-nya spesifik protokol)
+    deauth_pcap_scan (their pcap parsers are protocol-specific)
   - log Zeek (conn/dns/http.log) -> zeek_beacon_scan, zeek_front_scan,
     zeek_lateral_scan
   - NetFlow -> netflow_parse
-  - di sini: pcap mentah generik IPv4/TCP/UDP.
+  - here: generic raw IPv4/TCP/UDP pcaps.
 
-Input -> mekanisme -> output:
+Input -> mechanism -> output:
   - Input : file pcap CLASSIC (magic 0xa1b2c3d4 / nano 0xa1b23c4d,
             LE/BE), linktype 1 (Ethernet), 101/12 (Raw IP), 113 (SLL).
-            Hasil capture lab/berizin. Read-only. PCAPNG TIDAK
-            didukung (ditolak eksplisit, bukan diam-diam).
-  - Mekanisme: parse tiap paket -> protokol + percakapan (pkts/bytes
-            per pasangan IP) + top talker; kueri DNS (label >= 30 char
-            / nama >= 52 -> kandidat tunneling); request HTTP (method,
-            Host, User-Agent, Authorization: Basic -> kredensial
-            cleartext dgn REDAKSI); FTP USER/PASS -> kredensial
-            cleartext dgn REDAKSI; ClientHello TLS -> SNI; beacon =
-            SYN-only interval reguler (jitter < --max-jitter) pada
-            pasangan (src,dst,dport); port scan = banyak port tujuan
-            SYN-only dari satu sumber.
+            Lab/authorised captures. Read-only. PCAPNG is NOT
+            supported (refused explicitly, not silently).
+  - Mechanism: parse each packet -> protocol + conversations (pkts/bytes
+            per IP pair) + top talkers; DNS queries (labels >= 30 chars
+            / names >= 52 -> tunneling candidates); HTTP requests (method,
+            Host, User-Agent, Authorization: Basic -> cleartext credentials
+            with REDACTION); FTP USER/PASS -> cleartext credentials
+            with REDACTION; TLS ClientHello -> SNI; beacon =
+            SYN-only regular intervals (jitter < --max-jitter) on a
+            (src,dst,dport) pair; port scan = many SYN-only destination
+            ports from one source.
   - Output: JSON {schema, stats, conversations, dns_queries, findings,
             notes}; finding = {check, severity, message, evidence}.
 
-Cek:
-  cleartext-ftp-creds    (high): USER/PASS FTP terbuka (pass diredaksi).
-  cleartext-http-basic   (high): Authorization: Basic (pass diredaksi).
-  dns-tunnel-candidate   (medium): >= --min-tunnel-queries kueri DNS
-                         berlabel panjang per (sumber, domain dasar).
-  beacon-candidate       (medium): >= --min-beacon-conns koneksi SYN
-                         interval rata >= 1s dan jitter < --max-jitter.
-  portscan-candidate     (medium): >= --min-scan-ports port tujuan
-                         SYN-only unik dari satu sumber.
-  truncated-packet       (medium): incl_len > caplen (capture rusak/
-                         snaplen) — dihitung eksplisit, tak pernah
-                         dianggap bersih.
-  http-request / dns / sni / percakapan = inventaris di output (bukan
-  temuan) — bahan baku IOC utk ioc_defang / campaign_correlate.
+Checks:
+  cleartext-ftp-creds    (high): open FTP USER/PASS (pass redacted).
+  cleartext-http-basic   (high): Authorization: Basic (pass redacted).
+  dns-tunnel-candidate   (medium): >= --min-tunnel-queries DNS queries
+                         with long labels per (source, base domain).
+  beacon-candidate       (medium): >= --min-beacon-conns SYN connections
+                         with a mean interval >= 1s and jitter < --max-jitter.
+  portscan-candidate     (medium): >= --min-scan-ports unique SYN-only
+                         destination ports from one source.
+  truncated-packet       (medium): incl_len > caplen (corrupt capture/
+                         snaplen) — counted explicitly, never
+                         treated as clean.
+  http-request / dns / sni / conversations = inventory in the output (not
+  findings) — IOC raw material for ioc_defang / campaign_correlate.
 
 Fail-closed:
-  - file tidak ada / bukan pcap (magic salah / PCAPNG) -> exit 2.
-  - nol paket ter-parse -> exit 2.
-  - record terpotong (caplen < incl_len) -> truncated-packet dihitung
-    + linktype asing dihitung stats.skipped_frames (dicatat, tak dibuang
-    diam-diam).
+  - missing file / not a pcap (wrong magic / PCAPNG) -> exit 2.
+  - zero parsed packets -> exit 2.
+  - truncated records (caplen < incl_len) -> truncated-packet counted
+    + foreign linktypes counted in stats.skipped_frames (recorded, not silently
+    dropped).
 
-Anti-FP: --allow-ip PREFIX (boleh diulang) menyaring sumber sah;
-beacon butuh >= 4 interval & rata-rata 1-3600s (ping 1x tak menyala);
-port scan butuh >= ambang port unik.
+Anti-FP: --allow-ip PREFIX (repeatable) filters legitimate sources;
+beacons need >= 4 intervals & a mean of 1-3600s (a single ping does not fire);
+port scans need >= the unique port threshold.
 
-Exit: 0 bersih; 1 ada temuan >= --fail-on (default medium); 2 error input.
+Exit: 0 clean; 1 findings >= --fail-on (default medium); 2 input error.
 
-Pemakaian:
+Usage:
   python tools/pcap_triage.py --pcap capture.pcap --out triage.json
   python tools/pcap_triage.py --pcap c.pcap --min-beacon-conns 10 \
       --allow-ip 10.0.0.0/8
@@ -99,7 +99,7 @@ def _clamp(b: bytes, off: int, n: int) -> bytes:
 
 
 def parse_dns_name(buf: bytes, off: int) -> "tuple[str, int] | None":
-    """Nama QNAME (labels, tanpa kompresi di question — cukup)."""
+    """QNAME (labels, no compression in the question — enough)."""
     labels = []
     pos = off
     while pos < len(buf):
@@ -118,7 +118,7 @@ def parse_dns_name(buf: bytes, off: int) -> "tuple[str, int] | None":
 
 
 def parse_sni(payload: bytes) -> "str | None":
-    """SNI dari ClientHello TLS; None bila tak bisa diparse."""
+    """SNI from a TLS ClientHello; None when it cannot be parsed."""
     try:
         if len(payload) < 6 or payload[0] != 0x16 or payload[1] != 0x03:
             return None
@@ -181,14 +181,14 @@ class _PcapTriage:
     # ------------------------------------------------------ frame
     def parse(self, data: bytes) -> None:
         if len(data) < 24:
-            raise ValueError("file terlalu pendek untuk header pcap")
+            raise ValueError("file too short for a pcap header")
         magic4 = data[:4]
         if magic4 == b"\x0a\x0d\x0d\x0a":
-            raise ValueError("format PCAPNG tidak didukung — konversi ke "
-                             "pcap classic dulu (fail-closed)")
+            raise ValueError("PCAPNG format is not supported — convert to "
+                             "classic pcap first (fail-closed)")
         if magic4 not in PCAP_MAGICS:
-            raise ValueError("bukan file pcap classic (magic tidak "
-                             "dikenali)")
+            raise ValueError("not a classic pcap file (magic not "
+                             "recognised)")
         endian, res = PCAP_MAGICS[magic4]
         _, _, _, _, _, _, linktype = struct.unpack(
             endian + "IHHiIII", data[:24])
@@ -201,13 +201,13 @@ class _PcapTriage:
             pos += 16
             frame = data[pos:pos + incl]
             pos += incl
-            if orig > incl:  # snaplen/capture menangkap kurang dari asli
+            if orig > incl:  # snaplen/capture caught less than the original
                 self.stats["truncated"] += 1
                 if self.stats["truncated"] == 1:
                     self.add("truncated-packet", "medium",
-                             f"record terpotong (orig_len={orig} > "
-                             f"caplen={incl}) — snaplen kecil/capture "
-                             "rusak; payload mungkin tak utuh.",
+                             f"truncated record (orig_len={orig} > "
+                             f"caplen={incl}) — small snaplen/broken "
+                             "capture; the payload may be incomplete.",
                              f"offset={pos - 16 - incl}")
             if len(frame) < incl:
                 self.stats["truncated"] += 1
@@ -302,7 +302,7 @@ class _PcapTriage:
             key = (src, dst, dport)
             self.syn_ts.setdefault(key, []).append(ts)
             self.scan_ports.setdefault(src, set()).add((dst, dport))
-        # protokol berbasis port
+        # port-based protocols
         if dport == 21 or sport == 21:
             self.ftp(src, payload)
         if dport in (80, 8080, 8000) and any(
@@ -322,14 +322,14 @@ class _PcapTriage:
         if 53 in (sport, dport):
             self.dns(src, l4[8:])
 
-    # ------------------------------------------------------ protokol
+    # ------------------------------------------------------ protocols
     def dns(self, src: str, q: bytes) -> None:
         if len(q) < 12:
             self.stats["truncated"] += 1
             return
         flags = struct.unpack(">H", q[2:4])[0]
         qdcount = struct.unpack(">H", q[4:6])[0]
-        if flags & 0x8000 or qdcount < 1:  # response / tanpa question
+        if flags & 0x8000 or qdcount < 1:  # response / no question
             return
         parsed = parse_dns_name(q, 12)
         if parsed is None:
@@ -383,10 +383,10 @@ class _PcapTriage:
             if ":" in raw:
                 user, pwd = raw.split(":", 1)
                 self.add("cleartext-http-basic", "high",
-                         f"kredensial HTTP Basic dari {src} ke "
+                         f"HTTP Basic credentials from {src} to "
                          f"{host or dst}:{port} — user '{user}', "
-                         f"password DIREDAKSI (len={len(pwd)}); kirim "
-                         "cleartext = jejak log/pcap.",
+                         f"password REDACTED (len={len(pwd)}); sending "
+                         "cleartext = a log/pcap trail.",
                          f"{src} -> {host or dst}:{port} user={user}",
                          source_ip=src)
 
@@ -397,7 +397,7 @@ class _PcapTriage:
             text = payload[:2048].decode("ascii", errors="replace")
         except Exception:
             return
-        # USER dan PASS kerap di paket terpisah — simpan USER per sumber
+        # USER and PASS are often in separate packets — keep USER per source
         for ln in text.split("\r\n"):
             t = ln.strip()
             if t.upper().startswith("USER ") and len(t) > 5:
@@ -407,17 +407,17 @@ class _PcapTriage:
                 user = self.ftp_user.get(src, "")
                 if user:
                     self.add("cleartext-ftp-creds", "high",
-                             f"kredensial FTP cleartext dari {src} — user "
-                             f"'{user}', password DIREDAKSI "
-                             f"(len={len(pwd)}); FTP tanpa TLS bocor di "
-                             "jalur.",
+                             f"cleartext FTP credentials from {src} — user "
+                             f"'{user}', password REDACTED "
+                             f"(len={len(pwd)}); FTP without TLS leaks on the "
+                             "path.",
                              f"src={src} user={user}", source_ip=src)
                     self.ftp_user.pop(src, None)
 
-    # ------------------------------------------------------ deteksi
+    # ------------------------------------------------------ detection
     def detect(self) -> None:
         a = self.args
-        # beacon: interval SYN reguler
+        # beacon: regular SYN intervals
         for (src, dst, dport), tss in sorted(self.syn_ts.items()):
             if len(tss) < max(5, a.min_beacon_conns):
                 continue
@@ -431,10 +431,10 @@ class _PcapTriage:
             jitter = sd / mean if mean > 0 else 9
             if 1.0 <= mean <= 3600.0 and jitter < a.max_jitter:
                 self.add("beacon-candidate", "medium",
-                         f"{len(tss)} koneksi SYN {src} -> {dst}:{dport} "
-                         f"interval rata {mean:.1f}s jitter "
-                         f"{jitter:.2f} — pola beacon C2; cf. "
-                         "zeek_beacon_scan utk log Zeek.",
+                         f"{len(tss)} SYN connections {src} -> {dst}:{dport} "
+                         f"mean interval {mean:.1f}s jitter "
+                         f"{jitter:.2f} — a C2 beacon pattern; cf. "
+                         "zeek_beacon_scan for Zeek logs.",
                          f"n={len(tss)} mean={mean:.2f}s "
                          f"jitter={jitter:.3f}", source_ip=src)
         # port scan
@@ -442,18 +442,18 @@ class _PcapTriage:
             if len(ports) >= a.min_scan_ports:
                 dsts = sorted({d for d, _ in ports})
                 self.add("portscan-candidate", "medium",
-                         f"{src} menyentuh {len(ports)} port tujuan unik "
-                         f"(SYN-only) pada {len(dsts)} host — pola "
-                         "pemindaian.",
+                         f"{src} touched {len(ports)} unique destination ports "
+                         f"(SYN-only) on {len(dsts)} hosts — a scanning "
+                         "pattern.",
                          f"ports={len(ports)} hosts={len(dsts)}",
                          source_ip=src)
         # dns tunnel
         for (src, base), n in sorted(self.tunnel.items()):
             if n >= a.min_tunnel_queries:
                 self.add("dns-tunnel-candidate", "medium",
-                         f"{n} kueri DNS berlabel panjang dari {src} ke "
-                         f"'{base}' — kandidat tunneling/exfil DNS "
-                         "(bandingkan baseline, cf. dns_log_triage).",
+                         f"{n} DNS queries with long labels from {src} to "
+                         f"'{base}' — DNS tunneling/exfil candidate "
+                         "(compare with a baseline, cf. dns_log_triage).",
                          f"long_queries={n} base={base}", source_ip=src)
 
     def result(self) -> dict:
@@ -500,27 +500,27 @@ class _PcapTriage:
                 key=lambda f: (-SEV_ORDER.get(f["severity"], 0),
                                f["check"], f["message"])),
             "notes": [
-                "triase STATIS pcap — capture diambil dulu di lab "
-                "(tcpdump/tshark); alat ini TIDAK mengirim paket apa pun.",
-                "HTTP hanya dicek di AWAL payload TCP port 80/8080/8000 "
-                "(tanpa reassembly stream — stream terpecah tidak "
-                "terdeteksi; keterbatasan tercatat).",
-                "PCAPNG tidak didukung (fail-closed) — konversi dulu: "
+                "STATIC pcap triage — the capture is taken first in the lab "
+                "(tcpdump/tshark); this tool does NOT send any packets.",
+                "HTTP is only checked at the START of TCP port 80/8080/8000 payloads "
+                "(no stream reassembly — split streams are not "
+                "detected; a recorded limitation).",
+                "PCAPNG is not supported (fail-closed) — convert first: "
                 "tshark -F pcap -r file.pcapng -w c.pcap.",
-                "IOC dari dns_queries/tls_sni/http.hosts siap dipipe ke "
-                "ioc_defang; ARP/deauth punya tool spesifik masing-"
-                "masing (arp_pcap_scan, deauth_pcap_scan).",
-                "kredensial diredaksi: user tampil, password hanya "
-                "panjangnya — tak ada nilai penuh di output.",
+                "IOCs from dns_queries/tls_sni/http.hosts are ready to pipe into "
+                "ioc_defang; ARP/deauth have their own specific "
+                "tools (arp_pcap_scan, deauth_pcap_scan).",
+                "credentials are redacted: the user is shown, the password only "
+                "as its length — no full values in the output.",
             ],
         }
 
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Triase pcap offline (protokol, percakapan, DNS, "
-                    "HTTP, kredensial cleartext, beacon, scan), nol "
-                    "jaringan.")
+        description="Offline pcap triage (protocols, conversations, DNS, "
+                    "HTTP, cleartext credentials, beacons, scans), zero "
+                    "network.")
     ap.add_argument("--pcap", required=True, help="file pcap classic")
     ap.add_argument("--min-beacon-conns", type=int, default=5)
     ap.add_argument("--max-jitter", type=float, default=0.15)
@@ -528,8 +528,8 @@ def main(argv: "list[str] | None" = None) -> int:
     ap.add_argument("--min-tunnel-queries", type=int, default=3)
     ap.add_argument("--allow-ip", action="append", default=[],
                     metavar="IP/PREFIX",
-                    help="abaikan temuan yang evidensinya memuat IP "
-                         "ini (bisa diulang)")
+                    help="ignore findings whose evidence contains this "
+                         "IP (repeatable)")
     ap.add_argument("--fail-on", default="medium",
                     choices=["info", "low", "medium", "high", "critical"])
     ap.add_argument("--out", default=None)
@@ -538,9 +538,9 @@ def main(argv: "list[str] | None" = None) -> int:
     p = Path(args.pcap)
     try:
         if not p.is_file():
-            raise ValueError(f"file tidak ada: {p}")
+            raise ValueError(f"file not found: {p}")
         if p.stat().st_size > MAX_FILE_BYTES:
-            raise ValueError("file terlalu besar")
+            raise ValueError("file too large")
         data = p.read_bytes()
     except ValueError as exc:
         print(json.dumps({"schema": SCHEMA, "error": str(exc)}),
@@ -557,7 +557,7 @@ def main(argv: "list[str] | None" = None) -> int:
     if t.stats["packets"] == 0:
         print(json.dumps({
             "schema": SCHEMA,
-            "error": "nol paket ter-parse (fail-closed)",
+            "error": "zero packets parsed (fail-closed)",
         }), file=sys.stderr)
         return 2
 

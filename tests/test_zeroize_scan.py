@@ -1,4 +1,4 @@
-"""Nol jaringan — test zeroize_scan (zeroization material sensitif).
+"""Zero network — test zeroize_scan (zeroization material sensitif).
 
 Kasus mengikuti spesifikasi internal: buffer kunci tanpa wipe = lead; memset
 polos tidak dihitung (DSE); approved-wipe API membersihkan; komentar/
@@ -90,30 +90,30 @@ def kinds(fs):
 
 
 class TestC(unittest.TestCase):
-    """Nol jaringan — C/C++."""
+    """Zero network — C/C++."""
 
-    def test_tanpa_wipe(self):
+    def test_without_wipe(self):
         fs = zs.scan_source(C_TANPA_WIPE, "a.c")
-        self.assertIn("secret-buffer-tanpa-wipe", kinds(fs))
+        self.assertIn("secret-buffer-no-wipe", kinds(fs))
         self.assertIn("secret-copy-memcpy", kinds(fs))  # memcpy(api_key, input,..)
         for f in fs:
             self.assertEqual(f["severity"], "medium")
 
-    def test_approved_wipe_menghapus_lead(self):
+    def test_approved_wipe_removes_lead(self):
         fs = zs.scan_source(C_DENGAN_WIPE, "b.c")
-        self.assertNotIn("secret-buffer-tanpa-wipe", kinds(fs))
+        self.assertNotIn("secret-buffer-no-wipe", kinds(fs))
 
-    def test_memset_polos_tidak_dihitung(self):
+    def test_plain_memset_not_counted(self):
         fs = zs.scan_source(C_MEMSET_POLOS, "c.c")
-        self.assertIn("secret-buffer-tanpa-wipe", kinds(fs))
+        self.assertIn("secret-buffer-no-wipe", kinds(fs))
 
-    def test_copy_memicu_tersendiri(self):
+    def test_copy_triggers_separately(self):
         fs = zs.scan_source(C_COPY, "d.c")
         self.assertIn("secret-copy-memcpy", kinds(fs))
         line = [f["line"] for f in fs if f["kind"] == "secret-copy-memcpy"][0]
         self.assertEqual(line, 5)
 
-    def test_komentar_dan_string_dilewati(self):
+    def test_comment_and_string_skipped(self):
         fs = zs.scan_source(C_BERSIH, "e.c")
         self.assertEqual(fs, [], msg=str(fs))
 
@@ -121,36 +121,36 @@ class TestC(unittest.TestCase):
         fs = zs.scan_source(C_GLOBAL, "g.c")
         self.assertIn("secret-buffer-global", kinds(fs))
 
-    def test_nama_tidak_sensitive(self):
+    def test_non_sensitive_name(self):
         src = "void f(void) { char monkey[32]; char pub_key[32]; isi(monkey, pub_key); }\n"
         fs = zs.scan_source(src, "n.c")
         self.assertEqual(fs, [], msg=str(fs))
 
-    def test_kurung_tak_seimbang(self):
+    def test_unbalanced_braces(self):
         fs = zs.scan_source("void f(void) { char api_key[8];", "x.c")
         self.assertEqual(kinds(fs), ["file-unparsed"])
         self.assertEqual(fs[0]["severity"], "high")
 
 
 class TestRust(unittest.TestCase):
-    """Nol jaringan — Rust."""
+    """Zero network — Rust."""
 
-    def test_tanpa_zeroize(self):
+    def test_without_zeroize(self):
         fs = zs.scan_source(RUST_TANPA, "a.rs")
-        self.assertIn("secret-buffer-tanpa-wipe", kinds(fs))
+        self.assertIn("secret-buffer-no-wipe", kinds(fs))
 
-    def test_zeroize_menghapus_lead(self):
+    def test_zeroize_removes_lead(self):
         fs = zs.scan_source(RUST_WIPE, "b.rs")
-        self.assertNotIn("secret-buffer-tanpa-wipe", kinds(fs))
+        self.assertNotIn("secret-buffer-no-wipe", kinds(fs))
 
-    def test_string_bukan_deklarasi(self):
+    def test_string_is_not_a_declaration(self):
         src = 'fn f() { let s = "password di string"; pakai(s); }\n'
         fs = zs.scan_source(src, "c.rs")
         self.assertEqual(fs, [], msg=str(fs))
 
 
 class TestMain(unittest.TestCase):
-    """Nol jaringan — CLI + exit codes + meta."""
+    """Zero network — CLI + exit codes + meta."""
 
     def write(self, td: Path, name: str, text: str) -> str:
         p = td / name
@@ -168,7 +168,7 @@ class TestMain(unittest.TestCase):
                 zs.main(["--source", kotor, "--fail-on", "high"]), 0)
             self.assertEqual(zs.main(["--source", str(td / "tak-ada.c")]), 2)
 
-    def test_direktori_ekstensi_difilter(self):
+    def test_directory_extension_filtered(self):
         with tempfile.TemporaryDirectory() as td:
             td = Path(td)
             self.write(td, "a.c", C_TANPA_WIPE)

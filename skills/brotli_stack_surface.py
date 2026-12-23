@@ -1,21 +1,22 @@
-"""[SAFETY: 1-request] brotli-stack-surface — stack HTTP di jalur
-kompresi Brotli (F66b; latar Black October 2026: CVE-2026-111497
-out-of-bounds write decoder Brotli di Node.js 22/24/26 — KB operator
-dan watchlist seed 'node.js' sudah ada, tetapi belum ada skill yang
-melihat jalur kompresi + stack aktif).
+"""[SAFETY: 1-request] brotli-stack-surface — the HTTP stack on the
+Brotli compression path (F66b; background, Black October 2026:
+CVE-2026-111497 out-of-bounds write in the Brotli decoder of Node.js
+22/24/26 — the operator KB and the 'node.js' watchlist seed already
+exist, but no skill looked at the compression path + active stack).
 
-SATU GET / dengan Accept-Encoding: br, gzip. Klaim:
-  - Content-Encoding memuat token utuh 'br' = Brotli aktif (L0 postur);
-  - marker stack eksplisit: X-Powered-By Express / cookie connect.sid /
-    __NEXT_DATA__ / _next/ = stack Node.js (L1 lead — watchlist token
-    node.js); Server Kestrel / X-AspNet-Version / cookie ASP.NET /
-    .AspNetCore. = stack ASP.NET (inventaris L1);
-  - versi eksplisit x.y.z di Server/X-Powered-By diteruskan sebagai
-    fakta cve-matcher bila token produk bersebelahan.
+ONE GET / with Accept-Encoding: br, gzip. Claims:
+  - Content-Encoding carrying the whole token 'br' = Brotli active
+    (L0 posture);
+  - explicit stack markers: X-Powered-By Express / connect.sid cookie /
+    __NEXT_DATA__ / _next/ = Node.js stack (L1 lead — watchlist token
+    node.js); Server Kestrel / X-AspNet-Version / ASP.NET cookie /
+    .AspNetCore. = ASP.NET stack (L1 inventory);
+  - an explicit x.y.z version in Server/X-Powered-By is passed on as a
+    cve-matcher fact when a product token sits next to it.
 
-Zero-FP: 'br' hanya dihitung sebagai token utuh di Content-Encoding;
-marker stack wajib token eksplisit (kata 'server' generik tidak
-dihitung). Tanpa marker = AMAN. Gagal jaringan = tanpa klaim AMAN.
+Zero-FP: 'br' counts only as a whole token in Content-Encoding; stack
+markers require an explicit token (the generic word 'server' does not
+count). No marker = CLEAR. Network failure = no CLEAR claim.
 """
 from __future__ import annotations
 
@@ -34,9 +35,9 @@ _RE_VER = re.compile(
     r"(?:express|node(?:\.js)?|kestrel|asp\.net(?: core)?)[ /v]*"
     r"(\d+(?:\.\d+)+)", re.I)
 _CVE_NOTE = ("Black October 2026: CVE-2026-111497 (out-of-bounds write "
-             "decoder Brotli Node.js 22/24/26, fix 22.23.4/24.22.1/"
-             "26.12.1; Node 20.x EOL tanpa patch) — KB operator + "
-             "watchlist node.js; verifikasi versi manual wajib.")
+             "in the Brotli decoder of Node.js 22/24/26, fix 22.23.4/"
+             "24.22.1/26.12.1; Node 20.x EOL without patch) — operator "
+             "KB + node.js watchlist; manual version check required.")
 
 
 def _get(base: str, path: str, headers: dict):
@@ -64,7 +65,7 @@ def _hget(headers: dict, name: str) -> str:
 
 
 def audit(url: str) -> tuple[list[dict], dict]:
-    """Murni(ish): SATU GET ber-Accept-Encoding br -> (rows, meta)."""
+    """Pure(ish): ONE GET with Accept-Encoding br -> (rows, meta)."""
     base = url.rstrip("/")
     if base and not base.startswith(("http://", "https://")):
         base = "https://" + base
@@ -95,14 +96,15 @@ def audit(url: str) -> tuple[list[dict], dict]:
     if brotli:
         rows.append(make_finding(
             tool="brotli-stack-surface",
-            title=f"Brotli aktif pada respons {base} "
+            title=f"Brotli active on the response of {base} "
                   f"(Content-Encoding: br)",
             severity="info",
-            description="Respons menyajikan token utuh 'br' di "
+            description="The response carries the whole token 'br' in "
                         f"Content-Encoding. {_CVE_NOTE}",
-            recommendation="Pastikan runtime/gateway di jalur kompresi "
-                           "bukan Node.js Brotli decoder versi rentan; "
-                           "Verifikasi versi Node (+ /metrics bila ada).",
+            recommendation="Make sure the runtime/gateway on the "
+                           "compression path is not a vulnerable Node.js "
+                           "Brotli decoder; check the Node version "
+                           "(+ /metrics if available).",
             cwe=None, target_url=base + "/",
             request="GET / (Accept-Encoding: br, gzip)",
             response=f"Content-Encoding: {ce}"[:150],
@@ -111,21 +113,21 @@ def audit(url: str) -> tuple[list[dict], dict]:
             extra={"category": "SURFACE", "safety_class":
                    "1-request", "brotli": True}))
     if "node.js" in stack:
-        ver_s = f" versi eksplisit: {versions[0]}" if versions else ""
+        ver_s = f" explicit version: {versions[0]}" if versions else ""
         rows.append(make_finding(
             tool="brotli-stack-surface",
-            title=f"Stack Node.js terdeteksi di {base}"
+            title=f"Node.js stack detected on {base}"
                   + (f" ({versions[0]})" if versions else ""),
             severity="low",
-            description="Marker stack eksplisit (Express/connect.sid/"
+            description="Explicit stack markers (Express/connect.sid/"
                         "__NEXT_DATA__/_next/)." + ver_s
                         + f" {_CVE_NOTE}",
-            recommendation="Verifikasi versi Node.js vs fix CVE-2026-"
-                           "111497 (22.23.4/24.22.1/26.12.1); Node 20.x "
-                           "EOL tidak dipatch — upgrade.",
+            recommendation="Check the Node.js version against the fix for "
+                           "CVE-2026-111497 (22.23.4/24.22.1/26.12.1); "
+                           "Node 20.x is EOL and unpatched — upgrade.",
             cwe=None, target_url=base + "/",
             request="GET / (Accept-Encoding: br, gzip)",
-            response=(f"X-Powered-By: {xb}" if xb else "marker body")[:150],
+            response=(f"X-Powered-By: {xb}" if xb else "body marker")[:150],
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=1,
             extra={"category": "SURFACE", "safety_class": "1-request",
@@ -135,11 +137,11 @@ def audit(url: str) -> tuple[list[dict], dict]:
     elif "asp.net" in stack:
         rows.append(make_finding(
             tool="brotli-stack-surface",
-            title=f"Stack ASP.NET terdeteksi di {base}",
+            title=f"ASP.NET stack detected on {base}",
             severity="info",
-            description="Marker stack eksplisit (Kestrel/ASP.NET/"
-                        "X-AspNet-Version/cookie .AspNetCore.) — "
-                        "inventaris, bukan klaim kerentanan.",
+            description="Explicit stack markers (Kestrel/ASP.NET/"
+                        "X-AspNet-Version/.AspNetCore. cookie) — "
+                        "inventory, not a vulnerability claim.",
             target_url=base + "/",
             request="GET / (Accept-Encoding: br, gzip)",
             evidence_kind="request-response", finding_class="posture",
@@ -149,28 +151,28 @@ def audit(url: str) -> tuple[list[dict], dict]:
     elif responded == 0:
         rows.append(make_finding(
             tool="brotli-stack-surface",
-            title=f"Gagal jaringan pada {base} — tanpa klaim AMAN",
+            title=f"Network failure on {base} — no CLEAR claim",
             severity="info",
-            description="GET dengan Accept-Encoding br gagal jaringan; "
-                        "kegagalan koneksi BUKAN bukti tidak-ada-marker "
-                        "(fail-closed).",
+            description="The GET with Accept-Encoding br failed at the "
+                        "network level; a connection failure is NOT "
+                        "evidence of no-marker (fail-closed).",
             target_url=base,
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN", "safety_class": "1-request",
+            extra={"category": "CLEAR", "safety_class": "1-request",
                    "network_error": True}))
     else:
         rows.append(make_finding(
             tool="brotli-stack-surface",
-            title=f"Tidak ada marker yang dicari pada {base} (1 GET)",
+            title=f"None of the searched markers on {base} (1 GET)",
             severity="info",
-            description="Tanpa Content-Encoding br dan tanpa marker "
-                        "stack eksplisit (Express/connect.sid/Kestrel/"
-                        "ASP.NET) — AMAN/inventaris.",
+            description="No Content-Encoding br and no explicit stack "
+                        "marker (Express/connect.sid/Kestrel/ASP.NET) — "
+                        "CLEAR/inventory.",
             target_url=base,
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN", "safety_class": "1-request"}))
+            extra={"category": "CLEAR", "safety_class": "1-request"}))
 
     meta = {"url": base, "requests": 1, "brotli": brotli,
             "stack": stack, "versions": versions}

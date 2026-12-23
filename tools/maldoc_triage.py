@@ -1,32 +1,32 @@
-"""[SAFETY: read-only] maldoc_triage — triase statis dokumen Office aktif.
+"""[SAFETY: read-only] maldoc_triage — static triage of active Office documents.
 
-Yang diperiksa (input -> mekanisme -> output):
+What is checked (input -> mechanism -> output):
   1. OOXML (.docx/.docm/.xlsx/.xlsm/.pptx/.pptm) via zipfile:
-     - vbaProject.bin          -> makro VBA ada (info; bukan otomatis jahat)
-     - field code DDE/DDEAUTO  -> critical (vektor tanpa makro, T1204.002)
-     - attachedTemplate + rel target eksternal -> high (remote template
+     - vbaProject.bin          -> a VBA macro exists (info; not automatically malicious)
+     - DDE/DDEAUTO field code  -> critical (macro-less vector, T1204.002)
+     - attachedTemplate + external rel target -> high (remote template
        injection, T1221)
      - OLEObject ProgID Package/embedded object -> high
-     - kontrol ActiveX         -> medium
+     - ActiveX controls        -> medium
      - externalLinks (Excel)   -> medium
-     - hyperlink/gambar rel eksternal -> info (FP rendah: dokumen web normal)
-  2. OLE legacy (.doc/.xls/.ppt, magic D0CF11E0): deteksi dangkal — nama
-     stream makro heuristik; deteksi kami dangkal => verdict TIDAK PERNAH
-     CLEAN, minimal INCONCLUSIVE (fail-closed: tidak mengklaim aman atas
-     yang tidak bisa dipastikan).
-  3. RTF: pindai teks mentah \\objdata / \\objupdate / \\objclass (Package).
+     - external hyperlink/image rels -> info (low FP: normal web documents)
+  2. Legacy OLE (.doc/.xls/.ppt, magic D0CF11E0): shallow detection — heuristic
+     macro stream names; our detection is shallow => the verdict is NEVER
+     CLEAN, at least INCONCLUSIVE (fail-closed: does not claim clear for
+     what cannot be determined).
+  3. RTF: scans raw text for \\objdata / \\objupdate / \\objclass (Package).
 
 Verdict fail-closed:
-  - CLEAN           : nol temuan >= info yang bermuatan (arsip OOXML utuh).
-  - SUSPICIOUS      : >= 1 high, ATAU >= 2 medium.
-  - MALICIOUS-LIKELY: >= 1 critical, ATAU >= 2 high.
-  - INCONCLUSIVE    : format dikenali tapi liputan deteksi dangkal (OLE
-    legacy), ATAU arsip tak bisa diurai penuh — tidak pernah jadi CLEAN.
-  - Bukan arsip dikenali / korup -> exit 2 (error), verdict tak dihasilkan.
+  - CLEAN           : zero meaningful findings >= info (intact OOXML archive).
+  - SUSPICIOUS      : >= 1 high, OR >= 2 medium.
+  - MALICIOUS-LIKELY: >= 1 critical, OR >= 2 high.
+  - INCONCLUSIVE    : recognised format but shallow detection coverage (legacy
+    OLE), OR an archive that cannot be fully parsed — never becomes CLEAN.
+  - Unrecognised / corrupt archive -> exit 2 (error), no verdict produced.
 
-Pemakaian:
-  python tools/maldoc_triage.py --doc lampiran.docm --out triage.json
-  python tools/maldoc_triage.py --doc lampiran.docm --fail-on SUSPICIOUS
+Usage:
+  python tools/maldoc_triage.py --doc attachment.docm --out triage.json
+  python tools/maldoc_triage.py --doc attachment.docm --fail-on SUSPICIOUS
 Exit: 0 verdict < fail-on; 1 verdict >= fail-on; 2 input error.
 """
 from __future__ import annotations
@@ -49,7 +49,7 @@ OOXML_EXT = {".docx", ".docm", ".xlsx", ".xlsm", ".pptx", ".pptm",
 OLE_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 RTF_MAGIC = b"{\\rtf"
 
-# nama stream CFB heuristik penyimpan makro (raw scan UTF-16LE)
+# heuristic CFB stream names that hold macros (raw UTF-16LE scan)
 OLE_MACRO_STREAMS = (
     b"V\x00B\x00A\x00",                      # VBA*
     b"_\x00V\x00B\x00A\x00",                 # _VBA_PROJECT
@@ -75,7 +75,7 @@ def _sha256(data: bytes) -> str:
 
 
 def _ev(text: str, limit: int = MAX_EVIDENCE) -> str:
-    """Potong bukti — jangan tanam konten dokumen penuh di JSON."""
+    """Truncate evidence — do not embed full document content in JSON."""
     text = re.sub(r"\s+", " ", text).strip()
     return text[:limit] + ("…" if len(text) > limit else "")
 
@@ -90,7 +90,7 @@ def _add(findings: list[dict], fid: str, severity: str, part: str,
 
 def _scan_rels(name: str, xml: bytes, findings: list[dict],
                rid_targets: dict[str, str]) -> None:
-    """Pindai satu part .rels: target eksternal non-hyperlink biasa."""
+    """Scan one .rels part: external targets other than ordinary hyperlinks."""
     text = xml.decode("utf-8", errors="replace")
     for m in REL_TARGET_RE.finditer(text):
         tag = m.group(0)
@@ -108,21 +108,21 @@ def _scan_rels(name: str, xml: bytes, findings: list[dict],
         rtype = rtype.group(1) if rtype else ""
         if "/hyperlink" in rtype:
             _add(findings, "ooxml.hyperlink-external", "info", name,
-                 f"hyperlink eksternal: {tgt}", tag)
+                 f"external hyperlink: {tgt}", tag)
         elif ("/image" in rtype or "/thumbnail" in rtype
               or "/attachedTemplate" in rtype):
-            # gambar = pola normal; attachedTemplate dinilai lewat resolusi
-            # r:id di part dokumen (hindari sinyal dobel dari rel yang sama)
+            # images = a normal pattern; attachedTemplate is assessed by resolving
+            # the r:id in the document part (avoids a double signal from the same rel)
             continue
         else:
             _add(findings, "ooxml.rel-external", "medium", name,
-                 f"relasi eksternal non-hyperlink: {tgt}", tag)
+                 f"non-hyperlink external relationship: {tgt}", tag)
 
 
 def _scan_document_part(name: str, xml: bytes,
                         findings: list[dict]) -> None:
     text = xml.decode("utf-8", errors="replace")
-    # field code DDE / DDEAUTO (T1204.002) — termasuk hasil unescape
+    # DDE / DDEAUTO field codes (T1204.002) — including unescaped results
     for m in DDE_RE.finditer(text):
         instr = (m.group(1).replace("&amp;", "&").replace("&lt;", "<")
                  .replace("&gt;", ">"))
@@ -130,7 +130,7 @@ def _scan_document_part(name: str, xml: bytes,
             sev = "critical" if "DDEAUTO" in instr.upper() else "high"
             _add(findings, "ooxml.dde-fieldcode", sev, name,
                  f"field code DDE ({sev})", instr)
-    # OLE object ter-embed
+    # embedded OLE objects
     for m in OLEOBJECT_RE.finditer(text):
         progid = m.group(1)
         sev = "high" if "package" in progid.lower() else "medium"
@@ -139,11 +139,11 @@ def _scan_document_part(name: str, xml: bytes,
     # ActiveX control
     if re.search(r"<m:oleObject|activeX", text, re.I):
         _add(findings, "ooxml.activex", "medium", name,
-             "referensi kontrol ActiveX", "")
+             "ActiveX control reference", "")
 
 
 def _triage_ooxml(data: bytes, findings: list[dict]) -> tuple[str, str]:
-    """Kembalikan (verdict, notes). Fail-closed: zip korup -> INCONCLUSIVE."""
+    """Returns (verdict, notes). Fail-closed: corrupt zip -> INCONCLUSIVE."""
     import io
     import zipfile
 
@@ -151,13 +151,13 @@ def _triage_ooxml(data: bytes, findings: list[dict]) -> tuple[str, str]:
         zf = zipfile.ZipFile(io.BytesIO(data))
         names = zf.namelist()
     except zipfile.BadZipFile:
-        return "INCONCLUSIVE", "zip korup — tidak bisa diurai penuh"
+        return "INCONCLUSIVE", "corrupt zip — cannot be fully parsed"
 
     macro_parts = [n for n in names if n.endswith("vbaProject.bin")]
     if macro_parts:
         _add(findings, "ooxml.vba-project", "info", macro_parts[0],
-             "vbaProject.bin — dokumen makro-enabled (bukan otomatis jahat; "
-             "ekstraksi VBA di luar cakupan triase ini)", "")
+             "vbaProject.bin — macro-enabled document (not automatically malicious; "
+             "VBA extraction is outside the scope of this triage)", "")
 
     rid_targets: dict[str, str] = {}
     for n in names:
@@ -165,7 +165,7 @@ def _triage_ooxml(data: bytes, findings: list[dict]) -> tuple[str, str]:
             continue
         _scan_rels(n, zf.read(n)[:MAX_PART_BYTES], findings, rid_targets)
 
-    # w:attachedTemplate menunjuk rel id — selesaikan targetnya
+    # w:attachedTemplate points to a rel id — resolve its target
     for n in [x for x in names if x.startswith("word/") and
               x.endswith(".xml")]:
         xml = zf.read(n)[:MAX_PART_BYTES]
@@ -175,17 +175,17 @@ def _triage_ooxml(data: bytes, findings: list[dict]) -> tuple[str, str]:
             tgt = rid_targets.get(m.group(1), "")
             if tgt.startswith(("http://", "https://", "ftp://", "\\\\")):
                 _add(findings, "ooxml.attached-template-remote", "high", n,
-                     f"attachedTemplate menunjuk host luar: {tgt}",
+                     f"attachedTemplate points to an external host: {tgt}",
                      m.group(0))
 
     for n in [x for x in names if "externalLink" in x and
               x.endswith(".xml")]:
         _add(findings, "ooxml.external-link", "medium", n,
-             "workbook punya externalLink (rentan digantung ke file luar)",
+             "workbook has an externalLink (can be hooked to an external file)",
              "")
 
     if not names:
-        return "INCONCLUSIVE", "arsip kosong"
+        return "INCONCLUSIVE", "empty archive"
     return _aggregate(findings, ooxml=True), ""
 
 
@@ -193,24 +193,24 @@ def _triage_ole(data: bytes, findings: list[dict]) -> tuple[str, str]:
     for stream in OLE_MACRO_STREAMS:
         if stream in data:
             _add(findings, "ole.macro-stream-indicator", "info", "(CFB)",
-                 "indikator nama stream makro VBA (heuristik UTF-16LE)", "")
+                 "VBA macro stream name indicator (UTF-16LE heuristic)", "")
             break
-    # deteksi dangkal -> tidak boleh CLEAN
-    return "INCONCLUSIVE", "OLE legacy: deteksi dangkal, verdict fail-closed"
+    # shallow detection -> must not be CLEAN
+    return "INCONCLUSIVE", "legacy OLE: shallow detection, fail-closed verdict"
 
 
 def _triage_rtf(data: bytes, findings: list[dict]) -> tuple[str, str]:
     text = data.decode("latin-1", errors="replace")
     if r"\\objdata" in text or "\\objdata" in text:
         _add(findings, "rtf.objdata", "high", "(RTF)",
-             "objdata ter-embed — vektor exploit/drop maldoc umum", "")
+             "embedded objdata — a common maldoc exploit/drop vector", "")
     if "\\objupdate" in text:
         _add(findings, "rtf.objupdate", "medium", "(RTF)",
-             "objupdate — paksa auto-update OLE object", "")
+             "objupdate — forces OLE object auto-update", "")
     m = re.search(r"\\objclass\s+([A-Za-z0-9._\\]+)", text)
     if m and "package" in m.group(1).lower():
         _add(findings, "rtf.objclass-package", "high", "(RTF)",
-             "objclass Package — embed berkas eksekusi", m.group(0))
+             "objclass Package — embeds an executable file", m.group(0))
     return _aggregate(findings, ooxml=True), ""
 
 
@@ -240,7 +240,7 @@ def triage(path: Path) -> dict:
     elif data[:5] == RTF_MAGIC:
         verdict, notes = _triage_rtf(data, findings)
     else:
-        raise ValueError("format tidak dikenali (bukan ZIP/OLE/RTF)")
+        raise ValueError("unrecognised format (not ZIP/OLE/RTF)")
     if notes:
         findings.append({"id": "limits", "severity": "info", "part": "-",
                          "detail": notes, "evidence": ""})
@@ -257,17 +257,17 @@ def triage(path: Path) -> dict:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Triase statis dokumen Office aktif (read-only, "
-                    "NOL jaringan, NOL eksekusi dokumen)")
-    ap.add_argument("--doc", required=True, help="path dokumen Office/RTF")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+        description="Static triage of active Office documents (read-only, "
+                    "ZERO network, ZERO document execution)")
+    ap.add_argument("--doc", required=True, help="path to the Office/RTF document")
+    ap.add_argument("--out", help="write the JSON result to a file")
     ap.add_argument("--fail-on", choices=VERDICTS, default="MALICIOUS-LIKELY",
-                    help="gate exit 1 bila verdict >= pilihan ini")
+                    help="gate exit 1 when verdict >= this choice")
     args = ap.parse_args(argv)
 
     path = Path(args.doc)
     if not path.is_file():
-        print(f"ERROR: file tidak ada: {path}", file=sys.stderr)
+        print(f"ERROR: file not found: {path}", file=sys.stderr)
         return 2
     try:
         result = triage(path)

@@ -1,5 +1,5 @@
 """[SAFETY: read-only] port-banner-consistency-checker — Port banner consistency — 0 request
-Nol request — hanya baca evidence headers JSON sibling (.headers).
+Zero requests — only reads the sibling JSON header evidence (.headers).
 """
 from __future__ import annotations
 import argparse, json, sys, re
@@ -11,7 +11,7 @@ def _load_headers(from_raw, headers_file):
     if headers_file:
         p = Path(headers_file)
         if not p.exists():
-            print(f"WARN: headers-file {p} tidak ditemukan", file=sys.stderr)
+            print(f"WARN: headers-file {p} not found", file=sys.stderr)
             return {}
         try:
             d=json.loads(p.read_text(encoding="utf-8-sig"))
@@ -36,9 +36,9 @@ def audit(url, headers):
     val=low.get("server")
     sval=str(val).strip() if val else ""
     if sval:
-        rows.append(make_finding(tool="port-banner-consistency-checker", title=f"Server banner present on {url}", severity="info", description=f"Server banner: {sval[:200]}", target_url=url, response=sval[:300], evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=0, extra={"category":"AMAN","safety_class":"read-only","header":"server"}))
+        rows.append(make_finding(tool="port-banner-consistency-checker", title=f"Server banner present on {url}", severity="info", description=f"Server banner: {sval[:200]}", target_url=url, response=sval[:300], evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=0, extra={"category":"CLEAR","safety_class":"read-only","header":"server"}))
     else:
-        rows.append(make_finding(tool="port-banner-consistency-checker", title=f"Server banner absent on {url}", severity="info", description="Tidak ada Server banner — inventaris permukaan (SURFACE), bukan kerentanan.", target_url=url, response=f"headers present: {sorted(low.keys())}", evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=0, extra={"category":"SURFACE","safety_class":"read-only","header":"server"}))
+        rows.append(make_finding(tool="port-banner-consistency-checker", title=f"Server banner absent on {url}", severity="info", description="No Server banner — surface inventory (SURFACE), not a vulnerability.", target_url=url, response=f"headers present: {sorted(low.keys())}", evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=0, extra={"category":"SURFACE","safety_class":"read-only","header":"server"}))
     return rows, {"url":url, "requests":0, "checked":"server"}
 
 
@@ -48,9 +48,9 @@ def main(url, headers):
     val=low.get("server")
     has=bool(val and str(val).strip())
     if has:
-        rows.append(make_finding(tool="port-banner-consistency-checker", title=f"Banner consistent on {url}", severity="info", description=f"{check_desc}: {str(val)[:200]}", target_url=url, response=str(val)[:300], evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=0, extra={"category":"AMAN","safety_class":"read-only","header":"server"}))
+        rows.append(make_finding(tool="port-banner-consistency-checker", title=f"Banner consistent on {url}", severity="info", description=f"{check_desc}: {str(val)[:200]}", target_url=url, response=str(val)[:300], evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=0, extra={"category":"CLEAR","safety_class":"read-only","header":"server"}))
     else:
-        rows.append(make_finding(tool="port-banner-consistency-checker", title=f"Banner inconsistent on {url}", severity="low", description=f"Banner tidak konsisten — belum dikonfigurasi (lead).", recommendation="Konsistensi banner", cwe=None, target_url=url, response=f"headers present: {sorted(low.keys())}", evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=1, extra={"category":"MISC","safety_class":"read-only","header":"server"}))
+        rows.append(make_finding(tool="port-banner-consistency-checker", title=f"Banner inconsistent on {url}", severity="low", description=f"Banner not consistent — not configured yet (lead).", recommendation="Banner consistency", cwe=None, target_url=url, response=f"headers present: {sorted(low.keys())}", evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=1, extra={"category":"MISC","safety_class":"read-only","header":"server"}))
     return rows, {"url":url, "requests":0, "checked":"server"}
 
 def main():
@@ -64,8 +64,8 @@ def main():
     rows,meta=audit(args.url, headers)
     meta["safety_class"]="read-only"
     write_findings(args.out, rows, meta)
-    aman=sum(1 for r in rows if r.get("category")=="AMAN")
-    print(f"port-banner-consistency-checker: {len(rows)} temuan ({aman} AMAN) (0 request) -> {args.out}")
+    clear=sum(1 for r in rows if r.get("category")=="CLEAR")
+    print(f"port-banner-consistency-checker: {len(rows)} findings ({clear} CLEAR) (0 request) -> {args.out}")
     return 0
 if __name__=="__main__":
     raise SystemExit(main())

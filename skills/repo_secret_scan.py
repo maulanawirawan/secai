@@ -1,17 +1,18 @@
-"""[SAFETY: read-only] repo-secret-scan — deteksi rahasia ter-hardcode di
-source LOKAL (path via --source). NOL request jaringan.
+"""[SAFETY: read-only] repo-secret-scan: detects hard-coded secrets in
+LOCAL source (path via --source). ZERO network requests.
 
-Audit 2026-10 (eskalasi white-box Rimpa): produk sebelumnya hanya bisa
-memindai secret pada JS yang disajikan target live (js-secret-scanner-v2);
-review source lokal adalah celah kapabilitas. Skill ini menutupnya.
+2026-10 audit (Rimpa white-box escalation): the product could only scan for
+secrets in JS served by a live target (js-secret-scanner-v2); reviewing
+local source was a capability gap. This skill closes it.
 
-Presisi di atas recall (zero-FP): pola berformat kuat (AWS/GitHub/Google/
-Stripe/Slack/PEM) langsung jadi lead; pola generik (assignment api_key=...)
-wajib lolos entropi DAN lolos daftar penekan placeholder (YOUR_, <...>,
-changeme, example, dsb.). Nilai TIDAK pernah ditampilkan penuh — hanya
-prefix 6 karakter + panjang (masking), supaya laporan tidak membocorkan.
+Precision over recall (zero-FP): strongly formatted patterns (AWS/GitHub/
+Google/Stripe/Slack/PEM) become a lead directly; generic patterns (an
+api_key=... assignment) must pass the entropy check AND the placeholder
+suppression list (YOUR_, <...>, changeme, example, etc.). Values are NEVER
+shown in full: only a 6-character prefix + the length (masking), so the
+report does not leak them.
 
-Pemakaian (via orchestrator: needs=source):
+Usage (via the orchestrator: needs=source):
   python skills/repo_secret_scan.py --source <path> --out f.json
 """
 from __future__ import annotations
@@ -36,7 +37,7 @@ SKIP_SUFFIXES = (".lock", ".min.js", ".map", ".png", ".jpg", ".jpeg",
                  ".gif", ".webp", ".ico", ".pdf", ".zip", ".gz", ".woff",
                  ".woff2", ".ttf", ".mp4", ".mp3", ".svg", ".csv")
 
-# pola berformat kuat — keberadaan pola = cukup (tanpa entropi)
+# strongly formatted patterns: the pattern being present is enough (no entropy check)
 STRONG_PATTERNS = [
     ("aws-access-key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
     ("private-key-block", re.compile(
@@ -46,7 +47,7 @@ STRONG_PATTERNS = [
     ("slack-token", re.compile(r"\bxox[abprs]-[0-9A-Za-z\-]{10,}\b")),
     ("stripe-live-key", re.compile(r"\bsk_live_[0-9A-Za-z]{24,}\b")),
 ]
-# pola generik — wajib lolos entropi + penekan placeholder
+# generic patterns: must pass entropy + the placeholder suppressor
 GENERIC_PATTERN = re.compile(
     r"(?i)(?:api[_\-]?key|apikey|secret|token|password|passwd|pwd|auth)"
     r"\s*[:=]\s*['\"]([^'\"\s]{12,80})['\"]")
@@ -70,20 +71,20 @@ def shannon(value: str) -> float:
 
 
 def mask(value: str) -> str:
-    return f"{value[:6]}...({len(value)} karakter)"
+    return f"{value[:6]}...({len(value)} chars)"
 
 
 def audit(source: str) -> tuple[list[dict], dict]:
     root = Path(source)
     if not root.is_dir():
-        return [], {"ok": False, "error": f"path tidak ada: {source}"}
+        return [], {"ok": False, "error": f"path does not exist: {source}"}
     rows: list[dict] = []
     files_scanned = 0
     files_skipped = 0
     total_bytes = 0
     for path in sorted(root.rglob("*")):
         if len(rows) >= 200:
-            break  # fail-closed: batas temuan per run
+            break  # fail-closed: per-run finding cap
         if not path.is_file():
             continue
         rel = path.relative_to(root).as_posix()
@@ -111,23 +112,23 @@ def audit(source: str) -> tuple[list[dict], dict]:
         for m in GENERIC_PATTERN.finditer(text):
             value = m.group(1)
             if PLACEHOLDER_RE.search(value):
-                continue  # penekan placeholder — bukan rahasia
+                continue  # placeholder suppressor: not a secret
             if shannon(value) < ENTROPY_MIN:
-                continue  # nilai generik rendah entropi (mis. "password123")
+                continue  # low-entropy generic value (e.g. "password123")
             hits.append(("generic-credential", value, m.start(1), "generic"))
         for kind, value, offset, strength in hits[:20]:
             line = text.count("\n", 0, offset) + 1
             rows.append(make_finding(
                 tool="repo-secret-scan",
-                title=f"Kandidat rahasia ter-hardcode ({kind}) di {rel}:{line}",
+                title=f"Hard-coded secret candidate ({kind}) in {rel}:{line}",
                 severity="high" if strength == "strong" else "medium",
                 description=(
-                    "Pola kredensial terdeteksi di source lokal. NILAI DISENSOR "
-                    f"di laporan: {mask(value)}. Verifikasi manual wajib sebelum "
-                    "disimpulkan sebagai kebocoran nyata (bisa sampel/uji)."),
+                    "Credential pattern detected in local source. The VALUE IS MASKED "
+                    f"in the report: {mask(value)}. Manual verification is required before "
+                    "concluding it is a real leak (it may be a sample/test value)."),
                 recommendation=(
-                    "Putar (rotate) kredensial bila terkonfirmasi, pindahkan ke "
-                    "secret manager / env, tambahkan pre-commit hook deteksi."),
+                    "Rotate the credential if confirmed, move it to a "
+                    "secret manager / env, add a detecting pre-commit hook."),
                 target_url=f"file:{rel}#{line}",
                 evidence_kind="file-manifest",
                 finding_class="weakness",
@@ -143,22 +144,22 @@ def audit(source: str) -> tuple[list[dict], dict]:
             "files_scanned": files_scanned, "files_skipped": files_skipped,
             "candidates": len(rows), "requests": 0,
             "safety_class": "read-only",
-            "note": "nilai selalu disensor; verifikasi manual per kandidat"}
+            "note": "values are always masked; verify each candidate manually"}
     return rows, meta
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--source", required=True, help="path source lokal")
+    ap.add_argument("--source", required=True, help="local source path")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
     rows, meta = audit(args.source)
     if not meta.get("ok"):
-        print(f"DITOLAK: {meta.get('error')} (fail-closed)", file=sys.stderr)
+        print(f"DENIED: {meta.get('error')} (fail-closed)", file=sys.stderr)
         return 2
     write_findings(args.out, rows, meta)
     print(f"repo-secret-scan: {meta['files_scanned']} file, "
-          f"{len(rows)} kandidat -> {args.out}")
+          f"{len(rows)} candidates -> {args.out}")
     return 0
 
 

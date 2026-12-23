@@ -1,6 +1,6 @@
 """Test F13 — field feedback loop (korelasi lintas run) + F11 auth file.
 
-Semua pakai fixture temp — nol jaringan, nol subprocess berat.
+Semua pakai fixture temp — zero network, nol subprocess berat.
 """
 from __future__ import annotations
 

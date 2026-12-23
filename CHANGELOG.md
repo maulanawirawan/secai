@@ -7,6 +7,34 @@ as the compatibility signal.
 
 ## [Unreleased]
 
+### Changed — English output, code comments and docs
+
+- Every tool, skill, the Rust core, the lab and the docs now print and
+  read in English. The translations stay: `README.zh.md`, `README.es.md`
+  and the Indonesian sections of `docs/INSTALL.md` and `CONTRIBUTING.md`.
+  Indonesian words that detection relies on (lure words in
+  `qr_vcard_triage`, "already registered" replies in
+  `exploit_playbooks`) also stay. Comments in the test files are being
+  translated separately.
+- **Breaking for scripts that read the output.** Labels, check ids and
+  JSON keys that were Indonesian have English names:
+  - Verdict category `AMAN` is now `CLEAR`. Old reports with `AMAN` are
+    still accepted as input.
+  - `report_pdf` labels: PROVEN, NEEDS CHECKING, CLEAN, CANNOT BE
+    ASSESSED, FILTERED.
+  - JSON keys: `verdict_audit` `strategi`/`alasan` ->
+    `strategy`/`reason`; `scope_aggregate` `skipped_non_jaringan` ->
+    `skipped_non_network`.
+  - Files: `vdp_pipeline` writes `report.md` (was `laporan.md`);
+    `report_pack` writes `report-{pid}.pdf` (was `laporan-{pid}.pdf`).
+  - Check ids: `cert_chain_audit`, `ids_rule_lint`, `yara_rule_lint`,
+    `win_audit_coverage`, `kerberos_log_triage`, `ps_obf_scan` and
+    `zeroize_scan` (for example `kedaluwarsa` -> `expired`,
+    `sid-hilang` -> `sid-missing`, `tgs-tanpa-tgt` ->
+    `tgs-without-tgt`).
+  - `ioc_lifecycle_score` dispositions: `active-watchlist`, `monitor`,
+    `contextual-only`.
+
 ### Added — YesWeHack draft format for submission_report
 
 - `tools/submission_report.py --platform yeswehack` drafts a report with
@@ -525,26 +553,26 @@ stdlib-only, zero-network, fail-closed:
 - `run_skill_guarded(..., caller_env)`: skill env (low-profile UA,
   proxy rotation) passes through; guard env is written LAST so a
   caller can never override/disable it.
-- `secai scan --net-scope FILE` — scope enforcement (Fase 2-C) for the
+- `secai scan --net-scope FILE` — scope enforcement (Phase 2-C) for the
   whole run; path validated early (fail-closed).
 - Merged findings record `budget.net_guard=true` (audit trail).
 - 1 new Rust e2e test (guarded tier0 + budget-exhausted edge): 68
   total.
 
-### Added — net-guard scope-check + pin-IP anti-rebinding (Fase 2-C)
+### Added — net-guard scope check + anti-rebinding IP pinning (Phase 2-C)
 
 - `core/net_guard_scope.py` — scope file (domains/ips/cidrs) +
-  `resolve_pin`/`udp_pin`: resolve SEKALI, verifikasi scope, connect ke
-  sockaddr terpilih (anti-DNS-rebinding); host luar scope ditolak
-  SEBELUM resolve (DNS tak pernah dikirim).
-- `core/net_guard.py` — env `SECAI_NET_SCOPE_FILE`, default-deny saat
-  scope aktif, baris audit `scope-deny` ber-reason, fail-closed
-  deny-all bila scope file hilang/korup; `uninstall` kini
-  identity-guard (hanya memulihkan patch miliknya sendiri).
-- Runner Rust: `run_skill_guarded(..., scope_path)` + CLI
-  `secai run --net-scope FILE`; 1 e2e test scope-deny (67 total).
-- agent-shield: `core/net_guard_scope.py` masuk seal (19 file).
-- 15 test python baru (scope match/deny/pin/dns-leak/fail-closed).
+  `resolve_pin`/`udp_pin`: resolve ONCE, verify the scope, connect to the
+  chosen sockaddr (anti-DNS-rebinding); hosts outside the scope are rejected
+  BEFORE resolution (DNS is never sent).
+- `core/net_guard.py` — env `SECAI_NET_SCOPE_FILE`, default-deny while a
+  scope is active, `scope-deny` audit lines with a reason, fail-closed
+  deny-all when the scope file is missing/corrupt; `uninstall` is now
+  identity-guarded (it only restores its own patch).
+- Rust runner: `run_skill_guarded(..., scope_path)` + CLI
+  `secai run --net-scope FILE`; 1 scope-deny e2e test (67 total).
+- agent-shield: `core/net_guard_scope.py` added to the seal (19 files).
+- 15 new python tests (scope match/deny/pin/dns-leak/fail-closed).
 
 ### Added — wave-2 triage batch (4 new tools, 196 -> 200)
 
@@ -569,12 +597,12 @@ from scratch, stdlib-only, zero-network, fail-closed):
 
 ### Added — F66 queue completion: 2 banner skills + MCP prompt-injection playbook + net-guard runner (2 new skills, 93 -> 95)
 
-Antrian eksplisit F66 dibereskan (3 dari 4; sisanya HOLD kebijakan):
+The explicit F66 queue is cleared (3 of 4; the rest is a policy HOLD):
 
-- `banner_oracle_ebs` + `banner_plex` — dua skill deteksi banner/versi (maks 2 GET, token ketat anti-FP, versi tak terekspos = pemetaan CVE TIDAK diklaim); melengkapi seed watchlist Oracle EBS & Plex2Shell; terkurasi di verdict-audit (rantai E via cve-matcher). 16 test.
-- `McpPromptInjectionPlaybook` (`mcp-prompt-injection`, tier-1 proof) — playbook prompt-injection untuk server MCP nyata via JSON-RPC 2.0 (`initialize` wajib hidup, `tools/call` canary instruksi benign, tool kontrol `-safe` wajib menolak); ditambah simulator server MCP di `tools/lab_target.py` (`/mcp`). 3 test differential (L3 terbukti / not-proven fail-closed / kontrol imun).
-- net-guard runner Rust (Fase 2-B lanjutan, docs/CONTROLLED-NETWORK.md §3) — `core-rs/src/runner.rs::run_skill_guarded`: env guard diinjeksi + budget file milik runner + verifikasi audit log fail-closed (wajib ada, wajib baris `guard-install` dari `core/net_guard.auto_install_from_env`, semua baris JSON valid, `used <= limit`); CLI `secai run --net-budget N`. 7 test Rust.
-- agent-shield: verifikator kini ikut ter-lock (`tools/agent_shield.py` masuk WATCHED_FILES — memodifikasi verifier merusak seal); batas TOCTOU/hash-tanpa-tanda-tangan didokumentasikan jujur di docs/AGENT-SAFETY.md.
+- `banner_oracle_ebs` + `banner_plex` — two banner/version detection skills (max 2 GETs, strict anti-FP tokens, no exposed version = CVE mapping NOT claimed); complete the Oracle EBS & Plex2Shell watchlist seeds; curated in verdict-audit (chain E via cve-matcher). 16 tests.
+- `McpPromptInjectionPlaybook` (`mcp-prompt-injection`, tier-1 proof) — prompt-injection playbook for real MCP servers via JSON-RPC 2.0 (`initialize` must be alive, `tools/call` with a benign instruction canary, the `-safe` control tool must refuse); plus an MCP server simulator in `tools/lab_target.py` (`/mcp`). 3 differential tests (L3 proven / not-proven fail-closed / immune control).
+- Rust net-guard runner (Phase 2-B continued, docs/CONTROLLED-NETWORK.md §3) — `core-rs/src/runner.rs::run_skill_guarded`: guard env injected + runner-owned budget file + fail-closed audit log verification (must exist, must have the `guard-install` line from `core/net_guard.auto_install_from_env`, every line valid JSON, `used <= limit`); CLI `secai run --net-budget N`. 7 Rust tests.
+- agent-shield: the verifier itself is now locked too (`tools/agent_shield.py` is in WATCHED_FILES — modifying the verifier breaks the seal); the TOCTOU/unsigned-hash limits are documented honestly in docs/AGENT-SAFETY.md.
 
 ### Added — intel & DFIR reference batch (7 new tools, 189 -> 196)
 

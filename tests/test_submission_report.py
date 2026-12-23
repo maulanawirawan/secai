@@ -1,4 +1,4 @@
-"""Test submission_report — nol jaringan, fixture findings inline.
+"""Test submission_report — zero network, fixture findings inline.
 
 Cakupan: rumus judul, empat seksi inti per platform, fail-closed
 (tanpa bukti = klaim dampak tidak ditulis; unconfirmed = L1 exit 1;
@@ -60,10 +60,10 @@ class TestDraftL2(Base):
         self._write({"findings": [_confirmed()]})
         rc, text = self._run()
         self.assertEqual(rc, 0)
-        self.assertIn("DRAF L2", text)
-        self.assertNotIn("DRAF L1", text)
+        self.assertIn("DRAFT L2", text)
+        self.assertNotIn("DRAFT L1", text)
 
-    def test_title_formula_kelas_dampak_endpoint(self):
+    def test_title_formula_class_impact_endpoint(self):
         self._write({"findings": [_confirmed()]})
         _, text = self._run()
         self.assertIn("[HPP] Payout terkirim ke akun attacker meskipun "
@@ -80,7 +80,7 @@ class TestDraftL2(Base):
         self._write({"findings": [_confirmed()]})
         _, text = self._run()
         impact = text.split("## Impact", 1)[1]
-        self.assertIn("(bukti: findings.json#0:", impact)
+        self.assertIn("(evidence: findings.json#0:", impact)
 
     def test_request_embedded_copy_paste_ready(self):
         self._write({"findings": [_confirmed()]})
@@ -94,7 +94,7 @@ class TestDraftL2(Base):
         f["evidence_ref"] = "lab/payout-idor.md"
         self._write({"findings": [f]})
         _, text = self._run()
-        self.assertIn("(bukti: lab/payout-idor.md)",
+        self.assertIn("(evidence: lab/payout-idor.md)",
                       text.split("## Impact", 1)[1])
 
     def test_deterministic_output(self):
@@ -111,8 +111,8 @@ class TestFailClosed(Base):
         self._write({"findings": [f]})
         rc, text = self._run()
         self.assertEqual(rc, 1)
-        self.assertIn("DRAF L1", text)
-        self.assertIn("PERINGATAN L1", text)
+        self.assertIn("DRAFT L1", text)
+        self.assertIn("WARNING L1", text)
 
     def test_no_evidence_impact_claims_not_written(self):
         f = _confirmed()
@@ -123,7 +123,7 @@ class TestFailClosed(Base):
         self.assertEqual(rc, 1)
         impact = text.split("## Impact", 1)[1]
         self.assertIn("NEEDS-EVIDENCE", impact)
-        self.assertNotIn("(bukti:", impact)
+        self.assertNotIn("(evidence:", impact)
 
     def test_claim_without_evidence_not_written_even_if_text_present(self):
         f = _confirmed()
@@ -150,10 +150,10 @@ class TestFailClosed(Base):
         self._write({"findings": [f]})
         rc, text = self._run()
         self.assertEqual(rc, 1)
-        self.assertIn("TIDAK untuk dikirim", text)
+        self.assertIn("NOT to be sent", text)
 
     def test_broken_input_exit_2(self):
-        self.src.write_text("{bukan json", encoding="utf-8")
+        self.src.write_text("{not json", encoding="utf-8")
         rc, _ = self._run()
         self.assertEqual(rc, 2)
 
@@ -195,7 +195,7 @@ class TestPlatforms(Base):
         self._write({"findings": [_confirmed()]})
         rc, text = self._run(platform="yeswehack")
         self.assertEqual(rc, 0)
-        self.assertIn("DRAF L2", text)
+        self.assertIn("DRAFT L2", text)
         self.assertIn("platform: yeswehack", text)
         for sec in ("## Description", "## Steps to Reproduce",
                     "## Impact", "## Remediation"):
@@ -207,9 +207,9 @@ class TestPlatforms(Base):
         self._write({"findings": [f]})
         rc, text = self._run(platform="yeswehack")
         self.assertEqual(rc, 1)
-        self.assertIn("DRAF L1", text)
-        self.assertIn("PERINGATAN L1", text)
-        self.assertIn("nol jaringan", text)
+        self.assertIn("DRAFT L1", text)
+        self.assertIn("WARNING L1", text)
+        self.assertIn("zero network", text)
 
     def test_all_platforms_have_four_sections(self):
         self._write({"findings": [_confirmed()]})
@@ -239,8 +239,8 @@ class TestPolicy(Base):
     def test_no_sending_no_network_notes(self):
         self._write({"findings": [_confirmed()]})
         _, text = self._run()
-        self.assertIn("nol jaringan", text)
-        self.assertIn("review manusia", text.lower())
+        self.assertIn("zero network", text)
+        self.assertIn("human review", text.lower())
 
 
 if __name__ == "__main__":

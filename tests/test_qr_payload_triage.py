@@ -1,4 +1,4 @@
-"""test_qr_payload_triage — skor payload QR terdekodenya, nol jaringan."""
+"""test_qr_payload_triage — skor payload QR terdekodenya, zero network."""
 from __future__ import annotations
 
 import json

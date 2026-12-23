@@ -1,13 +1,13 @@
-"""Test gpp_cpassword_triage — NOL jaringan, XML di-mock.
+"""Test gpp_cpassword_triage — ZERO network, XML mocked.
 
-Kontrak yang dikunci:
+Contracts locked in:
   - XML GPP dengan cpassword + userName terskor high (cpassword-embedded
     + user-context);
   - zero-FP: XML GPP tanpa cpassword (policy biasa) -> 0 sinyal, clean;
   - sinyal deterministik (cpassword-embedded/user-context/aes-key-
     referenced; plaintext-recovered hanya bila paket kripto tersedia);
   - fail-closed: teks tanpa tag XML/kata kunci GPP -> exit 2 via main;
-    file hilang -> 2.
+    missing file -> 2.
 """
 from __future__ import annotations
 

@@ -1,36 +1,36 @@
-r"""[SAFETY: read-only] systeminfo_triage — wave-7 triase OFFLINE output
-`systeminfo` Windows: kelas host, platform VM, kepadatan patch
-(hotfix), dan uptime (pola enumerasi privesc standar; parser dibangun
-dari nol, stdlib murni, tanpa jaringan).
+r"""[SAFETY: read-only] systeminfo_triage — wave-7 OFFLINE triage of Windows
+`systeminfo` output: host class, VM platform, patch density
+(hotfixes), and uptime (standard privesc enumeration pattern; parser built
+from scratch, pure stdlib, no network).
 
-Sinyal per artefak (semua deterministik dari data):
-  - sys-is-dc        : OS Configuration menyebut Domain Controller
-                       (Primary/Backup) — host kelas tinggi.
-  - sys-vm-platform  : System Manufacturer/Model cocok daftar platform
+Signals per artefact (all deterministic from the data):
+  - sys-is-dc        : OS Configuration mentions a Domain Controller
+                       (Primary/Backup) — high-value host.
+  - sys-vm-platform  : System Manufacturer/Model matches the list of VM
                        VM (VMware/VirtualBox/KVM/QEMU/Xen/Hyper-V/
                        Bochs/Parallels/Anolis/Virtual Machine).
-  - sys-hotfix-absent: section Hotfix(s) melaporkan 0 patch (atau
-                       section tidak ada pada output penuh) — permukaan
-                       patch sangat tipis (lead privesc klasik).
-  - sys-hotfix-thin  : jumlah hotfix <= --min-hotfix (default 3).
-  - sys-uptime-long  : System Boot Time lebih lama dari
-                       --max-uptime-days (default 30) dihitung dari
-                       --now (default: hari ini) — tidak reboot sejak
-                       tanggal itu.
-  - sys-domain-joined: Domain bukan WORKGROUP (konteks, low).
-Skor = jumlah sinyal; >= 3 high, == 2 medium, == 1 low, 0 info.
-Systeminfo stok (workgroup, hotfix cukup, boot baru, hardware fisik)
--> 0 sinyal (zero-FP).
+  - sys-hotfix-absent: the Hotfix(s) section reports 0 patches (or the
+                       section is missing in a full output) — very thin
+                       patch surface (classic privesc lead).
+  - sys-hotfix-thin  : hotfix count <= --min-hotfix (default 3).
+  - sys-uptime-long  : System Boot Time older than
+                       --max-uptime-days (default 30) counted from
+                       --now (default: today) — not rebooted since
+                       that date.
+  - sys-domain-joined: Domain is not WORKGROUP (context, low).
+Score = number of signals; >= 3 high, == 2 medium, == 1 low, 0 info.
+Stock systeminfo (workgroup, enough hotfixes, recent boot, physical hardware)
+-> 0 signals (zero-FP).
 
-Fail-closed: teks tanpa field kunci systeminfo (Host Name + OS Name/
-Hotfix) sama sekali -> exit 2; file tidak ada -> exit 2.
-Temuan = LEAD (VM/uptime/patch-tipis bisa sah — lab, embedded, host
-terisolasi).
+Fail-closed: text without any key systeminfo fields (Host Name + OS Name/
+Hotfix) -> exit 2; missing file -> exit 2.
+Findings = LEAD (VM/uptime/thin patching can be legitimate — lab, embedded, isolated
+hosts).
 
-Pemakaian:
-  python tools/systeminfo_triage.py --file sysinfo.txt --out hasil.json
+Usage:
+  python tools/systeminfo_triage.py --file sysinfo.txt --out result.json
   python tools/systeminfo_triage.py --file sysinfo.txt --now 2026-11-18
-Exit: 0 sukses; 2 input error.
+Exit: 0 success; 2 input error.
 """
 from __future__ import annotations
 
@@ -80,13 +80,13 @@ def _parse_boot(text: str) -> "datetime.datetime | None":
 
 def triage_text(text: str, *, now: "datetime.datetime | None" = None,
                 min_hotfix: int = 3, max_uptime_days: int = 30) -> dict:
-    """Triase output systeminfo -> dict hasil. Raise ValueError bila
-    tanpa konteks."""
+    """Triage systeminfo output -> result dict. Raises ValueError when there is
+    no context."""
     has_host = bool(_RE_FIELDS["hostname"].search(text))
     has_os = bool(_RE_FIELDS["os_name"].search(text) or
                   _RE_FIELDS["os_version"].search(text))
     if not (has_host and (has_os or _RE_HOTFIX_HEADER.search(text))):
-        raise ValueError("teks tidak mengandung field systeminfo kunci "
+        raise ValueError("text contains no key systeminfo fields "
                          "(Host Name + OS/Hotfix)")
 
     signals: "list[str]" = []
@@ -123,7 +123,7 @@ def triage_text(text: str, *, now: "datetime.datetime | None" = None,
             evidence["hotfix-list"] = ", ".join(k[1] for k in kb_list[:12])
     elif has_host and has_os and "Hotfix" not in text:
         signals.append("sys-hotfix-absent")
-        evidence["hotfix-count"] = "section tidak ada"
+        evidence["hotfix-count"] = "section missing"
 
     if fields.get("domain", "") and "WORKGROUP" not in fields["domain"]:
         signals.append("sys-domain-joined")
@@ -161,9 +161,9 @@ def triage_text(text: str, *, now: "datetime.datetime | None" = None,
                        "signals": signals,
                        "evidence": evidence}] if score > 0 else []),
         "clean_count": 0 if score > 0 else 1,
-        "note": "VM/uptime-panjang/patch-tipis bisa sah (lab, embedded, "
-                "host terisolasi) — konfirmasi pemilik host; angka "
-                "hotfix rendah di Windows segar juga normal",
+        "note": "VM/long uptime/thin patching can be legitimate (lab, embedded, "
+                "isolated hosts) — confirm with the host owner; a low "
+                "hotfix count on a fresh Windows install is also normal",
         "read_only": True,
     }
 
@@ -171,18 +171,18 @@ def triage_text(text: str, *, now: "datetime.datetime | None" = None,
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--file", required=True, help="output systeminfo")
-    ap.add_argument("--now", help="tanggal acuan ISO utk uptime "
-                                  "(default: sekarang)")
+    ap.add_argument("--now", help="ISO reference date for uptime "
+                                  "(default: now)")
     ap.add_argument("--min-hotfix", type=int, default=3,
-                    help="ambang sys-hotfix-thin (default 3)")
+                    help="sys-hotfix-thin threshold (default 3)")
     ap.add_argument("--max-uptime-days", type=int, default=30,
-                    help="ambang sys-uptime-long hari (default 30)")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="sys-uptime-long threshold in days (default 30)")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     path = Path(args.file)
     if not path.is_file():
-        print(f"ERROR: file tidak ada: {path}", file=sys.stderr)
+        print(f"ERROR: file not found: {path}", file=sys.stderr)
         return 2
     text = path.read_text(encoding="utf-8", errors="replace")
     now = None
@@ -190,7 +190,7 @@ def main(argv: "list[str] | None" = None) -> int:
         try:
             now = datetime.datetime.strptime(args.now, "%Y-%m-%d")
         except ValueError:
-            print(f"ERROR: --now bukan format YYYY-MM-DD: {args.now}",
+            print(f"ERROR: --now is not in YYYY-MM-DD format: {args.now}",
                   file=sys.stderr)
             return 2
     try:

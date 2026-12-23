@@ -1,7 +1,7 @@
-"""Test prompt_leak_probe (#0976) — NOL jaringan eksternal (server
+"""Test prompt_leak_probe (#0976) — ZERO external network (server
 lokal 127.0.0.1 yang di-start test sendiri).
 
-Yang dikunci:
+Locked in:
   - gerbang fail-closed: tanpa --scope-ak ditolak; marker < 8 char
     ditolak; baseline tak sehat / marker di baseline / kontrol ikut
     bocor = not-proven (NOL temuan);

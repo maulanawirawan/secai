@@ -1,5 +1,5 @@
 """test_gha_workflow_audit — audit OFFLINE workflow GitHub Actions utk
-risiko supply chain CI/CD (#0463), nol jaringan. Fixture YAML sintetis.
+risiko supply chain CI/CD (#0463), zero network. Fixture YAML sintetis.
 """
 from __future__ import annotations
 

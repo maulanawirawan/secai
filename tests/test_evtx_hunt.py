@@ -1,6 +1,6 @@
-"""Test evtx_hunt — NOL jaringan, EVTX-like binary di-mock in-memory.
+"""Test evtx_hunt — ZERO network, EVTX-like binary mocked in-memory.
 
-Kontrak yang dikunci:
+Contracts locked in:
   - magic `ElfFile\\x00` wajib; bukan EVTX -> error (exit 2 via main);
   - string UTF-16LE di chunk ter-carve dan indikator terdeteksi per
     kategori (tooling/persistence/lateral);
@@ -106,7 +106,7 @@ class FailClosedTest(unittest.TestCase):
             doc = json.loads(out.read_text(encoding="utf-8"))
             self.assertEqual(doc["schema"], "secai.evtx-hunt/1")
             self.assertTrue(doc["read_only"])
-            self.assertIn("BUKAN parser EVTX penuh", doc["note"])
+            self.assertIn("NOT a full EVTX parser", doc["note"])
 
 
 if __name__ == "__main__":

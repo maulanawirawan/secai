@@ -1,4 +1,4 @@
-"""Test ldap_probe_check — NOL jaringan, GET di-mock.
+"""Test ldap_probe_check — ZERO network, GET mocked.
 
 Kontrak: wildcard -> status diff / body-ratio / ldap-error -> lead;
 identik -> clean zero-FP; tanpa --lab -> exit 3; network fail ->
@@ -58,7 +58,7 @@ class LdapProbeCheckTest(unittest.TestCase):
         rows, meta = lp.audit("https://t/search?user=XYZ",
                               res(None, "", error="Err"),
                               res(None, "", error="Err"))
-        self.assertTrue(any("tanpa klaim AMAN" in r["title"] for r in rows))
+        self.assertTrue(any("no CLEAR claim" in r["title"] for r in rows))
 
     def test_lab_gate_refusal(self):
         assert os.environ.get("LAB") != "1"
@@ -67,7 +67,7 @@ class LdapProbeCheckTest(unittest.TestCase):
             rc = lp.main(["--url", "https://t/search?user=XYZ",
                           "--out", str(Path("_unused_gate.json"))])
         self.assertEqual(rc, 3)
-        self.assertIn("DITOLAK", buf.getvalue())
+        self.assertIn("DENIED", buf.getvalue())
 
 
 if __name__ == "__main__":

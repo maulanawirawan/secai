@@ -1,11 +1,11 @@
 {
-  "comment": "F2 — fixture kontrak lintas bahasa: payload yang sama divalidasi Python (tests/test_contract_fixtures.py) dan Rust (core-rs/src/contract.rs #[cfg(test)] fixtures_cross_language). Satu sumber kebenaran; file ini TIDAK boleh berubah tanpa mengubah kedua validator.",
+  "comment": "F2 — cross-language contract fixture: the same payload is validated by Python (tests/test_contract_fixtures.py) and Rust (core-rs/src/contract.rs #[cfg(test)] fixtures_cross_language). Single source of truth; this file MUST NOT change without changing both validators.",
   "valid": [
     {
       "name": "lead-unconfirmed-header",
       "finding": {
         "tool": "t",
-        "title": "uji",
+        "title": "test",
         "severity": "low",
         "description": "d",
         "evidence_kind": "header",
@@ -22,7 +22,7 @@
       "name": "confirmed-l3-with-evidence",
       "finding": {
         "tool": "t",
-        "title": "uji",
+        "title": "test",
         "severity": "high",
         "description": "d",
         "target_url": "http://x",
@@ -39,10 +39,10 @@
       "expect_valid": true
     },
     {
-      "name": "confirmed-l0-posture-tanpa-bukti",
+      "name": "confirmed-l0-posture-without-evidence",
       "finding": {
         "tool": "t",
-        "title": "uji",
+        "title": "test",
         "severity": "info",
         "description": "d",
         "evidence_kind": "header",
@@ -56,10 +56,10 @@
       "expect_valid": true
     },
     {
-      "name": "false-positive-minus-satu",
+      "name": "false-positive-minus-one",
       "finding": {
         "tool": "t",
-        "title": "uji",
+        "title": "test",
         "severity": "info",
         "description": "d",
         "confidence": 0.5,
@@ -74,10 +74,10 @@
   ],
   "invalid": [
     {
-      "name": "unconfirmed-l3-terlarang",
+      "name": "unconfirmed-l3-forbidden",
       "finding": {
         "tool": "t",
-        "title": "uji",
+        "title": "test",
         "severity": "high",
         "description": "d",
         "evidence_kind": "request-response",
@@ -91,13 +91,13 @@
         "response": "HTTP/1.1 200 OK"
       },
       "expect_valid": false,
-      "reject_because": "gerbang status-verdict"
+      "reject_because": "status-verdict gate"
     },
     {
-      "name": "l3-tanpa-bukti-terlarang",
+      "name": "l3-without-evidence-forbidden",
       "finding": {
         "tool": "t",
-        "title": "uji",
+        "title": "test",
         "severity": "critical",
         "description": "d",
         "evidence_kind": "request-response",
@@ -109,13 +109,13 @@
         "reportable": true
       },
       "expect_valid": false,
-      "reject_because": "gerbang bukti (request/response/poc kosong)"
+      "reject_because": "evidence gate (request/response/poc empty)"
     },
     {
-      "name": "bukti-whitespace-bukan-bukti",
+      "name": "whitespace-is-not-evidence",
       "finding": {
         "tool": "t",
-        "title": "uji",
+        "title": "test",
         "severity": "critical",
         "description": "d",
         "evidence_kind": "request-response",
@@ -128,13 +128,13 @@
         "request": "   "
       },
       "expect_valid": false,
-      "reject_because": "whitespace bukan bukti"
+      "reject_because": "whitespace is not evidence"
     },
     {
-      "name": "false-positive-verdict-salah",
+      "name": "false-positive-wrong-verdict",
       "finding": {
         "tool": "t",
-        "title": "uji",
+        "title": "test",
         "severity": "info",
         "description": "d",
         "confidence": 0.5,
@@ -145,13 +145,13 @@
         "reportable": false
       },
       "expect_valid": false,
-      "reject_because": "false-positive wajib -1"
+      "reject_because": "false-positive requires -1"
     },
     {
-      "name": "confidence-string-ditolak",
+      "name": "confidence-string-rejected",
       "finding": {
         "tool": "t",
-        "title": "uji",
+        "title": "test",
         "severity": "high",
         "description": "d",
         "confidence": "0.9",
@@ -162,13 +162,13 @@
         "reportable": false
       },
       "expect_valid": false,
-      "reject_because": "confidence wajib angka (serde f64 + python isinstance)"
+      "reject_because": "confidence must be a number (serde f64 + python isinstance)"
     },
     {
-      "name": "reportable-tidak-sesuai-verdict",
+      "name": "reportable-mismatch-verdict",
       "finding": {
         "tool": "t",
-        "title": "uji",
+        "title": "test",
         "severity": "low",
         "description": "d",
         "confidence": 0.5,

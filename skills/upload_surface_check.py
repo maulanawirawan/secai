@@ -1,18 +1,18 @@
-"""[SAFETY: read-only] upload-surface-check — inventori permukaan upload
-file pada halaman target: form multipart, input file, endpoint action,
-filter accept, dan petunjuk validasi sisi-klien. NOL upload dilakukan
-(state-changing = jalur exploit-tier/lab); read-only, 1-2 GET.
+"""[SAFETY: read-only] upload-surface-check: inventory of the file upload
+surface on the target page: multipart forms, file inputs, action endpoints,
+accept filters and client-side validation hints. ZERO uploads are made
+(state-changing = the exploit-tier/lab path); read-only, 1-2 GETs.
 
-Output (inventori — verdict 0, bukan klaim kerentanan):
-  - upload-form-found : form dgn enctype multipart/form-data + input
-    type=file — permukaan upload ada (info; server-side validation tak
-    bisa dinilai tanpa upload terizin).
-  - accept-unrestricted : input file TANPA atribut accept (klien-side
-    bebas — server-side tetap yang menentukan; catatan jujur).
-  - upload-action-https : action endpoint bukan https (lead konfigurasi,
+Output (inventory: verdict 0, not a vulnerability claim):
+  - upload-form-found : a form with enctype multipart/form-data + an input
+    type=file: an upload surface exists (info; server-side validation cannot
+    be judged without an authorised upload).
+  - accept-unrestricted : a file input WITHOUT an accept attribute (client
+    side is open; the server side still decides: an honest note).
+  - upload-action-https : the action endpoint is not https (configuration lead,
     low).
-Fail-closed: halaman tanpa form upload sama sekali -> AMAN/inventaris;
-jaringan gagal -> tanpa klaim AMAN.
+Fail-closed: a page with no upload form at all -> CLEAR/inventory;
+network failure -> no CLEAR claim.
 """
 from __future__ import annotations
 
@@ -55,7 +55,7 @@ def _fetch(base: str, path: str) -> dict:
 
 
 def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
-    """Murni: hasil GET -> (rows, meta) kontrak."""
+    """Pure: GET results -> (rows, meta) contract."""
     base = url.rstrip("/")
     blob = "\n".join((r.get("body") or "") for r in results)
 
@@ -69,17 +69,17 @@ def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
         actions_s = ", ".join(actions[:4]) if actions else "(same-page)"
         rows.append(make_finding(
             tool="upload-surface-check",
-            title="Permukaan upload file terdeteksi di %s" % base,
+            title="File upload surface detected on %s" % base,
             severity="info",
             description="Form multipart + input file (%d form, %d input) "
-                        "action: %s. INVENTORI read-only — pengujian "
+                        "action: %s. Read-only INVENTORY: testing "
                         "upload (RCE/XSS via upload, SSRF via DOCX) "
-                        "butuh payload state-changing = jalur "
-                        "exploit-tier/lab, bukan skill ini."
+                        "needs a state-changing payload = the "
+                        "exploit-tier/lab path, not this skill."
                         % (len(forms), len(file_inputs), actions_s),
-            recommendation="Pastikan validasi server-side (extension+MIME"
-                           "+magic bytes), simpan di path non-eksekusi, "
-                           "randomize nama file.",
+            recommendation="Ensure server-side validation (extension+MIME"
+                           "+magic bytes), store in a non-executable path, "
+                           "randomise file names.",
             target_url=base, evidence_kind="request-response",
             finding_class="posture", confidence=1.0, status="confirmed",
             verdict=0,
@@ -89,11 +89,11 @@ def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
         if len(file_inputs) > len(accepts):
             rows.append(make_finding(
                 tool="upload-surface-check",
-                title="Input file tanpa filter accept (klien) di %s" % base,
+                title="File input without an accept filter (client) on %s" % base,
                 severity="info",
-                description="Input file tanpa atribut accept — filter "
-                            "klien tidak ada; validasi SERVER-side yang "
-                            "menentukan (bukan temuan berdiri sendiri).",
+                description="File input without an accept attribute: there is no "
+                            "client filter; SERVER-side validation is what "
+                            "decides (not a standalone finding).",
                 target_url=base, evidence_kind="request-response",
                 finding_class="posture", confidence=1.0,
                 status="confirmed", verdict=0,
@@ -102,18 +102,18 @@ def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
         net_fail = all(r.get("status") is None for r in results)
         rows.append(make_finding(
             tool="upload-surface-check",
-            title=("Gagal jaringan pada %s — tanpa klaim AMAN" if net_fail
-                   else "Tidak ada permukaan upload di %s") % base,
+            title=("Network failure on %s: no CLEAR claim" if net_fail
+                   else "No upload surface on %s") % base,
             severity="info",
-            description=("Kedua GET gagal jaringan (fail-closed)."
+            description=("Both GETs failed at the network level (fail-closed)."
                          if net_fail else
-                         "Tidak ada form multipart + input file pada "
-                         "halaman yang diambil (AMAN/inventaris — upload "
-                         "bisa di halaman ber-auth)."),
+                         "No multipart form + file input on "
+                         "the fetched page (CLEAR/inventory: uploads "
+                         "may live on authenticated pages)."),
             target_url=base, evidence_kind="request-response",
             finding_class="posture", confidence=1.0, status="confirmed",
             verdict=0,
-            extra={"category": "AMAN", "safety_class": "read-only",
+            extra={"category": "CLEAR", "safety_class": "read-only",
                    "network_error": net_fail,
                    "error": (results[0].get("error") if results else "") or ""}))
 
@@ -126,7 +126,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--url", required=True)
     ap.add_argument("--path", default="/",
-                    help="path halaman (default /)")
+                    help="page path (default /)")
     ap.add_argument("--out", default="upload_surface_check.json")
     args = ap.parse_args()
     base = args.url.rstrip("/")

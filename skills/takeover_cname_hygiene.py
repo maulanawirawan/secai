@@ -4,7 +4,7 @@ import argparse, json, sys, urllib.request, urllib.parse
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
 from findings import make_finding, write_findings
-MAX_RESPONSE_BYTES = 262_144  # 256 KB — cap bukti; lebih besar = fail-closed
+MAX_RESPONSE_BYTES = 262_144  # 256 KB — evidence cap; larger = fail-closed
 
 def doh(name, rtype="CNAME", timeout=15):
     try:
@@ -25,11 +25,11 @@ def audit(domain, doh_result=None):
     markers=["azurewebsites.net","azureedge.net","cloudfront.net","github.io"]
     has_dangling=any(m in cname for m in markers)
     if status==3:
-        rows=[make_finding(tool="takeover-cname-hygiene", title=f"CNAME NXDOMAIN hygiene on {domain}: NXDOMAIN", severity="info", description="DoH Status 3 NXDOMAIN — tidak ada CNAME target (hygiene, bukan claim).", target_url=domain, response=json.dumps(j)[:400], evidence_kind="dns", finding_class="posture", confidence=1.0, status="confirmed", verdict=0, extra={"category":"SURFACE","safety_class":"read-only"})]
+        rows=[make_finding(tool="takeover-cname-hygiene", title=f"CNAME NXDOMAIN hygiene on {domain}: NXDOMAIN", severity="info", description="DoH Status 3 NXDOMAIN — no CNAME target (hygiene, not a claim).", target_url=domain, response=json.dumps(j)[:400], evidence_kind="dns", finding_class="posture", confidence=1.0, status="confirmed", verdict=0, extra={"category":"SURFACE","safety_class":"read-only"})]
     elif has_dangling:
-        rows=[make_finding(tool="takeover-cname-hygiene", title=f"CNAME dangling hygiene on {domain}: {cname[:80]}", severity="low", description=f"CNAME mengandung marker dangling ({cname[:120]}) — hygiene saja, TIDAK di-claim sebagai takeover.", recommendation="Verifikasi kepemilikan CNAME target (asuid TXT / verifikasi cloud) — jangan claim otomatis.", target_url=domain, response=cname[:300], evidence_kind="dns", finding_class="posture", confidence=1.0, status="confirmed", verdict=1, extra={"category":"MISC","safety_class":"read-only"})]
+        rows=[make_finding(tool="takeover-cname-hygiene", title=f"CNAME dangling hygiene on {domain}: {cname[:80]}", severity="low", description=f"CNAME contains a dangling marker ({cname[:120]}) — hygiene only, NOT claimed as a takeover.", recommendation="Verify ownership of the CNAME target (asuid TXT / cloud verification) — do not claim automatically.", target_url=domain, response=cname[:300], evidence_kind="dns", finding_class="posture", confidence=1.0, status="confirmed", verdict=1, extra={"category":"MISC","safety_class":"read-only"})]
     else:
-        rows=[make_finding(tool="takeover-cname-hygiene", title=f"No dangling CNAME hygiene issue on {domain}", severity="info", description="Tidak ada CNAME dangling terdeteksi — AMAN/SURFACE.", target_url=domain, response=cname[:200] or "no cname", evidence_kind="dns", finding_class="posture", confidence=1.0, status="confirmed", verdict=0, extra={"category":"AMAN","safety_class":"read-only"})]
+        rows=[make_finding(tool="takeover-cname-hygiene", title=f"No dangling CNAME hygiene issue on {domain}", severity="info", description="No dangling CNAME detected — CLEAR/SURFACE.", target_url=domain, response=cname[:200] or "no cname", evidence_kind="dns", finding_class="posture", confidence=1.0, status="confirmed", verdict=0, extra={"category":"CLEAR","safety_class":"read-only"})]
     return rows, {"domain":domain, "requests":0, "cname":cname}
 def main():
     ap=argparse.ArgumentParser(description="[SAFETY: read-only] takeover-cname-hygiene")
@@ -39,7 +39,7 @@ def main():
     rows,meta=audit(args.domain)
     meta["safety_class"]="read-only"
     write_findings(args.out, rows, meta)
-    print(f"takeover-cname-hygiene: {len(rows)} temuan (0 request ke target) -> {args.out}")
+    print(f"takeover-cname-hygiene: {len(rows)} findings (0 request to target) -> {args.out}")
     return 0
 if __name__=="__main__":
     raise SystemExit(main())

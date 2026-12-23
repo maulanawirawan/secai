@@ -1,26 +1,26 @@
-"""[F65][SAFETY: read-only] Supply-chain check — higienis dependensi
-dari file pin lokal, NOL request (jaringan tidak disentuh).
+"""[F65][SAFETY: read-only] Supply-chain check — dependency hygiene
+from local pin files, ZERO requests (the network is not touched).
 
-Latar (Black Oktober 2026): gelombang kompromi supply chain — LiteLLM
-v1.107.0 DIKOMPROMIKAN di PyPI/Docker (TeamPCP), PyPI 1.82.7/1.82.8
-beracun, Tensorlake npm 0.5.144 ber-worm + "hostage token", GhostAction
-via GitHub Actions, Mini Shai-Hulud/ChainDrop sepanjang 2026. Pola:
-kompromi identitas rilis — mitigasi dasar: JANGAN memakai versi yang
-diketahui beracun + pin dengan hash.
+Background (Black October 2026): a wave of supply chain compromises — LiteLLM
+v1.107.0 COMPROMISED on PyPI/Docker (TeamPCP), poisoned PyPI 1.82.7/1.82.8,
+Tensorlake npm 0.5.144 with a worm + "hostage token", GhostAction
+via GitHub Actions, Mini Shai-Hulud/ChainDrop throughout 2026. Pattern:
+release identity compromise — basic mitigation: do NOT use versions
+known to be poisoned + pin with hashes.
 
-Pemeriksaan per baris file (--file):
-  1. (ecosystem, package, version) kena blocklist terkurasi
+Checks per file line (--file):
+  1. (ecosystem, package, version) hits the curated blocklist
      (assets/intel/poisoned-packages.json) -> lead HIGH;
-  2. baris tidak ter-pin versi -> lead LOW (tidak reproducible);
-  3. pin tanpa `--hash=` pada baris yang sama -> lead LOW (pin tanpa
-     hash = kepercayaan buta pada registry). Batasan terdokumentasi:
-     hash multi-baris gaya pip-compile TIDAK diurai — file gaya itu
-     bisa menghasilkan lead "tanpa hash" palsu (false-positive LOW
-     yang diketahui, catat di meta).
+  2. lines without a pinned version -> LOW lead (not reproducible);
+  3. pins without `--hash=` on the same line -> LOW lead (a pin without a
+     hash = blind trust in the registry). Documented limitation:
+     pip-compile-style multi-line hashes are NOT parsed — files in that style
+     can produce false "no hash" leads (a known false-positive LOW,
+     recorded in meta).
 
-Fail-closed: file input tidak ada = exit 2 (tanpa temuan); blocklist
-tidak ada = baris audit + pemeriksaan poisoned dilewati (bukan klaim
-bersih). Format baris: pypi `name==ver` / `name` / `name[extra]==ver`;
+Fail-closed: missing input file = exit 2 (no findings); missing blocklist
+= an audit row + the poisoned check is skipped (not a clean
+claim). Line formats: pypi `name==ver` / `name` / `name[extra]==ver`;
 npm `name@ver` / `@scope/name@ver`.
 """
 from __future__ import annotations
@@ -40,17 +40,17 @@ _RE_WS = re.compile(r"\s+")
 
 
 def load_blocklist(path: Path | None = None) -> tuple[list[dict], list[dict]]:
-    """Blocklist terkurasi -> (entri_valid, ditolak). Fail-closed:
-    entri tanpa ecosystem/package/versions/source_url ditolak."""
+    """Curated blocklist -> (valid_entries, denied). Fail-closed:
+    entries without ecosystem/package/versions/source_url are denied."""
     path = path or BLOCKLIST_PATH
     valid: list[dict] = []
     rejected: list[dict] = []
     if not path.exists():
-        return valid, [{"error": f"blocklist tidak ada: {path}"}]
+        return valid, [{"error": f"blocklist not found: {path}"}]
     try:
         doc = json.loads(path.read_text(encoding="utf-8"))
     except Exception:  # noqa: BLE001
-        return valid, [{"error": "blocklist tidak terurai"}]
+        return valid, [{"error": "blocklist could not be parsed"}]
     for e in doc.get("entries", []) or []:
         if not (e.get("ecosystem") and e.get("package")
                 and e.get("versions") and e.get("source_url")):
@@ -58,8 +58,8 @@ def load_blocklist(path: Path | None = None) -> tuple[list[dict], list[dict]]:
             continue
         valid.append({
             "ecosystem": str(e["ecosystem"]).lower(),
-            # npm scoped "@scope/name" — @ depan dilepas, paritas dgn
-            # parser baris (rpartition("@") + lstrip("@")).
+            # npm scoped "@scope/name" — the leading @ is stripped, matching the
+            # line parser (rpartition("@") + lstrip("@")).
             "package": str(e["package"]).lower().lstrip("@"),
             "versions": [str(v) for v in e["versions"]],
             "campaign": str(e.get("campaign") or ""),
@@ -70,8 +70,8 @@ def load_blocklist(path: Path | None = None) -> tuple[list[dict], list[dict]]:
 
 
 def parse_line(raw: str, ecosystem: str) -> dict | None:
-    """Satu baris dependensi -> {package, version|None, hash: bool}.
-    Baris komentar/kosong = None (dilewati)."""
+    """One dependency line -> {package, version|None, hash: bool}.
+    Comment/empty lines = None (skipped)."""
     line = raw.strip()
     if not line or line.startswith(("#", "-", "//")):
         return None
@@ -101,8 +101,8 @@ def parse_line(raw: str, ecosystem: str) -> dict | None:
 
 def check(content: str, ecosystem: str,
           blocklist: list[dict]) -> tuple[list[dict], dict]:
-    """Murni: isi file + blocklist -> (rows, meta) kontrak.
-    Verdict maksimum L1 (lead) di semua jalur."""
+    """Pure: file content + blocklist -> contract (rows, meta).
+    Maximum verdict L1 (lead) on every path."""
     rows: list[dict] = []
     n_pkg = n_poisoned = n_unpinned = n_nohash = 0
     for i, raw in enumerate(content.splitlines(), start=1):
@@ -115,14 +115,14 @@ def check(content: str, ecosystem: str,
             n_unpinned += 1
             rows.append(make_finding(
                 tool="supplychain-check",
-                title=f"Dependensi tidak ter-pin: {pkg} (baris {i})",
+                title=f"Unpinned dependency: {pkg} (line {i})",
                 severity="low",
-                description=f"'{pkg}' tanpa pin versi — build tidak "
-                            "reproducible dan otomatis menerima rilis "
-                            "BARU apa pun (pola serangan supply chain "
-                            "2026: rilis baru beracun muncul PADA jam "
-                            "kejadian).",
-                recommendation="Pin versi eksplisit + hash "
+                description=f"'{pkg}' has no version pin — the build is not "
+                            "reproducible and automatically accepts ANY "
+                            "NEW release (the 2026 supply chain attack "
+                            "pattern: poisoned new releases appear WITHIN hours "
+                            "of the incident).",
+                recommendation="Pin an explicit version + hash "
                                "(pip-compile / npm lockfile).",
                 target_url=f"file:{ecosystem}:{pkg}",
                 evidence_kind="file-manifest", finding_class="posture",
@@ -139,16 +139,16 @@ def check(content: str, ecosystem: str,
             n_poisoned += 1
             rows.append(make_finding(
                 tool="supplychain-check",
-                title=f"PAKET BERACUN: {pkg}=={ver} ({hit['campaign']})",
+                title=f"POISONED PACKAGE: {pkg}=={ver} ({hit['campaign']})",
                 severity="high",
-                description=f"(ecosystem, package, version) kena "
-                            f"blocklist terkurasi: {hit['note'][:220]}. "
-                            "JANGAN build/deploy dengan versi ini; "
-                            "periksa host + kredensial yang menyentuh "
-                            "versi tersebut.",
-                recommendation=f"Cek advisory: {hit['source_url'][:160]}"
-                               " — naik ke versi bersih, rotasi "
-                               "kredensial CI/registry.",
+                description=f"(ecosystem, package, version) hits the "
+                            f"curated blocklist: {hit['note'][:220]}. "
+                            "Do NOT build/deploy with this version; "
+                            "check hosts + credentials that touched "
+                            "that version.",
+                recommendation=f"Check the advisory: {hit['source_url'][:160]}"
+                               " — move to a clean version, rotate "
+                               "CI/registry credentials.",
                 target_url=f"file:{ecosystem}:{pkg}",
                 evidence_kind="file-manifest", finding_class="posture",
                 confidence=1.0, status="confirmed", verdict=1,
@@ -160,13 +160,13 @@ def check(content: str, ecosystem: str,
             n_nohash += 1
             rows.append(make_finding(
                 tool="supplychain-check",
-                title=f"Pin tanpa hash: {pkg}=={ver} (baris {i})",
+                title=f"Pin without a hash: {pkg}=={ver} (line {i})",
                 severity="low",
-                description=f"'{pkg}=={ver}' tanpa --hash= pada baris "
-                            "yang sama — kepercayaan buta pada "
-                            "registry. (Batasan: hash multi-baris gaya "
-                            "pip-compile tidak diurai — file gaya itu "
-                            "bisa menghasilkan lead ini palsu.)",
+                description=f"'{pkg}=={ver}' has no --hash= on the same "
+                            "line — blind trust in the "
+                            "registry. (Limitation: pip-compile-style multi-line "
+                            "hashes are not parsed — files in that style "
+                            "can produce this lead falsely.)",
                 recommendation="Pin + hash (pip-compile --generate-hashes"
                                " / npm lockfile integrity).",
                 target_url=f"file:{ecosystem}:{pkg}",
@@ -178,8 +178,8 @@ def check(content: str, ecosystem: str,
     meta = {"packages": n_pkg, "poisoned": n_poisoned,
             "unpinned": n_unpinned, "no_hash": n_nohash,
             "blocklist_entries": len(blocklist),
-            "known_limitation": "hash multi-baris pip-compile tidak "
-                                "diurai"}
+            "known_limitation": "pip-compile multi-line hashes are not "
+                                "parsed"}
     return rows, meta
 
 
@@ -193,7 +193,7 @@ def main() -> int:
     args = ap.parse_args()
     p = Path(args.file)
     if not p.exists():
-        print(f"supplychain-check: file tidak ada: {p} (exit 2, "
+        print(f"supplychain-check: file not found: {p} (exit 2, "
               "fail-closed)", file=sys.stderr)
         return 2
     blocklist, rejected = load_blocklist()
@@ -202,13 +202,13 @@ def main() -> int:
     if rejected:
         rows.append(make_finding(
             tool="supplychain-check",
-            title=f"Blocklist: {len(rejected)} entri ditolak "
+            title=f"Blocklist: {len(rejected)} entries denied "
                   "fail-closed",
             severity="medium",
-            description="Entri blocklist tanpa "
-                        "ecosystem/package/versions/source_url TIDAK "
-                        "dipakai (anti-fabrikasi).",
-            recommendation="Lengkapi field wajib entri blocklist.",
+            description="Blocklist entries without "
+                        "ecosystem/package/versions/source_url are NOT "
+                        "used (anti-fabrication).",
+            recommendation="Complete the required blocklist entry fields.",
             target_url="intel:poisoned-packages",
             evidence_kind="file-manifest", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=1,
@@ -218,9 +218,9 @@ def main() -> int:
                    {**meta, "run": "supplychain-check",
                     "safety_class": "read-only", "requests": 0,
                     "ecosystem": args.ecosystem, "input": str(p)})
-    print(f"supplychain-check: paket={meta['packages']} "
-          f"beracun={meta['poisoned']} tanpa-pin={meta['unpinned']} "
-          f"tanpa-hash={meta['no_hash']} -> {args.out}")
+    print(f"supplychain-check: packages={meta['packages']} "
+          f"poisoned={meta['poisoned']} unpinned={meta['unpinned']} "
+          f"no-hash={meta['no_hash']} -> {args.out}")
     return 0
 
 

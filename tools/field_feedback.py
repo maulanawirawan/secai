@@ -1,17 +1,17 @@
-"""[F13] Field feedback loop — temuan lapangan yang valid masuk produk.
+"""[F13] Field feedback loop — valid field findings flow into the product.
 
-Konsep: assessment bukan sekali jalan. Setiap run menyisakan temuan;
-loop ini membaca RIWAYAT run (banyak findings.json) dan mengeluarkan
+Concept: an assessment is not a one-off. Every run leaves findings behind;
+this loop reads the run HISTORY (many findings.json files) and emits
 "tuning entries":
-  - STABLE CONFIRMED : id sama, verdict >= L3 di >= 2 run -> pola valid
-    terkonfirmasi; kandidat fixture test / KB skill.
-  - FP CANDIDATE     : dulu L3+ lalu hilang/turun di run terbaru ->
-    kandidat false positive; WAJIB jadi regression test (Fp-suite).
-  - NEW              : hanya muncul di run terbaru -> butuh review manual.
-Semua keluaran tetap findings.json satu pintu (category=LEARNING) —
-loop ini juga bisa dijadwalkan lewat worker.
+  - STABLE CONFIRMED : same id, verdict >= L3 in >= 2 runs -> confirmed valid
+    pattern; candidate for a test fixture / skill KB.
+  - FP CANDIDATE     : previously L3+ then gone/downgraded in the latest run ->
+    false-positive candidate; MUST become a regression test (Fp-suite).
+  - NEW              : only appears in the latest run -> needs manual review.
+All output is still a single-entry findings.json (category=LEARNING) —
+this loop can also be scheduled through the worker.
 
-Pemakaian:
+Usage:
   python tools/field_feedback.py --runs findings/run-a findings/run-b \
       --out findings/learning/tuning.json
 """
@@ -27,13 +27,13 @@ from findings import make_finding, write_findings  # noqa: E402
 
 
 def load_runs(runs: list[str]) -> list[dict]:
-    """Baca findings.json dari tiap run dir (urut mtime)."""
+    """Read findings.json from each run dir (sorted by mtime)."""
     docs = []
     for r in runs:
         p = Path(r)
         f = p / "findings.json" if p.is_dir() else p
         if not f.exists():
-            print(f"SKIP (tidak ada): {f}", file=sys.stderr)
+            print(f"SKIP (missing): {f}", file=sys.stderr)
             continue
         doc = json.loads(f.read_text(encoding="utf-8"))
         if not doc.get("ok"):
@@ -43,7 +43,7 @@ def load_runs(runs: list[str]) -> list[dict]:
 
 
 def analyze(docs: list[dict]) -> tuple[list[dict], dict]:
-    """Korelasikan temuan lintas run by id."""
+    """Correlate findings across runs by id."""
     history: dict[str, list[dict]] = {}
     order: list[str] = []
     for i, d in enumerate(docs):
@@ -68,13 +68,13 @@ def analyze(docs: list[dict]) -> tuple[list[dict], dict]:
         if n_confirmed >= 2:
             stable.append((fid, hist))
         elif len(hist) == 1 and appeared_in_last and len(docs) > 1:
-            # baru muncul di run terakhir — belum pernah terkonfirmasi
+            # only just appeared in the last run — never confirmed yet
             new.append((fid, hist))
         elif verdicts[0] >= 3 and last["verdict"] < 3:
-            # turun kelas di run terbaru — kandidat FP
+            # downgraded in the latest run — FP candidate
             fp_cand.append((fid, hist))
         elif len(hist) == 1 and not appeared_in_last:
-            # sekali muncul lalu hilang — kandidat FP
+            # appeared once then vanished — FP candidate
             fp_cand.append((fid, hist))
     detail = {
         "runs_analyzed": len(docs),
@@ -101,28 +101,28 @@ def build_findings(stable, fp_cand, new, detail) -> list[dict]:
         tools = sorted({h["tool"] for h in hist})
         row("field-feedback",
             f"STABLE CONFIRMED: {hist[0]['title']} ({len(hist)} run)",
-            "Temuan sama mencapai L3+ di beberapa run — pola valid "
-            "terkonfirmasi. Kandidat: fixture test skill + entri KB.",
-            "Jadikan fixture regresi + catat di KB skill terkait.",
+            "The same finding reached L3+ in several runs — confirmed "
+            "valid pattern. Candidate: skill test fixture + KB entry.",
+            "Turn it into a regression fixture + record it in the related skill KB.",
             "info", 0, "confirmed",
             {"learning_kind": "stable_confirmed", "id": fid,
              "runs": len(hist), "tools": tools})
     for fid, hist in fp_cand:
         row("field-feedback",
             f"FP CANDIDATE: {hist[0]['title']}",
-            "Temuan pernah L3+ tetapi hilang/turun di run terbaru — "
-            "kandidat false positive. WAJIB dianalisis dan menjadi "
-            "regression test (Fp-suite) bila terbukti FP.",
-            "Analisis: reproduksi ulang; bila FP -> perbaiki skill + "
-            "tambah test Fp baru.",
+            "The finding was once L3+ but vanished/downgraded in the latest run — "
+            "false-positive candidate. MUST be analysed and turned into a "
+            "regression test (Fp-suite) if proven FP.",
+            "Analysis: reproduce again; if FP -> fix the skill + "
+            "add a new Fp test.",
             "low", 1, "unconfirmed",
             {"learning_kind": "fp_candidate", "id": fid,
              "history": hist[:5]})
     for fid, hist in new:
         row("field-feedback",
             f"NEW FINDING (unreviewed): {hist[0]['title']}",
-            "Temuan baru dari run terakhir — belum melintasi lebih dari "
-            "satu run; butuh verifikasi manual berotorisasi.",
+            "New finding from the last run — has not spanned more than "
+            "one run; needs authorised manual verification.",
             "", "info", 1, "unconfirmed",
             {"learning_kind": "new", "id": fid})
     return rows
@@ -131,7 +131,7 @@ def build_findings(stable, fp_cand, new, detail) -> list[dict]:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--runs", nargs="+", required=True,
-                    help="dir/file findings.json run; urut kronologis")
+                    help="run findings.json dirs/files; in chronological order")
     ap.add_argument("--out", default="findings/learning/tuning.json")
     args = ap.parse_args()
     docs = load_runs(args.runs)

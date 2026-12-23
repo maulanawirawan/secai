@@ -1,31 +1,31 @@
-"""[SAFETY: read-only] qr_payload_triage — skor OFFLINE payload hasil
-decode QR code (dari scanner/gateway ekspor berizin) untuk indikasi
-quishing (phishing via QR: credential-harvest, redirect berantai,
-pelacakan).
+"""[SAFETY: read-only] qr_payload_triage — OFFLINE scoring of decoded QR
+code payloads (from an authorised scanner/gateway export) for signs of
+quishing (phishing via QR: credential harvesting, chained redirects,
+tracking).
 
-Mekanisme skor (semua lead berbasis bukti, bobot bisa diatur):
-  - credential-lure   : path/kueri memuat kata jebakan login (login,
+Scoring mechanisms (all evidence-based leads, configurable weights):
+  - credential-lure   : path/query contains login bait words (login,
                         signin, verify, secure, update, password, wallet,
-                        sso, oauth) di dalam host/path
-  - ip-literal        : host = IP literal (bukan domain resmi)
-  - shortener         : domain shortener umum (bit.ly, t.co, tinyurl,
+                        sso, oauth) inside the host/path
+  - ip-literal        : host = literal IP (not an official domain)
+  - shortener         : common shortener domains (bit.ly, t.co, tinyurl,
                         is.gd, cutt.ly, t.ly, qr.link, ...)
-  - embedded-url      : URL di dalam parameter url/next/redirect/r/u
-                        (redirect terbuka berantai — pola quishing klasik)
-  - userinfo-trick    : scheme://user@host (kaburkan host asli)
-  - punycode          : host mengandung xn-- (homograph)
-  - non-http-scheme   : tel:/sms:/mailto:/data: (pola social-engineering)
-  - autoredir-marker  : payload memuat pola auto-redirect JS/meta khas
-                        halaman jebakan
-Skor = jumlah sinyal; >= 3 high, >= 2 medium, 1 low.
+  - embedded-url      : URL inside a url/next/redirect/r/u parameter
+                        (chained open redirect — classic quishing pattern)
+  - userinfo-trick    : scheme://user@host (obscures the real host)
+  - punycode          : host contains xn-- (homograph)
+  - non-http-scheme   : tel:/sms:/mailto:/data: (social-engineering pattern)
+  - autoredir-marker  : payload contains a JS/meta auto-redirect pattern typical
+                        of bait pages
+Score = number of signals; >= 3 high, >= 2 medium, 1 low.
 
-Fail-closed: tidak ada payload valid -> exit 2. Temuan = LEAD skor, bukan
-keputusan phishing final.
+Fail-closed: no valid payload -> exit 2. Findings = score LEAD, not a
+final phishing decision.
 
-Pemakaian:
-  python tools/qr_payload_triage.py --file payloads.txt --out skor.json
+Usage:
+  python tools/qr_payload_triage.py --file payloads.txt --out score.json
   python tools/qr_payload_triage.py --file scan.csv --csv-col 2
-Exit: 0 sukses; 2 input error.
+Exit: 0 success; 2 input error.
 """
 from __future__ import annotations
 
@@ -131,7 +131,7 @@ def score_payload(raw: str, weights: dict | None = None) -> dict:
                  r"location\.replace|document\.location)", low):
         signals.append("autoredir-marker")
 
-    # dedup sinyal; skor berbobot sederhana
+    # dedup signals; simple weighted score
     unique = sorted(set(signals))
     score = sum(weights.get(s, 1) for s in unique)
     sev = "info"
@@ -151,7 +151,7 @@ def score_payload(raw: str, weights: dict | None = None) -> dict:
     }
 
 
-_IP_RE = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}$")  # (terdefinisi di atas)
+_IP_RE = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}$")  # (defined above)
 
 
 def triage_file(path: Path, csv_col: int,
@@ -159,7 +159,7 @@ def triage_file(path: Path, csv_col: int,
     payloads = _parse_payloads(path, csv_col)
     payloads = [p for p in payloads if len(p) >= 4]
     if not payloads:
-        raise ValueError("tidak ada payload valid ditemukan")
+        raise ValueError("no valid payload found")
     results = [score_payload(p, weights) for p in payloads]
     counts = {"high": 0, "medium": 0, "low": 0, "info": 0}
     for r in results:
@@ -177,29 +177,29 @@ def triage_file(path: Path, csv_col: int,
         "findings": [r for r in ranked if r["score"] > 0],
         "clean_count": sum(1 for r in results if r["score"] == 0),
         "thresholds": {"weights": weights},
-        "note": "skor heuristik atas payload terdekodenya — bukan keputusan "
-                "phishing final; verifikasi manual tetap diperlukan",
+        "note": "heuristic score over the decoded payloads — not a final "
+                "phishing decision; manual verification still required",
         "read_only": True,
     }
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Skor payload QR terdekodenya utk indikasi quishing "
-                    "(read-only, NOL jaringan)")
+        description="Score decoded QR payloads for signs of quishing "
+                    "(read-only, ZERO network)")
     ap.add_argument("--file", required=True,
-                    help="file payload terdekodenya (txt/json/csv)")
+                    help="decoded payload file (txt/json/csv)")
     ap.add_argument("--csv-col", type=int, default=2,
-                    help="kolom payload pada input CSV (default 2)")
+                    help="payload column in CSV input (default 2)")
     ap.add_argument("--weight-credential", type=int, default=2,
-                    help="bobot sinyal credential-lure (default 2)")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="credential-lure signal weight (default 2)")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     weights = {"credential-lure": args.weight_credential}
     path = Path(args.file)
     if not path.is_file():
-        print(f"ERROR: file tidak ada: {path}", file=sys.stderr)
+        print(f"ERROR: file not found: {path}", file=sys.stderr)
         return 2
     try:
         result = triage_file(path, args.csv_col, weights)

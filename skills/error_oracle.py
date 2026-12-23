@@ -1,14 +1,14 @@
-"""[SAFETY: 1-request] error-oracle — error page sebagai oracle bocoran
-(CWE-209): SATU GET ke path canary acak (dijamin bukan halaman nyata),
-body diklasifikasi dengan signature KETAT:
-  - error database (SQL syntax, exception driver) -> L2;
-  - stack trace aplikasi (Python/Java/Go/.NET)     -> L2;
-  - halaman debug framework (Werkzeug, DEBUG=True, Xdebug,
+"""[SAFETY: 1-request] error-oracle: the error page as a leak oracle
+(CWE-209): ONE GET to a random canary path (guaranteed not a real page),
+the body is classified with STRICT signatures:
+  - database error (SQL syntax, driver exception) -> L2;
+  - application stack trace (Python/Java/Go/.NET) -> L2;
+  - framework debug page (Werkzeug, DEBUG=True, Xdebug,
     ASP.NET source error)                          -> L1.
-Halaman 404 generik = AMAN. Status 403/429 (WAF/challenge) = tanpa
-klaim (pelajaran FP: refleksi halaman challenge bukan sinyal aplikasi).
-Signature berbasis multi-kata spesifik — kata generik ("error",
-"exception" sendirian) tidak pernah dihitung.
+A generic 404 page = CLEAR. Status 403/429 (WAF/challenge) = no claim
+(FP lesson: a reflected challenge page is not an application signal).
+Signatures are specific multi-word phrases: generic words ("error",
+"exception" on their own) are never counted.
 """
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ from ua import user_agent  # noqa: E402
 
 UA = user_agent()
 
-# error database — multi-kata spesifik, lowercase
+# database errors: specific multi-word phrases, lowercase
 DB_SIGNATURES = (
     "you have an error in your sql syntax",
     "warning: mysql",
@@ -45,7 +45,7 @@ DB_SIGNATURES = (
     "mysqlsyntaxerrorexception",
     "sql syntax error",
 )
-# stack trace aplikasi — multi-kata/posisi spesifik
+# application stack traces: specific multi-word/positional markers
 STACK_SIGNATURES = (
     "traceback (most recent call last)",
     "file \"",                 # python traceback frame
@@ -64,7 +64,7 @@ STACK_SIGNATURES = (
     "stack trace:",
 )
 
-# halaman debug framework — banner spesifik
+# framework debug pages: specific banners
 DEBUG_SIGNATURES = (
     "werkzeug debugger",
     "you're seeing this error because debug",
@@ -96,7 +96,7 @@ def _match(body: str) -> str | None:
 
 
 def probe(base_url: str, timeout: float = 15.0) -> dict:
-    """SATU GET ke path canary acak (per-run, tak masuk cache)."""
+    """ONE GET to a random canary path (per run, never cached)."""
     path = f"/secai-err-{secrets.token_hex(8)}"
     req = urllib.request.Request(base_url.rstrip("/") + path,
                                  headers={"User-Agent": UA})
@@ -124,24 +124,24 @@ def audit(base_url: str, result: dict) -> tuple[list[dict], dict]:
     if result.get("error") or status is None:
         rows = [make_finding(
             tool="error-oracle",
-            title=f"Error oracle on {base_url} — tidak dapat dinilai",
+            title=f"Error oracle on {base_url}: cannot be assessed",
             severity="info",
-            description=(f"Request gagal ({result.get('error')}) — error "
-                         "page tidak dinilai (tanpa klaim, fail-closed)."),
+            description=(f"Request failed ({result.get('error')}): error "
+                         "page not assessed (no claim, fail-closed)."),
             target_url=base_url,
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="unconfirmed", verdict=1,
             extra={"category": "MISC", "safety_class": "1-request"})]
         return rows, {"url": base_url, "hit": None, "error": True}
     if status in (403, 429):
-        # pelajaran FP: halaman challenge/WAF bukan sinyal aplikasi
+        # FP lesson: a challenge/WAF page is not an application signal
         rows = [make_finding(
             tool="error-oracle",
-            title=f"Error oracle on {base_url} — interferensi WAF/challenge",
+            title=f"Error oracle on {base_url}: WAF/challenge interference",
             severity="info",
-            description=f"Status {status} pada path canary — respons "
-                        "kemungkinan halaman challenge/WAF, bukan error "
-                        "aplikasi; tidak dinilai (tanpa klaim).",
+            description=f"Status {status} on the canary path: the response "
+                        "is likely a challenge/WAF page, not an application "
+                        "error; not assessed (no claim).",
             target_url=base_url,
             response=body[:200],
             evidence_kind="request-response", finding_class="posture",
@@ -161,14 +161,14 @@ def audit(base_url: str, result: dict) -> tuple[list[dict], dict]:
             tool="error-oracle",
             title=f"Verbose error disclosure on {base_url} ({kind})",
             severity=sev,
-            description=f"Error page pada path canary memuat signature "
-                        f"'{hit}' — detail internal ({'exception database'
-                        if kind == 'db' else 'stack trace aplikasi'
-                        if kind == 'stack' else 'halaman debug framework'}) "
-                        "terbuka untuk pengunjung biasa; bisa jadi oracle "
-                        "untuk menyusun serangan lanjutan.",
-            recommendation="Halaman error generik untuk end-user; catat "
-                           "detail ke log server saja.",
+            description=f"The error page on the canary path contains the signature "
+                        f"'{hit}': internal detail ({'database exception'
+                        if kind == 'db' else 'application stack trace'
+                        if kind == 'stack' else 'framework debug page'}) "
+                        "is open to ordinary visitors; it can become an oracle "
+                        "for building further attacks.",
+            recommendation="Show a generic error page to end users; log "
+                           "the details on the server only.",
             cwe=cwe,
             target_url=base_url,
             response=body[:300],
@@ -182,14 +182,14 @@ def audit(base_url: str, result: dict) -> tuple[list[dict], dict]:
         tool="error-oracle",
         title=f"Error oracle posture on {base_url}",
         severity="info",
-        description="Halaman error path canary TIDAK memuat signature "
-                    "database/stack-trace/debug — error generik "
-                    "(AMAN/inventaris).",
+        description="The canary path error page does NOT contain a "
+                    "database/stack-trace/debug signature: a generic error "
+                    "(CLEAR/inventory).",
         target_url=base_url,
         response=body[:200],
         evidence_kind="request-response", finding_class="posture",
         confidence=1.0, status="confirmed", verdict=0,
-        extra={"category": "AMAN", "safety_class": "1-request"})]
+        extra={"category": "CLEAR", "safety_class": "1-request"})]
     return rows, {"url": base_url, "hit": None}
 
 
@@ -201,7 +201,7 @@ def main() -> int:
     result = probe(args.url)
     rows, meta = audit(args.url, result)
     write_findings(args.out, rows, {**meta, "safety_class": "1-request"})
-    print(f"error-oracle: {len(rows)} baris (hit={meta.get('hit', 0)}) "
+    print(f"error-oracle: {len(rows)} rows (hit={meta.get('hit', 0)}) "
           f"-> {args.out}")
     return 0
 

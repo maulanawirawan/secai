@@ -1,56 +1,56 @@
-r"""[AUDIT: read-only] k8s_podsec_audit — audit OFFLINE spesifikasi pod
-Kubernetes terhadap Pod Security Standards (Baseline / Restricted):
-linter manifest statis yang menjawab "workload mana yang GAGAL level X"
-sebelum apply / dari repo GitOps.
+r"""[AUDIT: read-only] k8s_podsec_audit — OFFLINE audit of Kubernetes pod
+specs against the Pod Security Standards (Baseline / Restricted):
+a static manifest linter that answers "which workloads FAIL level X"
+before apply / from a GitOps repo.
 
-Input -> mekanisme -> output:
-  - Input   : --source FILE/DIR (YAML subset atau JSON, pola loader
+Input -> mechanism -> output:
+  - Input   : --source FILE/DIR (YAML subset or JSON, loader pattern of
               k8s_rbac_audit.parse_documents) + --profile
               restricted (default) | baseline.
-  - Mekanisme: ekstrak pod spec dari workload (Pod, Deployment,
+  - Mechanism: extract the pod spec from workloads (Pod, Deployment,
               StatefulSet, DaemonSet, ReplicaSet, Job -> .spec.template
               .spec; CronJob -> .spec.jobTemplate.spec.template.spec;
-              List.items direkursi) lalu cek deterministik per
+              List.items recursed) then deterministic checks per
               container + pod-level.
-  - Output  : temuan {check, severity, workload, container, field,
+  - Output  : findings {check, severity, workload, container, field,
               message} + summary + notes.
 
-Cek (level minimum tempat cek itu berlaku — semua cek BASELINE juga
-pelanggaran RESTRICTED):
+Checks (minimum level where the check applies — every BASELINE check is also
+a RESTRICTED violation):
   privileged            (high)   : container .privileged=true
   host-pid/ipc          (high)   : pod hostPID/hostIPC=true
   host-network          (medium) : pod hostNetwork=true
   host-path-volume      (high)   : volume hostPath
-  host-port             (medium) : containerPort hostPort diset
-  disallowed-cap-add    (high)   : cap di luar daftar allowlist
-                                   Baseline (SYS_ADMIN, NET_ADMIN, dst)
+  host-port             (medium) : containerPort hostPort set
+  disallowed-cap-add    (high)   : cap outside the Baseline allowlist
+                                   (SYS_ADMIN, NET_ADMIN, etc.)
   proc-mount            (medium) : procMount != Default
-  unsafe-sysctl         (medium) : sysctl di luar daftar aman Baseline
-  selinux-custom-type   (medium) : seLinuxOptions.type diset (custom)
-  apparmor-unconfined   (low)    : AppArmor unconfined eksplisit
-  volume-type           (medium) : [RESTRICTED] tipe volume di luar
+  unsafe-sysctl         (medium) : sysctl outside the Baseline safe list
+  selinux-custom-type   (medium) : seLinuxOptions.type set (custom)
+  apparmor-unconfined   (low)    : explicit AppArmor unconfined
+  volume-type           (medium) : [RESTRICTED] volume type outside the
                                    allowlist (configMap, csi, secret,
                                    dst.)
   allow-priv-esc        (high)   : [RESTRICTED] allowPrivilegeEscalation
-                                   true atau TIDAK diset eksplisit
+                                   true or NOT set explicitly
   cap-drop-all-missing  (high)   : [RESTRICTED] capabilities.drop
-                                   tidak memuat ALL
-  restricted-cap-add    (high)   : [RESTRICTED] add selain
+                                   does not contain ALL
+  restricted-cap-add    (high)   : [RESTRICTED] add other than
                                    NET_BIND_SERVICE
   run-as-non-root       (high/   : [RESTRICTED] runAsNonRoot false
-                          medium)  (high) atau tidak diset di level
-                                   pod maupun container (medium)
+                          medium)  (high) or not set at either
+                                   pod or container level (medium)
   run-as-user-root      (high)   : [RESTRICTED] runAsUser: 0
   seccomp-profile       (high/   : [RESTRICTED] seccompProfile.type
-                          medium)  Unconfined (high) atau tidak diset
-                                   di level pod maupun container (medium)
+                          medium)  Unconfined (high) or not set
+                                   at pod or container level (medium)
 
-Fail-closed: source tidak ada / tidak ada workload dikenali -> exit 2;
-file tidak ter-parse tercatat di unparsed dan TIDAK diam-diam dianggap
-bersih. Enforce/audit/warn namespace PSA (label) dan pengecualian
-exempt namespace = pemeriksaan live-cluster, dicatat di notes.
+Fail-closed: source missing / no recognised workload -> exit 2;
+unparsable files are recorded in unparsed and NOT silently treated as
+clean. PSA namespace enforce/audit/warn (labels) and exempt-namespace
+exceptions = live-cluster checks, recorded in notes.
 
-Exit: 0 bersih; 1 ada temuan >= --fail-on (default high); 2 error input.
+Exit: 0 clean; 1 findings >= --fail-on (default high); 2 input error.
 """
 from __future__ import annotations
 
@@ -69,20 +69,20 @@ SCAN_EXT = {".yaml", ".yml", ".json"}
 WORKLOAD_KINDS = {"Pod", "Deployment", "StatefulSet", "DaemonSet",
                   "ReplicaSet", "Job", "CronJob"}
 
-# capabilities yang MASIH BOLEH di-add pada level Baseline (daftar PSS).
+# capabilities that MAY STILL be added at the Baseline level (PSS list).
 BASELINE_CAP_ADD = {
     "AUDIT_WRITE", "CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID", "KILL",
     "MKNOD", "NET_BIND_SERVICE", "NET_RAW", "SETFCAP", "SETGID",
     "SETPCAP", "SETUID", "SYS_CHROOT",
 }
-# satu-satunya cap yang boleh di-add pada level Restricted.
+# the only cap that may be added at the Restricted level.
 RESTRICTED_CAP_ADD = {"NET_BIND_SERVICE"}
-# tipe volume yang diizinkan Restricted.
+# volume types allowed by Restricted.
 RESTRICTED_VOLUME_TYPES = {
     "configMap", "csi", "downwardAPI", "emptyDir", "ephemeral",
     "persistentVolumeClaim", "projected", "secret",
 }
-# sysctl yang dianggap aman oleh Baseline.
+# sysctls considered safe by Baseline.
 SAFE_SYSCTLS = {
     "kernel.shm_rmid_forced",
     "net.ipv4.ip_local_port_range",
@@ -95,9 +95,9 @@ SEVERITY_ORDER = {"info": 0, "low": 1, "medium": 2, "high": 3}
 
 
 def _bool_or_none(v: object) -> "bool | None":
-    """Normalisasi boolean: parser YAML subset mengembalikan skalar
-    string ('true'), JSON mengembalikan bool. Tri-state bila tak
-    diset / tak dikenal."""
+    """Boolean normalisation: the YAML subset parser returns a string
+    scalar ('true'), JSON returns bool. Tri-state when not
+    set / unrecognised."""
     if isinstance(v, bool):
         return v
     if isinstance(v, str):
@@ -110,7 +110,7 @@ def _bool_or_none(v: object) -> "bool | None":
 
 
 def _num(v: object) -> "int | None":
-    """Angka dari skalar bool/string/int (hostPort, runAsUser)."""
+    """Number from a bool/string/int scalar (hostPort, runAsUser)."""
     try:
         return int(str(v).strip().strip("'\""))
     except (TypeError, ValueError):
@@ -118,24 +118,24 @@ def _num(v: object) -> "int | None":
 
 
 def _load_workloads(source: Path) -> "tuple[list[dict], list[str]]":
-    """Muat manifest dari file/dir dan ekstrak pod spec per workload."""
+    """Load manifests from a file/dir and extract the pod spec per workload."""
     if source.is_file():
         files = [source]
     elif source.is_dir():
         files = sorted(p for p in source.rglob("*")
                        if p.is_file() and p.suffix.lower() in SCAN_EXT)
         if not files:
-            raise ValueError(f"tidak ada file {sorted(SCAN_EXT)} "
-                             f"di {source}")
+            raise ValueError(f"no {sorted(SCAN_EXT)} files "
+                             f"in {source}")
     else:
-        raise ValueError(f"source tidak ada: {source}")
+        raise ValueError(f"source does not exist: {source}")
 
     docs: "list[dict]" = []
     unparsed: "list[str]" = []
     for f in files:
         try:
             if f.stat().st_size > MAX_FILE_BYTES:
-                unparsed.append(f"{f}: terlalu besar")
+                unparsed.append(f"{f}: too large")
                 continue
             docs.extend(parse_documents(
                 f.read_text(encoding="utf-8", errors="replace")))
@@ -159,7 +159,7 @@ def _load_workloads(source: Path) -> "tuple[list[dict], list[str]]":
             return
         spec = _pod_spec(d)
         if spec is None:
-            unparsed.append(f"{kind_name(d)}: pod spec tidak ditemukan")
+            unparsed.append(f"{kind_name(d)}: pod spec not found")
             return
         workloads.append({"ref": kind_name(d), "spec": spec})
 
@@ -168,13 +168,13 @@ def _load_workloads(source: Path) -> "tuple[list[dict], list[str]]":
             visit(d)
 
     if not workloads:
-        raise ValueError("tidak ada workload pod yang dikenali "
-                         "(fail-closed — bukti kosong bukan 'bersih')")
+        raise ValueError("no recognised pod workload "
+                         "(fail-closed — empty evidence is not 'clean')")
     return workloads, unparsed
 
 
 def _pod_spec(d: dict) -> "dict | None":
-    """Ambil pod spec sesuai kind; None bila struktur tak dikenal."""
+    """Get the pod spec according to kind; None when the structure is unrecognised."""
     spec = d.get("spec")
     if not isinstance(spec, dict):
         return None
@@ -212,12 +212,12 @@ def audit_workload(ref: str, spec: dict, profile: str) -> "list[dict]":
                                         ("hostIPC", host_ipc))
                          if v is True)
         add("host-pid/ipc", "high", None, which,
-            f"{which}=true — pod berbagi namespace proses/IPC host "
-            "(Baseline melarang; melihat dan membunuh proses host).")
+            f"{which}=true — the pod shares the host process/IPC namespace "
+            "(Baseline forbids; can see and kill host processes).")
     if _bool_or_none(spec.get("hostNetwork")) is True:
         add("host-network", "medium", None, "hostNetwork",
-            "hostNetwork=true — pod memakai stack jaringan host "
-            "(melewati NetworkPolicy; port host langsung).")
+            "hostNetwork=true — the pod uses the host network stack "
+            "(bypasses NetworkPolicy; direct host ports).")
 
     volumes = spec.get("volumes") or []
     for v in volumes:
@@ -226,15 +226,15 @@ def audit_workload(ref: str, spec: dict, profile: str) -> "list[dict]":
         if "hostPath" in v:
             add("host-path-volume", "high", None,
                 f"volumes[{v.get('name', '?')}]",
-                "volume hostPath — akses filesystem host dari pod "
-                "(Baseline melarang; jalur escape klasik).")
+                "hostPath volume — host filesystem access from the pod "
+                "(Baseline forbids; classic escape path).")
         elif restricted:
             vtypes = set(v) - {"name"}
             if vtypes and not (vtypes & RESTRICTED_VOLUME_TYPES):
                 add("volume-type", "medium", None,
                     f"volumes[{v.get('name', '?')}]",
-                    f"tipe volume {sorted(vtypes)} tidak diizinkan "
-                    "Restricted (hanya configMap/csi/downwardAPI/"
+                    f"volume type {sorted(vtypes)} not allowed by "
+                    "Restricted (only configMap/csi/downwardAPI/"
                     "emptyDir/ephemeral/pvc/projected/secret).")
 
     sysctls = spec.get("securityContext", {}).get("sysctls") or []
@@ -242,8 +242,8 @@ def audit_workload(ref: str, spec: dict, profile: str) -> "list[dict]":
         if isinstance(sc, dict) and sc.get("name") not in SAFE_SYSCTLS:
             add("unsafe-sysctl", "medium", None,
                 f"sysctl[{sc.get('name', '?')}]",
-                "sysctl di luar daftar aman Baseline — bisa memengaruhi "
-                "kernel host / jaringan node.")
+                "sysctl outside the Baseline safe list — can affect "
+                "the host kernel / node network.")
 
     pod_non_root = _bool_or_none(
         (spec.get("securityContext") or {}).get("runAsNonRoot"))
@@ -257,8 +257,8 @@ def audit_workload(ref: str, spec: dict, profile: str) -> "list[dict]":
     containers += list(spec.get("ephemeralContainers") or [])
     if not containers:
         add("no-containers", "medium", None, "containers",
-            "pod spec tanpa container yang bisa dinilai — struktur "
-            "tidak lazim, periksa manual.")
+            "pod spec without any assessable container — unusual "
+            "structure, check manually.")
     for c in containers:
         if not isinstance(c, dict):
             continue
@@ -270,13 +270,13 @@ def audit_workload(ref: str, spec: dict, profile: str) -> "list[dict]":
         # ---- Baseline checks
         if _bool_or_none(sc.get("privileged")) is True:
             add("privileged", "high", cname, "securityContext.privileged",
-                "privileged=true — kontainer hampir tanpa isolasi "
-                "(semua device host, disable seccomp).")
+                "privileged=true — the container has almost no isolation "
+                "(all host devices, seccomp disabled).")
         for port in c.get("ports") or []:
             if isinstance(port, dict) and _num(port.get("hostPort")):
                 add("host-port", "medium", cname, "hostPort",
-                    f"hostPort={port.get('hostPort')} — mengikat port "
-                    "host; jadwal pod jadi terbatas node tertentu.")
+                    f"hostPort={port.get('hostPort')} — binds a host "
+                    "port; pod scheduling is limited to certain nodes.")
         caps = (sc.get("capabilities") or {}) if isinstance(
             sc.get("capabilities"), dict) else {}
         for cap in caps.get("add") or []:
@@ -284,25 +284,25 @@ def audit_workload(ref: str, spec: dict, profile: str) -> "list[dict]":
             if cap_u not in BASELINE_CAP_ADD:
                 add("disallowed-cap-add", "high", cname,
                     f"capabilities.add[{cap_u}]",
-                    f"{cap_u} di luar allowlist Baseline — capability "
-                    "linux berisiko; kurangi ke yang benar-benar "
-                    "dibutuhkan.")
+                    f"{cap_u} outside the Baseline allowlist — risky linux "
+                    "capability; reduce to what is really "
+                    "needed.")
         if (sc.get("procMount") or "Default") != "Default":
             add("proc-mount", "medium", cname, "procMount",
-                f"procMount={sc.get('procMount')} — mengekspos /proc "
-                "mentah (Baseline hanya Default).")
+                f"procMount={sc.get('procMount')} — exposes raw /proc "
+                "(Baseline allows only Default).")
         sel = (sc.get("seLinuxOptions") or {}) if isinstance(
             sc.get("seLinuxOptions"), dict) else {}
         if sel.get("type"):
             add("selinux-custom-type", "medium", cname,
                 f"seLinuxOptions.type[{sel['type']}]",
-                "SELinux type kustom — Baseline hanya mengizinkan tipe "
-                "default (S0/SPC_t per versi PSS).")
+                "custom SELinux type — Baseline only allows the default "
+                "types (S0/SPC_t per PSS version).")
         aa = sc.get("appArmorProfile") or {}
         if isinstance(aa, dict) and aa.get("type") == "Unconfined":
             add("apparmor-unconfined", "low", cname, "appArmorProfile",
-                "AppArmor Unconfined eksplisit — tanpa profil "
-                "pembatasan (Restricted melarang).")
+                "explicit AppArmor Unconfined — no confinement "
+                "profile (Restricted forbids).")
 
         # ---- Restricted-only checks
         if restricted:
@@ -310,39 +310,39 @@ def audit_workload(ref: str, spec: dict, profile: str) -> "list[dict]":
             if ape is True:
                 add("allow-priv-esc", "high", cname,
                     "allowPrivilegeEscalation",
-                    "allowPrivilegeEscalation=true — setuid/cap baru "
-                    "diizinkan; Restricted mewajibkan false eksplisit.")
+                    "allowPrivilegeEscalation=true — setuid/new caps "
+                    "allowed; Restricted requires an explicit false.")
             elif ape is None:
                 add("allow-priv-esc", "high", cname,
                     "allowPrivilegeEscalation",
-                    "allowPrivilegeEscalation TIDAK diset — Restricted "
-                    "menuntut false eksplisit (default runtime bisa "
+                    "allowPrivilegeEscalation NOT set — Restricted "
+                    "requires an explicit false (runtime default may be "
                     "true).")
             drop = {str(d).upper().removeprefix("CAP_")
                     for d in caps.get("drop") or []}
             if "ALL" not in drop:
                 add("cap-drop-all-missing", "high", cname,
                     "capabilities.drop",
-                    "capabilities.drop tidak memuat ALL — Restricted "
-                    "menuntut drop ALL lalu add selektif.")
+                    "capabilities.drop does not contain ALL — Restricted "
+                    "requires drop ALL then selective add.")
             for cap in caps.get("add") or []:
                 cap_u = str(cap).upper().removeprefix("CAP_")
                 if cap_u not in RESTRICTED_CAP_ADD:
                     add("restricted-cap-add", "high", cname,
                         f"capabilities.add[{cap_u}]",
-                        f"add {cap_u} — Restricted hanya membolehkan "
+                        f"add {cap_u} — Restricted only allows "
                         "NET_BIND_SERVICE.")
             ranr = _bool_or_none(
                 sc["runAsNonRoot"]) if "runAsNonRoot" in sc else pod_non_root
             if ranr is False:
                 add("run-as-non-root", "high", cname, "runAsNonRoot",
-                    "runAsNonRoot=false — kontainer boleh jalan sebagai "
-                    "root (Restricted melarang).")
+                    "runAsNonRoot=false — the container may run as "
+                    "root (Restricted forbids).")
             elif ranr is None:
                 add("run-as-non-root", "medium", cname, "runAsNonRoot",
-                    "runAsNonRoot tidak diset di container maupun "
-                    "pod-level — Restricted menuntut true eksplisit "
-                    "(pengakuan user root tak terbendung).")
+                    "runAsNonRoot not set at container or "
+                    "pod level — Restricted requires an explicit true "
+                    "(nothing prevents the root user).")
             pod_run_user = _num((spec.get("securityContext") or {})
                                 .get("runAsUser")) \
                 if "runAsUser" not in sc else None
@@ -350,37 +350,37 @@ def audit_workload(ref: str, spec: dict, profile: str) -> "list[dict]":
                 else pod_run_user
             if effective_uid == 0:
                 add("run-as-user-root", "high", cname, "runAsUser",
-                    "runAsUser=0 — UID root eksplisit (Restricted "
-                    "melarang).")
+                    "runAsUser=0 — explicit root UID (Restricted "
+                    "forbids).")
             scc = sc.get("seccompProfile")
             scc = scc if isinstance(scc, dict) else pod_seccomp
             stype = scc.get("type")
             if stype == "Unconfined":
                 add("seccomp-profile", "high", cname, "seccompProfile",
-                    "seccompProfile.type=Unconfined — tanpa filter "
-                    "syscall (Restricted melarang).")
+                    "seccompProfile.type=Unconfined — no syscall "
+                    "filter (Restricted forbids).")
             elif stype is None:
                 add("seccomp-profile", "medium", cname, "seccompProfile",
-                    "seccompProfile tidak diset di container maupun "
-                    "pod-level — Restricted menuntut RuntimeDefault/"
+                    "seccompProfile not set at container or "
+                    "pod level — Restricted requires RuntimeDefault/"
                     "Localhost.")
             elif stype not in ("RuntimeDefault", "Localhost"):
                 add("seccomp-profile", "high", cname, "seccompProfile",
-                    f"seccompProfile.type={stype} tidak dikenal — "
-                    "hanya RuntimeDefault/Localhost yang sah.")
+                    f"seccompProfile.type={stype} unrecognised — "
+                    "only RuntimeDefault/Localhost are valid.")
     return findings
 
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Audit offline spec pod Kubernetes vs Pod Security "
-                    "Standards (Baseline/Restricted), nol jaringan.")
+        description="Offline audit of Kubernetes pod specs vs Pod Security "
+                    "Standards (Baseline/Restricted), zero network.")
     ap.add_argument("--source", required=True,
-                    help="file atau direktori manifest (YAML subset/JSON)")
+                    help="manifest file or directory (YAML subset/JSON)")
     ap.add_argument("--profile", default="restricted",
                     choices=["baseline", "restricted"],
-                    help="profil PSS yang dijadikan target (default "
-                         "restricted — jawab 'apa saja yang gagal "
+                    help="target PSS profile (default "
+                         "restricted — answers 'what fails "
                          "Restricted')")
     ap.add_argument("--fail-on", default="high",
                     choices=["low", "medium", "high"])
@@ -412,18 +412,18 @@ def main(argv: "list[str] | None" = None) -> int:
         "unparsed": unparsed,
     }
     notes = [
-        "audit statis spesifik definisi pod — label PSA namespace "
-        "(enforce/audit/warn), pengecualian exempt, dan pelanggaran "
-        "SAAT JALAN (drift, exec) = pemeriksaan cluster; sisi log "
-        "jalan dilayani k8s_audit_triage, sisi RBAC k8s_rbac_audit.",
-        "cek mengikuti spesifikasi publik Pod Security Standards; "
-        "temuan 'TIDAK diset' pada Restricted bersifat deterministik "
-        "terhadap profil (bukan menduga perilaku runtime).",
+        "static audit of pod definitions only — PSA namespace labels "
+        "(enforce/audit/warn), exempt exceptions and RUNTIME "
+        "violations (drift, exec) = cluster checks; the runtime log side "
+        "is served by k8s_audit_triage, the RBAC side by k8s_rbac_audit.",
+        "checks follow the public Pod Security Standards spec; "
+        "'NOT set' findings under Restricted are deterministic "
+        "against the profile (not guessing runtime behaviour).",
     ]
     if unparsed:
-        notes.append("ada file/objek tidak ter-parse — hasil TIDAK "
-                     "menyatakan 'bersih' atas berkas yang gagal "
-                     "dibaca (fail-closed).")
+        notes.append("some files/objects could not be parsed — the result does NOT "
+                     "claim 'clean' for files that failed "
+                     "to be read (fail-closed).")
     report = {
         "schema": SCHEMA,
         "summary": summary,

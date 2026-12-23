@@ -1,6 +1,6 @@
 """Test tools/target_scout.py — scout murah, tier tenaga berbukti.
 
-Nol jaringan: fetcher disuntik; aturan klasifikasi diuji murni dari
+Zero network: fetcher disuntik; aturan klasifikasi diuji murni dari
 bukti (status/latency/error). Live-verify dilakukan manual ke
 tools/lab_target.py (lihat commit message).
 """
@@ -42,7 +42,7 @@ class ClassifyEvidenceTest(unittest.TestCase):
     def test_2xx_soft(self):
         verdict = scout.classify_evidence(self.evidence(status=200))
         self.assertEqual(verdict["tier"], "SOFT")
-        self.assertIn("tier0 scan penuh", verdict["suggestion"])
+        self.assertIn("full tier0 scan", verdict["suggestion"])
 
     def test_403_guarded(self):
         verdict = scout.classify_evidence(self.evidence(status=403))

@@ -1,5 +1,5 @@
 """test_k8s_audit_triage — triase audit log kube-apiserver (#0205),
-nol jaringan.
+zero network.
 
 Fixture = event audit sintetis dari format audit kube-apiserver
 (verb, user, objectRef, responseStatus, requestObject) sesuai
@@ -232,14 +232,14 @@ def test_dedupe_stages_same_auditid(tmp_path):
 
 def test_unparsed_and_fail_closed(tmp_path):
     p = tmp_path / "bad.jsonl"
-    p.write_text('{"verb": "get"}\nbukan json\n'
+    p.write_text('{"verb": "get"}\nnot json\n'
                  '{"user": {"username": "x"}}\n',
                  encoding="utf-8")
     rc, out, _ = _run(p)
-    # 1 valid + 2 unparsed (bukan json / tanpa verb)
+    # 1 valid + 2 unparsed (not json / tanpa verb)
     assert rc == 0
     assert out["parsed"] == 1 and out["unparsed_count"] == 2
-    assert "bukan json" in out["unparsed_sample"][0]
+    assert "not json" in out["unparsed_sample"][0]
 
     p2 = tmp_path / "empty.jsonl"
     p2.write_text("", encoding="utf-8")
@@ -279,10 +279,10 @@ def test_cli_out_schema(tmp_path):
     data = json.loads(outp.read_text(encoding="utf-8"))
     assert data["schema"] == "secai.k8s-audit-triage/1"
     assert data["read_only"] is True
-    assert data["note"].startswith("semua temuan = LEAD")
+    assert data["note"].startswith("all findings = LEAD")
 
 
-# ---------- unit langsung ----------
+# ---------- direct units ----------
 
 def test_normalize_ref():
     assert kat._normalize_ref({"objectRef": {"resource": "pods/exec"}}) \

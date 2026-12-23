@@ -1,5 +1,5 @@
 """test_linux_privesc_audit — audit vektor privesc Linux offline
-(#0876), nol jaringan.
+(#0876), zero network.
 
 Fixture = rootfs sintetis + daftar find/ls/getcap sintetis dibangun
 runtime (tanpa salinan dump host nyata). Cek berbasis mode POSIX

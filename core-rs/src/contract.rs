@@ -1,9 +1,9 @@
-//! Kontrak findings.json — SATU PINTU. Harus identik dengan
-//! `core/findings.py` (python). Setiap pergeseran = bug kontrak.
+//! findings.json contract — SINGLE DOOR. Must be identical to
+//! `core/findings.py` (python). Any drift = a contract bug.
 //!
 //! Verdict ladder: 0 OBSERVED, 1 SUSPECTED, 2 REPRODUCED,
 //! 3 DETERMINISTICALLY_VERIFIED, 4 IMPACT_VERIFIED, 5 BLIND_VALIDATED,
-//! -1 REJECTED. MIN_REPORT_LEVEL = 3 (di bawah itu = LEAD).
+//! -1 REJECTED. MIN_REPORT_LEVEL = 3 (below that = LEAD).
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -24,9 +24,9 @@ pub fn verdict_name(level: i8) -> &'static str {
     }
 }
 
-/// Identik dengan `verdict_tag()` python: `L{level} {NAME dgn spasi}`
-/// plus sufiks " - LEAD" untuk level < MIN_REPORT_LEVEL (termasuk L0),
-/// dan "L-x REJECTED" untuk -1.
+/// Identical to python `verdict_tag()`: `L{level} {NAME with spaces}`
+/// plus the suffix " - LEAD" for level < MIN_REPORT_LEVEL (L0 included),
+/// and "L-x REJECTED" for -1.
 pub fn verdict_tag(level: i8) -> String {
     if level == -1 {
         return "L-x REJECTED".to_string();
@@ -39,8 +39,8 @@ pub fn verdict_tag(level: i8) -> String {
     }
 }
 
-/// Baris findings.json — field opsional ditoleransi agar skill lama
-/// tetap valid; field wajib: tool, title, severity, verdict.
+/// One findings.json row — optional fields are tolerated so older
+/// skills stay valid; required fields: tool, title, severity, verdict.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct Finding {
@@ -74,7 +74,7 @@ pub struct Finding {
     pub file_path: Option<String>,
     #[serde(default)]
     pub param: Option<String>,
-    /// Field tambahan (category, safety_class, dsb.) diteruskan apa adanya
+    /// Extra fields (category, safety_class, etc.) are passed through as-is
     #[serde(flatten)]
     pub extra: serde_json::Map<String, serde_json::Value>,
 }
@@ -88,9 +88,9 @@ fn default_status() -> String {
 }
 
 impl Finding {
-    /// Validasi + normalisasi baris temuan: severity valid, verdict_tag
-    /// harus cocok format kontrak, id harus deterministik. Return Err
-    /// dengan alasan spesifik (fail-closed, bukan diam-diam lolos).
+    /// Validate + normalise a finding row: severity valid, verdict_tag
+    /// must match the contract format, id must be deterministic. Returns
+    /// Err with a specific reason (fail-closed, never silently passing).
     pub fn validate(&self) -> Result<(), String> {
         if !SEVERITIES.contains(&self.severity.as_str()) {
             return Err(format!("invalid severity: {}", self.severity));
@@ -150,12 +150,12 @@ impl Finding {
                 self.verdict
             ));
         }
-        // Gerbang bukti (sync core/findings.py validate_finding):
-        // request/response/poc hidup di extra (flatten) karena kontrak
-        // python menyuntiknya sebagai field inti dict.
+        // Evidence Gate (sync core/findings.py validate_finding):
+        // request/response/poc live in extra (flatten) because the python
+        // contract injects them as core dict fields.
         if self.status == "unconfirmed" && self.verdict >= MIN_REPORT_LEVEL {
             return Err(format!(
-                "unconfirmed finding cannot carry verdict {} (>= L{MIN_REPORT_LEVEL}) — klaim belum terkonfirmasi maksimal L1",
+                "unconfirmed finding cannot carry verdict {} (>= L{MIN_REPORT_LEVEL}) — unconfirmed claim is capped at L1",
                 self.verdict
             ));
         }
@@ -174,7 +174,7 @@ impl Finding {
             )
         {
             return Err(format!(
-                "confirmed verdict {} without evidence: request/response/poc semuanya kosong — L3 wajib bukti nyata",
+                "confirmed verdict {} without evidence: request/response/poc all empty — L3 requires real evidence",
                 self.verdict
             ));
         }
@@ -183,7 +183,7 @@ impl Finding {
 }
 
 fn is_valid_cwe(s: &str) -> bool {
-    // CWE-XXX atau CWE-XXXX, mis. CWE-79, CWE-614
+    // CWE-XXX or CWE-XXXX, e.g. CWE-79, CWE-614
     if !s.starts_with("CWE-") {
         return false;
     }
@@ -191,8 +191,9 @@ fn is_valid_cwe(s: &str) -> bool {
     !num.is_empty() && num.chars().all(|c| c.is_ascii_digit()) && num.len() <= 5
 }
 
-/// Bukti nyata = minimal satu dari request/response/poc non-kosong
-/// (strip dulu — whitespace bukan bukti). Sync `_has_core_evidence` python.
+/// Real evidence = at least one of request/response/poc non-empty
+/// (strip first — whitespace is not evidence). Sync python
+/// `_has_core_evidence`.
 fn has_core_evidence(
     request: Option<&serde_json::Value>,
     response: Option<&serde_json::Value>,
@@ -205,8 +206,8 @@ fn has_core_evidence(
     })
 }
 
-/// id = sha256(tool|title|target_url|file_path|param)[:16] — identik
-/// python. file_path/param None = string kosong.
+/// id = sha256(tool|title|target_url|file_path|param)[:16] — identical
+/// to python. file_path/param None = empty string.
 pub fn finding_id(
     tool: &str,
     title: &str,
@@ -234,7 +235,7 @@ fn hex16(bytes: &[u8]) -> String {
     out
 }
 
-/// Dokumen findings.json satu pintu.
+/// The single-door findings.json document.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct FindingsDoc {
     pub ok: bool,
@@ -250,11 +251,11 @@ pub struct FindingsDoc {
 mod tests {
     use super::*;
 
-    /// Finding valid L0 confirmed (posture) — basis mutasi untuk uji gerbang.
+    /// Valid L0 confirmed finding (posture) — mutation base for gate tests.
     fn valid_finding(status: &str, verdict: i8) -> Finding {
         Finding {
             tool: "t".into(),
-            title: "uji".into(),
+            title: "test".into(),
             severity: "high".into(),
             description: "d".into(),
             recommendation: String::new(),
@@ -266,7 +267,7 @@ mod tests {
             status: status.into(),
             verdict,
             verdict_tag: verdict_tag(verdict),
-            id: finding_id("t", "uji", Some("http://x"), None, None),
+            id: finding_id("t", "test", Some("http://x"), None, None),
             reportable: verdict >= MIN_REPORT_LEVEL,
             lab_only: false,
             file_path: None,
@@ -296,7 +297,7 @@ mod tests {
             "response".into(),
             serde_json::json!("HTTP/1.1 200 OK"),
         );
-        f.validate().expect("L3 dengan bukti harus valid");
+        f.validate().expect("L3 with evidence must be valid");
     }
 
     #[test]
@@ -313,18 +314,18 @@ mod tests {
         let err = f.validate().unwrap_err();
         assert!(err.contains("false-positive"), "got: {err}");
         let f2 = valid_finding("false-positive", -1);
-        f2.validate().expect("false-positive L-x valid");
+        f2.validate().expect("false-positive L-x is valid");
     }
 
     #[test]
     fn confirmed_l0_without_evidence_is_valid() {
         let f = valid_finding("confirmed", 0);
-        f.validate().expect("posture L0 tanpa bukti valid");
+        f.validate().expect("posture L0 without evidence is valid");
     }
 
     #[test]
     fn fixtures_cross_language_with_python() {
-        // F2 — satu sumber kebenaran dengan tests/test_contract_fixtures.py
+        // F2 — single source of truth with tests/test_contract_fixtures.py
         #[derive(serde::Deserialize)]
         struct Fixture {
             name: String,
@@ -341,7 +342,7 @@ mod tests {
         let doc: FixtureDoc = serde_json::from_str(
             include_str!("../tests/contract_fixtures.json"),
         )
-        .expect("fixture kontrak harus JSON valid");
+        .expect("contract fixture must be valid JSON");
 
         let resolve_id = |v: &serde_json::Value| -> serde_json::Value {
             let mut out = v.clone();
@@ -369,10 +370,10 @@ mod tests {
         for f in &doc.valid {
             let payload = resolve_id(&f.finding);
             let finding: Finding = serde_json::from_value(payload)
-                .unwrap_or_else(|e| panic!("{} parse gagal: {e}", f.name));
+                .unwrap_or_else(|e| panic!("{} failed to parse: {e}", f.name));
             finding
                 .validate()
-                .unwrap_or_else(|e| panic!("{} harus valid: {e}", f.name));
+                .unwrap_or_else(|e| panic!("{} must be valid: {e}", f.name));
         }
         for f in &doc.invalid {
             let payload = resolve_id(&f.finding);
@@ -383,7 +384,7 @@ mod tests {
             };
             assert!(
                 rejected,
-                "{} harus DITOLAK Rust ({})",
+                "{} must be REJECTED by Rust ({})",
                 f.name, f.reject_because
             );
         }
@@ -391,10 +392,10 @@ mod tests {
 
     #[test]
     fn serde_rejects_string_confidence() {
-        // sinkron python: confidence harus angka, string "0.9" = parse error
+        // sync with python: confidence must be a number, string "0.9" = parse error
         let raw = r#"{"tool":"t","title":"x","severity":"high","verdict":0,
             "verdict_tag":"L0 OBSERVED - LEAD","id":"x","confidence":"0.9"}"#;
         let res: Result<Finding, _> = serde_json::from_str(raw);
-        assert!(res.is_err(), "confidence string harus gagal parse (sync)");
+        assert!(res.is_err(), "confidence as string must fail to parse (sync)");
     }
 }

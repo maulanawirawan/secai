@@ -1,6 +1,6 @@
-"""Test systeminfo_triage — NOL jaringan, output systeminfo di-mock.
+"""Test systeminfo_triage — ZERO network, output systeminfo mocked.
 
-Kontrak yang dikunci:
+Contracts locked in:
   - host DC + hotfix 0 + boot 2020-01-01 + VM manufacturer ->
     sys-is-dc + sys-hotfix-absent + sys-vm-platform + sys-uptime-long
     (>= 4 sinyal, high);
@@ -8,7 +8,7 @@ Kontrak yang dikunci:
     WORKGROUP -> 0 sinyal clean;
   - domain join saja -> low; hotfix thin -> low;
   - --now eksplisit menentukan uptime (deterministik);
-  - fail-closed: teks tanpa field kunci -> exit 2; file hilang -> 2.
+  - fail-closed: teks tanpa field kunci -> exit 2; missing file -> 2.
 """
 from __future__ import annotations
 

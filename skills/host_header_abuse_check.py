@@ -1,24 +1,26 @@
-"""[SAFETY: bounded-requests] host-header-abuse-check — pre-check
-penyalahgunaan header Host/X-Forwarded-Host (kelas reset-poisoning /
-cache-poisoning yang banyak dilaporkan di bug bounty): apakah aplikasi
-membangun URL absolut dari X-Forwarded-Host yang bisa dikontrol
-penyerang. Read-only, 2 GET ke path / dgn canary host deterministik.
+"""[SAFETY: bounded-requests] host-header-abuse-check — a pre-check for
+Host/X-Forwarded-Host header abuse (the reset-poisoning /
+cache-poisoning class reported often in bug bounty): does the
+application build absolute URLs from an attacker-controllable
+X-Forwarded-Host? Read-only, 2 GETs to / with a deterministic canary
+host.
 
-Sinyal (semua deterministik dari respons):
-  - hh-xforwarded-reflected : body respons dgn canary X-Forwarded-Host
-    memuat canary host TAPI baseline tidak — app memercayai header
-    penyerang utk URL absolut (lead reset-poisoning/cache-poison).
-  - hh-canonical-injected   : elemen canonical/og:url/link/Location di
-    respons canary memakai canary host — URL absolut terkonstruksi
-    dari header (penguat sinyal pertama).
-  - hh-always-reflects      : canary host muncul JUGA di baseline
-    respons (bukan refleksi header — kemungkinan konten memang
-    memuat string; zero-FP: TIDAK dihitung temuan).
-Fail-closed: kedua GET gagal jaringan -> tanpa klaim AMAN.
+Signals (all deterministic from the response):
+  - hh-xforwarded-reflected : the response body for the canary
+    X-Forwarded-Host contains the canary host BUT the baseline does
+    not — the app trusts the attacker's header for absolute URLs
+    (reset-poisoning/cache-poison lead).
+  - hh-canonical-injected   : a canonical/og:url/link/Location element
+    in the canary response uses the canary host — an absolute URL is
+    built from the header (reinforces the first signal).
+  - hh-always-reflects      : the canary host appears in the baseline
+    response TOO (not header reflection — the content probably carries
+    the string already; zero-FP: NOT counted as a finding).
+Fail-closed: both GETs failing on the network -> no CLEAR claim.
 
-Pemakaian:
+Usage:
   python skills/host_header_abuse_check.py --url https://t --out o.json
-Exit: 0 sukses; 2 url salah.
+Exit: 0 success; 2 bad url.
 """
 from __future__ import annotations
 
@@ -63,7 +65,7 @@ def _fetch(base: str, headers: dict) -> dict:
 
 
 def audit(url: str, baseline: dict, forwarded: dict) -> tuple[list[dict], dict]:
-    """Murni: dua hasil fetch -> (rows, meta) kontrak."""
+    """Pure: two fetch results -> the (rows, meta) contract."""
     base = url.rstrip("/")
     signals: list[str] = []
     fwd_canary = bool(CANARY.search(forwarded.get("body") or "")) or \
@@ -87,17 +89,18 @@ def audit(url: str, baseline: dict, forwarded: dict) -> tuple[list[dict], dict]:
         snippet = (forwarded.get("body") or "")[:240].replace("\n", " ")
         rows.append(make_finding(
             tool="host-header-abuse-check",
-            title="X-Forwarded-Host tercermin di respons %s" % base,
+            title="X-Forwarded-Host reflected in the %s response" % base,
             severity="medium",
-            description="Respons dengan canary X-Forwarded-Host=%s "
-                        "memuat canary di body/header, baseline tidak — "
-                        "URL absolut dibangun dari header penyerang. "
-                        "Lead reset-poisoning/cache-poisoning; uji "
-                        "alur forgot-password/cache manual dgn lab."
+            description="The response to the canary X-Forwarded-Host=%s "
+                        "carries the canary in its body/headers while the "
+                        "baseline does not — absolute URLs are built from "
+                        "the attacker's header. A reset-poisoning/"
+                        "cache-poisoning lead; test the forgot-password/"
+                        "cache flow manually in a lab."
                         % CANARY_HOST,
-            recommendation="Validasi/allowlist Host+X-Forwarded-Host "
-                           "di edge; bangun URL absolut dari konfigurasi, "
-                           "bukan header.",
+            recommendation="Validate/allowlist Host+X-Forwarded-Host at "
+                           "the edge; build absolute URLs from "
+                           "configuration, not from headers.",
             target_url=base,
             request="GET / (X-Forwarded-Host: %s)" % CANARY_HOST,
             response=snippet,
@@ -109,13 +112,14 @@ def audit(url: str, baseline: dict, forwarded: dict) -> tuple[list[dict], dict]:
             signals.append("hh-canonical-injected")
             rows.append(make_finding(
                 tool="host-header-abuse-check",
-                title="URL absolut (canonical/og:url/href) di-inject "
-                      "dari X-Forwarded-Host di %s" % base,
+                title="Absolute URL (canonical/og:url/href) injected "
+                      "from X-Forwarded-Host at %s" % base,
                 severity="medium",
-                description="Elemen URL absolut di respons canary memakai "
-                            "canary host — penguat lead reset-poisoning "
-                            "(tautan di email berasal dari header).",
-                recommendation="Sama: allowlist host di edge.",
+                description="An absolute-URL element in the canary "
+                            "response uses the canary host — reinforces "
+                            "the reset-poisoning lead (links in email "
+                            "come from the header).",
+                recommendation="Same: allowlist the host at the edge.",
                 target_url=base,
                 evidence_kind="request-response", finding_class="posture",
                 confidence=0.8, status="confirmed", verdict=1,
@@ -125,40 +129,42 @@ def audit(url: str, baseline: dict, forwarded: dict) -> tuple[list[dict], dict]:
         signals.append("hh-always-reflects")
         rows.append(make_finding(
             tool="host-header-abuse-check",
-            title="Canary host muncul di baseline (bukan refleksi header)",
+            title="Canary host appears in the baseline (not header "
+                  "reflection)",
             severity="info",
-            description="Canary string muncul tanpa header — konten "
-                        "memang memuat pola serupa; refleksi header "
-                        "TIDAK diklaim (zero-FP).",
+            description="The canary string appears without the header — "
+                        "the content already carries a similar pattern; "
+                        "header reflection is NOT claimed (zero-FP).",
             target_url=base,
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN", "safety_class": "bounded-requests"}))
+            extra={"category": "CLEAR", "safety_class": "bounded-requests"}))
     elif net_fail:
         rows.append(make_finding(
             tool="host-header-abuse-check",
-            title="Gagal jaringan pada %s — tanpa klaim AMAN" % base,
+            title="Network failure on %s — no CLEAR claim" % base,
             severity="info",
-            description="Kedua GET gagal jaringan; kegagalan koneksi "
-                        "BUKAN bukti tidak-rentan (fail-closed).",
+            description="Both GETs failed on the network; a connection "
+                        "failure is NOT evidence of not-vulnerable "
+                        "(fail-closed).",
             target_url=base,
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN", "safety_class": "bounded-requests",
+            extra={"category": "CLEAR", "safety_class": "bounded-requests",
                    "network_error": True,
                    "error": forwarded.get("error") or ""}))
     else:
         rows.append(make_finding(
             tool="host-header-abuse-check",
-            title="Tidak ada refleksi X-Forwarded-Host pada %s" % base,
+            title="No X-Forwarded-Host reflection on %s" % base,
             severity="info",
-            description="Respons canary tidak memuat canary host "
-                        "(AMAN/inventaris — refleksi tidak teramati "
-                        "pada GET /; alur lain tak diuji).",
+            description="The canary response does not carry the canary "
+                        "host (CLEAR/inventory — no reflection observed "
+                        "on GET /; other flows were not tested).",
             target_url=base,
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN", "safety_class": "bounded-requests"}))
+            extra={"category": "CLEAR", "safety_class": "bounded-requests"}))
 
     meta = {"url": base, "requests": MAX_GETS, "reflected": reflected,
             "injected": injected, "signals": signals,

@@ -1,12 +1,12 @@
 """test_win_auth_triage — triase log Windows Security XML utk lateral
-movement / NTLM abuse (#0425 #0426 #0440 #0442), nol jaringan.
+movement / NTLM abuse (#0425 #0426 #0440 #0442), zero network.
 
 Fixture = ekspor Windows Security XML sintetis (4624/4625/4648/4776/7045)
 sesuai spesifikasi internal: NTLM type-3 multi-host (pass-the-hash),
 NTLMv1 downgrade, relay mismatch (WorkstationName vs inventory), pivot
 RDP, service PsExec, akun svc- interaktif. Brute force/4625-spray sengaja
 TIDAK diduplikasi (ranah win_logon_triage #0452, B16) — diuji sebagai
-pembagian ranah.
+domain split.
 """
 from __future__ import annotations
 
@@ -73,14 +73,14 @@ def test_parse_fields_and_strip_ipv6_prefix(tmp_path):
 def test_irrelevant_eid_skipped_fail_closed(tmp_path):
     p = _file(tmp_path, _ev(1102, FilePath="x"))
     rc, out, err = _run("--log", str(p))
-    assert rc == 2 and out is None and "nol event relevan" in err
+    assert rc == 2 and out is None and "zero relevant events" in err
 
 
 def test_bad_xml_fails_closed(tmp_path):
     p = tmp_path / "x.xml"
     p.write_text("<Events><Event><EventID>4624", encoding="utf-8")
     rc, out, err = _run("--log", str(p))
-    assert rc == 2 and "XML tidak valid" in err
+    assert rc == 2 and "invalid XML" in err
 
 
 # ------------------------------------------------------- cek
@@ -112,7 +112,7 @@ def test_relay_mismatch_needs_inventory(tmp_path):
     rc, out, _ = _run("--log", str(_file(tmp_path, ev)))
     checks = [f["check"] for f in out["findings"]]
     assert "relay-mismatch" not in checks
-    assert any("DILEWATI" in n for n in out["notes"])
+    assert any("SKIPPED" in n for n in out["notes"])
 
     inv = tmp_path / "inv.csv"
     inv.write_text("hostname,ip\nPC-VICTIM,10.0.0.5\n", encoding="utf-8")

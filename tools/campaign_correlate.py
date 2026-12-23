@@ -1,16 +1,16 @@
-r"""[SAFETY: read-only] campaign_correlate — skor korelasi kampanye berbobot
-antar-event (pivot infrastruktur/kapabilitas/temporal/viktimologi),
+r"""[SAFETY: read-only] campaign_correlate — weighted campaign correlation score
+between events (infrastructure/capability/temporal/victimology pivots),
 offline.
 
-Lead bukan keputusan: skor tinggi = sinyal untuk review manual, bukan
-atribusi. Fail-closed: JSON rusak / bukan daftar / event tanpa id = lead
-"event-unparsed" dan event TIDAK ikut skor (tidak pernah dihitung bersih).
-Exit: 0 bersih; 1 ada lead >= --fail-on (default high = event-unparsed);
-2 error input (file tidak ada).
+A lead, not a decision: a high score = a signal for manual review, not
+attribution. Fail-closed: broken JSON / not a list / event without an id = lead
+"event-unparsed" and the event does NOT enter the score (never counted as clean).
+Exit: 0 clean; 1 lead >= --fail-on (default high = event-unparsed);
+2 input error (file not found).
 
-Pemakaian:
+Usage:
   python tools/campaign_correlate.py --source events.json
-  python tools/campaign_correlate.py --source events.json --json hasil.json
+  python tools/campaign_correlate.py --source events.json --json result.json
   python tools/campaign_correlate.py --source events.json --min-score 45
 """
 from __future__ import annotations
@@ -31,19 +31,19 @@ W_TEMP = 15
 W_VICT = 10
 HIGH = 70
 MEDIUM = 45
-GUARD_SHARED = 0.25   # infra privat/CDN -> bobot dipangkas
+GUARD_SHARED = 0.25   # private/CDN infra -> weight trimmed
 GUARD_TEMPORAL_ONLY = 0.5
 
-# rentang bawaan: konservatif, hanya CDN/hosting besar yang jelas bersama
+# default ranges: conservative, only clearly shared large CDNs/hosting
 DEFAULT_CDN_NETS = [
     "104.16.0.0/12", "172.64.0.0/13", "131.0.72.0/22",        # Cloudflare
     "23.235.32.0/20", "151.101.0.0/16", "199.232.0.0/16",     # Fastly
     "185.199.108.0/22",                                        # GitHub Pages
 ]
 
-# privat = RFC1918 + loopback + link-local + CGNAT + multicast + reserved,
-# eksplisit (bukan is_private bawaan ipaddress — semantiknya berubah antar
-# versi Python terkait rentang dokumentasi).
+# private = RFC1918 + loopback + link-local + CGNAT + multicast + reserved,
+# explicit (not ipaddress's built-in is_private — its semantics changed across
+# Python versions regarding documentation ranges).
 PRIVATE_NETS = [
     "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16",   # RFC1918
     "127.0.0.0/8", "169.254.0.0/16", "100.64.0.0/10",  # loopback/LL/CGNAT
@@ -57,7 +57,7 @@ SEV_HIGH = "high"
 
 
 def _parse_time(raw: Any) -> datetime | None:
-    """ISO-8601 (Z atau offset) -> datetime aware UTC; None jika tak valid."""
+    """ISO-8601 (Z or offset) -> aware UTC datetime; None when invalid."""
     if not isinstance(raw, str):
         return None
     try:
@@ -80,22 +80,22 @@ def load_events(path: Path) -> tuple[list[dict[str, Any]], list[dict[str, str]]]
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        raise ValueError(f"JSON tidak bisa dibaca: {exc}") from exc
+        raise ValueError(f"JSON cannot be read: {exc}") from exc
     if not isinstance(raw, list):
-        raise ValueError("root JSON harus berupa daftar event")
+        raise ValueError("the JSON root must be a list of events")
     events: list[dict[str, Any]] = []
     leads: list[dict[str, str]] = []
     for i, item in enumerate(raw):
         if not isinstance(item, dict) or not isinstance(item.get("id"), str) \
                 or not item["id"].strip():
             leads.append({"check": "event-unparsed", "severity": SEV_HIGH,
-                          "message": f"event[{i}] tanpa id string — dilewati"})
+                          "message": f"event[{i}] without a string id — skipped"})
             continue
         ev_id = item["id"].strip()
         t0 = _parse_time(item.get("time"))
         if t0 is None:
             leads.append({"check": "event-unparsed", "severity": SEV_HIGH,
-                          "message": f"event {ev_id}: time tidak valid/absen — dilewati"})
+                          "message": f"event {ev_id}: invalid/missing time — skipped"})
             continue
         dur_raw = item.get("window_hours", 0)
         try:
@@ -117,7 +117,7 @@ def load_events(path: Path) -> tuple[list[dict[str, Any]], list[dict[str, str]]]
 
 
 def _ip_flags(ip: str, cdn_nets: list[ipaddress.IPv4Network | ipaddress.IPv6Network]) -> tuple[bool, bool]:
-    """(privat, cdn-shared) untuk string IP; salah keduanya jika tak valid."""
+    """(private, cdn-shared) for an IP string; both false when invalid."""
     try:
         addr = ipaddress.ip_address(ip)
     except ValueError:
@@ -133,14 +133,14 @@ def _overlap_ratio(a: set[str], b: set[str]) -> float:
 
 
 def correlate(events: list[dict[str, Any]], cdn_nets: list) -> list[dict[str, Any]]:
-    """Skor korelasi semua pasangan event valid."""
+    """Correlation score for all valid event pairs."""
     pairs: list[dict[str, Any]] = []
     for i in range(len(events)):
         for j in range(i + 1, len(events)):
             a, b = events[i], events[j]
             reasons: list[str] = []
 
-            # --- infrastruktur (IP + domain) ---
+            # --- infrastructure (IP + domain) ---
             infra_a = set(a["ips"]) | set(a["domains"])
             infra_b = set(b["ips"]) | set(b["domains"])
             shared_infra = sorted(infra_a & infra_b)
@@ -150,19 +150,19 @@ def correlate(events: list[dict[str, Any]], cdn_nets: list) -> list[dict[str, An
                     priv, shared = _ip_flags(item, cdn_nets)
                     if priv:
                         infra_ratio *= GUARD_SHARED
-                        reasons.append(f"{item}: IP privat — infra dibagi internal, pivot lemah")
+                        reasons.append(f"{item}: private IP — internally shared infra, weak pivot")
                     elif shared:
                         infra_ratio *= GUARD_SHARED
-                        reasons.append(f"{item}: rentang CDN/hosting bersama — pivot lemah")
+                        reasons.append(f"{item}: shared CDN/hosting range — weak pivot")
             infra_score = infra_ratio * W_INFRA
 
-            # --- kapabilitas (hash + TTP) ---
+            # --- capability (hash + TTP) ---
             cap_a = set(a["hashes"]) | set(a["ttps"])
             cap_b = set(b["hashes"]) | set(b["ttps"])
             shared_cap = sorted(cap_a & cap_b)
             cap_score = _overlap_ratio(cap_a, cap_b) * W_CAP
             if shared_cap:
-                reasons.append(f"kapabilitas sama: {', '.join(shared_cap[:4])}"
+                reasons.append(f"same capability: {', '.join(shared_cap[:4])}"
                                + (" ..." if len(shared_cap) > 4 else ""))
 
             # --- temporal ---
@@ -171,9 +171,9 @@ def correlate(events: list[dict[str, Any]], cdn_nets: list) -> list[dict[str, An
             eff_gap = max(0.0, gap_h - window)
             if eff_gap <= 24:
                 temp_ratio = 1.0
-            elif eff_gap <= 168:      # <= 1 minggu
+            elif eff_gap <= 168:      # <= 1 week
                 temp_ratio = 0.5
-            elif eff_gap <= 720:      # <= 30 hari
+            elif eff_gap <= 720:      # <= 30 days
                 temp_ratio = 0.25
             else:
                 temp_ratio = 0.0
@@ -181,17 +181,17 @@ def correlate(events: list[dict[str, Any]], cdn_nets: list) -> list[dict[str, An
                              and not (a["sector"] and a["sector"] == b["sector"]))
             if temporal_only and temp_ratio > 0:
                 temp_ratio *= GUARD_TEMPORAL_ONLY
-                reasons.append("hanya temporal — infra bisa didaur ulang aktor lain")
+                reasons.append("temporal only — infra can be recycled by other actors")
             temp_score = temp_ratio * W_TEMP
             if temp_ratio > 0:
-                reasons.append(f"temporal: gap efektif {eff_gap:.0f} jam")
+                reasons.append(f"temporal: effective gap {eff_gap:.0f} hours")
 
-            # --- viktimologi ---
+            # --- victimology ---
             vict_score = W_VICT if (a["sector"] and a["sector"] == b["sector"]) else 0.0
             if vict_score:
-                reasons.append(f"sektor sama: {a['sector']}")
+                reasons.append(f"same sector: {a['sector']}")
             if a["geography"] and a["geography"] == b["geography"]:
-                reasons.append(f"geografi sama: {a['geography']}")
+                reasons.append(f"same geography: {a['geography']}")
 
             total = round(infra_score + cap_score + temp_score + vict_score, 1)
             verdict = "HIGH" if total >= HIGH else ("MEDIUM" if total >= MEDIUM else "LOW")
@@ -226,24 +226,24 @@ def _load_cdn(extra: Path | None) -> list:
             try:
                 nets.append(ipaddress.ip_network(line))
             except ValueError as exc:
-                raise ValueError(f"CDN file: CIDR tidak valid {line!r}: {exc}") from exc
+                raise ValueError(f"CDN file: invalid CIDR {line!r}: {exc}") from exc
     return nets
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
-        description="campaign_correlate — skor korelasi kampanye antar-event "
-                    "(read-only, nol jaringan; #0360)")
-    ap.add_argument("--source", required=True, help="file JSON daftar event")
-    ap.add_argument("--json", dest="json_out", help="tulis hasil JSON ke file")
-    ap.add_argument("--cdn-file", help="tambahan rentang CIDR host bersama, per baris")
+        description="campaign_correlate — campaign correlation score between events "
+                    "(read-only, zero network; #0360)")
+    ap.add_argument("--source", required=True, help="JSON file with a list of events")
+    ap.add_argument("--json", dest="json_out", help="write the JSON result to a file")
+    ap.add_argument("--cdn-file", help="extra shared-host CIDR ranges, one per line")
     ap.add_argument("--min-score", type=float, default=0.0,
-                    help="hanya tampilkan pasangan dengan skor >= nilai ini")
+                    help="only show pairs with a score >= this value")
     args = ap.parse_args(argv)
 
     src = Path(args.source)
     if not src.is_file():
-        print(f"ERROR sumber tidak ada: {src}", file=sys.stderr)
+        print(f"ERROR source not found: {src}", file=sys.stderr)
         return 2
     try:
         events, leads = load_events(src)
@@ -273,7 +273,7 @@ def main(argv: list[str] | None = None) -> int:
         Path(args.json_out).write_text(text, encoding="utf-8")
     else:
         print(text)
-    if leads:  # event-unparsed = high -> selalu gagal saat ada
+    if leads:  # event-unparsed = high -> always fails when present
         return 1
     return 0
 

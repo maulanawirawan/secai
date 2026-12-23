@@ -1,38 +1,38 @@
-r"""[SAFETY: read-only] ioc_lifecycle_score — skor siklus-hidup & disposisi
-indikator IOC dari daftar tersimpan (decay eksponensial + kualitas
-hit/FP). NOL jaringan, read-only, stdlib murni.
+r"""[SAFETY: read-only] ioc_lifecycle_score — lifecycle & disposition score of
+IOC indicators from a stored list (exponential decay + hit/FP
+quality). ZERO network, read-only, pure stdlib.
 
-Mekanisme (deterministik, semua jam di-UTC):
-  1. Umur indikator = --now - last_seen (fallback created); RFC3339 dgn
-     offset dihormati, naive = dianggap UTC (dicatat); last_seen masa-
-     depan = entry flagged data-error, TIDAK diskor senyap.
-  2. Peluruhan: conf_decayed = conf * 0.5 ** (umur_hari / half_life).
-     Half-life per keluarga (konsep skill): ip 30 hari, domain/url 90,
-     mutex 60, email 180, hash (md5/sha1/sha256) 365. Tipe tak dikenal =
-     flagged type-unknown (dihitung eksplisit, tanpa skor senyap).
-  3. FP rate = fp_count / (hit_count + fp_count) bila salah satu ada;
-     > 0.5 = kandidat pensiun (kualitas indikator buruk).
-  4. State: RETIRE-CANDIDATE bila conf_decayed < --expire-threshold
-     (default 10) ATAU fp_rate > 0.5; UNDER-REVIEW bila < --review-
-     threshold (default 30); selain itu MONITORING.
-  5. Disposisi rekomendasi (KONTEKS utk analis, bukan keputusan
-     otomatis — spirit enrichment): >=60 watchlist-aktif, 30-59
-     monitor, <30 kontekstual-saja.
-  6. Faktor gabungan = conf_decayed * (1 - fp_rate) bila ada hit/FP.
+Mechanism (deterministic, all times in UTC):
+  1. Indicator age = --now - last_seen (fallback created); RFC3339 with an
+     offset is honoured, naive = treated as UTC (recorded); a future
+     last_seen = entry flagged data-error, NOT silently scored.
+  2. Decay: conf_decayed = conf * 0.5 ** (age_days / half_life).
+     Half-life per family (skill concept): ip 30 days, domain/url 90,
+     mutex 60, email 180, hash (md5/sha1/sha256) 365. Unknown types =
+     flagged type-unknown (counted explicitly, no silent score).
+  3. FP rate = fp_count / (hit_count + fp_count) when either exists;
+     > 0.5 = retirement candidate (poor indicator quality).
+  4. State: RETIRE-CANDIDATE when conf_decayed < --expire-threshold
+     (default 10) OR fp_rate > 0.5; UNDER-REVIEW when < --review-
+     threshold (default 30); otherwise MONITORING.
+  5. Recommended disposition (CONTEXT for analysts, not an automatic
+     decision — enrichment spirit): >=60 active-watchlist, 30-59
+     monitor, <30 contextual-only.
+  6. Combined factor = conf_decayed * (1 - fp_rate) when there are hits/FPs.
 
-Verdict: aritmetika atas data tersimpan -> status confirmed, evidence_
-kind "arithmetic", verdict L3, poc = rumus decay dgn angka nyata.
-Severity low/info (higiene intel, bukan kerentanan).
+Verdict: arithmetic over stored data -> status confirmed, evidence_
+kind "arithmetic", verdict L3, poc = the decay formula with real numbers.
+Severity low/info (intel hygiene, not a vulnerability).
 
-Fail-closed: file tidak ada / bukan list / 0 indikator valid -> exit 2;
-entry rusak dihitung malformed di meta, tidak diam-diam.
+Fail-closed: missing file / not a list / 0 valid indicators -> exit 2;
+broken entries are counted as malformed in meta, not silently.
 
-Pemakaian:
+Usage:
   python tools/ioc_lifecycle_score.py --indicators ioc.json --out f.json
   python tools/ioc_lifecycle_score.py --indicators ioc.json --now \
       2026-11-08T00:00:00Z --expire-threshold 15 --out f.json
-Exit: 0 tanpa kandidat pensiun, 1 ada kandidat pensiun/FP-berat,
-2 error input.
+Exit: 0 no retirement candidates, 1 retirement/FP-heavy candidates present,
+2 input error.
 """
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ from findings import make_finding, write_findings  # noqa: E402
 
 SCHEMA = "secai.ioc-lifecycle-score/1"
 
-# tipe -> (keluarga, half-life hari)
+# type -> (family, half-life in days)
 FAMILIES: dict[str, tuple[str, int]] = {
     "ip": ("ip", 30),
     "ipv4": ("ip", 30),
@@ -71,7 +71,7 @@ FP_RETIRE_RATE = 0.5
 
 
 def parse_ts(raw: str) -> datetime:
-    """RFC3339; naive = UTC (dipakai eksplisit). Raises ValueError."""
+    """RFC3339; naive = UTC (used explicitly). Raises ValueError."""
     s = raw.strip()
     if s.endswith("Z") or s.endswith("z"):
         s = s[:-1] + "+00:00"
@@ -83,27 +83,27 @@ def parse_ts(raw: str) -> datetime:
 
 def score_indicator(entry: dict, now: datetime, review_th: float,
                     expire_th: float) -> tuple[dict | None, dict | None]:
-    """Skor satu indikator. Return (hasil, flag) — flag utk entry rusak."""
+    """Score one indicator. Returns (result, flag) — flag for broken entries."""
     value = entry.get("value")
     itype = str(entry.get("type", "")).lower()
     if not value or not itype:
-        return None, {"value": value, "reason": "tanpa value/type"}
+        return None, {"value": value, "reason": "no value/type"}
     fam = FAMILIES.get(itype)
     if fam is None:
         return None, {"value": value, "reason": f"type-unknown: {itype}"}
     family, half_life = fam
     conf = entry.get("confidence")
     if not isinstance(conf, (int, float)) or not 0 <= conf <= 100:
-        return None, {"value": value, "reason": "confidence bukan 0-100"}
+        return None, {"value": value, "reason": "confidence is not 0-100"}
     try:
         ts_raw = entry.get("last_seen") or entry.get("created")
         ts = parse_ts(str(ts_raw))
     except (TypeError, ValueError) as exc:
-        return None, {"value": value, "reason": f"timestamp rusak: {exc}"}
+        return None, {"value": value, "reason": f"corrupt timestamp: {exc}"}
     age_days = (now - ts).total_seconds() / 86400.0
     if age_days < 0:
-        return None, {"value": value, "reason": "last_seen/created di masa "
-                                               "depan (data-error)"}
+        return None, {"value": value, "reason": "last_seen/created in the "
+                                               "future (data-error)"}
 
     conf_decayed = conf * math.pow(0.5, age_days / half_life)
     hit = entry.get("hit_count")
@@ -125,11 +125,11 @@ def score_indicator(entry: dict, now: datetime, review_th: float,
     else:
         state = "MONITORING"
     if factor >= 60:
-        disp = "watchlist-aktif"
+        disp = "active-watchlist"
     elif factor >= 30:
         disp = "monitor"
     else:
-        disp = "kontekstual-saja"
+        disp = "contextual-only"
 
     result = {
         "type": itype,
@@ -153,44 +153,44 @@ def score_indicator(entry: dict, now: datetime, review_th: float,
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         description="[SAFETY: read-only] ioc_lifecycle_score — decay "
-                    "confidence + disposisi IOC dari daftar tersimpan "
-                    "(NOL jaringan)")
+                    "confidence + IOC disposition from a stored list "
+                    "(ZERO network)")
     ap.add_argument("--indicators", required=True,
-                    help="JSON list indikator (type/value/confidence/"
+                    help="JSON list of indicators (type/value/confidence/"
                          "last_seen|created/hit_count/false_positive_count)")
     ap.add_argument("--out", default="ioc_lifecycle_findings.json")
     ap.add_argument("--now", default=None,
-                    help="RFC3339 — override 'sekarang' utk reproduksi "
-                         "deterministik (default: UTC saat ini)")
+                    help="RFC3339 — override 'now' for deterministic "
+                         "reproduction (default: current UTC)")
     ap.add_argument("--review-threshold", type=float, default=30.0)
     ap.add_argument("--expire-threshold", type=float, default=10.0)
     args = ap.parse_args(argv)
 
     p = Path(args.indicators)
     if not p.is_file():
-        print(f"[ioc_lifecycle_score] file tidak ada: {p} (fail-closed)",
+        print(f"[ioc_lifecycle_score] file not found: {p} (fail-closed)",
               file=sys.stderr)
         return 2
     try:
         entries = json.loads(p.read_text(encoding="utf-8-sig"))
     except json.JSONDecodeError as exc:
-        print(f"[ioc_lifecycle_score] JSON rusak: {exc} (fail-closed)",
+        print(f"[ioc_lifecycle_score] corrupt JSON: {exc} (fail-closed)",
               file=sys.stderr)
         return 2
     if not isinstance(entries, list) or not entries:
-        print("[ioc_lifecycle_score] input bukan list terisi (fail-closed)",
+        print("[ioc_lifecycle_score] input is not a non-empty list (fail-closed)",
               file=sys.stderr)
         return 2
     if args.expire_threshold >= args.review_threshold:
         print("[ioc_lifecycle_score] expire-threshold >= review-threshold "
-              "(tidak wajar, fail-closed)", file=sys.stderr)
+              "(unreasonable, fail-closed)", file=sys.stderr)
         return 2
 
     if args.now:
         try:
             now = parse_ts(args.now)
         except ValueError as exc:
-            print(f"[ioc_lifecycle_score] --now rusak: {exc} (fail-closed)",
+            print(f"[ioc_lifecycle_score] invalid --now: {exc} (fail-closed)",
                   file=sys.stderr)
             return 2
     else:
@@ -200,7 +200,7 @@ def main(argv: list[str] | None = None) -> int:
     flags: list[dict] = []
     for e in entries:
         if not isinstance(e, dict):
-            flags.append({"value": None, "reason": "entry bukan objek"})
+            flags.append({"value": None, "reason": "entry is not an object"})
             continue
         res, flag = score_indicator(e, now, args.review_threshold,
                                     args.expire_threshold)
@@ -212,9 +212,9 @@ def main(argv: list[str] | None = None) -> int:
                 flags.append({"value": res["value"], "reason": "retire"})
 
     if not results:
-        print(f"[ioc_lifecycle_score] 0 indikator valid dari "
-              f"{len(entries)} entry ({len(flags)} flag) — tidak ada "
-              "kesimpulan (fail-closed)", file=sys.stderr)
+        print(f"[ioc_lifecycle_score] 0 valid indicators out of "
+              f"{len(entries)} entries ({len(flags)} flags) — no "
+              "conclusion (fail-closed)", file=sys.stderr)
         return 2
 
     findings: list[dict] = []
@@ -230,15 +230,15 @@ def main(argv: list[str] | None = None) -> int:
                   f"{r['confidence_decayed']})",
             severity="low",
             description=(
-                f"Indikator {r['type']} ({r['family']}, half-life "
-                f"{r['half_life_days']} hari) berumur {r['age_days']} hari: "
-                f"confidence {r['confidence_initial']} meluruh ke "
-                f"{r['confidence_decayed']}{fp_txt} — di bawah ambang "
-                "expire/review atau FP-berat; infrastruktur adversary "
-                "berotasi, indikator basi = noise analis"),
+                f"Indicator {r['type']} ({r['family']}, half-life "
+                f"{r['half_life_days']} days) aged {r['age_days']} days: "
+                f"confidence {r['confidence_initial']} decayed to "
+                f"{r['confidence_decayed']}{fp_txt} — below the "
+                "expire/review threshold or FP-heavy; adversary infrastructure "
+                "rotates, stale indicators = analyst noise"),
             recommendation=(
-                "Tinjau lalu pensiunkan/arsipkan indikator; jangan hapus "
-                "senyap (jejak lifecycle tersimpan di hasil ini)"),
+                "Review, then retire/archive the indicator; do not delete it "
+                "silently (the lifecycle trail is stored in this result)"),
             param=r["value"],
             poc=f"conf_decayed = {r['confidence_initial']} * 0.5^("
                 f"{r['age_days']}/{r['half_life_days']}) = "
@@ -265,18 +265,18 @@ def main(argv: list[str] | None = None) -> int:
         "expire_threshold": args.expire_threshold,
         "half_lives": {t: hl for t, (_, hl) in sorted(
             {k: v for k, v in FAMILIES.items()}.items())},
-        "note": "disposisi = KONTEKS utk analis, bukan keputusan blokir "
-                "otomatis (spirit enrichment); lookup live VT/Shodan/"
-                "AbuseIPDB = ops jaringan di luar tool ini (cf. intel_sync)",
+        "note": "disposition = CONTEXT for analysts, not an automatic block "
+                "decision (enrichment spirit); live VT/Shodan/"
+                "AbuseIPDB lookups = network ops outside this tool (cf. intel_sync)",
     }
     write_findings(args.out, findings, meta)
     retire = states.get("RETIRE-CANDIDATE", 0)
     if retire or any(fl.get("reason") == "retire" for fl in flags):
-        print(f"[ioc_lifecycle_score] {retire} kandidat pensiun dari "
-              f"{len(results)} indikator -> {args.out}")
+        print(f"[ioc_lifecycle_score] {retire} retirement candidates out of "
+              f"{len(results)} indicators -> {args.out}")
         return 1
-    print(f"[ioc_lifecycle_score] {len(results)} indikator, tanpa kandidat "
-          f"pensiun -> {args.out}")
+    print(f"[ioc_lifecycle_score] {len(results)} indicators, no retirement "
+          f"candidates -> {args.out}")
     return 0
 
 

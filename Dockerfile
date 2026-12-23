@@ -1,17 +1,17 @@
-# Dockerfile produk v2 — core binary + skill python dalam image ramping.
+# Product Dockerfile v2 — core binary + python skills in a slim image.
 # Audit 2026-10 (P1.F):
-#   - base image dipin per-digest (dulu tag mengambang + komentar "pinned")
-#   - assets/ ikut disalin (skill intel butuh kev.json & kawan-kawan)
-#   - tooling laporan tersedia: typst (linux, ARG-pinned) + PyMuPDF
-#     (validasi render report_pdf.py) — dulu report selalu gagal di image
+#   - base images pinned by digest (used to be a floating tag + a "pinned" comment)
+#   - assets/ copied too (intel skills need kev.json and friends)
+#   - report tooling available: typst (linux, ARG-pinned) + PyMuPDF
+#     (report_pdf.py render validation) — reports used to always fail in the image
 # Build:  docker build -t secai:local .
-# Jalankan:
+# Run:
 #   docker run --rm -p 8900:8900 -v %cd%/findings:/app/findings secai:local serve
-#   docker run --rm secai:local scan --domain contoh.id --report
-# Catatan: build image belum diverifikasi ulang sejak perubahan audit ini —
-# jalankan smoke sebelum rilis:
+#   docker run --rm secai:local scan --domain example.com --report
+# Note: the image build has not been re-verified since this audit change —
+# run a smoke test before a release:
 #   docker run --rm secai:local info  (Rust core info)
-#   docker run --rm secai:local scan --domain contoh.id --report
+#   docker run --rm secai:local scan --domain example.com --report
 
 FROM rust:1-slim@sha256:b8e062b1c3a80183df83d9ba187cadd2b5ab84bc78d453dbfeb2fccd5f982247 AS build
 WORKDIR /build
@@ -19,7 +19,7 @@ COPY core-rs ./core-rs
 RUN cargo build --release --manifest-path core-rs/Cargo.toml
 
 FROM python:3.12-slim@sha256:aa943ce411423c7582288f18707ff66eddcbaeb510502d747a72aeb34f30d159
-# TYPST_VERSION: rilis resmi typst (cek: github.com/typst/typst/releases)
+# TYPST_VERSION: official typst release (see github.com/typst/typst/releases)
 ARG TYPST_VERSION=0.13.1
 RUN useradd -m appuser
 WORKDIR /app

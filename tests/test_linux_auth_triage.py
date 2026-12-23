@@ -1,5 +1,5 @@
 """test_linux_auth_triage — triase log autentikasi Linux offline (#0844),
-nol jaringan, tanpa host nyata.
+zero network, tanpa host nyata.
 
 Fixture = baris log sintetis mengikuti format publik syslog/sshd/pam
 (Debian auth.log + gaya jurnal ISO-8601); bukan salinan kode alat sumber
@@ -77,7 +77,7 @@ def test_no_args_error():
 
 def test_missing_file_exit2(tmp_path):
     rc, out, err = _run("--log", str(tmp_path / "nope.log"))
-    assert rc == 2 and out is None and "tidak ada" in err
+    assert rc == 2 and out is None and "not found" in err
 
 
 def test_not_a_log_exit2(tmp_path):
@@ -232,7 +232,7 @@ def test_benign_log_clean(tmp_path):
     assert out["stats"]["events"]["accepted"] == 1
 
 
-# ------------------------------------------------------- kontrak output
+# ------------------------------------------------------- contract output
 def test_fail_on_high(tmp_path):
     p = _write(tmp_path, "auth.log", AUTH_LOG)
     rc, out, _ = _run("--log", str(p), "--fail-on", "high")

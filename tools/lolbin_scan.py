@@ -1,54 +1,54 @@
-"""[SAFETY: read-only] lolbin_scan — triase OFFLINE log Sysmon (XML) Event
-ID 1 (Process Create) + 11 (File Create) untuk indikasi LOLBin abuse,
-persistence scheduled task, dan anomali parent-child.
+"""[SAFETY: read-only] lolbin_scan — OFFLINE triage of Sysmon (XML) Event
+ID 1 (Process Create) + 11 (File Create) logs for signs of LOLBin abuse,
+scheduled task persistence, and parent-child anomalies.
 
-Pembagian ranah dgn alat secai lain (anti-duplikasi):
+Scope split with other secai tools (anti-duplication):
   - EID 8/10/25 (injection/lsass/tampering), EID 7, dump-cmdline
     (comsvcs MiniDump/procdump/reg save/mimikatz), WMI 19/20/21,
     UAC-hijack EID 12/13 -> tools/sysmon_triage.py (#0466 #0467 #0468
-    #0471, B16) — TIDAK diulang di sini.
-  - Obfuskasi PowerShell mendalam -> tools/ps_obf_scan (B13); di sini
-    hanya marker cmdline kasar (-enc / -w hidden).
-  - LOLBin murni cmdline + task XML + parent-child = ranah tool ini.
+    #0471, B16) — NOT repeated here.
+  - Deep PowerShell obfuscation -> tools/ps_obf_scan (B13); here only
+    rough cmdline markers (-enc / -w hidden).
+  - Pure LOLBin cmdlines + task XML + parent-child = this tool's scope.
 
-Input -> mekanisme -> output:
-  - Input : file XML Sysmon berisi banyak elemen <Event> (atau --dir),
-            plus opsional --allow-parent (parent sah utk menekan FP
-            office-spawn) dan --allow-path (prefij path biner sah utk
-            menekan FP LOLBin di lingkungan dev).
-  - Mekanisme: parse EID 1/11 -> indeks ProcessGuid -> (image, cmdline)
-            -> cek deterministik cmdline + korelasi creator task XML.
-  - Output: temuan {check, severity, host, proc, detail} + stats +
-            notes (JSON deterministik). SEMUA temuan = LEAD — LOLBin
-            adalah alat sah; deteksi menilai KONTEKS (argumen, parent,
-            path), bukan keberadaan biner.
+Input -> mechanism -> output:
+  - Input : a Sysmon XML file with many <Event> elements (or --dir),
+            plus optional --allow-parent (legitimate parents to suppress
+            office-spawn FPs) and --allow-path (legitimate binary path prefixes to
+            suppress LOLBin FPs in dev environments).
+  - Mechanism: parse EID 1/11 -> ProcessGuid index -> (image, cmdline)
+            -> deterministic cmdline checks + task XML creator correlation.
+  - Output: findings {check, severity, host, proc, detail} + stats +
+            notes (deterministic JSON). ALL findings = LEADs — LOLBins
+            are legitimate tools; detection scores the CONTEXT (arguments, parent,
+            path), not the binary's presence.
 
-Cek:
+Checks:
   lolbin-cmdline  (high/medium): certutil -urlcache/-decode (T1105/
                     T1132), mshta http/UNC/javascript (T1218.005),
                     rundll32 javascript/url.dll (T1218.011), regsvr32
                     scrobj/http (T1218.010), bitsadmin /transfer
                     (T1197), msiexec /i http (T1218.007), wmic /node:
-                    process call create (T1047), schtasks /create dgn
-                    payload encoded/hidden/http atau /s remote
-                    (T1053.005), msbuild csproj path mencurigakan
+                    process call create (T1047), schtasks /create with
+                    encoded/hidden/http payloads or /s remote
+                    (T1053.005), msbuild with a suspicious csproj path
                     (T1127).
   ps-encoded      (high/medium): powershell -enc/-encodedcommand
                     (high); -w hidden (medium) (T1059.001).
   office-spawn    (high)  : parent Word/Excel/PowerPoint/Outlook/script
                     host -> child cmd/powershell/mshta/rundll32/
                     certutil/bitsadmin dst (T1566.001 -> T1059).
-  task-xml-write  (medium/high): EID 11 menulis ke
-                    \\Windows\\System32\\Tasks\\ — creator dicari dari
-                    indeks EID 1; creator ber-pola payload = high.
+  task-xml-write  (medium/high): EID 11 writes to
+                    \\Windows\\System32\\Tasks\\ — the creator is looked up in the
+                    EID 1 index; a creator with a payload pattern = high.
 
-Fail-closed: XML tidak valid / nol event relevan (EID 1/11) -> exit 2.
-Allowlist mengurangi FP tapi jumlah yang disaring TERCATAT eksplisit di
-notes — tidak pernah dihitung bersih diam-diam.
+Fail-closed: invalid XML / zero relevant events (EID 1/11) -> exit 2.
+The allowlist reduces FPs but the filtered count is recorded EXPLICITLY in
+notes — never silently counted as clean.
 
-Exit: 0 selesai (temuan tetap exit 0); 2 input error.
+Exit: 0 done (findings still exit 0); 2 input error.
 
-Pemakaian:
+Usage:
   python tools/lolbin_scan.py --log sysmon-events.xml
   python tools/lolbin_scan.py --dir ev/ \\
       --allow-parent winword.exe taskmgr.exe \\
@@ -78,13 +78,13 @@ RISKY_CHILDREN = frozenset({
 })
 _TASKS_DIR = "\\windows\\system32\\tasks\\"
 
-# (check, regex, severity, penjelasan) — pola cmdline deterministik,
-# dites pada "image + cmdline" lowercased (urutan = prioritas match)
+# (check, regex, severity, explanation) — deterministic cmdline patterns,
+# tested against the lowercased "image + cmdline" (order = match priority)
 LOLBIN_PATTERNS: "list[tuple[str, str, str, str]]" = [
     ("certutil-download", r"certutil\.exe.*(-urlcache|-decode|-split)",
-     "high", "certutil unduh/dekode (T1105/T1132)"),
+     "high", "certutil download/decode (T1105/T1132)"),
     ("mshta-remote", r"mshta\.exe.*(https?:|\\\\|javascript:|vbscript:)",
-     "high", "mshta menjalankan remote/script URL (T1218.005)"),
+     "high", "mshta running a remote/script URL (T1218.005)"),
     ("rundll32-js", r"rundll32\.exe.*(javascript:|url\.dll)",
      "high", "rundll32 JavaScript proxy (T1218.011)"),
     ("regsvr32-remote", r"regsvr32\.exe.*(scrobj|https?:|\\\\)",
@@ -93,20 +93,20 @@ LOLBIN_PATTERNS: "list[tuple[str, str, str, str]]" = [
      r"bitsadmin(\.exe)?.*(/transfer|/create|/addfile)",
      "medium", "bitsadmin transfer (T1197)"),
     ("msiexec-remote", r"msiexec(\.exe)?.*/i.*https?:",
-     "high", "msiexec install dari URL (T1218.007)"),
+     "high", "msiexec install from a URL (T1218.007)"),
     ("wmic-remote-exec", r"wmic(\.exe)?.*/node:.*process call create",
      "high", "wmic remote exec (T1047 lateral)"),
     ("schtasks-payload",
      r"schtasks(\.exe)?.*/create.*(/tr\s+.*("
      r"-enc|-encodedcommand|-w hidden|-windowstyle hidden|https?:))",
-     "high", "schtasks /create dgn payload encoded/hidden/http "
+     "high", "schtasks /create with an encoded/hidden/http payload "
              "(T1053.005)"),
     ("schtasks-remote", r"schtasks(\.exe)?.*/create.*/s\s",
      "medium", "schtasks /create remote (T1053.005 + T1021)"),
     ("msbuild-suspicious",
      r"msbuild(\.exe)?.*(\.csproj|\.xml).*("
      r"\\temp\\|\\appdata\\|\\public\\|\\programdata\\|https?:)",
-     "high", "msbuild project dari path mencurigakan (T1127)"),
+     "high", "msbuild project from a suspicious path (T1127)"),
 ]
 PS_ENC_RE = r"powershell(\.exe)?\s+[^\r\n]*\s(-enc\s|-encodedcommand\s)"
 PS_HIDDEN_RE = (r"powershell(\.exe)?\s+[^\r\n]*\s"
@@ -128,7 +128,7 @@ def _check_allow(path: str, allow: "tuple[str, ...]") -> bool:
 
 
 def parse_events(xml_text: str, src: str) -> "tuple[list[dict], int]":
-    """Parse XML Sysmon -> (events EID 1/11 terurut waktu, total Event)."""
+    """Parse Sysmon XML -> (EID 1/11 events sorted by time, total Events)."""
     wrapped = xml_text
     if not wrapped.lstrip().startswith("<?xml") and "<Event" in wrapped \
             and "<Events" not in wrapped and "<root" not in wrapped:
@@ -136,7 +136,7 @@ def parse_events(xml_text: str, src: str) -> "tuple[list[dict], int]":
     try:
         root = ET.fromstring(wrapped)
     except ET.ParseError as exc:
-        raise ValueError(f"{src}: XML tidak valid ({exc})") from None
+        raise ValueError(f"{src}: invalid XML ({exc})") from None
     events: list[dict] = []
     total = 0
     for ev in root.iter():
@@ -182,7 +182,7 @@ def triage(events: "list[dict]", *, allow_parent: "tuple[str, ...]",
     findings: list[dict] = []
     filtered = {"lolbin": 0, "office-spawn": 0}
 
-    # indeks ProcessGuid -> event EID 1 (utk korelasi creator EID 11)
+    # ProcessGuid index -> EID 1 event (for EID 11 creator correlation)
     by_guid: dict[str, dict] = {}
     for ev in events:
         stats[f"eid_{ev['eid']}"] += 1
@@ -201,7 +201,7 @@ def triage(events: "list[dict]", *, allow_parent: "tuple[str, ...]",
                             "host": ev["host"], "proc": _basename(img),
                             "detail": f"{why} — cmdline: {cmd[:140]}",
                         })
-                        break  # satu pola per event (paling dulu cocok)
+                        break  # one pattern per event (first match)
                 if re.search(PS_ENC_RE, blob, re.IGNORECASE):
                     findings.append({
                         "check": "ps-encoded", "severity": "high",
@@ -228,7 +228,7 @@ def triage(events: "list[dict]", *, allow_parent: "tuple[str, ...]",
                     findings.append({
                         "check": "office-spawn", "severity": "high",
                         "host": ev["host"], "proc": child,
-                        "detail": f"{parent} mem-spawn {child} — pola "
+                        "detail": f"{parent} spawns {child} — "
                                   "macro/fileless (T1566.001->T1059) — "
                                   f"cmdline: {cmd[:120]}",
                     })
@@ -243,27 +243,27 @@ def triage(events: "list[dict]", *, allow_parent: "tuple[str, ...]",
                 "check": "task-xml-write",
                 "severity": "high" if risky else "medium",
                 "host": ev["host"], "proc": _basename(ev["image"]),
-                "detail": "tulis task XML persistence (T1053.005): "
+                "detail": "task XML persistence write (T1053.005): "
                           f"{ev['target_file'][:120]}"
                           + (f" — creator: {cr_cmd[:120]}" if cr_cmd
-                             else " — creator tidak ada di log EID 1 "
-                                  "ini"),
+                             else " — creator not present in this EID 1 "
+                                  "log"),
             })
 
     order = {"high": 0, "medium": 1, "info": 2}
     findings.sort(key=lambda f: (order.get(f["severity"], 9), f["check"],
                                  f["host"], f["proc"]))
     if stats["eid_1"] == 0:
-        notes.append("tidak ada EID 1 (Process Create) — cek cmdline/"
-                     "parent tidak berjalan dari telemetri ini")
+        notes.append("no EID 1 (Process Create) — cmdline/"
+                     "parent checks do not run on this telemetry")
     if stats["eid_11"] == 0:
-        notes.append("tidak ada EID 11 (File Create) — cek task-xml-"
-                     "write dilewati (bukan bukti tak ada persistence)")
+        notes.append("no EID 11 (File Create) — the task-xml-"
+                     "write check is skipped (not proof of no persistence)")
     if any(filtered.values()):
-        notes.append(f"{sum(filtered.values())} event disaring "
-                     f"allowlist ({filtered['lolbin']} path biner sah, "
-                     f"{filtered['office-spawn']} parent sah) — tercatat "
-                     "eksplisit, bukan dihitung bersih diam-diam")
+        notes.append(f"{sum(filtered.values())} events filtered "
+                     f"by the allowlist ({filtered['lolbin']} legitimate binary paths, "
+                     f"{filtered['office-spawn']} legitimate parents) — recorded "
+                     "explicitly, not silently counted as clean")
     return {
         "schema": SCHEMA, "stats": stats, "notes": notes,
         "findings": findings,
@@ -273,7 +273,7 @@ def triage(events: "list[dict]", *, allow_parent: "tuple[str, ...]",
 
 
 def _parse_pairs(vals: "list[str] | None") -> "tuple[str, ...]":
-    """'winword.exe:x.exe' / ['a', 'b'] -> tuple item (pemisah ':')."""
+    """'winword.exe:x.exe' / ['a', 'b'] -> tuple of items (':' separator)."""
     if not vals:
         return ()
     return tuple(v for v in ":".join(vals).split(":") if v)
@@ -281,34 +281,34 @@ def _parse_pairs(vals: "list[str] | None") -> "tuple[str, ...]":
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Triase offline log Sysmon XML: LOLBin, scheduled "
+        description="Offline Sysmon XML log triage: LOLBins, scheduled "
                     "task, parent-child anomaly (LEAD).")
     ap.add_argument("--log", help="file XML Sysmon")
-    ap.add_argument("--dir", help="direktori berisi file XML (alt --log)")
+    ap.add_argument("--dir", help="directory containing XML files (alt to --log)")
     ap.add_argument("--allow-parent", nargs="*", metavar="IMG",
-                    help="parent sah (pemisah spasi/':') utk menekan FP "
+                    help="legitimate parents (space/':' separated) to suppress "
                          "office-spawn")
     ap.add_argument("--allow-path", nargs="*", metavar="PREFIX",
-                    help="prefij path biner sah utk menekan FP LOLBin")
-    ap.add_argument("--out", help="tulis JSON ke file (selain stdout)")
+                    help="legitimate binary path prefixes to suppress LOLBin FPs")
+    ap.add_argument("--out", help="write JSON to a file (in addition to stdout)")
     args = ap.parse_args(argv)
 
     files: list[Path] = []
     if args.dir:
         d = Path(args.dir)
         if not d.is_dir():
-            print(f"[lolbin-scan] input error: bukan direktori: {d}",
+            print(f"[lolbin-scan] input error: not a directory: {d}",
                   file=sys.stderr)
             return 2
         files = sorted(d.glob("*.xml"))
         if not files:
-            print(f"[lolbin-scan] input error: nol file XML di {d}",
+            print(f"[lolbin-scan] input error: zero XML files in {d}",
                   file=sys.stderr)
             return 2
     elif args.log:
         files = [Path(args.log)]
     else:
-        print("[lolbin-scan] input error: --log atau --dir wajib",
+        print("[lolbin-scan] input error: --log or --dir is required",
               file=sys.stderr)
         return 2
 
@@ -317,14 +317,14 @@ def main(argv: "list[str] | None" = None) -> int:
     try:
         for f in files:
             if f.stat().st_size > MAX_FILE_BYTES:
-                raise ValueError(f"{f} melebihi {MAX_FILE_BYTES} byte")
+                raise ValueError(f"{f} exceeds {MAX_FILE_BYTES} bytes")
             parsed, total = parse_events(
                 f.read_text(encoding="utf-8", errors="replace"), f.name)
             events.extend(parsed)
             total_events += total
         if not events:
-            raise ValueError("nol event Sysmon relevan (EID 1/11) "
-                             "ter-parse — pastikan ini ekspor XML Sysmon")
+            raise ValueError("zero relevant Sysmon events (EID 1/11) "
+                             "parsed — make sure this is a Sysmon XML export")
     except (OSError, ValueError) as exc:
         print(f"[lolbin-scan] input error: {exc}", file=sys.stderr)
         return 2

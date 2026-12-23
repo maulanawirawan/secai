@@ -1,16 +1,16 @@
-"""[SAFETY: 1-request] security.txt discovery — mesin pencari kanal disclosure.
+"""[SAFETY: 1-request] security.txt discovery — disclosure channel finder.
 
-Standar RFC 9116: banyak organisasi mempublikasikan /.well-known/security.txt
-berisi Contact (kanal lapor), Policy (aturan program), dsb. Skill ini SATU
-GET per lokasi standar (maks 2 GET: /.well-known/ dan /security.txt) untuk
-menemukan kanal laporan resmi sebuah domain — pintu masuk "cari program
-tanpa register" yang paling standar dan sah.
+RFC 9116 standard: many organizations publish /.well-known/security.txt
+with Contact (reporting channel), Policy (program rules), etc. This skill
+sends ONE GET per standard location (max 2 GETs: /.well-known/ and
+/security.txt) to find a domain's official reporting channel — the most
+standard and legitimate way into "find a program without registering".
 
-Hasil: inventaris L0 (kanal ditemukan) / L1 lead (tidak ada security.txt —
-organisasi belum publikkan kanal). NOL probing lain.
+Result: L0 inventory (channel found) / L1 lead (no security.txt — the
+organization has not published a channel). ZERO other probing.
 
-Pemakaian:
-  python skills/security_txt.py --domain contoh.go.id --out f.json
+Usage:
+  python skills/security_txt.py --domain example.org --out f.json
 """
 from __future__ import annotations
 
@@ -74,9 +74,9 @@ def audit(domain: str) -> tuple[list[dict], dict]:
             tool="security-txt",
             title=f"security.txt found on {domain} at {found_at}",
             severity="info",
-            description="Kanal disclosure resmi ditemukan (RFC 9116) — "
-                        "jalur pelaporan sah untuk domain ini. Isi dianalisis "
-                        "sebagai bukti.",
+            description="Official disclosure channel found (RFC 9116) — a "
+                        "legitimate reporting path for this domain. The "
+                        "contents are analysed as evidence.",
             target_url=base + (found_at or ""),
             response=(body or "")[:400],
             evidence_kind="request-response", finding_class="posture",
@@ -88,24 +88,25 @@ def audit(domain: str) -> tuple[list[dict], dict]:
                 tool="security-txt",
                 title=f"security.txt on {domain} has no Contact field",
                 severity="low",
-                description="File ada tetapi tanpa Contact — pelapor tidak "
-                            "punya kanal resmi (melanggar RFC 9116).",
-                rec="Tambahkan field Contact.",
+                description="File exists but has no Contact — reporters "
+                            "have no official channel (violates RFC 9116).",
+                rec="Add a Contact field.",
                 target_url=base + (found_at or ""),
                 evidence_kind="request-response", finding_class="posture",
                 status="confirmed", verdict=1,
                 extra={"category": "MISC", "safety_class": "1-request"}))
         elif "expires" not in found:
-            # Sub-check dari konsolidasi security-txt-enhanced: RFC 9116
-            # menganjurkan Expires agar isi file tidak dipakai tanpa batas.
+            # Sub-check from the security-txt-enhanced consolidation:
+            # RFC 9116 recommends Expires so the file contents are not
+            # used indefinitely.
             rows.append(make_finding(
                 tool="security-txt",
                 title=f"security.txt on {domain} has no Expires field",
                 severity="low",
-                description="File ada dengan Contact tetapi tanpa Expires — "
-                            "isi bisa dipakai tanpa batas waktu (RFC 9116 "
-                            "menganjurkan tanggal kedaluwarsa).",
-                rec="Tambahkan field Expires (RFC 9116).",
+                description="File exists with Contact but without Expires "
+                            "— the contents can be used indefinitely "
+                            "(RFC 9116 recommends an expiry date).",
+                rec="Add an Expires field (RFC 9116).",
                 target_url=base + (found_at or ""),
                 evidence_kind="request-response", finding_class="posture",
                 status="confirmed", verdict=1,
@@ -115,10 +116,11 @@ def audit(domain: str) -> tuple[list[dict], dict]:
             tool="security-txt",
             title=f"No security.txt on {domain}",
             severity="low",
-            description="Domain tidak publikkan security.txt — kanal "
-                        "disclosure resmi tidak ditemukan via standar. "
-                        "Cari manual di situs (halaman keamanan/kontak).",
-            rec="Publikasikan /.well-known/security.txt (RFC 9116).",
+            description="The domain does not publish security.txt — no "
+                        "official disclosure channel found via the "
+                        "standard. Look manually on the site (security/"
+                        "contact page).",
+            rec="Publish /.well-known/security.txt (RFC 9116).",
             cwe=None, target_url=base,
             evidence_kind="request-response", finding_class="posture",
             status="confirmed", verdict=1,
@@ -136,7 +138,7 @@ def main() -> int:
     args = ap.parse_args()
     rows, meta = audit(args.domain)
     write_findings(args.out, rows, {**meta, "safety_class": "1-request"})
-    print(f"security-txt: {len(rows)} temuan ({meta.get('requests', 0)} GET) "
+    print(f"security-txt: {len(rows)} findings ({meta.get('requests', 0)} GET) "
           f"-> {args.out}")
     return 0
 

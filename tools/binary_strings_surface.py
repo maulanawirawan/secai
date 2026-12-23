@@ -1,17 +1,17 @@
-"""[F51] Binary strings surface — "apa yang terbaca dari binary/firmware
-kamu" (kelas tool RE, sisi defensif; CLEAN-ROOM, NOL jaringan,
-read-only, stdlib murni).
+"""[F51] Binary strings surface — "what can be read from your binary/firmware"
+(RE tool class, defensive side; CLEAN-ROOM, ZERO network,
+read-only, pure stdlib).
 
-Input: satu file binary (exe/dll/so/bin/asar/firmware dump — apa pun).
-Metode: ekstraksi string ASCII + UTF-16LE (runs >= 6 char, stdlib
-regex atas bytes) dengan OFFSET byte tiap string, lalu signature ketat
-(sama dgn bundle_exposure): URL absolut -> inventaris L0; secret
-ber-format layanan (sk_live_/AKIA/ghp_/xoxb/AIza) -> lead L1
-(CWE-798). Tanpa disassembler, tanpa tebakan — ini lapisan PERTAMA
-yang dilihat siapa pun yang membuka binary (strings/rea/ghidra semua
-mulai dari sini).
+Input: one binary file (exe/dll/so/bin/asar/firmware dump — anything).
+Method: ASCII + UTF-16LE string extraction (runs >= 6 chars, stdlib
+regex over bytes) with the byte OFFSET of each string, then strict signatures
+(same as bundle_exposure): absolute URLs -> L0 inventory; service-formatted
+secrets (sk_live_/AKIA/ghp_/xoxb/AIza) -> L1 lead
+(CWE-798). No disassembler, no guessing — this is the FIRST layer
+anyone who opens the binary sees (strings/rea/ghidra all
+start here).
 
-Pemakaian:
+Usage:
   python tools/binary_strings_surface.py --file app.exe \\
       --out findings/binary-surface.json
 """
@@ -39,7 +39,7 @@ _RE_UTF16_RUN = re.compile((rb"(?:[\x20-\x7e]\x00){%d,}" % MIN_RUN))
 
 
 def _iter_matches(data: bytes):
-    """Yield (offset, string) utk runs ASCII + UTF-16LE (urut offset)."""
+    """Yield (offset, string) for ASCII + UTF-16LE runs (sorted by offset)."""
     events: list[tuple[int, str]] = []
     for m in _RE_ASCII_RUN.finditer(data):
         events.append((m.start(), m.group(0).decode("ascii",
@@ -55,8 +55,8 @@ def _iter_matches(data: bytes):
 
 
 def _elf_sections(data: bytes) -> dict[str, tuple[int, int]] | None:
-    """ELF64/32 -> {nama_section: (offset, size)} utk provenance;
-    bukan ELF / header rusak = None (fail-closed, tanpa sections)."""
+    """ELF64/32 -> {section_name: (offset, size)} for provenance;
+    not ELF / broken header = None (fail-closed, no sections)."""
     import struct
     if data[:4] != b"\x7fELF" or len(data) < 64:
         return None
@@ -84,14 +84,14 @@ def _elf_sections(data: bytes) -> dict[str, tuple[int, int]] | None:
         # ELF64 sh: name, type, flags, addr, offset, size, link, info,
         #            addralign, entsize  (10 field)
         # ELF32 sh: name, type, flags, addr, offset, size, link, info,
-        #            addralign, entsize  (10 field — urutan sama)
+        #            addralign, entsize  (10 fields — same order)
         strtab_off = raw[e_shstrndx][4]
         strtab_size = raw[e_shstrndx][5]
         strtab = data[strtab_off:strtab_off + strtab_size]
         out: dict[str, tuple[int, int]] = {}
         for sh in raw:
             name_off, sh_type, _fl, _ad, sh_off, sh_size = sh[:6]
-            if sh_type == 8:  # SHT_NOBITS — tidak ada byte di file
+            if sh_type == 8:  # SHT_NOBITS — no bytes in the file
                 continue
             end = strtab.find(b"\x00", name_off)
             name = strtab[name_off:end].decode("ascii", "replace")
@@ -113,13 +113,13 @@ def _section_for(sections: dict[str, tuple[int, int]] | None,
 
 
 def audit_binary(path: Path) -> tuple[list[dict], dict]:
-    """Murni: satu binary -> (rows, meta). L0 inventaris URL (dgn
-    offset), L1 lead secret (dgn offset). Fail-closed file hilang."""
+    """Pure: one binary -> (rows, meta). L0 URL inventory (with
+    offsets), L1 secret leads (with offsets). Fail-closed on a missing file."""
     if not path.is_file():
-        return [], {"error": f"file tidak ada: {path}"}
+        return [], {"error": f"file not found: {path}"}
     try:
         if path.stat().st_size > MAX_FILE_BYTES:
-            return [], {"error": f"file terlalu besar (> {MAX_FILE_BYTES}B)"}
+            return [], {"error": f"file too large (> {MAX_FILE_BYTES}B)"}
         data = path.read_bytes()
     except OSError as exc:
         return [], {"error": repr(exc)[:120]}
@@ -129,7 +129,7 @@ def audit_binary(path: Path) -> tuple[list[dict], dict]:
                 else "pe" if data[:2] == b"MZ"
                 else "macho" if data[:4] == b"\xcf\xfa\xed\xfe"
                 or data[:4] == b"\xca\xfe\xba\xbe"
-                else "lain")
+                else "other")
     urls: dict[str, int] = {}
     secrets: dict[str, int] = {}
     n_strings = 0
@@ -148,11 +148,11 @@ def audit_binary(path: Path) -> tuple[list[dict], dict]:
                  for u, o in sorted(urls.items(), key=lambda kv: kv[1])]
         rows.append(make_finding(
             tool="binary-strings-surface",
-            title=f"{len(urls)} URL absolut ter-ekspos di binary",
+            title=f"{len(urls)} absolute URLs exposed in the binary",
             severity="info",
-            description="URL literal di dalam binary (terbaca via "
-                        "strings/analisis statis — lapisan pertama yang "
-                        "dilihat siapa pun): "
+            description="Literal URLs inside the binary (readable via "
+                        "strings/static analysis — the first layer "
+                        "anyone sees): "
                         + ", ".join(u for u, _ in
                                     [(i["url"], 0) for i in items[:10]])
                         + ("…" if len(items) > 10 else ""),
@@ -164,13 +164,13 @@ def audit_binary(path: Path) -> tuple[list[dict], dict]:
     for s, off in sorted(secrets.items(), key=lambda kv: kv[1]):
         rows.append(make_finding(
             tool="binary-strings-surface",
-            title="Kandidat secret ber-format layanan di binary",
+            title="Service-formatted secret candidate in the binary",
             severity="medium",
-            description=f"String cocok format kunci layanan "
-                        f"({s[:8]}…) pada offset {hex(off)} — verifikasi "
-                        "manual: nyata, placeholder, atau sisa build.",
-            recommendation="Jangan embed kredensial di binary; rotasi "
-                           "bila nyata; pindahkan ke server-side.",
+            description=f"String matches a service key format "
+                        f"({s[:8]}…) at offset {hex(off)} — verify "
+                        "manually: real, placeholder, or build leftover.",
+            recommendation="Do not embed credentials in binaries; rotate "
+                           "if real; move them server-side.",
             cwe="CWE-798", target_url=f"binary:{rel}",
             evidence_kind="file-manifest", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=1,
@@ -180,16 +180,16 @@ def audit_binary(path: Path) -> tuple[list[dict], dict]:
     if not rows:
         rows.append(make_finding(
             tool="binary-strings-surface",
-            title="Tidak ada URL/secret ter-ekspos di lapisan string",
+            title="No URLs/secrets exposed in the string layer",
             severity="info",
-            description=f"{n_strings} string diperiksa — tanpa URL "
-                        "absolut atau kandidat secret ber-format "
-                        "(AMAN/inventaris; catatan: ini lapisan string "
-                        "saja, bukan analisis disassembler).",
+            description=f"{n_strings} strings checked — no absolute "
+                        "URLs or service-formatted secret candidates "
+                        "(CLEAR/inventory; note: this is the string layer "
+                        "only, not a disassembler analysis).",
             target_url=f"binary:{rel}",
             evidence_kind="file-manifest", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN"}))
+            extra={"category": "CLEAR"}))
     meta = {"file": str(path), "filetype": filetype,
             "sections": len(sections) if sections else 0,
             "strings": n_strings, "urls": len(urls),
@@ -201,12 +201,12 @@ def audit_binary(path: Path) -> tuple[list[dict], dict]:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--file", required=True, help="file binary lokal")
+    ap.add_argument("--file", required=True, help="local binary file")
     ap.add_argument("--out", default="findings/binary-surface.json")
     args = ap.parse_args()
     p = Path(args.file)
     if not p.is_file():
-        print(f"file tidak ada: {p} (fail-closed)", file=sys.stderr)
+        print(f"file not found: {p} (fail-closed)", file=sys.stderr)
         return 2
     rows, meta = audit_binary(p)
     write_findings(args.out, rows,

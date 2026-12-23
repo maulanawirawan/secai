@@ -1,51 +1,51 @@
-r"""[SAFETY: read-only] androidqf_triage — triase OFFLINE folder akuisisi
-AndroidQF (hasil `androidqf` di laptop analis) untuk tanda spyware/
-stalkerware dan "pintu yang terbuka" di ponsel Android. TANPA jaringan,
-tidak menyentuh ponsel (hanya membaca folder hasil akuisisi).
+r"""[SAFETY: read-only] androidqf_triage — OFFLINE triage of an AndroidQF
+acquisition folder (`androidqf` output on an analyst laptop) for signs of spyware/
+stalkerware and "open doors" on an Android phone. NO network,
+does not touch the phone (only reads the acquisition output folder).
 
-Ranah:
-  - Pencocokan indikator memakai mesin spyware_ioc_triage (paket, hash APK,
-    proses, domain di dumpsys/logcat).
-  - Cek postur & penyalahgunaan izin di sini (tidak ada di alat lain).
+Scope:
+  - Indicator matching uses the spyware_ioc_triage engine (packages, APK hashes,
+    processes, domains in dumpsys/logcat).
+  - Posture & permission abuse checks live here (not in other tools).
 
-File yang dibaca (semuanya opsional; yang absen = UNKNOWN, bukan bersih):
+Files read (all optional; missing ones = UNKNOWN, not clean):
   packages.json, processes.txt|processes.json, getprop.txt,
   settings_secure.txt, settings_global.txt, settings_system.txt,
   selinux.txt, root_binaries.json, dumpsys.txt, logcat.txt
 
-Cek (verdict = LEAD):
-  ioc-package          (tier)  : nama paket = indikator
-  ioc-apk-hash         (tier)  : SHA-256 file APK = indikator
-  ioc-process          (tier)  : proses berjalan = indikator
-  ioc-artifact-text    (tier)  : domain/IP/hash indikator di dumpsys/logcat
-  accessibility-sideloaded (high): layanan aksesibilitas aktif milik app
-                                  yang tidak dipasang dari toko resmi —
-                                  pola khas stalkerware/spyware
-  accessibility-thirdparty (medium): layanan aksesibilitas aktif milik app
-                                  pihak ketiga dari toko resmi
-  notification-listener-sideloaded (high): akses notifikasi oleh app
-                                  sideload (membaca isi chat/OTP)
-  device-admin-sideloaded (high): device admin aktif milik app sideload
-  sideloaded-app       (low)   : app pihak ketiga dgn installer bukan toko
-                                  resmi (inventaris; banyak yang sah)
-  play-protect-off     (medium): package_verifier_enable=0 atau verifikasi
-                                  ADB dimatikan
+Checks (verdict = LEAD):
+  ioc-package          (tier)  : package name = indicator
+  ioc-apk-hash         (tier)  : APK file SHA-256 = indicator
+  ioc-process          (tier)  : running process = indicator
+  ioc-artifact-text    (tier)  : indicator domains/IPs/hashes in dumpsys/logcat
+  accessibility-sideloaded (high): an active accessibility service of an app
+                                  not installed from an official store —
+                                  a typical stalkerware/spyware pattern
+  accessibility-thirdparty (medium): an active accessibility service of a
+                                  third-party app from an official store
+  notification-listener-sideloaded (high): notification access by a
+                                  sideloaded app (reads chats/OTPs)
+  device-admin-sideloaded (high): an active device admin of a sideloaded app
+  sideloaded-app       (low)   : third-party apps whose installer is not an official
+                                  store (inventory; many are legitimate)
+  play-protect-off     (medium): package_verifier_enable=0 or ADB
+                                  verification turned off
   unknown-sources-on   (low)   : install_non_market_apps=1
-  adb-enabled          (low)   : adb_enabled=1 (akses USB debug)
+  adb-enabled          (low)   : adb_enabled=1 (USB debug access)
   selinux-permissive   (high)  : SELinux Permissive
-  root-present         (high)  : biner root (su/magisk) ditemukan
-  build-insecure       (medium): ro.debuggable=1 atau ro.secure=0
+  root-present         (high)  : root binaries (su/magisk) found
+  build-insecure       (medium): ro.debuggable=1 or ro.secure=0
   patch-old            (medium): ro.build.version.security_patch > --max-
-                                  patch-age-days (default 365) dari --as-of
+                                  patch-age-days (default 365) from --as-of
 
-Exit: 0 tanpa temuan >= --fail-on dan semua sumber wajib terbaca;
-      1 ada temuan >= --fail-on (default high);
-      3 tanpa temuan tetapi sumber wajib UNKNOWN; 2 error input.
+Exit: 0 no findings >= --fail-on and all required sources readable;
+      1 findings >= --fail-on (default high);
+      3 no findings but required sources UNKNOWN; 2 input error.
 
-Pemakaian:
+Usage:
   python tools/androidqf_triage.py --dir androidqf_2026-12-01/
   python tools/androidqf_triage.py --dir acq/ --iocs extra.stix.json \
-      --trusted-installer com.sec.android.app.samsungapps --out hasil.json
+      --trusted-installer com.sec.android.app.samsungapps --out result.json
 """
 from __future__ import annotations
 
@@ -96,7 +96,7 @@ def load_packages(path: Path) -> list[dict]:
     if isinstance(data, dict):
         data = data.get("packages") or data.get("data") or []
     if not isinstance(data, list):
-        raise ValueError(f"{path.name}: bukan daftar paket")
+        raise ValueError(f"{path.name}: not a package list")
     pkgs = []
     for p in data:
         if not isinstance(p, dict):
@@ -173,12 +173,12 @@ def analyze(acq: Path, matcher: sit.Matcher, trusted: frozenset[str],
     if p:
         try:
             pkgs = load_packages(p)
-            coverage["packages"] = f"checked ({len(pkgs)} paket)"
+            coverage["packages"] = f"checked ({len(pkgs)} packages)"
         except (ValueError, json.JSONDecodeError) as exc:
             coverage["packages"] = "UNKNOWN"
-            notes.append(f"packages.json tidak terbaca: {exc}")
+            notes.append(f"packages.json unreadable: {exc}")
     else:
-        coverage["packages"] = "UNKNOWN (packages.json absen)"
+        coverage["packages"] = "UNKNOWN (packages.json absent)"
     by_name = {pk["name"]: pk for pk in pkgs}
     sideloaded: set[str] = set()
     for pk in pkgs:
@@ -186,7 +186,7 @@ def analyze(acq: Path, matcher: sit.Matcher, trusted: frozenset[str],
         hit = matcher.names.get(name.lower())
         if hit:
             findings.append(_f("ioc-package", sit.severity_for(hit.tier),
-                               f"paket {name} cocok indikator (tier "
+                               f"package {name} matches an indicator (tier "
                                f"{hit.tier})", package=name,
                                ioc_source=hit.source))
         for fobj in pk.get("files", []) or []:
@@ -198,8 +198,8 @@ def analyze(acq: Path, matcher: sit.Matcher, trusted: frozenset[str],
                 if hit:
                     findings.append(_f(
                         "ioc-apk-hash", sit.severity_for(hit.tier),
-                        f"APK {fobj.get('path', '?')} milik {name} cocok "
-                        f"hash indikator (tier {hit.tier})", package=name,
+                        f"APK {fobj.get('path', '?')} of {name} matches "
+                        f"an indicator hash (tier {hit.tier})", package=name,
                         hash=h, ioc_source=hit.source))
         if not is_system(pk):
             inst = installer_of(pk)
@@ -207,19 +207,19 @@ def analyze(acq: Path, matcher: sit.Matcher, trusted: frozenset[str],
                 sideloaded.add(name)
                 findings.append(_f(
                     "sideloaded-app", "low",
-                    f"{name} dipasang di luar toko resmi (installer: "
-                    f"{inst or 'tidak ada/ADB'}) — inventaris, verifikasi "
-                    "asal-usulnya", package=name, installer=inst or None))
+                    f"{name} installed outside an official store (installer: "
+                    f"{inst or 'none/ADB'}) — inventory, verify "
+                    "its origin", package=name, installer=inst or None))
 
     def owner_label(pkg: str) -> tuple[str, str]:
         if pkg in sideloaded:
             return "sideloaded", "high"
         pk = by_name.get(pkg)
         if pk is None:
-            return "tidak ada di daftar paket", "medium"
+            return "not in the package list", "medium"
         if is_system(pk):
             return "system", ""
-        return "pihak ketiga dari toko resmi", "medium"
+        return "third party from an official store", "medium"
 
     # --- settings ----------------------------------------------------------
     secure: dict[str, str] = {}
@@ -228,27 +228,27 @@ def analyze(acq: Path, matcher: sit.Matcher, trusted: frozenset[str],
         secure = read_kv(p, SETTING_RE)
         coverage["settings_secure"] = "checked"
     else:
-        coverage["settings_secure"] = "UNKNOWN (absen)"
+        coverage["settings_secure"] = "UNKNOWN (absent)"
     for pkg in components(secure.get("enabled_accessibility_services", "")):
         label, sev = owner_label(pkg)
         if sev:
             check = ("accessibility-sideloaded" if label == "sideloaded"
                      else "accessibility-thirdparty")
             findings.append(_f(check, sev,
-                               f"layanan aksesibilitas aktif milik {pkg} "
-                               f"({label}) — aksesibilitas bisa membaca "
-                               "layar & mengetik atas nama pengguna",
+                               f"active accessibility service of {pkg} "
+                               f"({label}) — accessibility can read the "
+                               "screen & type on behalf of the user",
                                package=pkg))
     for pkg in components(secure.get("enabled_notification_listeners", "")):
         label, sev = owner_label(pkg)
         if label == "sideloaded":
             findings.append(_f("notification-listener-sideloaded", "high",
-                               f"{pkg} (sideload) membaca semua notifikasi "
+                               f"{pkg} (sideloaded) reads all notifications "
                                "(chat, OTP)", package=pkg))
     if secure.get("install_non_market_apps") == "1":
         findings.append(_f("unknown-sources-on", "low",
-                           "install_non_market_apps=1 (sumber tak dikenal "
-                           "diizinkan)"))
+                           "install_non_market_apps=1 (unknown sources "
+                           "allowed)"))
 
     glob: dict[str, str] = {}
     p = src("settings_global.txt")
@@ -256,11 +256,11 @@ def analyze(acq: Path, matcher: sit.Matcher, trusted: frozenset[str],
         glob = read_kv(p, SETTING_RE)
         coverage["settings_global"] = "checked"
     else:
-        coverage["settings_global"] = "UNKNOWN (absen)"
+        coverage["settings_global"] = "UNKNOWN (absent)"
     if glob.get("package_verifier_enable") == "0" or \
             glob.get("verifier_verify_adb_installs") == "0":
         findings.append(_f("play-protect-off", "medium",
-                           "verifikasi paket (Play Protect) dimatikan "
+                           "package verification (Play Protect) turned off "
                            f"(package_verifier_enable="
                            f"{glob.get('package_verifier_enable', '?')}, "
                            f"verifier_verify_adb_installs="
@@ -268,7 +268,7 @@ def analyze(acq: Path, matcher: sit.Matcher, trusted: frozenset[str],
                            ))
     if glob.get("adb_enabled") == "1":
         findings.append(_f("adb-enabled", "low",
-                           "USB debugging aktif (adb_enabled=1)"))
+                           "USB debugging enabled (adb_enabled=1)"))
 
     # --- getprop -----------------------------------------------------------
     props: dict[str, str] = {}
@@ -277,10 +277,10 @@ def analyze(acq: Path, matcher: sit.Matcher, trusted: frozenset[str],
         props = read_kv(p, GETPROP_RE)
         coverage["getprop"] = "checked"
     else:
-        coverage["getprop"] = "UNKNOWN (absen)"
+        coverage["getprop"] = "UNKNOWN (absent)"
     if props.get("ro.debuggable") == "1" or props.get("ro.secure") == "0":
         findings.append(_f("build-insecure", "medium",
-                           f"build tidak aman (ro.debuggable="
+                           f"insecure build (ro.debuggable="
                            f"{props.get('ro.debuggable', '?')}, ro.secure="
                            f"{props.get('ro.secure', '?')})"))
     patch = props.get("ro.build.version.security_patch", "")
@@ -288,11 +288,11 @@ def analyze(acq: Path, matcher: sit.Matcher, trusted: frozenset[str],
         age = (as_of - dt.date.fromisoformat(patch)).days
         if age > max_patch_age:
             findings.append(_f("patch-old", "medium",
-                               f"patch keamanan {patch} ({age} hari dari "
-                               f"{as_of}) — eksploit zero-click lama "
-                               "masih berlaku", security_patch=patch))
+                               f"security patch {patch} ({age} days from "
+                               f"{as_of}) — old zero-click exploits "
+                               "still apply", security_patch=patch))
     elif props:
-        notes.append("ro.build.version.security_patch tidak ada/tidak valid")
+        notes.append("ro.build.version.security_patch missing/invalid")
 
     # --- selinux / root ----------------------------------------------------
     p = src("selinux.txt")
@@ -301,10 +301,10 @@ def analyze(acq: Path, matcher: sit.Matcher, trusted: frozenset[str],
         if "permissive" in p.read_text(encoding="utf-8",
                                        errors="replace").lower():
             findings.append(_f("selinux-permissive", "high",
-                               "SELinux Permissive — sandbox Android "
-                               "dilemahkan"))
+                               "SELinux Permissive — Android sandbox "
+                               "weakened"))
     else:
-        coverage["selinux"] = "UNKNOWN (absen)"
+        coverage["selinux"] = "UNKNOWN (absent)"
     p = src("root_binaries.json")
     if p:
         coverage["root_binaries"] = "checked"
@@ -312,37 +312,37 @@ def analyze(acq: Path, matcher: sit.Matcher, trusted: frozenset[str],
             rb = json.loads(p.read_text(encoding="utf-8", errors="replace"))
         except json.JSONDecodeError:
             rb = None
-            notes.append("root_binaries.json tidak valid")
+            notes.append("root_binaries.json is invalid")
         items = rb if isinstance(rb, list) else []
         hits = [str(x) for x in items
                 if any(Path(str(x)).name.lower() == n for n in ROOT_NAMES)]
         if hits:
             findings.append(_f("root-present", "high",
-                               "biner root ditemukan: " + ", ".join(
+                               "root binaries found: " + ", ".join(
                                    hits[:10]), paths=hits[:20]))
     else:
-        coverage["root_binaries"] = "UNKNOWN (absen)"
+        coverage["root_binaries"] = "UNKNOWN (absent)"
 
     # --- processes ---------------------------------------------------------
     p = src("processes.json", "processes.txt")
     if p:
         procs = parse_processes(p)
-        coverage["processes"] = f"checked ({len(procs)} proses)"
+        coverage["processes"] = f"checked ({len(procs)} processes)"
         for name in procs:
             hit = matcher.names.get(name.lower())
             if hit:
                 findings.append(_f("ioc-process", sit.severity_for(hit.tier),
-                                   f"proses {name} berjalan, cocok "
-                                   f"indikator (tier {hit.tier})",
+                                   f"process {name} is running, matches an "
+                                   f"indicator (tier {hit.tier})",
                                    process=name, ioc_source=hit.source))
     else:
-        coverage["processes"] = "UNKNOWN (absen)"
+        coverage["processes"] = "UNKNOWN (absent)"
 
-    # --- teks bebas (dumpsys/logcat): domain/IP/hash indikator ------------
+    # --- free text (dumpsys/logcat): indicator domains/IPs/hashes ------------
     for name in ("dumpsys.txt", "logcat.txt"):
         p = src(name)
         if not p:
-            coverage[name] = "UNKNOWN (absen)"
+            coverage[name] = "UNKNOWN (absent)"
             continue
         coverage[name] = "checked"
         seen: set[tuple[str, str]] = set()
@@ -359,8 +359,8 @@ def analyze(acq: Path, matcher: sit.Matcher, trusted: frozenset[str],
                         evidence=line.strip()[:300],
                         ioc_source=ind.source))
     if any(k in sideloaded for k in by_name) and not secure:
-        notes.append("ada app sideload tetapi settings_secure absen: "
-                     "aksesibilitas/notifikasi tidak bisa dicek")
+        notes.append("there are sideloaded apps but settings_secure is absent: "
+                     "accessibility/notifications cannot be checked")
     return findings, coverage, notes
 
 
@@ -371,16 +371,16 @@ def main(argv: "list[str] | None" = None) -> int:
         except (AttributeError, ValueError):
             pass
     ap = argparse.ArgumentParser(
-        description="Triase OFFLINE folder AndroidQF untuk spyware/"
-                    "stalkerware dan postur keamanan — read-only.")
+        description="OFFLINE triage of an AndroidQF folder for spyware/"
+                    "stalkerware and security posture — read-only.")
     ap.add_argument("--dir", type=Path, required=True,
-                    help="folder hasil akuisisi AndroidQF")
+                    help="AndroidQF acquisition output folder")
     ap.add_argument("--iocs", type=Path, action="append", default=[])
     ap.add_argument("--no-default-iocs", action="store_true")
     ap.add_argument("--trusted-installer", action="append", default=[],
-                    help="tambahan installer toko resmi (boleh berulang)")
-    ap.add_argument("--as-of", help="tanggal acuan YYYY-MM-DD (default "
-                                    "hari ini)")
+                    help="extra official store installer (repeatable)")
+    ap.add_argument("--as-of", help="reference date YYYY-MM-DD (default "
+                                    "today)")
     ap.add_argument("--max-patch-age-days", type=int, default=365)
     ap.add_argument("--fail-on", choices=["low", "medium", "high"],
                     default="high")
@@ -389,7 +389,7 @@ def main(argv: "list[str] | None" = None) -> int:
     args = ap.parse_args(argv)
 
     if not args.dir.is_dir():
-        print(f"error: folder tidak ada: {args.dir}", file=sys.stderr)
+        print(f"error: folder not found: {args.dir}", file=sys.stderr)
         return 2
     ioc_paths = list(args.iocs)
     if (not args.no_default_iocs or not ioc_paths) and \
@@ -407,16 +407,16 @@ def main(argv: "list[str] | None" = None) -> int:
                                         as_of, args.max_patch_age_days)
     read_any = [k for k, v in coverage.items() if v.startswith("checked")]
     if not read_any:
-        print("error: tidak ada satu pun file AndroidQF yang dikenali di "
+        print("error: not a single recognised AndroidQF file in "
               f"{args.dir}", file=sys.stderr)
         return 2
     missing = [k for k in REQUIRED if not coverage.get(k, ""
                                                        ).startswith("checked")]
     if missing:
-        notes.append("sumber wajib tidak terbaca: " + ", ".join(missing))
+        notes.append("required sources unreadable: " + ", ".join(missing))
     notes = ioc_notes + notes + [
-        "tanpa temuan = tidak ada tanda DIKENAL di sumber yang terbaca; "
-        "spyware kelas ini dirancang lolos dari pemeriksaan seperti ini"]
+        "no findings = no KNOWN signs in the sources that could be read; "
+        "spyware of this class is designed to evade checks like this one"]
     stats = {"findings": len(findings), "indicators": ioc.count(),
              "sources_checked": len(read_any)}
     verdict = "lead" if any(RANK[f["severity"]] >= RANK["medium"]
@@ -432,7 +432,7 @@ def main(argv: "list[str] | None" = None) -> int:
     else:
         for f in findings:
             print(f"[{f['severity'].upper():6}] {f['check']}: {f['message']}")
-        print(f"-- {len(findings)} temuan dari {len(read_any)} sumber; "
+        print(f"-- {len(findings)} findings from {len(read_any)} sources; "
               f"verdict={verdict}")
         for n in notes:
             print(f"note: {n}")

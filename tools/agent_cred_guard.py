@@ -1,20 +1,20 @@
-r"""[SAFETY: read-only] agent_cred_guard — apakah sebuah alat (AI coding tool,
-ekstensi editor, paket npm/pip) membaca file login atau riwayat sesi milik
-AGENT LAIN (Claude Code, Codex, Gemini CLI, Cursor, Copilot, aider, ...)?
-Triase OFFLINE dua arah, TANPA jaringan:
+r"""[SAFETY: read-only] agent_cred_guard — does a tool (AI coding tool,
+editor extension, npm/pip package) read the login files or session history of
+OTHER AGENTS (Claude Code, Codex, Gemini CLI, Cursor, Copilot, aider, ...)?
+Two-way OFFLINE triage, NO network:
 
-  --code DIR    vet SEBELUM dipasang: pindai sumber/paket (JS/TS/Python/
-                Go/Rust/shell) untuk rujukan ke lokasi kredensial & sesi
-                agent lain, dan apakah file yang sama juga mengirim data
-                keluar (fetch/axios/http/requests/net/socket).
-  --events FILE bukti SESUDAH dipasang: log akses file — Procmon CSV
-                (Windows), JSON/JSONL {process, path, op}, atau teks
-                strace/fs_usage/auditd yang memuat path — dicocokkan dgn
-                pemilik sah tiap lokasi.
+  --code DIR    vet BEFORE installing: scans sources/packages (JS/TS/Python/
+                Go/Rust/shell) for references to other agents' credential & session
+                locations, and whether the same file also sends data
+                out (fetch/axios/http/requests/net/socket).
+  --events FILE evidence AFTER installing: file access logs — Procmon CSV
+                (Windows), JSON/JSONL {process, path, op}, or
+                strace/fs_usage/auditd text containing paths — matched against
+                the legitimate owner of each location.
 
-Lokasi yang dijaga (pola path, case-insensitive, pemisah / atau \):
+Guarded locations (path patterns, case-insensitive, / or \ separators):
   claude-code  ~/.claude/.credentials.json, ~/.claude.json,
-               ~/.claude/projects/**.jsonl (riwayat sesi)
+               ~/.claude/projects/**.jsonl (session history)
   codex        ~/.codex/auth.json, ~/.codex/sessions/**
   gemini-cli   ~/.gemini/oauth_creds.json, ~/.gemini/tmp/**
   cursor       .../Cursor/User/globalStorage/state.vscdb
@@ -23,21 +23,21 @@ Lokasi yang dijaga (pola path, case-insensitive, pemisah / atau \):
   opencode     ~/.local/share/opencode/auth.json
   gh-cli       ~/.config/gh/hosts.yml
 
-Cek --code (verdict = LEAD; pembacaan sah ada, mis. alat migrasi):
-  code-reads-agent-creds  (high)  : file merujuk lokasi kredensial agent
-                                    lain DAN punya jalur kirim-jaringan
-  code-refs-agent-creds   (medium): merujuk lokasi kredensial tanpa jalur
-                                    jaringan di file yang sama
-  code-refs-agent-sessions(medium): merujuk riwayat sesi agent lain
-Cek --events:
-  foreign-cred-read  (high)  : proses yang BUKAN pemilik sah membuka file
-                               kredensial agent
-  foreign-session-read (medium): proses bukan pemilik membaca riwayat sesi
-  (pemilik sah tiap lokasi: --owner LOKASI=PROSES menambah, mis. editor)
+--code checks (verdict = LEAD; legitimate reads exist, e.g. migration tools):
+  code-reads-agent-creds  (high)  : file references another agent's credential
+                                    location AND has a network send path
+  code-refs-agent-creds   (medium): references credential locations without a network
+                                    path in the same file
+  code-refs-agent-sessions(medium): references another agent's session history
+--events checks:
+  foreign-cred-read  (high)  : a process that is NOT the legitimate owner opens an
+                               agent credential file
+  foreign-session-read (medium): a non-owner process reads session history
+  (legitimate owners per location: --owner LOCATION=PROCESS adds one, e.g. an editor)
 
-Exit: 0 tanpa temuan >= --fail-on; 1 ada; 2 error input.
+Exit: 0 no findings >= --fail-on; 1 findings; 2 input error.
 
-Pemakaian:
+Usage:
   python tools/agent_cred_guard.py --code node_modules/some-ai-tool
   python tools/agent_cred_guard.py --events procmon.csv --owner codex=node.exe
 """
@@ -153,10 +153,10 @@ def scan_code(root: Path, self_agent: str | None) -> tuple[list[dict], dict]:
                               ("code-refs-agent-creds", "medium"))
                 what = "file login/token"
             else:
-                check, sev, what = "code-refs-agent-sessions", "medium", "riwayat sesi"
+                check, sev, what = "code-refs-agent-sessions", "medium", "session history"
             findings.append(_f(
-                check, sev, f"{rel} merujuk {what} {agent} ({ev})"
-                + (" dan punya jalur kirim-jaringan di file yang sama" if net else ""),
+                check, sev, f"{rel} references {what} of {agent} ({ev})"
+                + (" and has a network send path in the same file" if net else ""),
                 agent=agent, file=rel, evidence=ev, network=net))
     return findings, stats
 
@@ -168,7 +168,7 @@ def _norm_proc(name: str) -> str:
 def parse_events(path: Path) -> list[tuple[str, str, str]]:
     """-> [(process, path, op)] from Procmon CSV, JSON/JSONL or free text."""
     if path.stat().st_size > MAX_EVENTS_FILE:
-        raise ValueError(f"file terlalu besar: {path}")
+        raise ValueError(f"file too large: {path}")
     raw = path.read_text(encoding="utf-8-sig", errors="replace")
     s = raw.lstrip()
     events: list[tuple[str, str, str]] = []
@@ -230,7 +230,7 @@ def check_events(events: list[tuple[str, str, str]], extra_owners: dict[str, set
             check, sev = (("foreign-cred-read", "high") if kind == "cred"
                           else ("foreign-session-read", "medium"))
             findings.append(_f(check, sev,
-                               f"proses {pn} membuka {'kredensial' if kind == 'cred' else 'riwayat sesi'} "
+                               f"process {pn} opens {'credentials' if kind == 'cred' else 'session history'} of "
                                f"{agent}: {p}", process=pn, agent=agent, path=p, op=op))
             break
     return findings
@@ -243,26 +243,26 @@ def main(argv: "list[str] | None" = None) -> int:
         except (AttributeError, ValueError):
             pass
     ap = argparse.ArgumentParser(
-        description="Deteksi alat yang membaca login/sesi agent AI lain — "
+        description="Detects tools that read other AI agents' logins/sessions — "
                     "offline, read-only.")
-    ap.add_argument("--code", type=Path, help="direktori/file sumber alat")
-    ap.add_argument("--events", type=Path, help="log akses file")
-    ap.add_argument("--self-agent", help="agent milik alat yang divet sendiri "
-                                         "(rujukannya ke lokasi sendiri bukan temuan)")
+    ap.add_argument("--code", type=Path, help="tool source directory/file")
+    ap.add_argument("--events", type=Path, help="file access log")
+    ap.add_argument("--self-agent", help="the agent owned by the vetted tool itself "
+                                         "(its references to its own locations are not findings)")
     ap.add_argument("--owner", action="append", default=[],
-                    help="AGENT=PROSES pemilik sah tambahan (boleh berulang)")
+                    help="extra legitimate owner AGENT=PROCESS (repeatable)")
     ap.add_argument("--fail-on", choices=["low", "medium", "high"], default="high")
     ap.add_argument("--out", type=Path)
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args(argv)
     if not args.code and not args.events:
-        print("error: butuh --code atau --events", file=sys.stderr)
+        print("error: need --code or --events", file=sys.stderr)
         return 2
     agents = {a for a, *_ in LOCATIONS}
     owners: dict[str, set[str]] = {}
     for o in args.owner:
         if "=" not in o or o.split("=", 1)[0] not in agents:
-            print(f"error: --owner harus AGENT=PROSES dgn AGENT salah satu dari "
+            print(f"error: --owner must be AGENT=PROCESS with AGENT one of "
                   f"{', '.join(sorted(agents))}", file=sys.stderr)
             return 2
         a, pr = o.split("=", 1)
@@ -272,29 +272,29 @@ def main(argv: "list[str] | None" = None) -> int:
     try:
         if args.code:
             if not args.code.exists():
-                raise ValueError(f"tidak ada: {args.code}")
+                raise ValueError(f"not found: {args.code}")
             f, st = scan_code(args.code, args.self_agent)
             findings += f
             stats["code"] = st
             if st["files"] == 0:
-                raise ValueError("nol file sumber terbaca di --code")
+                raise ValueError("zero source files readable in --code")
         if args.events:
             if not args.events.is_file():
-                raise ValueError(f"tidak ada: {args.events}")
+                raise ValueError(f"not found: {args.events}")
             ev = parse_events(args.events)
             stats["events"] = len(ev)
             if not ev:
-                raise ValueError("nol event akses file ter-parse dari --events")
+                raise ValueError("zero file access events parsed from --events")
             findings += check_events(ev, owners)
     except (ValueError, json.JSONDecodeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-    notes = ["rujukan di kode = LEAD: alat migrasi/impor sah bisa membaca lokasi "
-             "agent lain; yang penting apakah pengguna diberi tahu & datanya "
-             "dikirim keluar"]
+    notes = ["references in code = LEAD: legitimate migration/import tools can read other "
+             "agents' locations; what matters is whether the user is told & the data is "
+             "sent out"]
     if args.events:
-        notes.append("--events hanya melihat apa yang direkam log; akses yang tidak "
-                     "tercatat bukan berarti tidak terjadi")
+        notes.append("--events only sees what the log recorded; accesses that were not "
+                     "recorded do not mean they did not happen")
     report = {"schema": SCHEMA, "stats": stats, "findings": findings,
               "verdict": "lead" if findings else "no-foreign-access-seen",
               "notes": notes}
@@ -306,7 +306,7 @@ def main(argv: "list[str] | None" = None) -> int:
     else:
         for f in findings:
             print(f"[{f['severity'].upper():6}] {f['check']}: {f['message']}")
-        print(f"-- {len(findings)} temuan; verdict={report['verdict']}")
+        print(f"-- {len(findings)} findings; verdict={report['verdict']}")
         for n in notes:
             print(f"note: {n}")
     return 1 if any(RANK[f["severity"]] >= RANK[args.fail_on] for f in findings) else 0

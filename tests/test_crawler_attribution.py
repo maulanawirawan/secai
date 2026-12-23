@@ -1,7 +1,9 @@
-"""Test F21 — crawler-attribution: atribusi crawler dari log, nol jaringan.
+"""Test F21 — crawler-attribution: crawler attribution from logs, zero
+network.
 
-Dokumentasi crawler dipatch (doh_ptr/rdap_ip di-mock); yang diuji adalah
-klasifikasi, kontrak temuan, dan fail-closed parsing log.
+Crawler documentation is patched (doh_ptr/rdap_ip are mocked); what is
+tested is the classification, the finding contract, and fail-closed log
+parsing.
 """
 from __future__ import annotations
 
@@ -21,7 +23,7 @@ from findings import validate_finding  # noqa: E402
 
 
 def fake_infra(ip):
-    """Mock infrastruktur: IP pertama tanpa PTR, kedua bermegapath."""
+    """Mock infrastructure: first IP without PTR, second on MegaPath."""
     if ip.startswith("69.33."):
         return {"ptr": [], "rdap": {"org": "MegaPath", "country": "US"}}
     if ip.startswith("82.39."):
@@ -63,12 +65,13 @@ class UndocumentedCrawlerTest(unittest.TestCase):
         self.assertEqual(len(lead), 1)
         self.assertEqual(lead[0]["verdict"], 1)
         self.assertEqual(lead[0]["ip_count"], 2)
-        # bukti infra: dua jaringan berbeda tercatat sebagai profil
+        # infra evidence: two different networks recorded as profiles
         nets = lead[0]["networks"]
         self.assertIn("MegaPath", " ".join(nets))
         self.assertIn("Deutsche Telekom", " ".join(nets))
-        # deskripsi berisi disclaimer fail-closed (bukan tuduhan)
-        self.assertIn("TIDAK diklaim", lead[0]["description"])
+        # the description carries the fail-closed disclaimer (not an
+        # accusation)
+        self.assertIn("NOT claimed", lead[0]["description"])
         for r in rows:
             self.assertEqual(validate_finding(r), [])
 
@@ -88,10 +91,10 @@ class LogParsingTest(unittest.TestCase):
 
     def test_fail_closed_on_missing_and_corrupt(self):
         with self.assertRaises(SystemExit):
-            ca.parse_log("Z:/tidak/ada.json")
+            ca.parse_log("Z:/does/not/exist.json")
         with tempfile.TemporaryDirectory() as td:
             p = Path(td) / "log.json"
-            p.write_text("{rusak", encoding="utf-8")
+            p.write_text("{broken", encoding="utf-8")
             with self.assertRaises(SystemExit):
                 ca.parse_log(str(p))
 

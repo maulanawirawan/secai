@@ -1,41 +1,41 @@
-r"""[SAFETY: read-only] win_audit_coverage — cek cakupan sumber log Windows
-untuk deteksi: kebijakan audit (auditpol) + konfigurasi channel event
-log (wevtutil). Offline, nol jaringan, tanpa eksekusi perintah — tool
-hanya mem-PARSE teks yang disimpan operator.
+r"""[SAFETY: read-only] win_audit_coverage — checks the coverage of Windows log sources
+for detection: audit policy (auditpol) + event log channel configuration
+(wevtutil). Offline, zero network, no command execution — the tool
+only PARSES text saved by the operator.
 
-Input -> mekanisme -> output:
-  - Input : (a) output `auditpol /get /category:* /r` (CSV) dan/atau
-            (b) output `wevtutil gl <channel> /f:text` (bisa beberapa
-            channel dalam satu file). File, bukan perintah — tool TIDAK
-            menjalankan apa pun (read-only total).
-  - Mekanisme: cek 15 subkategori audit kritikal-deteksi (Credential
+Input -> mechanism -> output:
+  - Input : (a) `auditpol /get /category:* /r` (CSV) output and/or
+            (b) `wevtutil gl <channel> /f:text` output (several
+            channels may be in one file). Files, not commands — the tool does NOT
+            run anything (fully read-only).
+  - Mechanism: checks 15 detection-critical audit subcategories (Credential
             Validation, Logon, Process Creation, Sensitive Privilege Use,
-            File Share, Removable Storage, dst.) dan konfigurasi channel
-            (enabled/maxSize/autoBackup) -> lead deterministik.
-  - Output: JSON {findings, summary} per sumber.
+            File Share, Removable Storage, etc.) and channel configuration
+            (enabled/maxSize/autoBackup) -> deterministic leads.
+  - Output: JSON {findings, summary} per source.
 
-Cek auditpol:
-  audit-mati        (high)  : subkategori kritikal "No Auditing".
-  audit-success-saja (medium): S+F direkomendasikan tapi hanya Success.
-  audit-tak-terdefinisi (medium): subkategori kritikal tidak disebut file
-            (kemungkinan default OS) — lead, bukan kepastian.
-Cek wevtutil:
-  channel-mati      (high)  : enabled: false pada channel kritikal.
-  ukuran-kecil      (medium): Security < 1 GB / PowerShell Operational
-            < 512 MB (default 20 MB terisi dalam hitungan menit).
-  tanpa-autobackup  (info)  : autoBackup: false — log hilang saat rotasi.
-  channel-tak-ditemukan (info): Security tidak ada dalam sumber wevtutil.
+auditpol checks:
+  audit-off         (high)  : a critical subcategory is "No Auditing".
+  audit-success-only (medium): S+F recommended but only Success.
+  audit-undefined   (medium): a critical subcategory is not mentioned in the file
+            (probably the OS default) — a lead, not a certainty.
+wevtutil checks:
+  channel-off       (high)  : enabled: false on a critical channel.
+  size-small        (medium): Security < 1 GB / PowerShell Operational
+            < 512 MB (the 20 MB default fills up within minutes).
+  no-autobackup     (info)  : autoBackup: false — logs are lost on rotation.
+  channel-not-found (info)  : Security is missing from the wevtutil source.
 
-Anti-FP lokalisasi: auditpol menghasilkan nama subkategori sesuai locale.
-Jika file CSV valid (baris GUID ada) TAPI NOL subkategori Inggris cocok,
-tool mengeluarkan SATU info "subkategori tak dikenali (locale non-Inggris)"
-dan TIDAK memuntahkan temuan per-subkategori (tidak pernah FP-storm).
+Localisation anti-FP: auditpol outputs subcategory names according to the locale.
+When the CSV is valid (GUID rows present) BUT ZERO English subcategories match,
+the tool emits ONE info "unrecognised subcategories (non-English locale)"
+and does NOT spew per-subcategory findings (never an FP storm).
 
-Fail-closed: auditpol tanpa satu baris GUID pun = lead high "file-unparsed";
-file wevtutil tanpa blok channel = lead high "file-unparsed". Exit: 0
-bersih; 1 ada lead >= --fail-on (default high); 2 error input.
+Fail-closed: auditpol without a single GUID row = a high "file-unparsed" lead;
+a wevtutil file without channel blocks = a high "file-unparsed" lead. Exit: 0
+clean; 1 leads >= --fail-on (default high); 2 input error.
 
-Pemakaian (kumpulkan teksnya dulu, di mesin target berizin):
+Usage (collect the text first, on an authorised target machine):
   auditpol /get /category:* /r > auditpol.csv
   wevtutil gl Security /f:text > wevt.txt
   wevtutil gl Microsoft-Windows-PowerShell/Operational /f:text >> wevt.txt
@@ -59,7 +59,7 @@ SEV_HIGH = "high"
 SEV_MED = "medium"
 SEV_INFO = "info"
 
-# subkategori kritikal-deteksi (nama auditpol EN) -> butuh Success+Failure?
+# detection-critical subcategories (EN auditpol names) -> need Success+Failure?
 CRITICAL_SUBCATS: dict[str, bool] = {
     "credential validation": True,
     "kerberos authentication service": True,
@@ -91,13 +91,13 @@ def _finding(check: str, sev: str, msg: str, source: str, item: str = "") -> dic
 
 
 def parse_auditpol(text: str, source_label: str) -> tuple[dict[str, str], list[dict[str, str]]]:
-    """CSV auditpol -> {subcategory_lower: setting}; (None, lead) jika gagal."""
+    """auditpol CSV -> {subcategory_lower: setting}; (None, lead) on failure."""
     rows = 0
     result: dict[str, str] = {}
     for row in csv.reader(io.StringIO(text)):
         if len(row) < 4:
             continue
-        # kolom 3 = Subcategory GUID (stabil antar locale)
+        # column 3 = Subcategory GUID (stable across locales)
         if not GUID_RE.search(row[3]):
             continue
         rows += 1
@@ -107,13 +107,13 @@ def parse_auditpol(text: str, source_label: str) -> tuple[dict[str, str], list[d
                 result[subcat.lower()] = row[4].strip()
     if rows == 0:
         return {}, [_finding("file-unparsed", SEV_HIGH,
-                             "tidak ada baris auditpol valid (kolom GUID tak ditemukan)",
+                             "no valid auditpol rows (GUID column not found)",
                              source_label)]
     return result, []
 
 
 def audit_policy(subcats: dict[str, str], source_label: str) -> list[dict[str, str]]:
-    """Cek cakupan subkategori kritikal. Nama CSV boleh berprefix 'Audit '."""
+    """Check critical subcategory coverage. CSV names may have an 'Audit ' prefix."""
     out: list[dict[str, str]] = []
     norm: dict[str, str] = {}
     for k, v in subcats.items():
@@ -123,31 +123,31 @@ def audit_policy(subcats: dict[str, str], source_label: str) -> list[dict[str, s
             norm[kl[len("audit "):]] = v
     matched = [s for s in CRITICAL_SUBCATS if s in norm]
     if not matched:
-        # CSV valid (GUID ada) tapi nama tak dikenali -> locale non-Inggris
-        out.append(_finding("subkategori-tak-dikenali", SEV_INFO,
-                            f"{len(subcats)} subkategori terbaca tapi tidak ada nama "
-                            "Inggris yang cocok — kemungkinan output auditpol "
-                            "lokal non-Inggris; cek manual (anti-FP, cek per-"
-                            "subkategori dilewati)", source_label))
+        # valid CSV (GUID present) but unrecognised names -> non-English locale
+        out.append(_finding("subcategory-unrecognised", SEV_INFO,
+                            f"{len(subcats)} subcategories read but no English "
+                            "names match — probably localised non-English auditpol "
+                            "output; check manually (anti-FP, per-"
+                            "subcategory checks skipped)", source_label))
         return out
     for sub, need_fail in CRITICAL_SUBCATS.items():
         val = norm.get(sub)
         if val is None:
-            out.append(_finding("audit-tak-terdefinisi", SEV_MED,
-                                f"'{sub}' tidak disebut dalam kebijakan — "
-                                "kemungkinan masih default OS", source_label, sub))
+            out.append(_finding("audit-undefined", SEV_MED,
+                                f"'{sub}' is not mentioned in the policy — "
+                                "probably still the OS default", source_label, sub))
         elif val.lower() == "no auditing":
-            out.append(_finding("audit-mati", SEV_HIGH,
+            out.append(_finding("audit-off", SEV_HIGH,
                                 f"'{sub}' = No Auditing", source_label, sub))
         elif need_fail and val.lower() == "success":
-            out.append(_finding("audit-success-saja", SEV_MED,
-                                f"'{sub}' hanya Success — kegagalan (mis. 4625) "
-                                "tidak terekam", source_label, sub))
+            out.append(_finding("audit-success-only", SEV_MED,
+                                f"'{sub}' only Success — failures (e.g. 4625) "
+                                "are not recorded", source_label, sub))
     return out
 
 
 def parse_wevtutil(text: str, source_label: str) -> tuple[list[dict[str, str]], list[dict[str, str]]]:
-    """Teks `wevtutil gl X /f:text` -> daftar channel {nama: {kv}}."""
+    """`wevtutil gl X /f:text` text -> a list of channels {name: {kv}}."""
     channels: list[dict[str, str]] = []
     leads: list[dict[str, str]] = []
     cur: dict[str, str] | None = None
@@ -163,7 +163,7 @@ def parse_wevtutil(text: str, source_label: str) -> tuple[list[dict[str, str]], 
             cur[key] = val
     if not channels:
         return [], [_finding("file-unparsed", SEV_HIGH,
-                             "tidak ada blok channel wevtutil (name: tak ditemukan)",
+                             "no wevtutil channel blocks (name: not found)",
                              source_label)]
     return channels, leads
 
@@ -172,15 +172,15 @@ def audit_channels(channels: list[dict[str, str]], source_label: str) -> list[di
     out: list[dict[str, str]] = []
     names = {c["name"].lower(): c for c in channels if c.get("name")}
     if "security" not in names:
-        out.append(_finding("channel-tak-ditemukan", SEV_INFO,
-                            "channel Security tidak ada dalam sumber wevtutil — "
-                            "dump mungkin parsial", source_label))
+        out.append(_finding("channel-not-found", SEV_INFO,
+                            "the Security channel is missing from the wevtutil source — "
+                            "the dump may be partial", source_label))
     for ch, min_size in MIN_LOG_SIZE.items():
         c = names.get(ch)
         if c is None:
             continue
         if c.get("enabled", "").lower() == "false":
-            out.append(_finding("channel-mati", SEV_HIGH,
+            out.append(_finding("channel-off", SEV_HIGH,
                                 f"channel {ch} = enabled: false", source_label, ch))
         size_raw = c.get("maxsize", "")
         try:
@@ -189,16 +189,16 @@ def audit_channels(channels: list[dict[str, str]], source_label: str) -> list[di
             size = None
         if size is None:
             out.append(_finding("file-unparsed", SEV_HIGH,
-                                f"maxSize channel {ch} tidak bisa dibaca "
+                                f"maxSize of channel {ch} cannot be read "
                                 f"({size_raw!r})", source_label, ch))
         elif size < min_size:
-            out.append(_finding("ukuran-kecil", SEV_MED,
-                                f"maxSize {ch} = {size} byte < {min_size} "
-                                f"(default 20 MB terisi cepat)", source_label, ch))
+            out.append(_finding("size-small", SEV_MED,
+                                f"maxSize {ch} = {size} bytes < {min_size} "
+                                f"(the 20 MB default fills up quickly)", source_label, ch))
         if c.get("autobackup", "").lower() == "false":
-            out.append(_finding("tanpa-autobackup", SEV_INFO,
-                                f"autoBackup {ch} = false — log lama hilang saat "
-                                "ditimpa", source_label, ch))
+            out.append(_finding("no-autobackup", SEV_INFO,
+                                f"autoBackup {ch} = false — old logs are lost when "
+                                "overwritten", source_label, ch))
     return out
 
 
@@ -224,32 +224,32 @@ def lint_sources(auditpol_files: list[Path], wevt_files: list[Path]) -> tuple[li
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
-        description="win_audit_coverage — cek cakupan kebijakan audit + ukuran "
-                    "log Windows dari file (read-only, nol jaringan; #0355)")
+        description="win_audit_coverage — checks audit policy coverage + Windows "
+                    "log sizes from files (read-only, zero network; #0355)")
     ap.add_argument("--auditpol", action="append", default=[],
-                    help="file output 'auditpol /get /category:* /r' (boleh berulang)")
+                    help="'auditpol /get /category:* /r' output file (repeatable)")
     ap.add_argument("--wevtutil", action="append", default=[],
-                    help="file output 'wevtutil gl <channel> /f:text' (boleh berulang)")
-    ap.add_argument("--json", dest="json_out", help="tulis hasil JSON ke file")
+                    help="'wevtutil gl <channel> /f:text' output file (repeatable)")
+    ap.add_argument("--json", dest="json_out", help="write the JSON result to a file")
     ap.add_argument("--fail-on", choices=sorted(SEV_ORDER), default="high",
                     help="threshold exit 1 (default high)")
     args = ap.parse_args(argv)
 
     if not args.auditpol and not args.wevtutil:
-        print("ERROR butuh --auditpol dan/atau --wevtutil", file=sys.stderr)
+        print("ERROR need --auditpol and/or --wevtutil", file=sys.stderr)
         return 2
     ap_files: list[Path] = []
     wv_files: list[Path] = []
     for spec in args.auditpol:
         p = Path(spec)
         if not p.is_file():
-            print(f"ERROR file tidak ada: {p}", file=sys.stderr)
+            print(f"ERROR file not found: {p}", file=sys.stderr)
             return 2
         ap_files.append(p)
     for spec in args.wevtutil:
         p = Path(spec)
         if not p.is_file():
-            print(f"ERROR file tidak ada: {p}", file=sys.stderr)
+            print(f"ERROR file not found: {p}", file=sys.stderr)
             return 2
         wv_files.append(p)
 

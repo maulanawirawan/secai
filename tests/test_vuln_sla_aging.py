@@ -1,4 +1,4 @@
-"""Nol jaringan — test vuln_sla_aging (mesin SLA/aging, fail-closed)."""
+"""Zero network — test vuln_sla_aging (mesin SLA/aging, fail-closed)."""
 from __future__ import annotations
 
 import json
@@ -48,7 +48,7 @@ class VulnSlaAgingUnit(unittest.TestCase):
         # KEV override menang atas facing
         self.assertEqual(vsa.effective_sla("medium", BASE_POLICY,
                                            True, True, 0.5, 2), 2)
-        # info = tanpa SLA
+        # info = no SLA
         self.assertIsNone(vsa.effective_sla("info", BASE_POLICY,
                                             False, False, 0.5, 2))
 
@@ -199,7 +199,7 @@ class VulnSlaAgingCli(unittest.TestCase):
         code, _, _ = _run_cli(["--source",
                                str(self.dir / "tak-ada.json")])
         self.assertEqual(code, 2)
-        bad = self._write("bad.json", "{bukan json")
+        bad = self._write("bad.json", "{not json")
         code, _, _ = _run_cli(["--source", str(bad)])
         self.assertEqual(code, 2)
         notlist = self._write("nl.json", json.dumps({"a": 1}))

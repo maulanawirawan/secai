@@ -1,6 +1,7 @@
-"""Test tools/atomic.py — tulis atomik + kunci satu penulis.
+"""Test tools/atomic.py — atomic write + single-writer lock.
 
-Nol jaringan; lock diuji lintas thread (proses kedua = ThreadPool).
+Zero network; the lock is tested across threads (second process =
+ThreadPool).
 """
 from __future__ import annotations
 
@@ -28,9 +29,9 @@ class AtomicWriteTest(unittest.TestCase):
 
     def test_overwrite_replaces_content(self):
         p = self.tmp / "out.json"
-        atomic_write_text(p, "lama")
-        atomic_write_text(p, "baru")
-        self.assertEqual(p.read_text(encoding="utf-8"), "baru")
+        atomic_write_text(p, "old")
+        atomic_write_text(p, "new")
+        self.assertEqual(p.read_text(encoding="utf-8"), "new")
 
     def test_bytes_roundtrip(self):
         p = self.tmp / "bin.dat"
@@ -41,15 +42,15 @@ class AtomicWriteTest(unittest.TestCase):
         p = self.tmp / "out.json"
         atomic_write_text(p, "data")
         leftovers = list(self.tmp.glob("out.json.*.tmp"))
-        self.assertEqual(leftovers, [], "file tmp harus ter-replace")
+        self.assertEqual(leftovers, [], "tmp file must be replaced")
 
     def test_concurrent_writers_leave_valid_json(self):
-        # 8 penulis paralel ke SATU path: replace atomik menjamin file
-        # utuh — setelah semua selesai, isi adalah SALAH SATU versi
-        # lengkap (tidak pernah setengah/korup). Catatan Windows:
-        # open() yang bersamaan dengan replace bisa gagal sesaat
-        # (sharing violation) — itu artefak OS, bukan korupsi file;
-        # pembaca CLI berumur pendek tidak melihatnya di praktik.
+        # 8 parallel writers to ONE path: atomic replace guarantees an
+        # intact file — once all are done the contents are ONE complete
+        # version (never half-written/corrupt). Windows note: an open()
+        # concurrent with replace can fail momentarily (sharing
+        # violation) — that is an OS artefact, not file corruption;
+        # short-lived CLI readers do not hit it in practice.
         p = self.tmp / "out.json"
         atomic_write_text(p, json.dumps({"gen": 0}))
 
@@ -69,8 +70,8 @@ class SingleWriterLockTest(unittest.TestCase):
 
     def test_acquire_and_release(self):
         with single_writer_lock(self.lock):
-            pass  # berhasil kunci + lepas tanpa error
-        # re-acquire setelah lepas harus berhasil
+            pass  # lock + release succeed without error
+        # re-acquiring after release must succeed
         with single_writer_lock(self.lock):
             pass
 

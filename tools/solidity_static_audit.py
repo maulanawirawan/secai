@@ -1,69 +1,69 @@
-"""[AUDIT: static] solidity_static_audit — pindai sumber .sol untuk 10
-kelas bug statis: LEAD ber-eviden, maksimal L2 — TANPA compiler
-Solidity, TANPA eksekusi, TANPA jaringan (murni analisis teks/struktur
-sumber).
+"""[AUDIT: static] solidity_static_audit — scan .sol sources for 10
+static bug classes: evidence-backed LEADs, at most L2 — WITHOUT a Solidity
+compiler, WITHOUT execution, NO network (pure source text/structure
+analysis).
 
-Kenapa secai butuh: repo belum punya ranah .sol/web3 sama sekali
-(pembagian ranah ABH-PORT: web3/.sol/token = item W2). Kontrak "no proof,
-no report" dipertahankan: tool ini HANYA menghasilkan LEAD ber-eviden —
-setiap temuan membawa baris + potongan kode sumber sebagai bukti, status
-"unconfirmed", verdict maksimal L2 (REPRODUCED secara struktur teks, bukan
-klaim "vulnerable" — klaim itu butuh eksekusi/PoC yang jelas di luar tool).
+Why secai needs it: the repo had no .sol/web3 domain at all
+(ABH-PORT domain split: web3/.sol/token = item W2). The "no proof,
+no report" contract holds: this tool ONLY produces evidence-backed LEADs —
+every finding carries the line + a source code excerpt as evidence, status
+"unconfirmed", verdict at most L2 (REPRODUCED as text structure, not a
+"vulnerable" claim — that claim needs execution/a PoC clearly outside the tool).
 
-10 kelas yang dipindai (id kelas -> pola):
+10 classes scanned (class id -> pattern):
   1. REENTRANCY            — external call (.call{value}/transfer/send/
-                             safeTransfer) sebelum update state di fungsi
-                             yang sama (pola CEI terbalik).
-  2. TX_ORIGIN_AUTH        — tx.origin dipakai sebagai pembanding auth.
+                             safeTransfer) before a state update in the same
+                             function (inverted CEI pattern).
+  2. TX_ORIGIN_AUTH        — tx.origin used as an auth comparison.
   3. UNCHECKED_CALL_RETURN — return value external call (send/transfer/
-                             call) diabaikan sebagai statement.
-  4. DELEGATECALL_DYNAMIC  — delegatecall dengan target tidak konstan
+                             call) ignored as a statement.
+  4. DELEGATECALL_DYNAMIC  — delegatecall with a non-constant target
                              (parameter/storage mutable).
-  5. SELFDESTRUCT_PRESENT  — selfdestruct/suicide di sumber (kehadiran
-                             deterministik; dampak butuh konteks).
-  6. PRAGMA_UNCHECKED_ARITHMETIC — pragma < 0.8.0 (aritmetika tak
-                             ter-check pada rentang compiler tersebut).
-  7. CRITICAL_UNGUARDED    — fungsi kritikal (withdraw/mint/upgrade/...)
-                             publik tanpa guard akses apa pun di
-                             signature atau body (termasuk initialize
-                             tanpa initializer/_disableInitializers).
-  8. ORACLE_STALENESS      — latestRoundData tanpa cek updatedAt/staleness,
-                             getPriceUnsafe tanpa cek conf, spot price
-                             (slot0/getReserves) dipakai untuk harga.
-  9. ORDERING_MEV          — amountOutMin=0, swap tanpa deadline,
-                             block.timestamp sebagai sumber keputusan/
-                             entropi (tx ordering dependence).
- 10. PRAGMA_FLOATING       — pragma solidity ^/>=/  *  (floating, tanpa pin
-                             versi persis).
+  5. SELFDESTRUCT_PRESENT  — selfdestruct/suicide in the source (deterministic
+                             presence; impact needs context).
+  6. PRAGMA_UNCHECKED_ARITHMETIC — pragma < 0.8.0 (unchecked arithmetic
+                             in that compiler range).
+  7. CRITICAL_UNGUARDED    — critical functions (withdraw/mint/upgrade/...)
+                             public without any access guard in the
+                             signature or body (including initialize
+                             without initializer/_disableInitializers).
+  8. ORACLE_STALENESS      — latestRoundData without an updatedAt/staleness check,
+                             getPriceUnsafe without a conf check, spot prices
+                             (slot0/getReserves) used as prices.
+  9. ORDERING_MEV          — amountOutMin=0, swaps without a deadline,
+                             block.timestamp as a decision/entropy source
+                             (tx ordering dependence).
+ 10. PRAGMA_FLOATING       — pragma solidity ^/>=/  *  (floating, no exact
+                             version pin).
 
-Selector diekstrak ringan: signature kanonik ABI dari deklarasi function,
-di-hash Keccak-256 (implementasi murni Python di file ini, self-test
-terhadap vektor resmi saat startup — gagal = exit 2 internal, fail-closed).
-Tipe tuple/struct tidak diekspansi ABI offline -> selector NULL + alasan
-(jujur, tidak ditebak).
+Selectors are extracted lightly: the canonical ABI signature from the function declaration,
+hashed with Keccak-256 (a pure Python implementation in this file, self-tested
+against the official vectors at startup — failure = internal exit 2, fail-closed).
+Tuple/struct types are not ABI-expanded offline -> NULL selector + a reason
+(honest, not guessed).
 
-Severity & verdict (kontrak secai core/findings.py):
-  - semua finding: status "unconfirmed", verdict 1 (L1 SUSPECTED - LEAD)
-    atau 2 (L2 REPRODUCED - LEAD), reportable=false.
-  - L2 = struktur teks deterministik (mis. pragma ^, tx.origin di require);
-    L1 = pola tidak pasti/bergantung konteks -> CATATAN eksplisit di field
-    "note" + confidence lebih rendah. Tidak ada kelas yang memaksa klaim.
+Severity & verdict (secai core/findings.py contract):
+  - every finding: status "unconfirmed", verdict 1 (L1 SUSPECTED - LEAD)
+    or 2 (L2 REPRODUCED - LEAD), reportable=false.
+  - L2 = deterministic text structure (e.g. pragma ^, tx.origin in require);
+    L1 = uncertain/context-dependent pattern -> an explicit NOTE in the
+    "note" field + lower confidence. No class forces a claim.
 
 Fail-closed:
-  - target tidak ada / bukan file-dir, file tak terbaca, tidak ada .sol
-    ditemukan, atau self-test keccak gagal -> exit 2 (TIDAK keluar hasil
-    kosong yang terkesan "scan sukses aman").
-  - komentar/string dilucuti dulu (anti-FP dari teks di komentar).
+  - target missing / not a file-dir, unreadable file, no .sol
+    found, or keccak self-test failure -> exit 2 (does NOT emit an empty
+    result that looks like a "successful safe scan").
+  - comments/strings are stripped first (anti-FP for text in comments).
 
-Batas jujur (ditulis di output "limits"):
-  - tanpa compiler/type-checker: nama variabel bisa salah kutip, pola
-    lintas-kontrak & pewarisan TIDAK dianalisis (interface dipotong).
-  - offline: tidak ada data on-chain, harga, likuiditas, atau verifikasi
-    bytecode. Live-verify wajib sebelum klaim apa pun dinaikkan.
+Honest limits (written to the output "limits"):
+  - no compiler/type-checker: variable names may be misquoted, cross-contract
+    patterns & inheritance are NOT analysed (interfaces are cut).
+  - offline: no on-chain data, prices, liquidity or bytecode
+    verification. Live verification is required before any claim is raised.
 
-Pemakaian:
+Usage:
   python tools/solidity_static_audit.py contracts/ --recursive --json
-  python tools/solidity_static_audit.py Token.sol --out hasil.json
+  python tools/solidity_static_audit.py Token.sol --out results.json
   python tools/solidity_static_audit.py contracts/ --fail-on medium
 """
 
@@ -76,7 +76,7 @@ import re
 import sys
 from pathlib import Path
 
-# tag verdict dari satu pintu kontrak findings repo (core/findings.py)
+# verdict tags from the repo's single-entry findings contract (core/findings.py)
 _CORE_DIR = Path(__file__).resolve().parents[1] / "core"
 if str(_CORE_DIR) not in sys.path:
     sys.path.insert(0, str(_CORE_DIR))
@@ -87,10 +87,10 @@ TOOL = "solidity_static_audit"
 
 SEVERITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
 
-# ── Keccak-256 (murni Python; Ethereum selector) ─────────────────────────────
+# ── Keccak-256 (pure Python; Ethereum selectors) ─────────────────────────────
 #
-# hashlib.sha3_256 BUKAN Keccak-256 (padding 0x06 vs 0x01) — jadi diimplement
-# sendiri, diverifikasi self-test terhadap vektor resmi (fail-closed).
+# hashlib.sha3_256 is NOT Keccak-256 (padding 0x06 vs 0x01) — so it is implemented
+# in-house, verified by a self-test against the official vectors (fail-closed).
 
 _KECCAK_RC = (
     0x0000000000000001, 0x0000000000008082, 0x800000000000808A,
@@ -102,7 +102,7 @@ _KECCAK_RC = (
     0x000000000000800A, 0x800000008000000A, 0x8000000080008081,
     0x8000000000008080, 0x0000000080000001, 0x8000000080008008,
 )
-# rotasi rho per [x][y]
+# rho rotations per [x][y]
 _KECCAK_ROT = (
     (0, 36, 3, 41, 18), (1, 44, 10, 45, 2), (62, 6, 43, 15, 61),
     (28, 55, 25, 21, 56), (27, 20, 39, 8, 14),
@@ -121,7 +121,7 @@ def _rol(v: int, n: int) -> int:
 
 
 def keccak256(data: bytes) -> bytes:
-    """Keccak-256 (padding 0x01, rate 136 byte) — murni stdlib."""
+    """Keccak-256 (padding 0x01, rate 136 bytes) — pure stdlib."""
     lanes = [[0] * 5 for _ in range(5)]
     rate = 136
 
@@ -151,7 +151,7 @@ def keccak256(data: bytes) -> bytes:
             lanes[0][0] ^= rc
 
     padded = bytearray(data)
-    padded.append(0x01)  # padding keccak (bukan SHA-3 0x06)
+    padded.append(0x01)  # keccak padding (not SHA-3 0x06)
     while len(padded) % rate != 0:
         padded.append(0x00)
     padded[-1] |= 0x80
@@ -170,15 +170,15 @@ def _keccak_selftest() -> None:
         got = keccak256(data).hex()
         if got != expect:
             raise RuntimeError(
-                f"self-test keccak gagal: {data!r} -> {got}, "
-                f"harusnya {expect}")
+                f"keccak self-test failed: {data!r} -> {got}, "
+                f"expected {expect}")
 
 
-# ── Lucuti komentar & string (struktur baris/kolom dipertahankan) ────────────
+# ── Strip comments & strings (line/column structure preserved) ────────────
 
 def strip_comments_strings(src: str) -> str:
-    """Kembalikan salinan sumber dengan isi komentar & string literal
-    dijadikan spasi — nomor baris tetap sinkron dengan sumber asli."""
+    """Return a copy of the source with comment & string literal contents
+    turned into spaces — line numbers stay in sync with the original source."""
     out: list[str] = []
     i, n = 0, len(src)
     mode = "code"
@@ -237,7 +237,7 @@ def strip_comments_strings(src: str) -> str:
     return "".join(out)
 
 
-# ── Ekstraksi struktur ringan ────────────────────────────────────────────────
+# ── Light structure extraction ────────────────────────────────────────────────
 
 _FN_RE = re.compile(
     r"\bfunction\s+([A-Za-z_$][\w$]*)\s*\(([^)]*)\)")
@@ -256,7 +256,7 @@ _KNOWN_GUARD_MODIFIERS = (
 
 
 def _brace_block(text: str, open_idx: int) -> tuple[int, int]:
-    """Dari posisi '{', kembalikan (index penutup, jumlah baris sampai sana)."""
+    """From a '{' position, return (closing index, number of lines up to it)."""
     depth = 0
     for j in range(open_idx, len(text)):
         if text[j] == "{":
@@ -277,14 +277,14 @@ def _line_span(text: str, start: int, end: int) -> tuple[int, int]:
 
 
 class FunctionDef:
-    """Fungsi Solidity hasil ekstraksi ringan."""
+    """A Solidity function from light extraction."""
 
     def __init__(self, name: str, params_raw: str, head: str,
                  body: str, line: int, end_line: int, contract: str) -> None:
         self.name = name
         self.params_raw = params_raw
-        self.head = head          # teks dari 'function' sampai '{'
-        self.body = body          # teks stripped dalam { }
+        self.head = head          # text from 'function' up to '{'
+        self.body = body          # stripped text inside { }
         self.line = line
         self.end_line = end_line
         self.contract = contract
@@ -308,9 +308,9 @@ class FunctionDef:
         return f"function {self.name}({self.params_raw})"
 
     def has_guard(self) -> bool:
-        """Guard akses = modifier hanya-owner di head, ATAU cek auth
-        eksplisit di body. False = TIDAK ADA tanda guard (bisa jadi guard
-        diwariskan dari base contract yang tidak ikut dipindai)."""
+        """Access guard = an owner-only modifier in the head, OR an explicit
+        auth check in the body. False = NO guard sign (the guard may be
+        inherited from a base contract that was not scanned)."""
         for mod in self.modifiers:
             low = mod.lower()
             if low in _KNOWN_GUARD_MODIFIERS or low.startswith("only"):
@@ -324,8 +324,8 @@ class FunctionDef:
 
 
 def canonical_signature(name: str, params_raw: str) -> str | None:
-    """Signature kanonik ABI utk tipe elementer (+array/instansinya).
-    Tuple/struct/mapping TIDAK diekspansi -> None (jujur, tidak ditebak)."""
+    """Canonical ABI signature for elementary types (+arrays/instances).
+    Tuples/structs/mappings are NOT expanded -> None (honest, not guessed)."""
     if not params_raw.strip():
         return f"{name}()"
     parts = [p.strip() for p in params_raw.split(",")]
@@ -338,7 +338,7 @@ def canonical_signature(name: str, params_raw: str) -> str | None:
         if not tokens:
             return None
         ttype = tokens[0]
-        # array suffix (uint256[] / uint256[3]) boleh; tuple "(" tidak
+        # array suffixes (uint256[] / uint256[3]) are fine; tuple "(" is not
         if "(" in ttype or "mapping" in ttype:
             return None
         m = re.match(r"^([A-Za-z_$][\w$]*)((?:\[[^\]]*\])*)$", ttype)
@@ -353,7 +353,7 @@ def canonical_signature(name: str, params_raw: str) -> str | None:
             r"^(u?int\d{1,3}|address|bool|bytes\d{0,2}|string|function|"
             r"bytes|fixed[0-8x]*|ufixed[0-8x]*)$", base)
         if not known:
-            return None  # kemungkinan struct/enum/kontrak — tidak ditebak
+            return None  # probably a struct/enum/contract — not guessed
         types.append(base + suffix)
     return f"{name}({','.join(types)})"
 
@@ -369,7 +369,7 @@ def extract_functions(stripped: str) -> list[FunctionDef]:
         contracts.append((m.group(1), m.start(), close))
     for m in _FN_RE.finditer(stripped):
         open_idx = stripped.find("{", m.end())
-        # fungsi tanpa body (interface) — lewati untuk analisis, tetap catat
+        # function without a body (interface) — skipped for analysis, still recorded
         semi = stripped.find(";", m.end())
         if open_idx == -1 or (semi != -1 and semi < open_idx):
             continue
@@ -387,7 +387,7 @@ def extract_modifiers(stripped: str) -> set[str]:
     return set(_MODIFIER_DEF_RE.findall(stripped))
 
 
-# ── Kerangka temuan ──────────────────────────────────────────────────────────
+# ── Finding skeleton ──────────────────────────────────────────────────────────
 
 def _lead_id(f: dict) -> str:
     basis = "|".join([TOOL, f["class_id"], f["title"], f["file"],
@@ -400,10 +400,10 @@ def make_lead(class_id: str, title: str, severity: str, verdict: int,
               verify_hint: str, note: str = "",
               confidence: float | None = None) -> dict:
     if verdict not in (1, 2):
-        raise ValueError("static audit hanya mengeluarkan lead L1/L2")
+        raise ValueError("the static audit only emits L1/L2 leads")
     conf = confidence if confidence is not None else (0.8 if verdict == 2
                                                       else 0.5)
-    tag = verdict_tag(verdict)  # satu pintu kontrak verdict repo
+    tag = verdict_tag(verdict)  # the repo's single-entry verdict contract
     return {
         "class_id": class_id,
         "title": title,
@@ -428,7 +428,7 @@ def _snippet_of(lines: list[str], line_no: int, context: int = 2) -> str:
     return "\n".join(lines[lo:hi])
 
 
-# ── Detektor per kelas ───────────────────────────────────────────────────────
+# ── Per-class detectors ───────────────────────────────────────────────────────
 
 _EXT_CALL_RE = re.compile(
     r"(?:[\w\]\)$.]+|\w+\([^()]*\))\.(?:call\{[^}]*\}|call\(|"
@@ -445,7 +445,7 @@ _LOCAL_DECL_RE = re.compile(
 def check_reentrancy(fn: FunctionDef, rel: str, lines: list[str]) -> list[dict]:
     out: list[dict] = []
     body_lines = fn.body.splitlines()
-    # posisi external call & state-write (offset baris relatif ke file)
+    # positions of external calls & state writes (line offsets relative to the file)
     base = fn.line
     call_idx: list[tuple[int, str]] = []
     write_idx: list[tuple[int, str]] = []
@@ -476,15 +476,15 @@ def check_reentrancy(fn: FunctionDef, rel: str, lines: list[str]) -> list[dict]:
     sev = "medium" if value_flow else "low"
     out.append(make_lead(
         "REENTRANCY",
-        f"External call sebelum update state di {fn.name}()",
+        f"External call before a state update in {fn.name}()",
         sev, verdict, rel, cl, _snippet_of(lines, cl),
-        "Pola CEI terbalik: " + crawl.strip()[:120] + " dipanggil pada "
-        f"baris {cl} sebelum penulisan state pertama di baris "
-        f"{first_write} — jendela reentrancy mungkin terbuka.",
-        "Tulis Foundry test: kontrak penyerang re-enter di callback, "
-        "cek apakah saldo/state ganda dicairkan.",
-        note=("state yang ditulis mungkin independen dari call ini — "
-              "verifikasi dependensi data sebelum klaim."),
+        "Inverted CEI pattern: " + crawl.strip()[:120] + " is called on "
+        f"line {cl} before the first state write on line "
+        f"{first_write} — a reentrancy window may be open.",
+        "Write a Foundry test: an attacker contract re-enters in the callback, "
+        "check whether balance/state is paid out twice.",
+        note=("the written state may be independent of this call — "
+              "verify the data dependency before claiming."),
         confidence=0.7 if verdict == 2 else 0.4))
     return out
 
@@ -502,22 +502,22 @@ def check_tx_origin(rel: str, mlines: list[str],
             if auth_use:
                 out.append(make_lead(
                     "TX_ORIGIN_AUTH",
-                    "tx.origin dipakai sebagai pembanding otorisasi",
+                    "tx.origin used as an authorisation comparison",
                     "high", 2, rel, i, _snippet_of(orig, i),
-                    "tx.origin = penandatangani transaksi terluar; kontrak "
-                    "perantara/phishing bisa memanfaatkan identitas ini.",
-                    "Ganti msg.sender; atau tulis PoC phishing-kontrak "
+                    "tx.origin = the outermost transaction signer; intermediary/"
+                    "phishing contracts can exploit this identity.",
+                    "Replace it with msg.sender; or write a phishing-contract PoC "
                     "di Foundry (prank chain).",
                     confidence=0.85))
             else:
                 out.append(make_lead(
                     "TX_ORIGIN_AUTH",
-                    "tx.origin hadir di luar konteks auth (murni info)",
+                    "tx.origin present outside an auth context (info only)",
                     "low", 1, rel, i, _snippet_of(orig, i),
-                    "tx.origin tidak dipakai untuk auth di baris ini, "
-                    "tapi kehadirannya perlu ditinjau.",
-                    "Pastikan tidak bocor ke logika keputusan.",
-                    note="pola tidak pasti — bukan indikasi auth.",
+                    "tx.origin is not used for auth on this line, "
+                    "but its presence needs review.",
+                    "Make sure it does not leak into decision logic.",
+                    note="uncertain pattern — not an auth indication.",
                     confidence=0.3))
     return out
 
@@ -539,11 +539,11 @@ def check_unchecked_return(rel: str, mlines: list[str],
             continue
         out.append(make_lead(
             "UNCHECKED_CALL_RETURN",
-            "Return value external call diabaikan",
+            "External call return value ignored",
             "medium", 2, rel, i, _snippet_of(orig, i),
-            "Statement " + raw.strip()[:80] + " tidak menangkap bool "
-            "success; kegagalan call diam-diam diabaikan.",
-            "Tangkap return: (bool ok, ) = ...; require(ok);",
+            "Statement " + raw.strip()[:80] + " does not capture the bool "
+            "success; call failure is silently ignored.",
+            "Capture the return: (bool ok, ) = ...; require(ok);",
             confidence=0.75))
     return out
 
@@ -569,26 +569,26 @@ def check_delegatecall(fn: FunctionDef, rel: str, lines: list[str],
         if fixed:
             out.append(make_lead(
                 "DELEGATECALL_DYNAMIC",
-                "delegatecall dengan target konstan (tinjau implementasi)",
+                "delegatecall with a constant target (review the implementation)",
                 "low", 1, rel, ln, _snippet_of(lines, ln),
-                f"Target {m.group(1)} tampak konstan/immutable — "
-                "delegatecall tetap menjalankan kode asing di storage ini; "
-                "pastikan implementasi diaudit dan slot EIP-1967 benar.",
-                "Audit kontrak implementasi + verifikasi slot proxy.",
-                note="target tampak tetap — bukan temuan dinamis.",
+                f"Target {m.group(1)} looks constant/immutable — "
+                "delegatecall still runs foreign code on this storage; "
+                "make sure the implementation is audited and the EIP-1967 slot is correct.",
+                "Audit the implementation contract + verify the proxy slot.",
+                note="the target looks fixed — not a dynamic finding.",
                 confidence=0.3))
         else:
-            reason = "parameter fungsi" if recv in param_names else \
-                     "variabel storage/non-konstan"
+            reason = "a function parameter" if recv in param_names else \
+                     "a storage/non-constant variable"
             out.append(make_lead(
                 "DELEGATECALL_DYNAMIC",
-                "delegatecall dengan target dinamis",
+                "delegatecall with a dynamic target",
                 "high", 2, rel, ln, _snippet_of(lines, ln),
-                f"Target delegatecall ({recv}) berasal dari {reason} — "
-                "kode arbitrer bisa dieksekusi dalam konteks storage "
-                "kontrak ini.",
-                "Buktikan di Foundry: deploy kontrak jahat, set target, "
-                "panggil — lihat storage/owner berubah.",
+                f"The delegatecall target ({recv}) comes from {reason} — "
+                "arbitrary code can execute in this contract's storage "
+                "context.",
+                "Prove it in Foundry: deploy a malicious contract, set the target, "
+                "call — watch storage/owner change.",
                 confidence=0.8))
     return out
 
@@ -603,14 +603,14 @@ def check_selfdestruct(rel: str, mlines: list[str],
         if _SELFDESTRUCT_RE.search(raw):
             out.append(make_lead(
                 "SELFDESTRUCT_PRESENT",
-                "selfdestruct hadir di sumber",
+                "selfdestruct present in the source",
                 "low", 2, rel, i, _snippet_of(orig, i),
-                "selfdestruct menghancurkan state & mengirim saldo paksa; "
-                "kehadirannya perlu justifikasi (pabrik/upgrade lama?).",
-                "Tinjau siapa yang bisa mencapai jalur ini (auth path).",
-                note=("sejak EIP-6780 (Dencun), efek penghapusan kode hanya "
-                      "aktif bila dipanggil di transaksi pembuatan kontrak; "
-                      "pengiriman saldo tetap terjadi."),
+                "selfdestruct destroys state & force-sends the balance; "
+                "its presence needs justification (factory/old upgrade?).",
+                "Review who can reach this path (auth path).",
+                note=("since EIP-6780 (Dencun), code deletion only takes "
+                      "effect when called in the contract creation transaction; "
+                      "the balance transfer still happens."),
                 confidence=0.7))
     return out
 
@@ -642,12 +642,12 @@ def check_pragma(rel: str, mlines: list[str],
         if not vers:
             out.append(make_lead(
                 "PRAGMA_FLOATING",
-                "Pragma tidak bisa diparse (fail-closed jadi lead)",
+                "Pragma cannot be parsed (fail-closed into a lead)",
                 "low", 1, rel, i, _snippet_of(orig, i, 1),
-                f"Spec '{spec}' tidak mengandung versi numerik yang "
-                "dikenali — compiler efektif tidak pasti.",
-                "Tulis pin persis, mis. pragma solidity 0.8.24;",
-                note="parser ringan; spec mungkin valid Solidity.",
+                f"Spec '{spec}' contains no recognised numeric "
+                "version — the effective compiler is uncertain.",
+                "Write an exact pin, e.g. pragma solidity 0.8.24;",
+                note="light parser; the spec may be valid Solidity.",
                 confidence=0.4))
             continue
         lowest = min(vers)
@@ -656,24 +656,24 @@ def check_pragma(rel: str, mlines: list[str],
                                           "\n".join(mlines)))
             out.append(make_lead(
                 "PRAGMA_UNCHECKED_ARITHMETIC",
-                f"Pragma mengizinkan compiler < 0.8.0 (aritmetika tak "
-                f"ter-check)",
+                f"Pragma allows compilers < 0.8.0 (unchecked "
+                f"arithmetic)",
                 "medium", 2, rel, i, _snippet_of(orig, i, 1),
-                f"Spec '{spec}' mencakup versi di bawah 0.8.0; overflow/"
-                "underflow tidak otomatis direvert pada rentang itu.",
-                "Cek penggunaan SafeMath dan naikkan pin >= 0.8.0.",
-                note=("SafeMath terdeteksi di file — mitigasi parsial bila "
-                      "dipakai konsisten." if has_safemath else
-                      "SafeMath tidak terdeteksi — semua aritmetika "
-                      "berisiko overflow di rentang compiler ini."),
+                f"Spec '{spec}' covers versions below 0.8.0; overflow/"
+                "underflow is not reverted automatically in that range.",
+                "Check SafeMath usage and raise the pin to >= 0.8.0.",
+                note=("SafeMath detected in the file — partial mitigation if "
+                      "used consistently." if has_safemath else
+                      "SafeMath not detected — all arithmetic "
+                      "risks overflow in this compiler range."),
                 confidence=0.8 if not has_safemath else 0.55))
         if any(sym in spec for sym in ("^", ">=", "*")):
             out.append(make_lead(
                 "PRAGMA_FLOATING",
-                "Floating pragma (versi tidak di-pin persis)",
+                "Floating pragma (version not pinned exactly)",
                 "low", 2, rel, i, _snippet_of(orig, i, 1),
-                f"Spec '{spec}' membuka rentang compiler; versi deploy bisa "
-                "berbeda dari versi yang diaudit (bug compiler spesifik).",
+                f"Spec '{spec}' opens a compiler range; the deployed version may "
+                "differ from the audited one (compiler-specific bugs).",
                 "Pin exact: pragma solidity 0.8.24;",
                 confidence=0.8))
     return out, specs
@@ -705,9 +705,9 @@ def check_access_control(fn: FunctionDef, rel: str, lines: list[str],
         r"\.(?:transfer|send|call|mint|burn)\s*[\({]", fn.body))
     if guarded or not mutates:
         return out
-    # Self-service (semua penulisan berkunci msg.sender, tanpa menguras
-    # pool bersama) = pola wajar utk withdraw milik sendiri — bukan lead
-    # akses; drain pool bersama tetap ditandai.
+    # Self-service (every write keyed by msg.sender, without draining a
+    # shared pool) = a reasonable pattern for withdrawing your own funds — not an
+    # access lead; draining a shared pool is still flagged.
     self_service = bool(_SELF_SERVICE_RE.search(fn.body))
     pool_drain = bool(_POOL_DRAIN_RE.search(fn.body))
     if self_service and not pool_drain:
@@ -715,19 +715,19 @@ def check_access_control(fn: FunctionDef, rel: str, lines: list[str],
     is_initialize = fn.name.lower() == "initialize"
     out.append(make_lead(
         "CRITICAL_UNGUARDED",
-        f"Fungsi kritikal {fn.name}() publik tanpa guard akses terlihat",
+        f"Critical function {fn.name}() is public without a visible access guard",
         "high" if is_initialize or fn.name.lower().startswith(
             ("withdraw", "drain", "sweep", "upgrade")) else "medium",
         2, rel, fn.line, _snippet_of(lines, fn.line, 3),
-        f"{fn.signature_head} ... — visibility {fn.visibility}, mutasi "
-        "state/transfer aset, dan TIDAK ada guard (modifier only*/cek "
-        "msg.sender) di signature maupun body yang dipindai."
-        + (" Ia menguras saldo pool kontrak secara keseluruhan."
+        f"{fn.signature_head} ... — visibility {fn.visibility}, state "
+        "mutation/asset transfer, and NO guard (only* modifier/msg.sender "
+        "check) in the scanned signature or body."
+        + (" It drains the contract's whole pool balance."
            if pool_drain else ""),
-        "Verifikasi manual: apakah guard diwariskan dari base contract "
-        "yang tidak ikut dipindai? Jika tidak, tulis PoC panggil langsung.",
-        note=("pindai ringan tidak mengikuti pewarisan — guard bisa ada di "
-              "kontrak induk (salah positif mungkin; cek 'is' clause)."),
+        "Manual verification: is the guard inherited from a base contract "
+        "that was not scanned? If not, write a direct-call PoC.",
+        note=("the light scan does not follow inheritance — the guard may be in "
+              "a parent contract (false positive possible; check the 'is' clause)."),
         confidence=0.6 if "is " in "\n".join(lines[:fn.line]) else 0.7))
     return out
 
@@ -747,46 +747,46 @@ def check_oracle(fn: FunctionDef, rel: str, lines: list[str]) -> list[dict]:
         if not _STALE_CHECK_RE.search(body):
             out.append(make_lead(
                 "ORACLE_STALENESS",
-                "latestRoundData tanpa cek staleness di " + fn.name + "()",
+                "latestRoundData without a staleness check in " + fn.name + "()",
                 "medium", 2, rel, ln, _snippet_of(lines, ln, 3),
-                "latestRoundData dipanggil tanpa membaca/cek updatedAt "
-                "(atau answeredInRound) — harga basi bisa dipakai tanpa "
-                "batas waktu saat feed macet.",
-                "Ambil updatedAt, require(block.timestamp - updatedAt "
+                "latestRoundData is called without reading/checking updatedAt "
+                "(or answeredInRound) — a stale price can be used without "
+                "a time limit when the feed stalls.",
+                "Read updatedAt, require(block.timestamp - updatedAt "
                 "<= MAX_AGE) + require(answeredInRound >= roundId).",
                 confidence=0.75))
         if not re.search(r"[a-zA-Z_$][\w$]*\s*(?:<=|<)\s*0"
                          r"|>\s*0\s*[,)]", body):
             out.append(make_lead(
                 "ORACLE_STALENESS",
-                "Harga feed tidak di-validasi > 0 di " + fn.name + "()",
+                "Feed price not validated > 0 in " + fn.name + "()",
                 "low", 1, rel, ln, _snippet_of(lines, ln, 3),
-                "Tidak terlihat cek harga positif — round kosong/feed "
-                "error bisa mengembalikan 0 atau negatif.",
+                "No positive price check is visible — an empty round/feed "
+                "error can return 0 or a negative value.",
                 "require(price > 0).",
-                note="pola tidak pasti (cek bisa pakai nama lain).",
+                note="uncertain pattern (the check may use another name).",
                 confidence=0.4))
     if _PYTH_RE.search(body) and not re.search(r"\bconf\b|confidence",
                                                body):
         out.append(make_lead(
             "ORACLE_STALENESS",
-            "Pyth price tanpa cek confidence interval di " + fn.name + "()",
+            "Pyth price without a confidence interval check in " + fn.name + "()",
             "medium", 2, rel, ln, _snippet_of(lines, ln, 3),
-            "getPriceUnsafe/getPrice dipakai tanpa memeriksa conf — harga "
-            "dengan interval kepercayaan lebar tetap diterima.",
+            "getPriceUnsafe/getPrice used without checking conf — prices "
+            "with a wide confidence interval are still accepted.",
             "require(p.conf * 10 <= uint64(p.price)).",
             confidence=0.7))
     if re.search(r"\.slot0\s*\(|getReserves\s*\(\)", body) and re.search(
             r"price|amountOut|quote|convert", body, re.IGNORECASE):
         out.append(make_lead(
             "ORACLE_STALENESS",
-            "Spot price DEX dipakai sebagai harga (" + fn.name + "())",
+            "DEX spot price used as a price (" + fn.name + "())",
             "medium", 1, rel, ln, _snippet_of(lines, ln, 3),
-            "slot0()/getReserves() memberi harga spot yang bisa digeser "
-            "flash loan dalam satu transaksi.",
-            "Pakai TWAP window >= 30 menit atau oracle independen; "
-            "verifikasi dengan simulasipinjam-kilat.",
-            note="pola tidak pasti — konteks pemakaian perlu ditinjau.",
+            "slot0()/getReserves() give a spot price that a flash loan can "
+            "shift within one transaction.",
+            "Use a TWAP window >= 30 minutes or an independent oracle; "
+            "verify with a flash-loan simulation.",
+            note="uncertain pattern — the usage context needs review.",
             confidence=0.5))
     return out
 
@@ -804,30 +804,30 @@ def check_ordering_mev(rel: str, mlines: list[str],
                        orig: list[str]) -> list[dict]:
     out: list[dict] = []
     for i, raw in enumerate(mlines, 1):
-        # window statement multi-baris: deadline/argumen sering di
-        # baris lanjutan pemanggilan (anti-FP deklarasi interface).
+        # multi-line statement window: deadline/arguments are often on
+        # continuation lines of the call (anti-FP for interface declarations).
         window = "\n".join(mlines[i - 1:min(len(mlines), i + 6)])
         if _SWAP_RE.search(raw):
             if _MEV_ZERO_MIN_RE.search(window):
                 out.append(make_lead(
                     "ORDERING_MEV",
-                    "Swap dengan amountOutMin = 0",
+                    "Swap with amountOutMin = 0",
                     "medium", 2, rel, i, _snippet_of(orig, i, 3),
-                    "amountOutMin=0 membuat transaksi mudah disandwich "
-                    "(sandwich-able) — slippage tak terbatas berarti "
-                    "rugi penuh.",
-                    "Hitung min dari pool + toleransi; uji di fork dengan "
-                    "pool digeser dulu.",
+                    "amountOutMin=0 makes the transaction easy to sandwich "
+                    "(sandwich-able) — unlimited slippage means "
+                    "a full loss.",
+                    "Compute min from the pool + tolerance; test on a fork with "
+                    "the pool shifted first.",
                     confidence=0.8))
             elif "deadline" not in window:
                 out.append(make_lead(
                     "ORDERING_MEV",
-                    "Swap router tanpa parameter deadline",
+                    "Router swap without a deadline parameter",
                     "low", 1, rel, i, _snippet_of(orig, i, 3),
-                    "Swap tanpa deadline bisa dieksekusi jauh setelah "
-                    "disetujui (stale price).",
-                    "Tambahkan deadline = block.timestamp + N.",
-                    note="deadline mungkin diatur default router.",
+                    "A swap without a deadline can execute long after "
+                    "approval (stale price).",
+                    "Add deadline = block.timestamp + N.",
+                    note="the deadline may be set by a router default.",
                     confidence=0.4))
     joined = "\n".join(mlines)
     if _MEV_TS_RANDOM_RE.search(joined):
@@ -837,13 +837,13 @@ def check_ordering_mev(rel: str, mlines: list[str],
                               re.IGNORECASE):
                 out.append(make_lead(
                     "ORDERING_MEV",
-                    "block.timestamp/blockhash sebagai entropi keputusan",
+                    "block.timestamp/blockhash as decision entropy",
                     "medium", 2, rel, i, _snippet_of(orig, i),
-                    "Validator/miner bisa menggeser timestamp/memilih "
-                    "hash — hasil 'acak' dipengaruhi pihak yang memesan "
-                    "transaksi.",
-                    "Pakai VRF/commit-reveal; demo manipulasi di Foundry "
-                    "dengan vm.warp.",
+                    "Validators/miners can shift the timestamp/choose the "
+                    "hash — the 'random' outcome is influenced by whoever orders "
+                    "the transaction.",
+                    "Use VRF/commit-reveal; demo the manipulation in Foundry "
+                    "with vm.warp.",
                     confidence=0.65))
                 break
     return out
@@ -853,8 +853,8 @@ def check_ordering_mev(rel: str, mlines: list[str],
 
 def scan_source(rel: str, source: str) -> tuple[list[dict], dict]:
     stripped = strip_comments_strings(source)
-    mlines = stripped.splitlines()      # baris utk pencocokan (anti-FP)
-    orig_lines = source.splitlines()    # baris asli utk bukti/snippet
+    mlines = stripped.splitlines()      # lines for matching (anti-FP)
+    orig_lines = source.splitlines()    # original lines for evidence/snippets
     fns = extract_functions(stripped)
     defined_modifiers = extract_modifiers(stripped)
     const_names = set(re.findall(
@@ -904,20 +904,20 @@ def collect_sol_files(target: Path, recursive: bool,
 
 def _parse_args(argv: "list[str] | None" = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(
-        description="solidity_static_audit — 10 kelas bug statis pada "
-                    "sumber .sol; lead ber-eviden maks L2; tanpa compiler, "
-                    "tanpa eksekusi, tanpa jaringan (fail-closed).")
-    ap.add_argument("target", help="file .sol atau direktori")
+        description="solidity_static_audit — 10 static bug classes in "
+                    ".sol sources; evidence-backed leads max L2; no compiler, "
+                    "no execution, no network (fail-closed).")
+    ap.add_argument("target", help=".sol file or directory")
     ap.add_argument("--recursive", "-r", action="store_true",
-                    help="pindai direktori secara rekursif")
+                    help="scan the directory recursively")
     ap.add_argument("--exclude", nargs="*", default=[],
-                    help="nama direktori yang dilewati")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="directory names to skip")
+    ap.add_argument("--out", help="write the JSON result to a file")
     ap.add_argument("--fail-on", choices=("low", "medium", "high", "any"),
-                    help="exit 1 bila ada temuan seberat itu "
-                         "(any = semua kecuali info)")
+                    help="exit 1 when there is a finding that severe "
+                         "(any = everything except info)")
     ap.add_argument("--quiet", action="store_true",
-                    help="cetak ringkasan saja")
+                    help="print the summary only")
     return ap.parse_args(argv)
 
 
@@ -925,12 +925,12 @@ def main(argv: "list[str] | None" = None) -> int:
     try:
         _keccak_selftest()
     except RuntimeError as exc:
-        print(f"[sol-audit] gagal internal: {exc}", file=sys.stderr)
+        print(f"[sol-audit] internal failure: {exc}", file=sys.stderr)
         return 2
     args = _parse_args(argv)
     target = Path(args.target)
     if not target.exists():
-        print(f"[sol-audit] gagal: target tidak ada: {target}",
+        print(f"[sol-audit] failed: target does not exist: {target}",
               file=sys.stderr)
         return 2
     files = collect_sol_files(target, args.recursive,
@@ -938,8 +938,8 @@ def main(argv: "list[str] | None" = None) -> int:
                               {"node_modules", "lib", ".git", "test",
                                "tests", "mock", "mocks", "out", "cache"})
     if not files:
-        print("[sol-audit] gagal: tidak ada file .sol ditemukan — "
-              "tidak boleh melaporkan scan kosong sebagai sukses",
+        print("[sol-audit] failed: no .sol files found — "
+              "an empty scan must not be reported as a success",
               file=sys.stderr)
         return 2
     all_findings: list[dict] = []
@@ -959,8 +959,8 @@ def main(argv: "list[str] | None" = None) -> int:
         file_meta[rel] = meta
     if errors:
         for e in errors:
-            print(f"[sol-audit] error baca: {e}", file=sys.stderr)
-        return 2  # fail-closed: jangan lapor hasil parsial sebagai sukses
+            print(f"[sol-audit] read error: {e}", file=sys.stderr)
+        return 2  # fail-closed: do not report a partial result as a success
     sev_rank = {f["severity"] for f in all_findings}
     order = [s for s in SEVERITY_ORDER if s in sev_rank]
     all_findings.sort(key=lambda f: (SEVERITY_ORDER.get(f["severity"], 9),
@@ -991,15 +991,15 @@ def main(argv: "list[str] | None" = None) -> int:
                          file_meta.items()},
         "contracts": {k: v["contracts"] for k, v in file_meta.items()},
         "limits": [
-            "analisis teks/struktur statis; TANPA compiler Solidity dan "
-            "TANPA eksekusi — tidak ada klaim 'vulnerable'; semua temuan "
-            "= lead maks L2 dengan status unconfirmed",
-            "pewarisan lintas-kontrak & interface TIDAK diikuti — guard "
-            "bisa ada di kontrak induk yang tidak ikut dipindai",
-            "tidak ada data on-chain/harga/likuiditas di tool ini; "
-            "verifikasi live wajib sebelum naik verdict",
-            "selector = keccak256(signature kanonik)[:4]; tuple/struct/"
-            "mapping -> selector null (butuh ekspansi ABI penuh)",
+            "static text/structure analysis; WITHOUT a Solidity compiler and "
+            "WITHOUT execution — no 'vulnerable' claims; every finding "
+            "= a lead max L2 with status unconfirmed",
+            "cross-contract inheritance & interfaces are NOT followed — guards "
+            "may be in a parent contract that was not scanned",
+            "no on-chain/price/liquidity data in this tool; "
+            "live verification is required before raising the verdict",
+            "selector = keccak256(canonical signature)[:4]; tuple/struct/"
+            "mapping -> null selector (needs full ABI expansion)",
         ],
     }
     rendered = json.dumps(result, indent=2, ensure_ascii=False)
@@ -1008,15 +1008,15 @@ def main(argv: "list[str] | None" = None) -> int:
     s = result["summary"]
     dist = ", ".join(f"{k}={v}" for k, v in s["by_class"].items())
     print(f"[sol-audit] {len(files)} file .sol; "
-          f"{s['total']} lead ({dist or 'bersih'}); "
+          f"{s['total']} leads ({dist or 'clean'}); "
           f"sev={order or '-'}")
     if not args.quiet:
         for f in all_findings[:12]:
             print(f"  [{f['severity']:6}] {f['verdict_tag']:22} "
                   f"{f['class_id']:28} {f['file']}:{f['line']}")
         if len(all_findings) > 12:
-            print(f"  ... {len(all_findings) - 12} lead lagi "
-                  f"(--out utk lengkap)")
+            print(f"  ... {len(all_findings) - 12} more leads "
+                  f"(--out for the full list)")
     if args.fail_on:
         floor = 4 if args.fail_on == "any" else SEVERITY_ORDER[args.fail_on]
         if any(SEVERITY_ORDER.get(f["severity"], 9) <= floor

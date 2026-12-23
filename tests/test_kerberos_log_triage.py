@@ -1,5 +1,5 @@
 """test_kerberos_log_triage — triase log Kerberos XML utk indikasi
-golden ticket (#0418 #0419), nol jaringan.
+golden ticket (#0418 #0419), zero network.
 
 Fixture = ekspor Windows Security XML sintetis (Event 4768/4769/4771)
 dari spesifikasi internal: RC4 di lingkungan AES-only, TGS tanpa
@@ -64,7 +64,7 @@ def test_unrelated_events_ignored_and_fail_closed(tmp_path):
                  '</System></Event></Events>', encoding="utf-8")
     try:
         klt.parse_events(p.read_text(encoding="utf-8"), "lain.xml")
-        raise AssertionError("harusnya ValueError")
+        raise AssertionError("should be ValueError")
     except ValueError:
         pass
 
@@ -105,7 +105,7 @@ def test_tgs_without_tgt(tmp_path):
               _ev(4769, "bob@CORP", "0x12"))
     r = klt.triage(klt.parse_events(p.read_text(encoding="utf-8"),
                                     "sec.xml"), False, 10.0)
-    orphan = [f for f in r["findings"] if f["type"] == "tgs-tanpa-tgt"]
+    orphan = [f for f in r["findings"] if f["type"] == "tgs-without-tgt"]
     assert len(orphan) == 1
     assert orphan[0]["user"] == "bob@CORP"
     assert orphan[0]["severity"] == "high"
@@ -117,7 +117,7 @@ def test_tgs_without_tgt_note_when_no_4768(tmp_path):
     p = _file(tmp_path, _ev(4769, "bob@CORP", "0x12"))
     r = klt.triage(klt.parse_events(p.read_text(encoding="utf-8"),
                                     "sec.xml"), False, 10.0)
-    assert any("tidak ada Event 4768" in n for n in r["notes"])
+    assert any("no Event 4768" in n for n in r["notes"])
 
 
 def test_lifetime_anomaly_detected_when_fields_present(tmp_path):
@@ -126,7 +126,7 @@ def test_lifetime_anomaly_detected_when_fields_present(tmp_path):
     p = _file(tmp_path, _ev(4768, "bob@CORP", "0x12", extra=extra))
     r = klt.triage(klt.parse_events(p.read_text(encoding="utf-8"),
                                     "sec.xml"), False, 10.0)
-    lt = [f for f in r["findings"] if f["type"] == "lifetime-anomali"]
+    lt = [f for f in r["findings"] if f["type"] == "lifetime-anomaly"]
     assert len(lt) == 1 and lt[0]["etime"] == 240.0
 
 

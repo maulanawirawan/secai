@@ -1,93 +1,94 @@
-# Intel Auto-Update — mesin "selalu tahu" milik SecAI (F67)
+# Intel Auto-Update — SecAI's "always knows" engine (F67)
 
-> Tujuan: setiap kali ada CVE/patch baru, produk **mengetahuinya tanpa
-> operator menyentuh apa pun**, dan saat client menjalankan scan, hasil
-> yang keluar adalah **lead tervalidasi** (bukan klaim kosong, bukan
-> false positive). Prinsip lama tetap: fail-closed, zero-FP, ladder
-> L-x..L5, local-first, dan **maksimum L1 untuk lead** — reportable
-> tetap butuh bukti L3+.
+> Goal: whenever a new CVE/patch appears, the product **knows about it
+> without the operator touching anything**, and when a client runs a scan
+> the output is a **validated lead** (not an empty claim, not a false
+> positive). The old principles stand: fail-closed, zero-FP, ladder
+> L-x..L5, local-first, and a **maximum of L1 for leads** — reportable
+> still needs L3+ evidence.
 
-## 1. Kenapa "realtime" penuh bukan jawabannya
+## 1. Why full "realtime" is not the answer
 
-Feed keamanan tidak streaming: KEV di-update beberapa kali sehari, NVD
-mengalami lag enrichment, OSV di-update event-driven. Menarik data tiap
-detik = kena rate limit + data setengah jadi. Desain yang benar:
+Security feeds do not stream: KEV is updated a few times a day, NVD has an
+enrichment lag, OSV is updated event-driven. Pulling data every second =
+rate limits + half-finished data. The right design:
 
-- **TTL-based freshness** — feed cepat 6 jam, nuclei 12 jam, CWE 168
-  jam; maksimum umur data diketahui dan dilaporkan;
-- **live lookup di titik audit** untuk data yang memang per-query
-  (OSV.dev saat mengaudit dependensi);
-- **laporan freshness** yang jujur: kalau data basi, produk bilang basi.
+- **TTL-based freshness** — fast feeds 6 hours, nuclei 12 hours, CWE 168
+  hours; the maximum data age is known and reported;
+- **live lookup at the audit point** for data that is per-query by nature
+  (OSV.dev while auditing dependencies);
+- an honest **freshness report**: when the data is stale, the product says
+  it is stale.
 
-Hasil praktis: umur data maksimum 24 jam, dan audit dependensi bisa
-memakai data yang benar-benar live pada saat scan.
+Practical result: data is at most 24 hours old, and a dependency audit can
+use data that is truly live at scan time.
 
-## 2. Arsitektur tiga lapis
+## 2. Three-layer architecture
 
 ```
         ┌─────────────────────────────────────────────────────┐
-        │ LAPIS 1 — SYNC (intel_sync.py)                      │
+        │ LAYER 1 — SYNC (intel_sync.py)                      │
         │ nuclei-templates · CISA KEV · CWE · watchlist ·     │
         │ nvd-ranges (CPE cpeMatch)                           │
         │ TTL · atomic write (tmp+replace) · manifest+delta   │
         └─────────────────────────┬───────────────────────────┘
-                                  │ data lokal (assets/intel/)
+                                  │ local data (assets/intel/)
         ┌─────────────────────────▼───────────────────────────┐
-        │ LAPIS 2 — MATCHING                                  │
-        │ cve_matcher.py   : fakta web -> KEV/KB/watchlist    │
-        │ dependency_cve.py: paket lokal -> NVD ranges/OSV    │
-        │ klaim versi HANYA dari rentang eksplisit            │
+        │ LAYER 2 — MATCHING                                  │
+        │ cve_matcher.py   : web facts -> KEV/KB/watchlist    │
+        │ dependency_cve.py: local packages -> NVD ranges/OSV │
+        │ version claims ONLY from explicit ranges            │
         └─────────────────────────┬───────────────────────────┘
-                                  │ findings.json (satu pintu)
+                                  │ findings.json (single entry)
         ┌─────────────────────────▼───────────────────────────┐
-        │ LAPIS 3 — ORKESTRASI (auto_update.py)               │
-        │ sync semua (TTL-gated) -> freshness -> status.json  │
-        │ + Windows Task Scheduler harian                     │
+        │ LAYER 3 — ORCHESTRATION (auto_update.py)            │
+        │ sync all (TTL-gated) -> freshness -> status.json    │
+        │ + daily Windows Task Scheduler                      │
         └─────────────────────────────────────────────────────┘
 ```
 
-## 3. Sumber data & otoritas
+## 3. Data sources & authority
 
-| Sumber | Isi | Update | Dipakai untuk |
+| Source | Content | Update | Used for |
 |---|---|---|---|
-| CISA KEV | CVE yang terkonfirmasi dieksploitasi | harian | lead product-level di cve-matcher |
-| NVD API 2.0 | CVE + CVSS + **CPE cpeMatch range** | harian (delta 3 hari) | `nvd-ranges.json` → audit dependensi |
-| OSV.dev | rentang per **ekosistem** (PyPI/npm/…) | live per query + cache 24 jam | `dependency_cve --osv` |
-| nuclei-templates | 14 rb+ template komunitas | harian (sha commit) | active-probe lab-only |
-| Operator KB | rentang versi dari advisory vendor | dikurasi | klaim versi di cve-matcher |
-| Watchlist seeds | CVE kritis di luar KEV | kurasi + NVD window | lead breaking-CVE |
+| CISA KEV | CVEs confirmed as exploited | daily | product-level leads in cve-matcher |
+| NVD API 2.0 | CVE + CVSS + **CPE cpeMatch range** | daily (3-day delta) | `nvd-ranges.json` → dependency audit |
+| OSV.dev | ranges per **ecosystem** (PyPI/npm/…) | live per query + 24-hour cache | `dependency_cve --osv` |
+| nuclei-templates | 14k+ community templates | daily (commit sha) | lab-only active probes |
+| Operator KB | version ranges from vendor advisories | curated | version claims in cve-matcher |
+| Watchlist seeds | critical CVEs outside KEV | curated + NVD window | breaking-CVE leads |
 
-**Aturan anti-fabrikasi**: KEV tidak membawa rentang versi → selalu
-product-level. Rentang versi hanya dari NVD CPE (mesin, otoritatif),
-OSV (mesin, per ekosistem), atau KB operator (manusia, wajib
-`source_url`).
+**Anti-fabrication rule**: KEV does not carry version ranges → always
+product-level. Version ranges come only from NVD CPE (machine,
+authoritative), OSV (machine, per ecosystem), or the operator KB (human,
+`source_url` required).
 
-## 4. Komponen `nvd-ranges`
+## 4. The `nvd-ranges` component
 
-- Menarik CVE **CRITICAL + HIGH** via `lastModStartDate`:
-  bootstrap 120 hari; setelah indeks ada, delta 3 hari (merge).
-- Hanya `cpeMatch` dengan `vulnerable: true` **dan** constraint
-  eksplisit (`versionStart/EndIncluding/Excluding` atau versi exact);
-  wildcard murni dilewati.
-- Retensi **4 tahun** (default; override `SECAI_NVD_RETAIN_DAYS`);
-  dedup by (cve, vendor, product, range); atomic write; manifest
-  mencatat `entry_count`, `delta_from_prev`, `window_days`.
-- **Backfill historis**:
-  `python tools/intel_sync.py --backfill-days 730` — chunk <=120 hari,
-  resumable via `assets/intel/nvd-backfill-state.json`; interupsi =
-  lanjut dari titik terakhir; `--force` = ulang rentang. Rate limit
-  sama (2 request/severity per chunk + jeda sopan).
-- Rate limit: 2 request/sync (tanpa API key: jeda sopan 6,5 s);
-  `NVD_API_KEY` opsional untuk batas lebih tinggi.
-- Verifikasi: `python tools/intel_sync.py --verify --components
-  nvd-ranges` (mismatch disk vs manifest = exit 2).
+- Pulls **CRITICAL + HIGH** CVEs via `lastModStartDate`: 120-day bootstrap;
+  once the index exists, a 3-day delta (merge).
+- Only `cpeMatch` with `vulnerable: true` **and** explicit constraints
+  (`versionStart/EndIncluding/Excluding` or an exact version); pure
+  wildcards are skipped.
+- **4-year** retention (default; override with `SECAI_NVD_RETAIN_DAYS`);
+  dedup by (cve, vendor, product, range); atomic write; the manifest
+  records `entry_count`, `delta_from_prev`, `window_days`.
+- **Historical backfill**:
+  `python tools/intel_sync.py --backfill-days 730` — chunks <=120 days,
+  resumable via `assets/intel/nvd-backfill-state.json`; an interruption =
+  continue from the last point; `--force` = redo the range. Same rate limit
+  (2 requests/severity per chunk + a polite pause).
+- Rate limit: 2 requests/sync (without an API key: a polite 6.5 s pause);
+  `NVD_API_KEY` is optional for a higher limit.
+- Verification: `python tools/intel_sync.py --verify --components
+  nvd-ranges` (disk vs manifest mismatch = exit 2).
 
-## 5. Audit dependensi (`tools/dependency_cve.py`)
+## 5. Dependency audit (`tools/dependency_cve.py`)
 
-Masukan: `requirements.txt`, `package-lock.json`, **CycloneDX JSON**,
-dan **SPDX JSON** (ekosistem diambil dari purl, termasuk npm scoped
-`%40scope/name`). `--format auto` mendeteksi dari nama file + sniffing
-JSON; format bisa dipaksa eksplisit.
+Input: `requirements.txt`, `package-lock.json`, **CycloneDX JSON**, and
+**SPDX JSON** (the ecosystem is taken from the purl, including scoped npm
+`%40scope/name`). `--format auto` detects from the file name + JSON
+sniffing; the format can be forced explicitly.
 
 ```
 python tools/dependency_cve.py --file requirements.txt
@@ -96,98 +97,100 @@ python tools/dependency_cve.py --file bom.cdx.json
 python tools/dependency_cve.py --file app.spdx.json
 ```
 
-- **Offline**: nama paket ternormalisasi harus **SAMA PERSIS** dengan
-  product CPE (bukan substring), lalu versi harus berada di rentang.
-  `fixed` diambil dari `versionEndExcluding`.
-- **Online opt-in (`--osv`)**: OSV.dev mengembalikan rentang eksplisit
-  per ekosistem; interval `introduced`/`fixed`/`last_affected` diuji
-  ketat; cache 24 jam per (ecosystem, package, version).
-- Versi tak terurai (`1.2.3-rc1`) = dilewati dan dihitung di meta;
-  tidak ada klaim.
-- Nama yang tidak punya padanan CPE = `unmapped`, bukan "aman".
-- Semua hasil **lead L1** — verifikasi manual tetap wajib.
+- **Offline**: the normalised package name must be **EXACTLY EQUAL** to
+  the CPE product (not a substring), then the version must be inside the
+  range. `fixed` is taken from `versionEndExcluding`.
+- **Online opt-in (`--osv`)**: OSV.dev returns explicit ranges per
+  ecosystem; the `introduced`/`fixed`/`last_affected` intervals are tested
+  strictly; 24-hour cache per (ecosystem, package, version).
+- An unparsable version (`1.2.3-rc1`) = skipped and counted in the meta;
+  no claim is made.
+- A name without a CPE counterpart = `unmapped`, not "safe".
+- Every result is an **L1 lead** — manual verification is still required.
 
-Contoh live (2026-10-28, indeks NVD 6.787 entri):
+Live example (2026-10-28, NVD index of 6,787 entries):
 
-| Paket | Versi | Temuan | Fix |
+| Package | Version | Findings | Fix |
 |---|---|---|---|
-| pillow (PyPI) | 12.9.0 | 4 CVE (CVE-2026-112900 dkk), critical | 13.0.0 |
-| undici (npm) | 8.12.1 | 2 CVE (CVE-2026-109829 dkk), high | 8.12.2 |
+| pillow (PyPI) | 12.9.0 | 4 CVEs (CVE-2026-112900 and others), critical | 13.0.0 |
+| undici (npm) | 8.12.1 | 2 CVEs (CVE-2026-109829 and others), high | 8.12.2 |
 
-## 5b. Konfigurasi OSV & alias CPE↔paket
+## 5b. OSV configuration & CPE↔package aliases
 
 - `assets/intel/dependency-config.json` — `osv_default` (default
-  **false** = lokal-first: tidak ada request keluar tanpa `--osv`) dan
-  `osv_cache_ttl_hours`. CLI `--osv` / `--offline` menimpa config.
-- `assets/intel/dep-aliases.json` — mapping terverifikasi
-  `{ecosystem, package, product}` untuk nama paket yang berbeda dari
-  product CPE. Kosong = tanpa penebakan; alias hanya membuka
-  pencocokan rentang yang sudah ada, **bukan** menambah klaim. Paket
-  tanpa padanan tetap dihitung `unmapped`.
+  **false** = local-first: no outgoing requests without `--osv`) and
+  `osv_cache_ttl_hours`. The CLI `--osv` / `--offline` override the config.
+- `assets/intel/dep-aliases.json` — verified
+  `{ecosystem, package, product}` mappings for package names that differ
+  from the CPE product. Empty = no guessing; an alias only opens matching
+  against existing ranges, it does **not** add claims. Packages without a
+  counterpart are still counted as `unmapped`.
 
-Meta `cross_confirmed` / `eliminated` mencatat jumlahnya per run.
+The meta fields `cross_confirmed` / `eliminated` record the numbers per run.
 
-### Verifikasi bertingkat (eliminasi FP di jalur dependensi)
+### Tiered verification (FP elimination on the dependency path)
 
-Query OSV dilakukan **per paket** (semua vuln paket itu; cache per
-paket), lalu versi dievaluasi terhadap rentang masing-masing. Hasilnya
-direkonsiliasi dengan NVD:
+OSV is queried **per package** (every vuln of that package; cached per
+package), then the version is evaluated against each range. The result is
+reconciled with NVD:
 
-| Kondisi | Hasil |
+| Condition | Result |
 |---|---|
-| NVD range + OSV sepakat | **L2 cross-confirmed** (`sources: [nvd-range, osv]`) |
-| NVD hit, OSV mengenal paket tapi tidak ada rentang valid yang mencakup CVE untuk versi ini | **L-x REJECTED** — FP tereliminasi, tercatat (kategori `FP-ELIMINATED`, status `false-positive`), tidak dilaporkan |
-| Single-source (OSV off / gagal / paket tak dikenal OSV) | **L1 lead** |
-| Record OSV `withdrawn` | bukan temuan, juga bukan bukti eliminasi |
-| Reportable | tetap butuh L3+ (verifikasi manual/lab) |
+| NVD range + OSV agree | **L2 cross-confirmed** (`sources: [nvd-range, osv]`) |
+| NVD hit, OSV knows the package but no valid range covers the CVE for this version | **L-x REJECTED** — FP eliminated, recorded (category `FP-ELIMINATED`, status `false-positive`), not reported |
+| Single source (OSV off / failed / package unknown to OSV) | **L1 lead** |
+| OSV record `withdrawn` | not a finding, and not elimination evidence either |
+| Reportable | still needs L3+ (manual/lab verification) |
 
 Live 2026-10-28 (SBOM pillow+undici): 28 NVD hits → **28 L2
-cross-confirmed**, +22 OSV-only L1, 0 eliminasi (sumber sepakat penuh);
-jalur eliminasi terkunci oleh unit test (`ReconcileTest`).
+cross-confirmed**, +22 OSV-only L1, 0 eliminations (the sources agree
+completely); the elimination path is locked in by unit tests
+(`ReconcileTest`).
 
-## 6. Orkestrasi & penjadwalan
+## 6. Orchestration & scheduling
 
 ```
-python tools/auto_update.py                 # sync semua (TTL-gated) + laporan
-python tools/auto_update.py --force         # abaikan TTL
-python tools/auto_update.py --check         # laporan freshness saja
+python tools/auto_update.py                 # sync all (TTL-gated) + report
+python tools/auto_update.py --force         # ignore the TTL
+python tools/auto_update.py --check         # freshness report only
 python tools/auto_update.py --install-schedule 01:30 --interval-hours 6
 python tools/auto_update.py --remove-schedule
 ```
 
-- Task Windows: **`secai-intel-daily`** (interactive-only, tanpa
-  password), **tiap 6 jam mulai 01:30** — feed cepat (KEV/watchlist/
-  nvd-ranges) punya TTL 6 jam, jadi tiap run benar-benar menyegarkan;
-  nuclei 12 jam; CWE 168 jam. Nightrun 02:00 memakai intel paling segar.
-- Hasil tulis: `findings/intel/status.json` (kontrak findings; L0/L1).
-- Satu komponen gagal tidak menghapus state lama (fail-closed) dan
-  dicatat sebagai lead `INTEL-AUTOUPDATE`.
+- Windows task: **`secai-intel-daily`** (interactive-only, no password),
+  **every 6 hours starting 01:30** — the fast feeds (KEV/watchlist/
+  nvd-ranges) have a 6-hour TTL, so every run really refreshes them;
+  nuclei 12 hours; CWE 168 hours. The 02:00 nightrun uses the freshest
+  intel.
+- Output: `findings/intel/status.json` (findings contract; L0/L1).
+- One failing component does not wipe the old state (fail-closed) and is
+  recorded as an `INTEL-AUTOUPDATE` lead.
 
-## 7. TTL & arti "segar"
+## 7. TTL & what "fresh" means
 
-| Komponen | TTL |
+| Component | TTL |
 |---|---|
-| nuclei-templates | 12 jam |
-| CISA KEV | 6 jam |
-| watchlist | 6 jam |
-| nvd-ranges | 6 jam |
-| CWE | 168 jam |
+| nuclei-templates | 12 hours |
+| CISA KEV | 6 hours |
+| watchlist | 6 hours |
+| nvd-ranges | 6 hours |
+| CWE | 168 hours |
 
-`detection_freshness.py` melaporkan komponen stale + drift (jumlah
-nyata vs manifest). Kalau mau lebih agresif: jalankan auto_update tiap
-3 jam — TTL membuatnya murah (sync hanya jalan saat lewat TTL).
+`detection_freshness.py` reports stale components + drift (actual count vs
+manifest). For something more aggressive: run auto_update every 3 hours —
+the TTL makes that cheap (a sync only runs once the TTL has passed).
 
-## 8. Batasan yang harus jujur
+## 8. Limits that must be stated honestly
 
-1. **CPE product ≠ nama paket** selalu. Exact-match mengurangi FP,
-   tetapi nama generik bisa bertabrakan; karena itu NVD-range selalu
-   **lead**, dan OSV adalah sumber presisi untuk paket.
-2. **NVD lag**: CVE baru bisa belum punya CPE/range; watchlist menutup
-   jendela "belum terkonfirmasi".
-3. **OSV butuh jaringan** saat `--osv`; tanpa itu audit offline tetap
-   jalan dengan indeks lokal.
-4. **Tidak ada auto-exploit**: semua hasil deteksi/lead; eksekusi tetap
-   domain lab + gate fail-closed (docs/EXPLOIT-TIER.md).
-5. **Backfill butuh waktu** (rate limit NVD): 240 hari ≈ 2 chunk;
-   730 hari ≈ 7 chunk. Jalankan sekali, lalu delta harian menjaga tetap
-   segar. Indeks menyimpan hingga 4 tahun (bisa diubah via env).
+1. **The CPE product is not always the package name.** Exact matching
+   reduces FPs, but generic names can collide; that is why an NVD range is
+   always a **lead**, and OSV is the precision source for packages.
+2. **NVD lag**: a new CVE may not have a CPE/range yet; the watchlist
+   closes the "not yet confirmed" window.
+3. **OSV needs the network** with `--osv`; without it the offline audit
+   still works with the local index.
+4. **No auto-exploit**: every result is a detection/lead; execution stays
+   the domain of the lab + the fail-closed gate (docs/EXPLOIT-TIER.md).
+5. **Backfill takes time** (NVD rate limit): 240 days ≈ 2 chunks; 730 days
+   ≈ 7 chunks. Run it once, then the daily delta keeps it fresh. The index
+   keeps up to 4 years (configurable via env).

@@ -1,9 +1,9 @@
-"""Nol jaringan — test killswitch_triage (triase kill-switch ransomware).
+"""Zero network — test killswitch_triage (triase kill-switch ransomware).
 
 Fixture dibangun inline: ekspor XML Windows ala Sysmon (EID 17/18/1/4104)
 + log DNS teks + DB indikator JSON. Perilaku pencocokan exact/substring
 ekstotik diuji, termasuk anti-FP (domain umum TIDAK dicocokkan; event
-tidak terkait TIDAK menyala). Tidak ada request jaringan.
+tidak terkait TIDAK menyala). No network requests.
 """
 from __future__ import annotations
 
@@ -80,7 +80,7 @@ class TestDb(unittest.TestCase):
         self.assertEqual(meta["extra_invalid"], 1)
 
     def test_db_broken_exits(self):
-        dbf = _tmpfile("bukan json", ".json")
+        dbf = _tmpfile("not json", ".json")
         with self.assertRaises(SystemExit):
             kt.load_db(str(dbf))
 

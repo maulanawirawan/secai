@@ -1,5 +1,5 @@
 """test_aide_change_triage — triase laporan 'aide --check' offline
-(#0626), nol jaringan, tanpa menjalankan AIDE.
+(#0626), zero network, tanpa menjalankan AIDE.
 
 Fixture = laporan AIDE sintetis (format klasik 0.15/0.16 + gaya ringkas
 baru) yang ditulis dari struktur output publik; bukan salinan kode alat
@@ -82,7 +82,7 @@ def test_no_args_error():
 
 def test_missing_file_exit2(tmp_path):
     rc, out, err = _run("--report", str(tmp_path / "nope.txt"))
-    assert rc == 2 and out is None and "tidak ada" in err
+    assert rc == 2 and out is None and "not found" in err
 
 
 def test_not_aide_output_exit2(tmp_path):
@@ -99,7 +99,7 @@ def test_looks_okay_clean(tmp_path):
     assert any("Looks okay" in n for n in out["notes"])
 
 
-# ------------------------------------------------------- klasifikasi
+# ------------------------------------------------------- classification
 def test_classic_report_full(tmp_path):
     p = _write(tmp_path, "classic.txt", CLASSIC)
     rc, out, _ = _run("--report", str(p))

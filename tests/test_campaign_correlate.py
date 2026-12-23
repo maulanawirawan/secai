@@ -1,4 +1,4 @@
-"""Nol jaringan — test campaign_correlate (skor korelasi kampanye berbobot).
+"""Zero network — test campaign_correlate (skor korelasi kampanye berbobot).
 """
 from __future__ import annotations
 
@@ -35,9 +35,9 @@ def corr(*raw):
 
 
 class TestScoring(unittest.TestCase):
-    """Nol jaringan — mesin skor & ambang."""
+    """Zero network — mesin skor & ambang."""
 
-    def test_high_semua_pivot(self):
+    def test_high_all_pivots(self):
         events_raw = [
             ev("A", "2026-09-01T09:00:00Z", ips=["185.220.1.5"],
                hashes=["deadbeef"], ttps=["T1566.001", "T1059"],
@@ -63,7 +63,7 @@ class TestScoring(unittest.TestCase):
         self.assertEqual(p["score"], 55.0)  # infra 40 + temporal 15
         self.assertEqual(p["verdict"], "MEDIUM")
 
-    def test_low_hanya_temporal(self):
+    def test_low_only_temporal(self):
         events_raw = [
             ev("A", "2026-09-01T09:00:00Z"),
             ev("B", "2026-09-02T09:00:00Z"),
@@ -72,24 +72,24 @@ class TestScoring(unittest.TestCase):
         self.assertLess(p["score"], cc.MEDIUM)
         self.assertEqual(p["verdict"], "LOW")
 
-    def test_ttp_sama_tanpa_guard_daur_ulang(self):
+    def test_same_ttp_without_recycling_guard(self):
         # overlap kapabilitas -> bukan temporal-murni, guard tidak menyala
         events_raw = [
             ev("A", "2026-09-01T09:00:00Z", ttps=["T1105"]),
             ev("B", "2026-09-02T09:00:00Z", ttps=["T1105"]),
         ]
         p = corr(*events_raw)[0]
-        self.assertFalse(any("daur ulang" in r for r in p["reasons"]))
+        self.assertFalse(any("recycled" in r for r in p["reasons"]))
         self.assertEqual(p["pivots"]["capability"], cc.W_CAP)
 
-    def test_temporal_murni_guard_daur_ulang(self):
+    def test_pure_temporal_recycling_guard(self):
         events_raw = [
             ev("A", "2026-09-01T09:00:00Z"),
             ev("B", "2026-09-02T09:00:00Z"),
         ]
         p = corr(*events_raw)[0]
         self.assertEqual(p["pivots"]["temporal"], cc.W_TEMP * cc.GUARD_TEMPORAL_ONLY)
-        self.assertTrue(any("daur ulang" in r for r in p["reasons"]))
+        self.assertTrue(any("recycled" in r for r in p["reasons"]))
 
     def test_temporal_window_overlap(self):
         events_raw = [
@@ -102,9 +102,9 @@ class TestScoring(unittest.TestCase):
 
 
 class TestGuards(unittest.TestCase):
-    """Nol jaringan — penjaga false-positive."""
+    """Zero network — penjaga false-positive."""
 
-    def test_ip_privat_dipangkas(self):
+    def test_private_ip_pruned(self):
         events_raw = [
             ev("A", "2026-09-01T09:00:00Z", ips=["10.0.5.8"]),
             ev("B", "2026-09-02T09:00:00Z", ips=["10.0.5.8"]),
@@ -113,7 +113,7 @@ class TestGuards(unittest.TestCase):
         self.assertAlmostEqual(p["pivots"]["infra"], cc.W_INFRA * cc.GUARD_SHARED)
         self.assertTrue(any("privat" in r for r in p["reasons"]))
 
-    def test_ip_cdn_dipangkas(self):
+    def test_ip_cdn_pruned(self):
         # 104.16.132.229 = alamat Cloudflare nyata, dalam rentang default
         events_raw = [
             ev("A", "2026-09-01T09:00:00Z", ips=["104.16.132.229"]),
@@ -133,41 +133,41 @@ class TestGuards(unittest.TestCase):
         nets2 = cc._load_cdn(f)
         self.assertTrue(any(str(n) == "198.51.100.0/24" for n in nets2))
 
-    def test_cdn_file_cidr_rusak(self):
+    def test_cdn_file_cidr_broken(self):
         import tempfile
         f = Path(tempfile.mkdtemp()) / "cdn.txt"
         f.write_text("bukan-cidr\n", encoding="utf-8")
         with self.assertRaises(ValueError):
             cc._load_cdn(f)
 
-    def test_ip_tidak_valid(self):
+    def test_invalid_ip(self):
         self.assertEqual(cc._ip_flags("bukan-ip", cc._load_cdn(None)), (False, False))
 
 
 class TestFailClosed(unittest.TestCase):
-    """Nol jaringan — event tak valid tidak pernah dihitung bersih."""
+    """Zero network — event tak valid tidak pernah dihitung bersih."""
 
-    def test_event_tanpa_id(self):
+    def test_event_without_id(self):
         events, leads = cc.load_events(Path(self._write([{"ips": ["1.2.3.4"]}])) )
         self.assertEqual(len(events), 0)
         self.assertEqual(len(leads), 1)
         self.assertEqual(leads[0]["check"], "event-unparsed")
         self.assertEqual(leads[0]["severity"], "high")
 
-    def test_time_rusak(self):
+    def test_broken_time(self):
         events, leads = cc.load_events(
             Path(self._write([{"id": "E1", "time": "bukan-waktu"}])))
         self.assertEqual(len(events), 0)
         self.assertEqual(leads[0]["message"].startswith("event E1"), True)
 
-    def test_root_bukan_list(self):
+    def test_root_not_a_list(self):
         import tempfile
         f = Path(tempfile.mkdtemp()) / "x.json"
         f.write_text('{"bukan": "list"}', encoding="utf-8")
         with self.assertRaises(ValueError):
             cc.load_events(f)
 
-    def test_list_field_aman(self):
+    def test_list_field_safe(self):
         # field non-string/non-list tidak meledak: difilter ketat
         events, _ = cc.load_events(Path(self._write(
             [{"id": "E1", "time": "2026-09-01T09:00:00Z",
@@ -183,7 +183,7 @@ class TestFailClosed(unittest.TestCase):
 
 
 class TestCLI(unittest.TestCase):
-    """Nol jaringan — exit codes + output."""
+    """Zero network — exit codes + output."""
 
     def _run(self, argv):
         return cc.main(argv)
@@ -194,7 +194,7 @@ class TestCLI(unittest.TestCase):
         f.write_text(json.dumps(data), encoding="utf-8")
         return f
 
-    def test_exit_bersih(self):
+    def test_clean_exit(self):
         f = self._tmp([ev("A", "2026-09-01T09:00:00Z", ips=["198.51.100.1"]),
                        ev("B", "2026-09-10T09:00:00Z", ips=["203.0.113.5"])])
         self.assertEqual(self._run(["--source", str(f)]), 0)
@@ -208,7 +208,7 @@ class TestCLI(unittest.TestCase):
         f = self._tmp({"x": 1})
         self.assertEqual(self._run(["--source", str(f)]), 2)
 
-    def test_min_score_filter_dan_json_out(self):
+    def test_min_score_filter_and_json_out(self):
         import tempfile
         events = [ev("A", "2026-09-01T09:00:00Z", ips=["198.51.100.1"]),
                   ev("B", "2026-09-01T09:30:00Z", ips=["198.51.100.1"]),

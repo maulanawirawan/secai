@@ -1,9 +1,9 @@
-"""Nol jaringan — test rsa_key_audit (audit kunci RSA dari PEM/SSH).
+"""Zero network — test rsa_key_audit (audit kunci RSA dari PEM/SSH).
 
 Fixture DER dibangun inline (tanpa lib kripto): PKCS#1 publik/privat,
 PKCS#8, SPKI, OpenSSH privat cipher=none, wire kunci publik SSH —
 semua struktur ditulis manual sesuai spesifikasi, bukan kunci asli.
-Tidak ada request jaringan.
+No network requests.
 """
 from __future__ import annotations
 

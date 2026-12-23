@@ -1,17 +1,17 @@
-"""[F69][SAFETY: read-only] kev-gap — celah coverage template komunitas
-terhadap CISA KEV: CVE yang dieksploitasi-in-the-wild tapi BELUM punya
-template nuclei di korpus lokal = backlog kontribusi upstream
-(projectdiscovery/nuclei-templates) untuk jalur kontribusi operator.
+"""[F69][SAFETY: read-only] kev-gap — community template coverage gaps
+against CISA KEV: CVEs exploited in the wild that do NOT yet have a
+nuclei template in the local corpus = an upstream contribution backlog
+(projectdiscovery/nuclei-templates) for the operator contribution path.
 
-NOL request (read-only). Sumber:
-  - assets/intel/kev.json (hasil intel_sync harian)
-  - assets/intel/nuclei-templates/ (korpus lokal, id template = id CVE)
+ZERO requests (read-only). Sources:
+  - assets/intel/kev.json (from the daily intel_sync)
+  - assets/intel/nuclei-templates/ (local corpus, template id = CVE id)
 
-Output kontrak satu pintu: baris ringkasan L0 + baris backlog prioritas
-(L0 inventaris, urut dateAdded KEV terbaru, ransomware flag menaikkan
-prioritas). Ini BUKAN temuan kerentanan — ini antrian kontribusi.
+Single-entry contract output: an L0 summary row + priority backlog rows
+(L0 inventory, sorted by newest KEV dateAdded, the ransomware flag raises
+priority). This is NOT a vulnerability finding — it is a contribution queue.
 
-Pemakaian:
+Usage:
   python tools/kev_gap.py --out findings/kev-gap.json
   python tools/kev_gap.py --top 50
 """
@@ -34,17 +34,17 @@ ID_RE = re.compile(r"^(?:id|cve-id):\s*(CVE-\d{4}-\d{4,7})", re.M)
 
 def load_kev(path: Path) -> tuple[list[dict], str | None]:
     if not path.is_file():
-        return [], f"kev.json tidak ada: {path}"
+        return [], f"kev.json not found: {path}"
     try:
         doc = json.loads(path.read_text(encoding="utf-8"))
         rows = [v for v in doc.get("vulnerabilities", []) if v.get("cveID")]
         return rows, None
     except Exception as exc:  # noqa: BLE001
-        return [], f"kev.json tidak terurai: {exc}"
+        return [], f"kev.json could not be parsed: {exc}"
 
 
 def corpus_ids(corpus: Path) -> set[str]:
-    """Kumpulkan CVE id dari semua template yaml lokal (id: atau cve-id:)."""
+    """Collect CVE ids from all local yaml templates (id: or cve-id:)."""
     ids: set[str] = set()
     if not corpus.is_dir():
         return ids
@@ -59,17 +59,17 @@ def corpus_ids(corpus: Path) -> set[str]:
 
 def gap_report(kev_rows: list[dict], corpus: Path,
                top: int = 25) -> tuple[list[dict], dict]:
-    """Murni: KEV x corpus -> (rows, meta). Fail-closed: corpus hilang =
-    baris audit, bukan klaim kosong."""
+    """Pure: KEV x corpus -> (rows, meta). Fail-closed: missing corpus =
+    an audit row, not an empty claim."""
     rows: list[dict] = []
     ids = corpus_ids(corpus)
     if not ids:
         rows.append(make_finding(
             tool="kev-gap",
-            title="Korpus nuclei-templates tidak tersedia — gap dilewati",
+            title="nuclei-templates corpus not available — gap skipped",
             severity="medium",
-            description="Korpus template lokal kosong/tidak ada — "
-                        "perhitungan gap tidak boleh mengklaim apa pun "
+            description="The local template corpus is empty/missing — "
+                        "the gap calculation must not claim anything "
                         "(fail-closed).",
             recommendation="python tools/intel_sync.py "
                            "--components nuclei-templates",
@@ -89,17 +89,17 @@ def gap_report(kev_rows: list[dict], corpus: Path,
     backlog = prio[:max(0, top)]
     rows.append(make_finding(
         tool="kev-gap",
-        title=f"Backlog kontribusi upstream: {len(missing)} CVE KEV "
-              f"belum punya template komunitas",
+        title=f"Upstream contribution backlog: {len(missing)} KEV CVEs "
+              f"without a community template yet",
         severity="info",
-        description=f"Dari {len(kev_rows)} entri CISA KEV, {len(missing)} "
-                    "belum punya template nuclei di korpus lokal — "
-                    "backlog PR sah ke projectdiscovery/nuclei-templates "
-                    "(jalur kontribusi operator). Prioritas: dateAdded "
-                    "terbaru + ransomware flag.",
-        recommendation="Tulis template deteksi (bukan eksploitasi) per "
-                       "CVE, validasi `nuclei -validate`, cek PR duplikat "
-                       "upstream, lalu ajukan PR.",
+        description=f"Of {len(kev_rows)} CISA KEV entries, {len(missing)} "
+                    "have no nuclei template in the local corpus yet — "
+                    "a legitimate PR backlog for projectdiscovery/nuclei-templates "
+                    "(operator contribution path). Priority: newest "
+                    "dateAdded + ransomware flag.",
+        recommendation="Write a detection (not exploitation) template per "
+                       "CVE, validate with `nuclei -validate`, check for duplicate "
+                       "upstream PRs, then open a PR.",
         target_url="https://github.com/projectdiscovery/nuclei-templates",
         evidence_kind="file-manifest", finding_class="posture",
         confidence=1.0, status="confirmed", verdict=0,
@@ -115,11 +115,11 @@ def gap_report(kev_rows: list[dict], corpus: Path,
             description=(f"{v.get('vendorProject', '?')} "
                          f"{v.get('product', '?')} — "
                          f"{v.get('vulnerabilityName', '')[:120]}. "
-                         "Dieksploitasi-in-the-wild (CISA KEV, masuk "
-                         f"{v.get('dateAdded', '?')}) namun belum ada "
-                         "template komunitas."),
-            recommendation="Tulis template deteksi + PR upstream "
-                           "(cek dulu tidak ada PR duplikat).",
+                         "Exploited in the wild (CISA KEV, added "
+                         f"{v.get('dateAdded', '?')}) but there is no "
+                         "community template."),
+            recommendation="Write a detection template + upstream PR "
+                           "(first check there is no duplicate PR).",
             cwe=(v.get("cwes") or [None])[0],
             target_url="https://nvd.nist.gov/vuln/detail/" + v["cveID"],
             evidence_kind="file-manifest", finding_class="posture",
@@ -149,10 +149,10 @@ def main() -> int:
     kev_rows, err = load_kev(Path(args.kev))
     if err:
         rows = [make_finding(
-            tool="kev-gap", title=f"KEV tidak tersedia — {err}",
+            tool="kev-gap", title=f"KEV not available — {err}",
             severity="medium",
-            description="Feed KEV lokal tidak bisa dibaca; gap tidak "
-                        "boleh dihitung dari data kosong (fail-closed).",
+            description="The local KEV feed cannot be read; the gap must "
+                        "not be computed from empty data (fail-closed).",
             recommendation="python tools/intel_sync.py --components kev",
             target_url="intel:kev",
             evidence_kind="file-manifest", finding_class="posture",
@@ -163,7 +163,7 @@ def main() -> int:
                                         "safety_class": "read-only",
                                         "requests": 0,
                                         "kev_missing": True})
-        print(f"kev-gap: KEV tidak tersedia -> {args.out}")
+        print(f"kev-gap: KEV not available -> {args.out}")
         return 0
     rows, meta = gap_report(kev_rows, Path(args.corpus), top=args.top)
     write_findings(args.out, rows, {**meta, "run": "kev-gap"})

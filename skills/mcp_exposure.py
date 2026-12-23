@@ -1,20 +1,20 @@
-"""[SAFETY: bounded-requests] mcp-exposure — deteksi server MCP
-(Model Context Protocol) yang terbuka dari target URL (F62; latar:
-riset AI-2026 — CSA "MCP Security Crisis" ±200rb instance rentan,
-NSA CSI MCP security, agentic tool-chain attack: satu server
-terkompromi menjalar ke semua agen yang terhubung).
+"""[SAFETY: bounded-requests] mcp-exposure: detects an open MCP
+(Model Context Protocol) server from the target URL (F62; background:
+AI-2026 research: CSA "MCP Security Crisis" ~200k vulnerable instances,
+NSA CSI on MCP security, agentic tool-chain attacks: one compromised
+server spreads to every connected agent).
 
-Bounded MAKS 3 GET (TANPA POST initialize — handshake aktif tidak
-dilakukan; cukup shape respons transport):
-  - /sse      — transport lama HTTP+SSE: `event: endpoint` +
-               `session_id` tanpa auth = signature kuat;
-  - /mcp      — transport streamable HTTP: 405/4xx dgn body JSON-RPC
-               ("jsonrpc"+"error") ATAU header Mcp-* = kandidat kuat;
-  - /messages — endpoint pesan transport lama (GET = 405 wajar).
-Deteksi zero-FP: L1 lead HANYA bila token eksplisit "mcp" (word-
-boundary) / frasa "model context protocol" / shape transport di atas.
-Bukan eksploitasi — deteksi postur infra AI milik sendiri/program
-terotorisasi.
+Bounded to MAX 3 GETs (NO POST initialize: no active handshake is
+performed; the transport response shape is enough):
+  - /sse      : the old HTTP+SSE transport: `event: endpoint` +
+               `session_id` without auth = a strong signature;
+  - /mcp      : the streamable HTTP transport: 405/4xx with a JSON-RPC body
+               ("jsonrpc"+"error") OR an Mcp-* header = a strong candidate;
+  - /messages : the old transport's message endpoint (GET = 405 is normal).
+Zero-FP detection: an L1 lead ONLY with an explicit "mcp" token (word
+boundary) / the phrase "model context protocol" / a transport shape above.
+Not exploitation: posture detection of AI infra that is our own or in an
+authorised program.
 """
 from __future__ import annotations
 
@@ -32,10 +32,10 @@ MAX_GETS = 3
 TIMEOUT_S = 10.0
 PROBES = ("/sse", "/mcp", "/messages")
 ACCEPT = "text/event-stream, application/json"
-# Token eksplisit: "mcp" ber-tepi kata (mcp-server, MCP, mcp_session)
-# ATAU frasa penuh "model context protocol". Bukan substring buta.
+# Explicit token: "mcp" at a word boundary (mcp-server, MCP, mcp_session)
+# OR the full phrase "model context protocol". Not a blind substring.
 _RE_TOKEN = re.compile(r"\bmcp\b|model context protocol", re.I)
-# Header transport MCP (streamable HTTP): Mcp-Session-Id dsb.
+# MCP transport headers (streamable HTTP): Mcp-Session-Id etc.
 _RE_HEADER = re.compile(r"^mcp-", re.I)
 _RE_SESSION = re.compile(r"session_id", re.I)
 _RE_SSE_EVENT = re.compile(r"^event:\s*endpoint", re.I | re.M)
@@ -43,8 +43,8 @@ _RE_JSONRPC = re.compile(r'"jsonrpc"\s*:\s*"2\.0"', re.I)
 
 
 def _is_mcp_shape(path: str, body: str, headers: dict) -> bool:
-    """Shape signature per transport (dipakai BERSAMA token; shape
-    sendirian pada path transport yang tepat = kandidat kuat)."""
+    """Per-transport shape signature (used TOGETHER with the token; a shape
+    alone on the right transport path = a strong candidate)."""
     hdr_blob = " ".join(f"{k}: {v}" for k, v in headers.items())
     if any(_RE_HEADER.match(k) for k in headers) or \
             _RE_TOKEN.search(hdr_blob):
@@ -57,7 +57,7 @@ def _is_mcp_shape(path: str, body: str, headers: dict) -> bool:
 
 
 def audit(url: str) -> tuple[list[dict], dict]:
-    """Murni(ish): 3 GET (bounded) -> (rows, meta) kontrak."""
+    """Pure(ish): 3 GETs (bounded) -> (rows, meta) contract."""
     base = url.rstrip("/")
     if base and not base.startswith(("http://", "https://")):
         base = "https://" + base
@@ -95,17 +95,17 @@ def audit(url: str) -> tuple[list[dict], dict]:
         paths = ", ".join(p["path"] for p in detected)
         rows.append(make_finding(
             tool="mcp-exposure",
-            title=f"Endpoint MCP terdeteksi di {base} ({paths})",
+            title=f"MCP endpoint detected on {base} ({paths})",
             severity="medium",
-            description=f"Token/shape eksplisit MCP di respons {paths}. "
-                        "Infra Model Context Protocol ter-expose: CSA "
-                        "melaporkan ±200rb instance rentan (Mei 2026), "
-                        "agentic tool-chain attack menjalar ke semua "
-                        "agen terhubung (CrowdStrike), NSA terbit CSI "
-                        "khusus MCP. L1 lead — inventaris transport + "
-                        "autentikasi diverifikasi manual.",
-            recommendation="Jangan ekspos server MCP tanpa auth ke "
-                           "internet; ikuti NSA CSI MCP Security "
+            description=f"Explicit MCP token/shape in the {paths} response. "
+                        "Exposed Model Context Protocol infra: CSA "
+                        "reports ~200k vulnerable instances (May 2026), "
+                        "agentic tool-chain attacks spread to every "
+                        "connected agent (CrowdStrike), and the NSA published a "
+                        "CSI dedicated to MCP. L1 lead: transport inventory + "
+                        "authentication verified manually.",
+            recommendation="Do not expose an MCP server to the internet "
+                           "without auth; follow the NSA CSI MCP Security "
                            "(authN/authZ per tool, allowlist, audit "
                            "log); audit tool poisoning/schema "
                            "manipulation.",
@@ -115,32 +115,32 @@ def audit(url: str) -> tuple[list[dict], dict]:
             extra={"category": "AI", "safety_class": "bounded-requests",
                    "probe_paths": [p["path"] for p in detected]}))
     elif not responded:
-        # Semua probe gagal jaringan — TIDAK ADA klaim AMAN (fail-closed).
+        # Every probe failed at the network level: NO CLEAR claim (fail-closed).
         rows.append(make_finding(
             tool="mcp-exposure",
-            title=f"Gagal jaringan pada {base} — tanpa klaim AMAN",
+            title=f"Network failure on {base}: no CLEAR claim",
             severity="info",
-            description=f"{MAX_GETS} GET ke {', '.join(PROBES)} semua "
-                        "gagal jaringan; kegagalan koneksi BUKAN bukti "
-                        "tidak-ada-MCP (fail-closed).",
+            description=f"All {MAX_GETS} GETs to {', '.join(PROBES)} "
+                        "failed at the network level; a connection failure is NOT "
+                        "evidence that there is no MCP (fail-closed).",
             target_url=base,
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN", "safety_class":
+            extra={"category": "CLEAR", "safety_class":
                    "bounded-requests", "network_error": True}))
     else:
         rows.append(make_finding(
             tool="mcp-exposure",
-            title=f"Tidak ada marker MCP pada {base}",
+            title=f"No MCP marker on {base}",
             severity="info",
-            description=f"{MAX_GETS} GET ke {', '.join(PROBES)} tanpa "
-                        "token eksplisit 'mcp' ATAU shape transport "
-                        "(SSE endpoint-event / JSON-RPC error pada "
-                        "/mcp) (AMAN/inventaris, signature ketat).",
+            description=f"{MAX_GETS} GETs to {', '.join(PROBES)} without an "
+                        "explicit 'mcp' token OR a transport shape "
+                        "(SSE endpoint-event / JSON-RPC error on "
+                        "/mcp) (CLEAR/inventory, strict signature).",
             target_url=base,
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN", "safety_class":
+            extra={"category": "CLEAR", "safety_class":
                    "bounded-requests"}))
     meta = {"url": base, "requests": len(probes),
             "detected": bool(detected)}

@@ -1,12 +1,12 @@
-"""Test dom_sink_scan — NOL jaringan, artefak JS di-mock.
+"""Test dom_sink_scan — ZERO network, artefak JS mocked.
 
-Kontrak yang dikunci:
+Contracts locked in:
   - handler message tanpa origin check + event.data -> innerHTML ->
     postmessage-no-origin (medium/dengan url-flow = high);
   - origin check ketat (===) -> 0 sinyal clean (zero-FP);
   - origin check bypassable (indexOf) -> postmessage-origin-weak;
   - location.hash -> innerHTML dalam satu blok -> url-source-to-sink;
-  - fail-closed: JS tanpa sink/handler -> exit 2; file hilang -> 2.
+  - fail-closed: JS tanpa sink/handler -> exit 2; missing file -> 2.
 """
 from __future__ import annotations
 
@@ -69,7 +69,7 @@ class DomSinkScanTest(unittest.TestCase):
         return json.loads(out.read_text(encoding="utf-8"))
 
     def test_postmessage_no_origin_low(self):
-        # satu sinyal = low (count-based)
+        # one signal = low (count-based)
         with tempfile.TemporaryDirectory() as td:
             d = self._run(Path(td), VULN_POSTMESSAGE)
             self.assertIn("postmessage-no-origin", d["signals"])
@@ -89,7 +89,7 @@ class DomSinkScanTest(unittest.TestCase):
             self.assertEqual(d["clean_count"], 1)
 
     def test_url_source_to_sink(self):
-        # satu sinyal = low (count-based)
+        # one signal = low (count-based)
         with tempfile.TemporaryDirectory() as td:
             d = self._run(Path(td), URL_FLOW)
             self.assertIn("url-source-to-sink", d["signals"])

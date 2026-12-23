@@ -1,26 +1,26 @@
-"""[F23] Night-run otomatis + drift detection — orchestrator harian.
+"""[F23] Automatic night run + drift detection — daily orchestrator.
 
-Loop per program target dari config (nama + domain + budget):
+Loop per target program from the config (name + domain + budget):
   1. tier0 scan (cap budget per target) via binary secai;
-  2. diff-since-last vs run sebelumnya (by ID deterministik, pola
-     program_sweep) + perubahan verdict per ID (naik/turun);
-  3. drift.json per program + ringkasan run + akumulasi ringkasan
-     mingguan (weekly-summary.json, atomic write);
-  4. PDF ringkasan via tools/report_pdf.py (--no-pdf untuk lewati).
+  2. diff-since-last vs the previous run (by deterministic ID, the
+     program_sweep pattern) + verdict changes per ID (up/down);
+  3. drift.json per program + a run summary + accumulated weekly
+     summary (weekly-summary.json, atomic write);
+  4. a summary PDF via tools/report_pdf.py (--no-pdf to skip).
 
 Fail-closed:
-  - config konflik (id duplikat, domain kosong, budget < 0, key tak
-    dikenal) = error keras exit 2;
-  - budget 0 per target = SKIP dengan baris audit (bukan senyap);
-  - scan gagal = tercatat di summary + exit 1 (scheduler tahu run gagal);
-  - PDF gagal = peringatan + pdf_error di summary (laporan, bukan temuan).
+  - config conflicts (duplicate ids, empty domains, budget < 0, unknown
+    keys) = a hard error exit 2;
+  - budget 0 per target = SKIP with an audit line (not silent);
+  - a failed scan = recorded in the summary + exit 1 (the scheduler knows the run failed);
+  - a failed PDF = a warning + pdf_error in the summary (a report, not a finding).
 
-Windows scheduler (schtasks siap-pakai, TIDAK di-install otomatis —
-lihat docs/NIGHTRUN.md):
+Windows scheduler (ready-to-use schtasks, NOT installed automatically —
+see docs/NIGHTRUN.md):
   schtasks /Create /TN "secai-nightrun" /SC DAILY /ST 02:00 /TR ^
     "python tools\\nightrun.py --config nightrun.json --out findings\\night-run"
 
-Pemakaian:
+Usage:
   python tools/nightrun.py --config nightrun.json [--out findings/night-run]
       [--run-id 2026-10-18] [--max-requests 32] [--no-pdf] [--dry-run]
 """
@@ -40,14 +40,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from atomic import atomic_write_text  # noqa: E402
-import program_sweep as ps  # noqa: E402  (reuse load_last_findings/diff pola)
-import cve_matcher  # noqa: E402  (F45 lapisan pengetahuan)
-import cwe_check  # noqa: E402  (F45 audit referensi CWE)
-import threat_model  # noqa: E402  (F74 konteks per program — riset oss-scanner)
+import program_sweep as ps  # noqa: E402  (reuses the load_last_findings/diff pattern)
+import cve_matcher  # noqa: E402  (F45 knowledge layer)
+import cwe_check  # noqa: E402  (F45 CWE reference audit)
+import threat_model  # noqa: E402  (F74 per-program context — oss-scanner research)
 
 
 class ConfigError(ValueError):
-    """Konflik config — error keras (fail-closed), exit 2."""
+    """Config conflict — a hard error (fail-closed), exit 2."""
 
 
 def resolve_exe() -> Path:
@@ -59,48 +59,48 @@ def resolve_exe() -> Path:
 
 
 def load_config(path: Path) -> list[dict]:
-    """Validasi config fail-closed: program unik, domain wajib, budget
-    int >= 0, TANPA key tak dikenal (typo config = error, bukan diam)."""
+    """Fail-closed config validation: unique programs, domain required, budget
+    int >= 0, NO unknown keys (a config typo = an error, not silence)."""
     if not path.exists():
-        raise ConfigError(f"config tidak ada: {path}")
+        raise ConfigError(f"config not found: {path}")
     try:
         doc = json.loads(path.read_text(encoding="utf-8"))
     except Exception as exc:
-        raise ConfigError(f"config bukan JSON valid: {exc}")
+        raise ConfigError(f"config is not valid JSON: {exc}")
     if not isinstance(doc, dict):
-        raise ConfigError("config harus objek JSON")
+        raise ConfigError("config must be a JSON object")
     unknown = set(doc) - {"programs", "note"}
     if unknown:
-        raise ConfigError(f"config key tak dikenal: {sorted(unknown)} — fail-closed")
+        raise ConfigError(f"unknown config keys: {sorted(unknown)} — fail-closed")
     progs = doc.get("programs")
     if not isinstance(progs, list) or not progs:
-        raise ConfigError("config.programs kosong/tidak ada — tidak ada yang dijalankan")
+        raise ConfigError("config.programs empty/missing — nothing to run")
     seen: set[str] = set()
     for i, p in enumerate(progs):
         if not isinstance(p, dict):
-            raise ConfigError(f"programs[{i}] bukan objek")
+            raise ConfigError(f"programs[{i}] is not an object")
         bad = set(p) - {"id", "name", "domain", "target", "budget"}
         if bad:
-            raise ConfigError(f"programs[{i}]: key tak dikenal {sorted(bad)} — fail-closed")
+            raise ConfigError(f"programs[{i}]: unknown keys {sorted(bad)} — fail-closed")
         pid = str(p.get("id") or "").strip()
         if not pid:
-            raise ConfigError(f"programs[{i}]: 'id' wajib")
+            raise ConfigError(f"programs[{i}]: 'id' is required")
         if pid in seen:
-            raise ConfigError(f"config konflik: id duplikat '{pid}' — error keras")
+            raise ConfigError(f"config conflict: duplicate id '{pid}' — hard error")
         seen.add(pid)
         if not str(p.get("domain") or "").strip():
-            raise ConfigError(f"programs[{i}] ({pid}): 'domain' wajib")
+            raise ConfigError(f"programs[{i}] ({pid}): 'domain' is required")
         budget = p.get("budget")
         if budget is not None and (not isinstance(budget, int)
                                    or isinstance(budget, bool) or budget < 0):
-            raise ConfigError(f"programs[{i}] ({pid}): budget harus int >= 0")
+            raise ConfigError(f"programs[{i}] ({pid}): budget must be an int >= 0")
     return progs
 
 
 def drift_diff(old: dict | None, new_doc: dict) -> dict:
-    """Drift by ID temuan deterministik + PERUBAHAN VERDICT per ID
-    (id sama tapi verdict naik = bukti menguat; turun = bukti melemah —
-    dua-duanya penting untuk disiplin verdict ladder)."""
+    """Drift by deterministic finding ID + VERDICT CHANGES per ID
+    (same id but a higher verdict = stronger evidence; lower = weaker evidence —
+    both matter for verdict ladder discipline)."""
     new_ids = {f.get("id"): f for f in new_doc.get("findings", [])
                if isinstance(f, dict) and f.get("id")}
     if old is None:
@@ -153,7 +153,7 @@ def _week_key(epoch: int) -> str:
 
 def update_weekly(out_root: Path, run_id: str, epoch: int,
                   per_program: list[dict]) -> Path:
-    """Akumulasi ringkasan mingguan (atomic): hitungan per ISO week."""
+    """Accumulate the weekly summary (atomic): counts per ISO week."""
     p = out_root / "weekly-summary.json"
     try:
         doc = json.loads(p.read_text(encoding="utf-8"))
@@ -182,15 +182,15 @@ def update_weekly(out_root: Path, run_id: str, epoch: int,
 def render_pdf(run_dir: Path, findings_paths: list[Path], run_id: str,
                date_str: str, compare_path: Path | None = None,
                egress_path: Path | None = None) -> dict:
-    """PDF via tools/report_pdf.py (typst). Gagal = info, bukan crash.
-    compare_path = gabungan dokumen run SEBELUMNYA (drift delta kolom);
-    egress_path = state preflight (kesehatan jalur keluar)."""
+    """PDF via tools/report_pdf.py (typst). A failure = info, not a crash.
+    compare_path = the combined documents of the PREVIOUS run (drift delta column);
+    egress_path = the preflight state (outbound path health)."""
     if not findings_paths:
-        return {"skipped": "tidak ada findings"}
+        return {"skipped": "no findings"}
     argv = [sys.executable, "tools/report_pdf.py",
             "--out", str(run_dir / "nightrun-report.pdf"),
             "--title", f"Nightrun {run_id}",
-            "--subtitle", "Drift temuan tier0 per program (by ID deterministik)",
+            "--subtitle", "tier0 finding drift per program (by deterministic ID)",
             "--date", date_str]
     for fp in findings_paths:
         argv += ["--findings", str(fp)]
@@ -206,8 +206,8 @@ def render_pdf(run_dir: Path, findings_paths: list[Path], run_id: str,
 
 def archive_run_doc(out_root: Path, pid: str, run_id: str,
                     doc: dict) -> Path:
-    """Arsip dokumen findings SATU RUN ke state/<pid>/runs/<run_id>.json —
-    bukti historis per run (bahan --compare run berikutnya)."""
+    """Archive the findings document of ONE RUN to state/<pid>/runs/<run_id>.json —
+    historical evidence per run (input for the next run's --compare)."""
     runs_dir = out_root / "state" / pid / "runs"
     runs_dir.mkdir(parents=True, exist_ok=True)
     fp = runs_dir / f"{run_id}.json"
@@ -219,28 +219,28 @@ def archive_run_doc(out_root: Path, pid: str, run_id: str,
 def main_with_args(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--config", required=True,
-                    help="JSON daftar program: {programs: [{id, domain, "
+                    help="JSON list of programs: {programs: [{id, domain, "
                          "target?, budget?, name?}]}")
     ap.add_argument("--out", default="findings/night-run")
     ap.add_argument("--run-id", default=None,
-                    help="default: tanggal lokal YYYY-MM-DD")
+                    help="default: local date YYYY-MM-DD")
     ap.add_argument("--max-requests", type=int, default=None,
-                    help="default budget bila program tanpa budget sendiri")
+                    help="default budget when a program has no budget of its own")
     ap.add_argument("--no-pdf", action="store_true")
     ap.add_argument("--no-knowledge", action="store_true",
-                    help="lewati lapisan pengetahuan (cve-matcher KEV + "
-                         "audit CWE) — default ON, NOL request")
+                    help="skip the knowledge layer (cve-matcher KEV + "
+                         "CWE audit) — default ON, ZERO requests")
     ap.add_argument("--dry-run", action="store_true",
-                    help="validasi config + cetak rencana, TANPA scan")
+                    help="validate the config + print the plan, NO scan")
     args = ap.parse_args(argv)
 
     progs = load_config(Path(args.config))
     run_id = args.run_id or datetime.date.today().isoformat()
     out_root = Path(args.out)
     run_dir = out_root / run_id
-    # state per program STABIL lintas-run (pola program_sweep: findings.json
-    # per program di satu tempat, diff dihitung SEBELUM ditimpa) — run-id
-    # hanya untuk ringkasan run + PDF.
+    # per-program state is STABLE across runs (the program_sweep pattern: findings.json
+    # per program in one place, the diff is computed BEFORE it is overwritten) — the run-id
+    # is only for the run summary + PDF.
     def state_dir(pid: str) -> Path:
         return out_root / "state" / pid
 
@@ -261,8 +261,8 @@ def main_with_args(argv: list[str] | None = None) -> int:
     results: list[dict] = []
     ok_findings: list[Path] = []
     hard_fail = False
-    # preflight egress SEKALI per run (2-3 request ke infra publik,
-    # NOL ke target) — kesehatan jalur keluar tercatat di summary+PDF
+    # egress preflight ONCE per run (2-3 requests to public infrastructure,
+    # ZERO to the target) — outbound path health is recorded in summary+PDF
     egress_path: Path | None = None
     try:
         st = egress_preflight.run_preflight()
@@ -274,9 +274,9 @@ def main_with_args(argv: list[str] | None = None) -> int:
                               "impact": st["impact"]}, ensure_ascii=False),
                   file=sys.stderr)
     except Exception as exc:
-        print(f"[nightrun] peringatan: preflight gagal: {exc!r}",
+        print(f"[nightrun] warning: preflight failed: {exc!r}",
               file=sys.stderr)
-    # dokumen gabungan run SEBELUMNYA (bahan --compare drift kolom)
+    # the combined documents of the PREVIOUS run (input for the --compare drift column)
     prev_docs: list[dict] = []
 
     for p in progs:
@@ -285,9 +285,9 @@ def main_with_args(argv: list[str] | None = None) -> int:
         budget = p.get("budget", args.max_requests)
         out_dir = state_dir(pid)
         summary: dict = {"id": pid, "domain": domain}
-        # [F74] threat model per program (opsional — riset oss-scanner):
-        # konteks triage operator di meta summary; TIDAK mengubah
-        # findings/verdict (classification tetap dari bukti).
+        # [F74] per-program threat model (optional — oss-scanner research):
+        # operator triage context in the summary meta; does NOT change
+        # findings/verdicts (classification still comes from evidence).
         try:
             tmm = threat_model.load_for_program(p)
         except Exception as exc:
@@ -302,13 +302,13 @@ def main_with_args(argv: list[str] | None = None) -> int:
                     "path": tmm["path"], "sha256": tmm["sha256"],
                     "title": tmm["title"], "sections": tmm["sections"]}
         if budget is not None and budget <= 0:
-            # budget 0 = skip DENGAN baris audit (bukan senyap)
+            # budget 0 = skip WITH an audit line (not silent)
             summary.update({"scanned": False, "skipped": "budget=0"})
             print(json.dumps({"audit": "skip", "reason": "budget=0",
                               "id": pid}, ensure_ascii=False))
             results.append(summary)
             continue
-        last = ps.load_last_findings(out_dir)  # snapshot SEBELUM scan
+        last = ps.load_last_findings(out_dir)  # snapshot BEFORE the scan
         if last:
             prev_docs.append(last)
         argv_scan = [str(exe), "scan", "--mode", "tier0",
@@ -318,9 +318,9 @@ def main_with_args(argv: list[str] | None = None) -> int:
             argv_scan += ["--max-requests", str(budget)]
         t0 = time.perf_counter()
         try:
-            # 900s: cakupan skill makin penuh (est jujur F76) + target
-            # lambat (apache.org) bisa lewat dari 600s — kasus nyata
-            # nightrun 2026-11-01 (12/13 sehat, apache TimeoutExpired)
+            # 900s: skill coverage keeps growing (honest estimate F76) + slow
+            # targets (apache.org) can exceed 600s — a real case from
+            # nightrun 2026-11-01 (12/13 healthy, apache TimeoutExpired)
             r = run_cmd(argv_scan, timeout=900)
         except Exception as exc:
             summary.update({"scanned": False, "error": repr(exc)[:200]})
@@ -344,7 +344,7 @@ def main_with_args(argv: list[str] | None = None) -> int:
         drift = drift_diff(last, doc)
         (out_dir / "drift.json").write_text(json.dumps(
             {"program": pid, "method":
-             "finding-id-deterministik + verdict-compare", **drift},
+             "deterministic-finding-id + verdict-compare", **drift},
             indent=2, ensure_ascii=False), encoding="utf-8")
         summary["drift"] = {k: drift[k] for k in
                             ("first_run", "added_count", "removed_count",
@@ -354,14 +354,14 @@ def main_with_args(argv: list[str] | None = None) -> int:
             archive_run_doc(Path(args.out), pid, run_id, doc)
         except Exception as exc:
             summary["archive_error"] = repr(exc)[:120]
-        # [F45] lapisan pengetahuan (default ON): baris CVE-MATCH (KEV,
-        # L1 lead) digabung ke SALINAN untuk laporan — state scan &
-        # drift TIDAK tersentuh (kebisingan feed harian tidak masuk
-        # sinyal drift target).
+        # [F45] knowledge layer (default ON): CVE-MATCH rows (KEV,
+        # L1 leads) merged into a COPY for the report — the scan state &
+        # drift are NOT touched (daily feed noise does not enter the
+        # target drift signal).
         if not args.no_knowledge:
             kev = cve_matcher.load_kev_entries()
             if kev is None:
-                summary["cve_matches"] = "skipped: kev tidak tersedia"
+                summary["cve_matches"] = "skipped: kev not available"
                 ok_findings.append(fp)
             else:
                 try:
@@ -394,11 +394,11 @@ def main_with_args(argv: list[str] | None = None) -> int:
         "weekly_summary": str(weekly_path),
         "pdf": None,
     }
-    # [F45] audit referensi CWE SEKALI per run (repo-wide, NOL request)
-    # — referensi usang/unknown = pengetahuan jaman dulu, dicatat.
+    # [F45] CWE reference audit ONCE per run (repo-wide, ZERO requests)
+    # — stale/unknown references = outdated knowledge, recorded.
     if not args.no_knowledge:
         try:
-            from findings import write_findings  # noqa: E402 (kontrak)
+            from findings import write_findings  # noqa: E402 (contract)
             rows_k, meta_k = cwe_check.knowledge_audit()
             write_findings(run_dir / "cwe-check.json", rows_k,
                            {**meta_k, "run": "nightrun-cwe-check",
@@ -408,12 +408,12 @@ def main_with_args(argv: list[str] | None = None) -> int:
                                        "catalog_missing") if k in meta_k}
         except Exception as exc:
             summary_doc["cwe_check"] = f"error: {exc!r}"[:120]
-            print(f"[nightrun] peringatan: cwe-check gagal: {exc!r}",
+            print(f"[nightrun] warning: cwe-check failed: {exc!r}",
                   file=sys.stderr)
     if not args.no_pdf:
         compare_path: Path | None = None
         if prev_docs and ok_findings:
-            # last = snapshot {ids: {id: finding}} dari program_sweep
+            # last = the {ids: {id: finding}} snapshot from program_sweep
             combined = {"ok": True, "findings": [
                 row for d in prev_docs
                 for row in (d.get("ids") or {}).values()]}
@@ -426,7 +426,7 @@ def main_with_args(argv: list[str] | None = None) -> int:
                          egress_path=egress_path)
         summary_doc["pdf"] = pdf
         if pdf.get("error"):
-            print(f"[nightrun] peringatan: PDF gagal: {pdf['error']}",
+            print(f"[nightrun] warning: PDF failed: {pdf['error']}",
                   file=sys.stderr)
     atomic_write_text(run_dir / "nightrun-summary.json",
                       json.dumps(summary_doc, indent=2, ensure_ascii=False))

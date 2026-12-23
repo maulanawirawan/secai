@@ -1,5 +1,5 @@
 """test_rat_config_scan — triase kanal ekstraksi & IOC dari sampel
-biner offline (#0517 #0519), nol jaringan, sampel tidak dieksekusi.
+biner offline (#0517 #0519), zero network, sampel tidak dieksekusi.
 
 Fixture = blob sintetis berisi format konfigurasi publik (token bot
 Telegram, URL webhook Discord, skema SMTP/FTP) — BUKAN sampel malware
@@ -163,5 +163,5 @@ def test_deterministic(tmp_path):
 def test_notes_fail_closed(tmp_path):
     p = _sample(tmp_path, [b"plain text only"])
     rc, out, _ = _run("--file", str(p))
-    assert any("tidak dieksekusi" in n for n in out["notes"])
-    assert any("KANDIDAT" in n for n in out["notes"])
+    assert any("not executed" in n for n in out["notes"])
+    assert any("CANDIDATES" in n for n in out["notes"])

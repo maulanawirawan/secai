@@ -1,13 +1,13 @@
-"""Test sigma_rule_triage — NOL jaringan, rule Sigma di-mock.
+"""Test sigma_rule_triage — ZERO network, rule Sigma mocked.
 
-Kontrak yang dikunci:
+Contracts locked in:
   - rule cacat lengkap (tanpa detection, tanpa condition, wildcard '*',
     status deprecated, tanpa level+logsource, title TODO) -> 6+ sinyal
     di satu dokumen = high;
   - multi-dokumen: dokumen ke-2 cacat, dokumen ke-1 bersih -> worst-rule
     menentukan severity; signals di-uniq;
   - zero-FP: rule lengkap kondisi spesifik -> 0 sinyal clean;
-  - fail-closed: file bukan Sigma -> exit 2; file hilang -> 2.
+  - fail-closed: file bukan Sigma -> exit 2; missing file -> 2.
 """
 from __future__ import annotations
 

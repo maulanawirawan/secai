@@ -10,7 +10,7 @@
       "tool": "payload-lab",
       "title": "Payload pack built: 34 payloads, 7 classes, chains=['url', 'base64', 'double-url', 'base64+url']",
       "severity": "info",
-      "description": "Paket payload generik tersusun OFFLINE (nol trafik). Dipakai di lab berotorisasi; setiap payload ber-ID deterministik (seeded) sehingga verifikasi reproducible.",
+      "description": "Generic payload pack built OFFLINE (zero traffic). For use in an authorized lab; every payload has a deterministic (seeded) ID so verification is reproducible.",
       "recommendation": "",
       "cwe": null,
       "target_url": null,

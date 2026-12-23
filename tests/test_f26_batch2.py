@@ -1,5 +1,5 @@
 """Test F26 batch 2 — skill cookie-scope + graphql-schema-map + registry
-entries baru. NOL jaringan: introspection fetch di-patch."""
+entries baru. ZERO network: introspection fetch di-patch."""
 from __future__ import annotations
 
 import json
@@ -23,7 +23,7 @@ class CookieScopeTest(unittest.TestCase):
     def test_explicit_domain_is_lead(self):
         rows, meta = cs.audit(URL, {"Set-Cookie":
             "sess=abc; Domain=.example.com; Path=/; HttpOnly"})
-        lead = next(r for r in rows if "Domain eksplisit" in r["title"])
+        lead = next(r for r in rows if "explicit Domain" in r["title"])
         self.assertEqual(lead["verdict"], 1)
         self.assertEqual(lead["cwe"], "CWE-1004")
         self.assertTrue(meta["matched"])
@@ -38,18 +38,18 @@ class CookieScopeTest(unittest.TestCase):
         # domain-lead: satu lead saja
         self.assertEqual(meta["cookies"], 1)
 
-    def test_host_only_specific_path_is_aman_l0(self):
+    def test_host_only_specific_path_is_clear_l0(self):
         rows, meta = cs.audit(URL, {"Set-Cookie":
             "sess=abc; Path=/app; Secure; HttpOnly; SameSite=Lax"})
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["verdict"], 0)
-        self.assertEqual(rows[0]["category"], "AMAN")
+        self.assertEqual(rows[0]["category"], "CLEAR")
         self.assertFalse(meta["matched"])
 
     def test_no_cookie_is_l0_not_lead(self):
         rows, meta = cs.audit(URL, {"Content-Type": "text/html"})
         self.assertEqual(rows[0]["verdict"], 0)
-        self.assertIn("AMAN", rows[0]["category"])
+        self.assertIn("CLEAR", rows[0]["category"])
         self.assertEqual(meta["cookies"], 0)
 
     def test_multiple_cookies_with_expires_comma_parsed(self):
@@ -60,7 +60,7 @@ class CookieScopeTest(unittest.TestCase):
         # dua lead: Domain eksplisit + Path=/ pada nama sensitif
         leads = [r for r in rows if r["verdict"] == 1]
         self.assertEqual(len(leads), 2)
-        self.assertTrue(any("Domain eksplisit" in r["title"] for r in leads))
+        self.assertTrue(any("explicit Domain" in r["title"] for r in leads))
         self.assertTrue(any("Path=/" in r["title"] for r in leads))
 
 
@@ -93,7 +93,7 @@ class GraphqlSchemaMapTest(unittest.TestCase):
         with patch.object(gsm, "fetch", return_value=(200, body)):
             rows, meta = gsm.audit("https://x.example/graphql")
         self.assertEqual(rows[0]["verdict"], 0)
-        self.assertIn("AMAN", rows[0]["category"])
+        self.assertIn("CLEAR", rows[0]["category"])
         self.assertFalse(meta["introspection"])
 
     def test_transport_error_is_l0_fail_closed(self):

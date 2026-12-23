@@ -1,7 +1,7 @@
 """Test F32 — batch 5: playbook rce-marker (CWE-78) + 3 skill registry
 (console-exposure / xmlrpc-surface / header-reflection-matrix).
 
-NOL jaringan eksternal (lab 127.0.0.1 + mock). Yang dikunci:
+ZERO external network (lab 127.0.0.1 + mock). Locked in:
   - rce-marker: fake-shell lab — `127.0.0.1; echo <token>` -> output
     echo (L3 critical); kontrol safe menolak separator; FP-guard
     strict/safe-ikut-lolos -> L0;
@@ -93,7 +93,7 @@ class XmlRpcTest(unittest.TestCase):
         self.assertEqual(f["verdict"], 2)
         self.assertEqual(meta["open"], True)
 
-    def test_404_is_aman(self):
+    def test_404_is_clear(self):
         rows, _ = xs.audit(URL + "xmlrpc.php",
                            {"status": 404, "body": "not found"})
         self.assertEqual(one(rows, "No XML-RPC")["verdict"], 0)
@@ -175,7 +175,7 @@ class RceMarkerE2E(LabTestCase):
             rows = self._run(Path(td),
                              {"safe_path": "/api/ping"})
             self.assertEqual(rows[0]["verdict"], 0)
-            self.assertIn("tidak dapat dipercaya", rows[0]["title"])
+            self.assertIn("cannot be trusted", rows[0]["title"])
 
 
 if __name__ == "__main__":

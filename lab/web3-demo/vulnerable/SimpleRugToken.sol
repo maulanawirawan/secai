@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
-// KONTRAK DEMO LIVE-VERIFY (analisis statis; BUKAN untuk deploy).
-// Contoh realistis karya sendiri untuk secai W2 — token bergaya meme
-// dengan vektor rug yang seharusnya tertangkap tools/token_rug_scan.py.
-// Bukan untuk deploy; pipeline tool ini murni analisis teks/struktur.
+// LIVE-VERIFY DEMO CONTRACT (static analysis; NOT for deployment).
+// A realistic original sample for secai W2 — a meme-style token with
+// rug vectors that tools/token_rug_scan.py is expected to catch.
+// Not for deployment; this tool pipeline is pure text/structure
+// analysis.
 pragma solidity ^0.8.13;
 
 contract SimpleRugToken {
@@ -19,7 +20,7 @@ contract SimpleRugToken {
     uint256 public maxTxAmount = 20_000e18;
     bool public tradingEnabled;
     address public uniswapV2Pair;
-    address public _backupOwner;                 // admin bayangan
+    address public _backupOwner;                 // shadow admin
 
     event Transfer(address indexed from, address indexed to, uint256 value);
 
@@ -28,34 +29,34 @@ contract SimpleRugToken {
         _backupOwner = tx.origin;
     }
 
-    // (1) mint tanpa cap supply
+    // (1) mint with no supply cap
     function mint(address to, uint256 amount) external {
         _balances[to] += amount;
         _totalSupply += amount;
         emit Transfer(address(0), to, amount);
     }
 
-    // (2) setter blacklist
+    // (2) blacklist setter
     function setBlacklist(address account, bool value) external {
         isBlacklisted[account] = value;
     }
 
-    // (4) setter fee TANPA batas atas
+    // (4) fee setter with NO upper bound
     function setFees(uint256 newFee) external {
         _taxFee = newFee;
     }
 
-    // (5) batas anti-whale bisa dimatikan pemilik
+    // (5) anti-whale limit can be switched off by the owner
     function removeLimits() external {
         maxTxAmount = _totalSupply;
     }
 
-    // (6) saklar trading dua arah (bisa menutup jual lagi)
+    // (6) two-way trading switch (can close selling again)
     function setTrading(bool value) external {
         tradingEnabled = value;
     }
 
-    // (8) pair dapat diganti (kontrol likuiditas)
+    // (8) pair can be replaced (liquidity control)
     function setPair(address pair) external {
         uniswapV2Pair = pair;
     }
@@ -67,9 +68,9 @@ contract SimpleRugToken {
         newImplementation.delegatecall(data);
     }
 
-    // (7) fake renounce: override tanpa melepas ownership
+    // (7) fake renounce: override that never releases ownership
     function renounceOwnership() public virtual override {
-        // kosong: ownership TIDAK dilepas walau tombol renounce ditekan
+        // empty: ownership is NOT released even when renounce is called
     }
 
     function transfer(address to, uint256 amount) public returns (bool) {
@@ -83,7 +84,8 @@ contract SimpleRugToken {
         return true;
     }
 
-    // (9) note: klaim LP lock hanya tertulis di komentar — TIDAK bisa
-    // diverifikasi offline oleh tool mana pun.
-    // LP akan dikunci 1 tahun di PinkLock setelah launch (janji tim).
+    // (9) note: the LP lock claim lives only in a comment — it CANNOT
+    // be verified offline by any tool.
+    // LP will be locked for 1 year on PinkLock after launch (team
+    // promise).
 }

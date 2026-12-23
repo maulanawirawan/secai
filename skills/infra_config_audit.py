@@ -1,16 +1,16 @@
-"""[SAFETY: read-only] infra-config-audit — audit konfigurasi penyebaran
-LOKAL (docker-compose, Dockerfile, nginx, .env.example). NOL request.
+"""[SAFETY: read-only] infra-config-audit: audits LOCAL deployment
+configuration (docker-compose, Dockerfile, nginx, .env.example). ZERO requests.
 
-Audit 2026-10 (eskalasi white-box Rimpa): temuan review manual — port host
-terbit ke 0.0.0.0, kredensial default, header keamanan nginx hilang, saklar
-verifikasi dinonaktifkan — seluruhnya dapat dideteksi dari file konfigurasi
-tanpa menyentuh jaringan. Skill ini memformalkan pemeriksaan tersebut.
+2026-10 audit (Rimpa white-box escalation): manual review findings (host ports
+published on 0.0.0.0, default credentials, missing nginx security headers,
+verification switches turned off) can all be detected from configuration
+files without touching the network. This skill formalises those checks.
 
-Zero-FP: hanya aturan yang mekanismenya jelas (mis. port non-localhost di
-`ports:` compose; privileged: true; autoindex on; TLS lama). Yang ambigu
-masuk meta, bukan temuan.
+Zero-FP: only rules with a clear mechanism (e.g. a non-localhost port in
+compose `ports:`; privileged: true; autoindex on; old TLS). Ambiguous items
+go to meta, not findings.
 
-Pemakaian (via orchestrator: needs=source):
+Usage (via orchestrator: needs=source):
   python skills/infra_config_audit.py --source <path> --out f.json
 """
 from __future__ import annotations
@@ -30,7 +30,7 @@ NGINX_HEADERS = ["Strict-Transport-Security", "X-Content-Type-Options",
 
 
 def _local_port_exposed(value: str) -> bool:
-    """ports: '8080:80' / '0.0.0.0:8080:80' / '[::]:80' => terbit ke luar."""
+    """ports: '8080:80' / '0.0.0.0:8080:80' / '[::]:80' => published outward."""
     host_side = value.split(":")[0] if value.count(":") >= 1 else ""
     host_side = host_side.strip("[]")
     return host_side not in ("127.0.0.1", "::1", "localhost", "")
@@ -42,7 +42,7 @@ def _looks_like_real_secret(value: str) -> bool:
     if re.search(r"(?i)(your_|<[^>]+>|\{\{|\$\{|changeme|example|dummy|"
                  r"xxxxx|redacted|replace)", value):
         return False
-    # campuran huruf+karakter khusus/angka dengan panjang wajar
+    # a mix of letters + special characters/digits with a reasonable length
     return bool(re.search(r"[A-Za-z]", value) and
                 re.search(r"[0-9\-_!@#$%^&*+/.=]", value))
 
@@ -50,18 +50,18 @@ def _looks_like_real_secret(value: str) -> bool:
 def audit(source: str) -> tuple[list[dict], dict]:
     root = Path(source)
     if not root.is_dir():
-        return [], {"ok": False, "error": f"path tidak ada: {source}"}
+        return [], {"ok": False, "error": f"path does not exist: {source}"}
     rows: list[dict] = []
     scanned: list[str] = []
 
     def add(rel: str, line: int, title: str, desc: str, sev: str = "medium"):
-        # guard kontrak: tanpa return telanjang (ast walk meliputi nested)
+        # contract guard: no bare return (the ast walk covers nested functions)
         if len(rows) < 100:
             rows.append(make_finding(
                 tool="infra-config-audit",
                 title=title, severity=sev,
                 description=desc,
-                recommendation="Perbaiki konfigurasi sebelum rilis produksi.",
+                recommendation="Fix the configuration before a production release.",
                 target_url=f"file:{rel}#{line}",
                 evidence_kind="file-manifest",
                 finding_class="posture",
@@ -90,28 +90,28 @@ def audit(source: str) -> tuple[list[dict], dict]:
                 val = s[2:].strip().strip('"').strip("'")
                 if ":" in val and _local_port_exposed(val):
                     add(rel, i,
-                        f"Port host terbit ke antarmuka publik ({val}) di {rel}",
-                        "Mapping ports tidak mengikat 127.0.0.1/::1 — layanan "
-                        "kontainer dapat dijangkau langsung dari luar host, "
-                        "melewati nginx/edge.")
+                        f"Host port published on a public interface ({val}) in {rel}",
+                        "The ports mapping does not bind 127.0.0.1/::1: the "
+                        "container service is reachable directly from outside the host, "
+                        "bypassing nginx/the edge.")
                 in_ports = False
             elif in_ports and s and not s.startswith("- "):
                 in_ports = False
             if re.search(r"\bprivileged:\s*true\b", line):
-                add(rel, i, f"Kontainer privileged: true di {rel}",
-                    "Kontainer privileged hampir tanpa isolasi — setara akses "
-                    "root host bila terkompromi.", "high")
+                add(rel, i, f"Container privileged: true in {rel}",
+                    "A privileged container has almost no isolation: equal to "
+                    "host root access if compromised.", "high")
             if re.search(r"\bnetwork_mode:\s*host\b", line):
-                add(rel, i, f"network_mode: host di {rel}",
-                    "Kontainer berbagi jaringan host — pemisahan jaringan hilang.")
+                add(rel, i, f"network_mode: host in {rel}",
+                    "The container shares the host network: network separation is lost.")
             m = re.search(r"(?i)(POSTGRES_PASSWORD|MYSQL_ROOT_PASSWORD|"
                           r"MONGO_INITDB_ROOT_PASSWORD|REDIS_PASSWORD)\s*:\s*(\S+)",
                           line)
             if m and not m.group(2).startswith(("${", '"${', "'${")) \
                     and _looks_like_real_secret(m.group(2)):
-                add(rel, i, f"Kredensial database tertulis langsung di {rel}",
-                    "Nilai kata sandi ter-hardcode di file konfigurasi (bukan "
-                    "referensi variabel) — ikut masuk riwayat git.")
+                add(rel, i, f"Database credential written directly in {rel}",
+                    "A password value is hard-coded in the configuration file (not "
+                    "a variable reference): it ends up in the git history.")
 
     # ── nginx*.conf ─────────────────────────────────────────────────
     for p in sorted(root.rglob("nginx*.conf"))[:MAX_FILES // 4]:
@@ -124,15 +124,15 @@ def audit(source: str) -> tuple[list[dict], dict]:
         for i, line in enumerate(text.splitlines(), 1):
             s = line.strip()
             if re.search(r"\bautoindex\s+on\b", s):
-                add(rel, i, f"autoindex on di {rel}",
-                    "Daftar direktori terbuka — struktur berkas ikut terpapar.")
+                add(rel, i, f"autoindex on in {rel}",
+                    "Open directory listing: the file structure is exposed too.")
             if re.search(r"ssl_protocols\b.*(SSLv3|TLSv1\.0|TLSv1\.1)", s):
-                add(rel, i, f"Protokol TLS usang diaktifkan di {rel}",
-                    "TLSv1.0/1.1/SSLv3 tidak lagi aman; batasi ke TLSv1.2+.")
+                add(rel, i, f"Outdated TLS protocol enabled in {rel}",
+                    "TLSv1.0/1.1/SSLv3 are no longer secure; restrict to TLSv1.2+.")
         for header in NGINX_HEADERS:
             if not re.search(rf"add_header\s+{header}\b", text):
-                add(rel, 0, f"Header keamanan {header} tidak diatur di {rel}",
-                    "Header dasar tidak ditemukan pada konfigurasi nginx.",
+                add(rel, 0, f"Security header {header} not set in {rel}",
+                    "The basic header was not found in the nginx configuration.",
                     "info")
 
     # ── .env.example / .env.sample ──────────────────────────────────
@@ -150,9 +150,9 @@ def audit(source: str) -> tuple[list[dict], dict]:
                     r"\s*=\s*(\S+)", line)
                 if m and _looks_like_real_secret(m.group(1)):
                     add(rel, i,
-                        f"Nilai tampak seperti kredensial nyata di {rel}",
-                        "Berkas contoh seharusnya kosong/placeholder — nilai "
-                        "nyata di sini berisiko ikut ter-commit.")
+                        f"A value that looks like a real credential in {rel}",
+                        "An example file should be empty/placeholders: a real "
+                        "value here risks being committed.")
 
     meta = {"ok": True, "source": str(root), "scanned": scanned,
             "findings": len(rows), "requests": 0,
@@ -162,16 +162,16 @@ def audit(source: str) -> tuple[list[dict], dict]:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--source", required=True, help="path source lokal")
+    ap.add_argument("--source", required=True, help="local source path")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
     rows, meta = audit(args.source)
     if not meta.get("ok"):
-        print(f"DITOLAK: {meta.get('error')} (fail-closed)", file=sys.stderr)
+        print(f"DENIED: {meta.get('error')} (fail-closed)", file=sys.stderr)
         return 2
     write_findings(args.out, rows, meta)
-    print(f"infra-config-audit: {len(meta['scanned'])} berkas konfigurasi, "
-          f"{len(rows)} temuan -> {args.out}")
+    print(f"infra-config-audit: {len(meta['scanned'])} configuration files, "
+          f"{len(rows)} findings -> {args.out}")
     return 0
 
 

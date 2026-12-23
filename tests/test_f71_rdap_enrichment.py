@@ -1,6 +1,6 @@
 """F71 — rdap-enrichment: drift deteksi dari snapshot RDAP.
 
-Semua uji TANPA jaringan: fetch_rdap di-mock; state pakai tmp dir
+Semua uji TANPA jaringan: fetch_rdap mocked; state pakai tmp dir
 (ditunjuk lewat monkeypatch STATE_DIR). Fokus: snapshot deterministik,
 aturan drift (registrar/NS/hold/expiry), dan L0 postur.
 """
@@ -56,14 +56,14 @@ class RdapEnrichmentTest(unittest.TestCase):
 
     def test_first_run_baseline_no_drift(self):
         # audit() memanggil jaringan — uji drift_findings langsung
-        rows = re_mod.drift_findings("contoh.id", None, self._snap(), "rdap:contoh.id")
+        rows = re_mod.drift_findings("example.id", None, self._snap(), "rdap:example.id")
         self.assertEqual(rows, [], "run pertama = baseline, bukan temuan drift")
 
     def test_registrar_change_flagged(self):
         old = self._snap()
         new = self._snap()
         new["registrar"] = "Registrar B"
-        rows = re_mod.drift_findings("contoh.id", old, new, "rdap:contoh.id")
+        rows = re_mod.drift_findings("example.id", old, new, "rdap:example.id")
         self.assertEqual(len(rows), 1)
         self.assertIn("Registrar A -> Registrar B", rows[0]["title"])
         self.assertEqual(rows[0]["verdict"], 0)  # fakta, bukan klaim kerentanan
@@ -72,33 +72,33 @@ class RdapEnrichmentTest(unittest.TestCase):
         old = self._snap()
         new = self._snap()
         new["nameservers"] = ["ns1.evil.example", "ns2.evil.example"]
-        rows = re_mod.drift_findings("contoh.id", old, new, "rdap:contoh.id")
+        rows = re_mod.drift_findings("example.id", old, new, "rdap:example.id")
         self.assertTrue(any("Nameserver" in r["title"] for r in rows))
 
     def test_hold_status_flagged(self):
         old = self._snap()
         new = self._snap()
         new["statuses"] = ["clientTransferProhibited", "serverHold"]
-        rows = re_mod.drift_findings("contoh.id", old, new, "rdap:contoh.id")
+        rows = re_mod.drift_findings("example.id", old, new, "rdap:example.id")
         self.assertTrue(any("serverHold" in r["title"] for r in rows))
         # hold yang sudah ada sebelumnya TIDAK dianggap drift baru
-        rows2 = re_mod.drift_findings("contoh.id", new, self._snap(**{
-            "statuses": ["clientTransferProhibited", "serverHold"]}), "rdap:contoh.id")
+        rows2 = re_mod.drift_findings("example.id", new, self._snap(**{
+            "statuses": ["clientTransferProhibited", "serverHold"]}), "rdap:example.id")
         self.assertFalse(any("serverHold" in r["title"] for r in rows2))
 
     def test_expiry_proximity_flagged(self):
         old = self._snap()
         new = self._snap()
         new["expiration"] = "2026-11-10T00:00:00Z"  # < 30 hari dari 2026-10-30
-        rows = re_mod.drift_findings("contoh.id", old, new, "rdap:contoh.id")
-        self.assertTrue(any("kedaluwarsa" in r["title"] for r in rows))
+        rows = re_mod.drift_findings("example.id", old, new, "rdap:example.id")
+        self.assertTrue(any("expir" in r["title"] for r in rows))
 
     def test_state_roundtrip_and_corrupt_state_is_baseline(self):
-        re_mod.save_state("contoh.id", self._snap())
-        loaded = re_mod.load_state("contoh.id")
+        re_mod.save_state("example.id", self._snap())
+        loaded = re_mod.load_state("example.id")
         self.assertEqual(loaded["registrar"], "Registrar A")
-        (re_mod.STATE_DIR / "contoh.id.json").write_text("{rusak", encoding="utf-8")
-        self.assertIsNone(re_mod.load_state("contoh.id"))
+        (re_mod.STATE_DIR / "example.id.json").write_text("{rusak", encoding="utf-8")
+        self.assertIsNone(re_mod.load_state("example.id"))
 
 
 class RegistryGateTest(unittest.TestCase):

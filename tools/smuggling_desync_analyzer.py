@@ -1,24 +1,24 @@
-"""[SAFETY: read-only, NOL jaringan] smuggling_desync_analyzer — klasifikasi
-desync HTTP request smuggling (CWE-444) dari BUKTI permintaan mentah. TIDAK
-mengirim payload apa pun.
+"""[SAFETY: read-only, ZERO network] smuggling_desync_analyzer — classifies
+HTTP request smuggling desync (CWE-444) from raw request EVIDENCE. Sends
+no payloads at all.
 
-Konsep request smuggling (CL.TE / TE.CL / TE.TE / CL.CL) — dibangun FROM
-SCRATCH, stdlib murni, offline. Hanya MENGANALISIS framing header yang
-diberikan; tidak pernah membuka koneksi.
+Request smuggling concepts (CL.TE / TE.CL / TE.TE / CL.CL) — built FROM
+SCRATCH, pure stdlib, offline. It only ANALYSES the header framing it is
+given; it never opens a connection.
 
-Ceruk vs modul lain (anti-duplikasi):
-  - `skills/smuggling_clue_checker.py` = clue pasif dari header respons (LIVE).
-    Tool ini meng-KLASIFIKASI framing dari request MENTAH dan memberi vektor
-    uji jinak; divergensi front/back pada capture berpasangan dinaikkan ke L2.
+Niche vs other modules (anti-duplication):
+  - `skills/smuggling_clue_checker.py` = passive clues from response headers (LIVE).
+    This tool CLASSIFIES framing from RAW requests and provides benign test
+    vectors; front/back divergence in paired captures is raised to L2.
 
-"Kejar sampai verdict": CL+TE / TE obfuscated / dua CL berbeda => L1 LEAD
-(CWE-444) + vektor uji jinak. Capture berpasangan dgn front_len != back_len =>
-L2 REPRODUCED. Framing tunggal yang jelas (hanya CL, well-formed) => L0.
+"Chase to a verdict": CL+TE / obfuscated TE / two different CLs => L1 LEAD
+(CWE-444) + benign test vectors. Paired captures with front_len != back_len =>
+L2 REPRODUCED. Clear single framing (CL only, well-formed) => L0.
 
-Input -> mekanisme -> output:
-  - Input : --request <file berisi request HTTP mentah> ATAU --front <raw> +
-            --back <raw> (dua tampilan untuk divergensi).
-  - Output: JSON kontrak; --out; --fail-on. Exit 0/1/2.
+Input -> mechanism -> output:
+  - Input : --request <file containing a raw HTTP request> OR --front <raw> +
+            --back <raw> (two views for divergence).
+  - Output: contract JSON; --out; --fail-on. Exit 0/1/2.
 """
 from __future__ import annotations
 
@@ -37,12 +37,12 @@ MAX_BYTES = 256 * 1024
 
 
 def _parse_headers(raw: str) -> list[tuple[str, str, str]]:
-    """-> [(name_lower, value, raw_name)] sampai baris kosong pertama."""
+    """-> [(name_lower, value, raw_name)] up to the first empty line."""
     out = []
     body_split = re.split(r"\r?\n\r?\n", raw, maxsplit=1)
     head = body_split[0]
     lines = re.split(r"\r?\n", head)
-    for line in lines[1:]:                      # lewati request-line
+    for line in lines[1:]:                      # skip the request line
         if ":" not in line:
             continue
         name, _, value = line.partition(":")
@@ -68,8 +68,8 @@ def analyze(raw: str, front: str | None = None, back: str | None = None) -> dict
         verdicts.append(("CL.CL",
                          "duplicate Content-Length with different values %s" % cls,
                          "high"))
-    # TE.TE obfuscation: duplicate TE, non-sole 'chunked', spasi/tab di nama,
-    # atau nilai ter-obfuscate
+    # TE.TE obfuscation: duplicate TE, non-sole 'chunked', spaces/tabs in the name,
+    # or obfuscated values
     if len(tes) >= 2:
         verdicts.append(("TE.TE", "duplicate Transfer-Encoding headers", "high"))
     for v, rn in tes:
@@ -79,7 +79,7 @@ def analyze(raw: str, front: str | None = None, back: str | None = None) -> dict
         if vv and vv != "chunked" and "chunked" in vv:
             verdicts.append(("TE.TE", "non-sole/obfuscated TE value %r" % v, "medium"))
 
-    # divergensi front/back (bukti kuat) -> L2
+    # front/back divergence (strong evidence) -> L2
     if front is not None and back is not None:
         fl = [v for n, v, _ in _parse_headers(front) if n == "content-length"]
         bl = [v for n, v, _ in _parse_headers(back) if n == "content-length"]
@@ -155,8 +155,8 @@ def main(argv: list[str] | None = None) -> int:
         elif args.front and args.back:
             raw = Path(args.front).read_text(encoding="utf-8", errors="replace")[:MAX_BYTES]
         else:
-            print("[smuggling-desync-analyzer] input error: --request atau "
-                  "--front+--back wajib", file=sys.stderr)
+            print("[smuggling-desync-analyzer] input error: --request or "
+                  "--front+--back is required", file=sys.stderr)
             return 2
         front = Path(args.front).read_text(encoding="utf-8", errors="replace")[:MAX_BYTES] if args.front else None
         back = Path(args.back).read_text(encoding="utf-8", errors="replace")[:MAX_BYTES] if args.back else None

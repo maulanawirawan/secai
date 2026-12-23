@@ -1,25 +1,25 @@
-# EGRESS SETUP — cara membuat pool proxy milik sendiri (F20c)
+# EGRESS SETUP — how to build your own proxy pool (F20c)
 
-> Fitur `--proxies`/`--proxy` butuh endpoint egress NYATA di mesin lain.
-> Proxy yang jalan di laptop yang sama **tidak mengubah IP exit** —
-> percuma untuk rotasi. Ini panduan membuatnya dalam 5–15 menit.
+> The `--proxies`/`--proxy` features need a REAL egress endpoint on another
+> machine. A proxy running on the same laptop **does not change the exit
+> IP** — useless for rotation. This guide builds one in 5–15 minutes.
 
-## Prinsip
+## Principles
 
-- **IP exit** ditentukan mesin tempat proxy berjalan. Mau N IP berbeda =
-  butuh N mesin (VPS/hosting murah, ±$3/bulan per IP).
-- **Identitas aplikasi** (User-Agent) ditangani `--ua browser`.
-- **Audit**: tiap skill tercatat lewat proxy mana di `data.sources`
-  (kredensial otomatis direduksi). Bukti tetap bisa dipertanggung-
-  jawabkan walau egress berputar.
+- The **exit IP** is decided by the machine the proxy runs on. N different
+  IPs = N machines (cheap VPS/hosting, ±$3/month per IP).
+- **Application identity** (User-Agent) is handled by `--ua browser`.
+- **Audit**: `data.sources` records which proxy each skill went through
+  (credentials are redacted automatically). The evidence stays accountable
+  even when the egress rotates.
 
-## Resep 1 — SSH SOCKS tunnel (paling cepat, nol install di VPS)
+## Recipe 1 — SSH SOCKS tunnel (fastest, nothing to install on the VPS)
 
-Punya akses SSH ke VPS mana pun (Panels/Vultr/DigitalOcean/VPS lokal
-ISP)? Satu perintah = satu proxy socks5:
+Have SSH access to any VPS (Vultr/DigitalOcean/a local ISP VPS)? One
+command = one socks5 proxy:
 
 ```bash
-# di mesin kamu, per VPS satu tunnel (port lokal beda-beda):
+# on your machine, one tunnel per VPS (different local ports):
 ssh -N -D 1080 user@vps1.example &
 ssh -N -D 1081 user@vps2.example &
 ```
@@ -30,20 +30,20 @@ socks5://127.0.0.1:1080
 socks5://127.0.0.1:1081
 ```
 
-Wajib: `pip install pysocks` di mesin ini (skill memasang dukungan
-socks5 otomatis; tanpa PySocks ada peringatan keras di stderr dan
-request jalan langsung — bukan diam-diam).
+Required: `pip install pysocks` on this machine (skills set up socks5
+support automatically; without PySocks there is a loud warning on stderr
+and requests go out directly — not silently).
 
-## Resep 2 — HTTP proxy di VPS (nol dependensi Python)
+## Recipe 2 — HTTP proxy on a VPS (zero Python dependencies)
 
-Di tiap VPS (Debian/Ubuntu), pilih salah satu:
+On each VPS (Debian/Ubuntu), pick one:
 
-**tinyproxy (paling ringan):**
+**tinyproxy (lightest):**
 ```bash
 apt install -y tinyproxy
 # /etc/tinyproxy/tinyproxy.conf:
 #   Port 9001
-#   Allow <IP-rumah-kamu>/32     # JANGAN terbuka publik!
+#   Allow <your-home-IP>/32     # do NOT leave it open to the public!
 systemctl restart tinyproxy
 ```
 
@@ -52,7 +52,7 @@ systemctl restart tinyproxy
 apt install -y squid
 # /etc/squid/squid.conf:
 #   http_port 9002
-#   acl myip src <IP-rumah-kamu>/32
+#   acl myip src <your-home-IP>/32
 #   http_access allow myip
 #   http_access deny all
 systemctl restart squid
@@ -64,32 +64,32 @@ http://vps1.example:9001
 http://vps2.example:9002
 ```
 
-Bila butuh autentikasi: `http://user:pass@vps:port` (kredensial otomatis
-direduksi di merged doc, tidak pernah ikut ke file hasil).
+If you need authentication: `http://user:pass@vps:port` (credentials are
+redacted automatically in the merged doc and never reach the result files).
 
-## Resep 3 — satu VPS, banyak IP (IP tambahan di NIC yang sama)
+## Recipe 3 — one VPS, many IPs (extra IPs on the same NIC)
 
-VPS dengan beberapa IP (add-on IP / failover IP) bisa menjalankan
-beberapa instance tinyproxy dengan `Bind <ip-per-instance>` — satu
-mesin, N egress. Murah untuk rotasi kecil (3–5 IP).
+A VPS with several IPs (add-on IPs / failover IPs) can run several
+tinyproxy instances with `Bind <ip-per-instance>` — one machine, N egress
+points. Cheap for a small rotation (3–5 IPs).
 
-## Anti-pattern (JANGAN)
+## Anti-patterns (do NOT)
 
-1. **Free public proxy list** — proxy gratis dikelola orang asing:
-   trafik bisa dilihat/diubah (MITM), 90% mati dalam hitungan jam, dan
-   IP-nya sering sudah masuk blocklist. Untuk scanning yang hasilnya
-   jadi laporan keamanan, ini membuka pintu manipulasi bukti.
-2. **Proxy di laptop sendiri / Docker lokal** — IP exit tetap IP rumah;
-   rotasi tidak terjadi.
-3. **Proxy terbuka tanpa allowlist/auth** — VPS-mu akan jadi proxy
-   orang lain dalam hitungan jam (abuse), IP-nya kena blocklist.
+1. **Free public proxy lists** — free proxies are run by strangers: the
+   traffic can be seen/altered (MITM), 90% die within hours, and their IPs
+   are often already on blocklists. For scans whose results become a
+   security report, this opens the door to evidence manipulation.
+2. **A proxy on your own laptop / local Docker** — the exit IP is still
+   your home IP; no rotation happens.
+3. **An open proxy without an allowlist/auth** — your VPS becomes someone
+   else's proxy within hours (abuse), and its IP gets blocklisted.
 
-## Pemakaian
+## Usage
 
 ```bash
-secai scan --mode tier0 --domain contoh.id --target https://contoh.id/ \
+secai scan --mode tier0 --domain example.com --target https://example.com/ \
     --proxies proxies.txt --ua browser
 ```
 
-Cek hasil: `data.sources[*].proxy` di findings.json menunjukkan egress
+Check the result: `data.sources[*].proxy` in findings.json shows the egress
 per skill; `data.low_profile.strategy` = "round-robin-per-skill".

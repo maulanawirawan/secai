@@ -47,7 +47,7 @@ class CloudBucketVerifyTest(unittest.TestCase):
                                                   "body": LISTING},
             "x": {"status": 404, "body": ""}}}
 
-    def test_verify_reproduced_naik_l2(self):
+    def test_verify_reproduced_rises_l2(self):
         res = self.base_result()
         res["verify"] = {"url": "https://lab-com.s3.amazonaws.com/",
                          "status": 200, "signature_match": True}
@@ -56,33 +56,33 @@ class CloudBucketVerifyTest(unittest.TestCase):
         f = one(rows, "Publicly listable")
         self.assertEqual(f["verdict"], 2)
         self.assertIn("capture-2", f["response"])
-        self.assertIn("TEREPRODUKSI", f["description"])
+        self.assertIn("REPRODUCED", f["description"])
         # make_finding me-flatten extra ke top-level (pelajaran F45)
         self.assertFalse(f["ownership_verified"],
                          "atribusi tetap caveat — tidak pernah L3")
         self.assertTrue(meta["verify"])
 
-    def test_verify_tidak_cocok_tetap_l1(self):
+    def test_verify_mismatch_stays_l1(self):
         res = self.base_result()
         res["verify"] = {"url": "https://lab-com.s3.amazonaws.com/",
                          "status": 403, "signature_match": False}
         rows, meta = cbe.audit("lab.example", res)
         f = one(rows, "Publicly listable")
         self.assertEqual(f["verdict"], 1)
-        self.assertIn("TIDAK cocok", f["description"])
+        self.assertIn("did NOT match", f["description"])
 
-    def test_tanpa_verify_backward_compat_l1(self):
+    def test_without_verify_backward_compat_l1(self):
         rows, meta = cbe.audit("lab.example", self.base_result())
         f = one(rows, "Publicly listable")
         self.assertEqual(f["verdict"], 1)
         self.assertIn("(probe)", f["request"])
 
-    def test_verify_listable_nol_request_tanpa_listable(self):
+    def test_verify_listable_zero_requests_without_listable(self):
         res = {"results": {"https://lab-com.s3.amazonaws.com/":
                            {"status": 403, "body": ""}}}
         self.assertEqual(cbe.verify_listable(res), {})
 
-    def test_meta_requests_menghitung_verify(self):
+    def test_meta_requests_count_verify(self):
         res = self.base_result()
         res["verify"] = {"url": "u", "status": 200,
                          "signature_match": True}
@@ -101,7 +101,7 @@ class SourcemapVerifyTest(unittest.TestCase):
         self.assertIsNone(smap.strict_map("<html>bukan map</html>"))
         self.assertIsNone(smap.strict_map('{"version": 3}'))  # tanpa sources
 
-    def test_map_url_dari_evidence(self):
+    def test_map_url_from_evidence(self):
         html = '//# sourceMappingURL=app.min.js.map"'
         self.assertEqual(smap.map_url_from_evidence(html),
                          "app.min.js.map")
@@ -110,7 +110,7 @@ class SourcemapVerifyTest(unittest.TestCase):
                          "/static/bundle.js.map")
         self.assertIsNone(smap.map_url_from_evidence("<html>bersih</html>"))
 
-    def test_verify_sources_content_naik_l3(self):
+    def test_verify_sources_content_rises_l3(self):
         rows, meta = smap.audit(URL, '//# sourceMappingURL=app.min.js.map"')
         self.assertEqual(rows[0]["verdict"], 1)
         body = ('{"version": 3, "sources": ["webpack:///src/a.ts",'
@@ -130,7 +130,7 @@ class SourcemapVerifyTest(unittest.TestCase):
         self.assertIn("n_sources_content", lead["response"])
         self.assertEqual(validate_finding(lead), [])
 
-    def test_verify_map_tanpa_sources_content_l2(self):
+    def test_verify_map_without_sources_content_l2(self):
         rows, meta = smap.audit(URL, '//# sourceMappingURL=app.min.js.map"')
         body = '{"version": 3, "sources": ["a.ts"], "names": []}'
         rows, meta = smap.apply_verify(
@@ -141,7 +141,7 @@ class SourcemapVerifyTest(unittest.TestCase):
         self.assertFalse(lead.get("reportable", False))
         self.assertEqual(validate_finding(lead), [])
 
-    def test_verify_gagal_tetap_l1(self):
+    def test_verify_failure_stays_l1(self):
         rows, meta = smap.audit(URL, '//# sourceMappingURL=app.min.js.map"')
         rows, meta = smap.apply_verify(
             rows, meta, URL + "/app.min.js.map",
@@ -155,7 +155,7 @@ class SourcemapVerifyTest(unittest.TestCase):
         self.assertEqual(meta2["verify"]["outcome"], "error")
         self.assertEqual(rows2[0]["verdict"], 1)
 
-    def test_verify_tanpa_lead_noop(self):
+    def test_verify_without_lead_noop(self):
         rows, meta = smap.audit(URL, "<html>bersih</html>")
         rows, meta = smap.apply_verify(rows, meta, URL + "/a.map",
                                        {"status": 200, "body": "{}"})

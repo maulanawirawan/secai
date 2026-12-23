@@ -1,6 +1,6 @@
 """Test F39 — deteksi dini memory-disclosure kelas Heartbleed
-(skills/tls_heartbleed_check.py). NOL jaringan: server TLS disimulasikan
-dengan byte-stream kaleng lewat fake socket. Yang dikunci:
+(skills/tls_heartbleed_check.py). ZERO network: server TLS disimulasikan
+dengan byte-stream kaleng lewat fake socket. Locked in:
   - overread (klaim 1 byte, jawab >1) = VULNERABLE, dan konten bocoran
     TIDAK pernah masuk bukti (zero data retention);
   - jawaban sesuai klaim = AMAN L0;

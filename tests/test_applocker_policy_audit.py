@@ -1,8 +1,8 @@
-"""Nol jaringan — test applocker_policy_audit (policy XML + CSV event).
+"""Zero network — test applocker_policy_audit (policy XML + CSV event).
 
 Fixture dibangun inline mengikuti struktur policy AppLocker (RuleCollection/
 EnforcementMode/FilePathCondition) dan export CSV event audit-mode ala
-Get-WinEvent ... Export-Csv. Tidak ada request jaringan.
+Get-WinEvent ... Export-Csv. No network requests.
 """
 from __future__ import annotations
 
@@ -56,7 +56,7 @@ class TestPolicyChecks(unittest.TestCase):
         summary = apa.audit_policy(xml, findings, notes)
         return findings, summary, notes
 
-    def test_policy_baik_bersih(self):
+    def test_good_policy_clean(self):
         """Enforced + path aman + deny LOLBin lengkap -> hanya lolbin lain."""
         xml = _policy(_collection(RULE_SAFE + RULE_DENY_MSHTA))
         findings, summary, notes = self._audit(xml)
@@ -77,7 +77,7 @@ class TestPolicyChecks(unittest.TestCase):
         self.assertEqual(entry[0]["severity"], "medium")
         self.assertIn("AuditOnly", entry[0]["subject"])
 
-    def test_exe_absen_high(self):
+    def test_exe_absent_high(self):
         xml = _policy(_collection(RULE_SAFE, ctype="Script"))
         findings, _, _ = self._audit(xml)
         checks = [f["check"] for f in findings]
@@ -91,7 +91,7 @@ class TestPolicyChecks(unittest.TestCase):
         checks = [f["check"] for f in findings]
         self.assertIn("ruleset-empty", checks)
 
-    def test_allow_user_writable_varian_path(self):
+    def test_allow_user_writable_variant_path(self):
         for path, hit in (("%APPDATA%\\*", True),
                           ("C:\\Users\\*\\Downloads\\*", True),
                           ("%LOCALAPPDATA%\\Temp\\*", True),
@@ -111,7 +111,7 @@ class TestPolicyChecks(unittest.TestCase):
         with self.assertRaises(ValueError):
             self._audit("<bukan-policy>")
 
-    def test_xml_tanpa_rulecollection_raise(self):
+    def test_xml_without_rulecollection_raise(self):
         with self.assertRaises(ValueError):
             self._audit("<GPO><Something/></GPO>")
 
@@ -147,7 +147,7 @@ class TestEventChecks(unittest.TestCase):
         self.assertEqual(summary["userwritable_files"], 1)
         self.assertEqual(summary["csv_rows_skipped"], 0)
 
-    def test_hot_dir_medium_dan_kandidat_info(self):
+    def test_hot_dir_medium_and_candidate_info(self):
         findings: list[dict] = []
         notes: list[str] = []
         with tempfile.TemporaryDirectory() as td:
@@ -172,7 +172,7 @@ class TestEventChecks(unittest.TestCase):
         self.assertTrue(any(f["check"] == "audit-userwritable-exec"
                             for f in findings))
 
-    def test_tanpa_kolom_filepath_raise(self):
+    def test_without_column_filepath_raise(self):
         findings: list[dict] = []
         notes: list[str] = []
         with tempfile.TemporaryDirectory() as td:
@@ -181,7 +181,7 @@ class TestEventChecks(unittest.TestCase):
             with self.assertRaises(ValueError):
                 apa.audit_events(p, findings, notes, 5, 2)
 
-    def test_baris_kosong_dihitung_skipped(self):
+    def test_empty_line_counted_skipped(self):
         findings: list[dict] = []
         notes: list[str] = []
         with tempfile.TemporaryDirectory() as td:
@@ -193,16 +193,16 @@ class TestEventChecks(unittest.TestCase):
 
 
 class TestCli(unittest.TestCase):
-    def test_tanpa_input_exit_2(self):
+    def test_no_input_exit_2(self):
         r = subprocess.run([sys.executable, str(TOOL)],
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, 2)
 
-    def test_policy_valid_exit_dan_json(self):
+    def test_policy_valid_exit_and_json(self):
         with tempfile.TemporaryDirectory() as td:
             xml = Path(td) / "policy.xml"
             xml.write_text(_policy(_collection(RULE_TEMP)), encoding="utf-8")
-            out = Path(td) / "hasil.json"
+            out = Path(td) / "results.json"
             r = subprocess.run([sys.executable, str(TOOL), "--policy",
                                 str(xml), "--json", str(out)],
                                capture_output=True, text=True)
@@ -212,10 +212,10 @@ class TestCli(unittest.TestCase):
             checks = [f["check"] for f in doc["findings"]]
             self.assertIn("allow-user-writable", checks)
             # CSV tidak diberikan -> notes eksplisit, bukan diam-diam
-            self.assertTrue(any("CSV event tidak diberikan" in n
+            self.assertTrue(any("event CSV not given" in n
                                 for n in doc["notes"]))
 
-    def test_fail_on_high_mengabaikan_medium(self):
+    def test_fail_on_high_ignores_medium(self):
         """Policy bersih dgn hanya lolbin-missing (medium) -> fail-on high
         exit 0."""
         with tempfile.TemporaryDirectory() as td:

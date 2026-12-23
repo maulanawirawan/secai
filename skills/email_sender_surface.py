@@ -1,43 +1,43 @@
-"""[SAFETY: 1-request] Email sender surface — kanonik keluarga email.
+"""[SAFETY: 1-request] Email sender surface: the canonical email family skill.
 
-Skill kanonik hasil konsolidasi F18 (menggantikan spf-strictness-checker,
-dkim-selector-checker, mta-sts-checker, dnssec-checker, dns-caa-checker —
-semua jadi sub-check di dalam skill ini).
+The canonical skill from the F18 consolidation (replaces spf-strictness-checker,
+dkim-selector-checker, mta-sts-checker, dnssec-checker, dns-caa-checker:
+all of them became sub-checks inside this skill).
 
-Murni DNS via DoH (dns.google JSON API): NOL trafik ke domain target
-untuk seluruh sub-check KECUALI MTA-STS yang butuh SATU GET ke
-mta-sts.<domain>/.well-known/mta-sts.txt (inilah 1-request pada safety
-class; bila tidak diinginkan, jalankan --no-mta-sts untuk kembali
-nol-request). Data publik yang dilihat internet sehari-hari.
+Pure DNS via DoH (the dns.google JSON API): ZERO traffic to the target domain
+for every sub-check EXCEPT MTA-STS, which needs ONE GET to
+mta-sts.<domain>/.well-known/mta-sts.txt (that is the 1-request in the safety
+class; if that is not wanted, run --no-mta-sts to go back to
+zero requests). Public data the internet sees every day.
 
-Yang dipetakan:
-  - SPF (includes vendor, qualifier -all/~all/none) + ketat/tidaknya
-  - DMARC (p/sp, warisan org domain RFC 7489 §6.6.3)
-  - DKIM selector vendor aktif + sinkron tidaknya dengan SPF
-  - MTA-STS (kebijakan TLS SMTP) — 1 GET
-  - DNSSEC (flag AD DoH)
-  - CAA (type 257 — CA mana yang boleh terbit)
+What is mapped:
+  - SPF (vendor includes, qualifier -all/~all/none) + whether it is strict
+  - DMARC (p/sp, org domain inheritance RFC 7489 section 6.6.3)
+  - active vendor DKIM selectors + whether they are in sync with SPF
+  - MTA-STS (SMTP TLS policy): 1 GET
+  - DNSSEC (the DoH AD flag)
+  - CAA (type 257: which CAs may issue)
 
-Temuan (verdict ladder — lihat core/findings.py):
-  DMARC p=none              -> L1 lead (spoofing tidak ditolak receiver)
-  DMARC p=quarantine/reject -> AMAN L0 (baseline teruji)
+Findings (verdict ladder: see core/findings.py):
+  DMARC p=none              -> L1 lead (receivers do not reject spoofing)
+  DMARC p=quarantine/reject -> CLEAR L0 (tested baseline)
   DMARC absent              -> L1 lead
-  SPF ~all / absent         -> L1 lead; -all -> dicatat sebagai AMAN info
-  DKIM selector vendor aktif tapi TIDAK ada di SPF include -> L1 lead
-    (kanal terverifikasi di luar inventaris SPF — inkonsistensi)
-  Vendor kanal aktif        -> L0 info (inventaris permukaan)
-  MTA-STS valid             -> AMAN L0; partial/absent -> L1 lead
-  DNSSEC AD=true            -> AMAN L0; AD=false -> SURFACE L0
+  SPF ~all / absent         -> L1 lead; -all -> recorded as CLEAR info
+  An active vendor DKIM selector that is NOT in the SPF include -> L1 lead
+    (a verified channel outside the SPF inventory: an inconsistency)
+  Active channel vendor     -> L0 info (surface inventory)
+  MTA-STS valid             -> CLEAR L0; partial/absent -> L1 lead
+  DNSSEC AD=true            -> CLEAR L0; AD=false -> SURFACE L0
   CAA absent                -> L1 lead (CWE-306)
 
-Pemakaian:
+Usage:
   python skills/email_sender_surface.py --domain example.go.id \\
       --out findings/tier0-xxx/findings.json
   python skills/email_sender_surface.py --domain example.go.id \\
-      --no-mta-sts --out findings.json   # mode nol-request penuh
+      --no-mta-sts --out findings.json   # full zero-request mode
 
-Semua output TERSIMPAN LOKAL (local-only). Tidak ada pengiriman data ke
-mana pun selain query DoH publik + opsi 1 GET MTA-STS.
+All output is STORED LOCALLY (local-only). No data is sent
+anywhere apart from public DoH queries + the optional 1 GET for MTA-STS.
 """
 from __future__ import annotations
 
@@ -55,7 +55,7 @@ from ua import user_agent  # noqa: E402  # noqa: E402
 
 DOH = "https://dns.google/resolve?name={name}&type={rtype}"
 UA = user_agent()
-MAX_RESPONSE_BYTES = 262_144  # 256 KB — cap bukti; lebih besar = fail-closed
+MAX_RESPONSE_BYTES = 262_144  # 256 KB evidence cap; anything larger = fail-closed
 TOOL = "email-sender-surface"
 
 SPF_VENDOR_MAP = [
@@ -96,11 +96,11 @@ DKIM_VENDOR_HINTS = [
 
 def doh(name: str, rtype: str = "TXT",
         timeout: float = 20.0) -> list[tuple[int, str]]:
-    """DoH resolve; balikin SEMUA answer sebagai (type, data) — caller
-    yang memfilter. CNAME (type 5) dipertahankan karena target CNAME
-    selector DKIM adalah bukti vendor (mis. dkim.mcsv.net = MailChimp).
-    Kegagalan jaringan dilaporkan apa adanya (fail-closed, bukan kosong
-    senyap): dikembalikan sebagai (0, "__doh_error__ ...")."""
+    """DoH resolve; returns EVERY answer as (type, data): the caller
+    filters. CNAME (type 5) is kept because a DKIM selector's CNAME target
+    is vendor evidence (e.g. dkim.mcsv.net = MailChimp).
+    Network failures are reported as they are (fail-closed, not a silent
+    empty result): returned as (0, "__doh_error__ ...")."""
     url = DOH.format(name=urllib.parse.quote(name), rtype=rtype)
     req = urllib.request.Request(url, headers={"User-Agent": UA})
     try:
@@ -108,7 +108,7 @@ def doh(name: str, rtype: str = "TXT",
             raw = r.read(MAX_RESPONSE_BYTES + 1)
             if len(raw) > MAX_RESPONSE_BYTES:
                 return [(0, f"__doh_error__ response over "
-                            f"{MAX_RESPONSE_BYTES}-byte cap — fail-closed")]
+                            f"{MAX_RESPONSE_BYTES}-byte cap: fail-closed")]
             doc = json.loads(raw.decode())
         return [(a.get("type", 0), a.get("data", ""))
                 for a in doc.get("Answer", [])]
@@ -118,8 +118,8 @@ def doh(name: str, rtype: str = "TXT",
 
 def doh_doc(name: str, rtype: str, extra: str = "",
             timeout: float = 20.0) -> dict | None:
-    """DoH resolve — balikin DOKUMEN penuh (butuh flag AD untuk DNSSEC)
-    atau None bila gagal (fail-closed: caller tidak boleh membuat klaim)."""
+    """DoH resolve: returns the FULL document (the AD flag is needed for DNSSEC)
+    or None on failure (fail-closed: the caller must not make a claim)."""
     url = DOH.format(name=urllib.parse.quote(name), rtype=rtype) + extra
     req = urllib.request.Request(url, headers={"User-Agent": UA})
     try:
@@ -133,8 +133,8 @@ def doh_doc(name: str, rtype: str, extra: str = "",
 
 
 def txt_records(name: str) -> list[str]:
-    """Hanya record TXT (type 16) — CNAME di node _dmarc jangan ikut jadi
-    'record' (mencegah FP 'No DMARC' pada domain ber-CNAME)."""
+    """TXT records only (type 16): a CNAME at the _dmarc node must not count
+    as a 'record' (prevents a 'No DMARC' FP on domains with a CNAME)."""
     return [d.replace('"', "")
             for t, d in doh(name, "TXT")
             if t == 16 and not d.startswith("__doh_error__")]
@@ -174,10 +174,10 @@ def classify_include(host: str) -> str:
     return "unmapped"
 
 
-# Suffix TLD ganda yang umum (registrable domain = 3 label). Bukan daftar
-# Public Suffix lengkap — cukup untuk kasus .go.id/.co.id/.ac.id dsb; domain
-# di luar daftar jatuh ke aturan dua label (aman untuk uji DNS email karena
-# query tetap fail-closed bila org domain salah).
+# Common two-level TLD suffixes (registrable domain = 3 labels). Not the full
+# Public Suffix list: enough for .go.id/.co.id/.ac.id etc.; domains outside the
+# list fall back to the two-label rule (safe for email DNS tests because the
+# query is still fail-closed if the org domain is wrong).
 MULTI_LABEL_SUFFIXES = {
     "go.id", "co.id", "or.id", "ac.id", "sch.id", "web.id", "my.id",
     "biz.id", "desa.id", "co.uk", "gov.uk", "ac.uk", "com.au", "net.au",
@@ -186,27 +186,27 @@ MULTI_LABEL_SUFFIXES = {
 
 
 def suffix_len(domain: str) -> int:
-    """Jumlah LABEL public-suffix (1 atau 2): 'go.id' = 2, 'com' = 1."""
+    """Number of public-suffix LABELS (1 or 2): 'go.id' = 2, 'com' = 1."""
     labels = domain.split(".")
     tail2 = ".".join(labels[-2:]).lower()
     return 2 if tail2 in MULTI_LABEL_SUFFIXES else 1
 
 
 def org_domain(domain: str) -> str | None:
-    """Registrable/org domain (untuk fallback DMARC RFC 7489 §6.6.3):
+    """Registrable/org domain (for the DMARC fallback, RFC 7489 section 6.6.3):
     mail.example.go.id -> example.go.id;
-    example.go.id -> None (sudah apex)."""
+    example.go.id -> None (already the apex)."""
     labels = domain.split(".")
-    reg = suffix_len(domain) + 1  # panjang registrable domain dalam label
+    reg = suffix_len(domain) + 1  # registrable domain length in labels
     if len(labels) <= reg:
         return None
     return ".".join(labels[-reg:])
 
 
 def org_dmarc_policy(domain: str) -> tuple[str | None, dict | None]:
-    """Cari record DMARC org domain (fallback DMARC RFC 7489 §6.6.3):
-    untuk subdomain, policy org domain (termasuk tag sp) tetap berlaku.
-    Balikin (domain_sumber, parsed) atau (None, None)."""
+    """Find the org domain's DMARC record (DMARC fallback, RFC 7489 section 6.6.3):
+    for a subdomain, the org domain policy (including the sp tag) still applies.
+    Returns (source_domain, parsed) or (None, None)."""
     org = org_domain(domain)
     if org is None:
         return None, None
@@ -230,29 +230,29 @@ def finding(domain: str, title: str, sev: str, desc: str, rec: str = "",
         status="confirmed", verdict=verdict, extra=extra)
 
 
-# --- Sub-check SPF ketat (dulu spf-strictness-checker) ---------------------
+# --- Strict SPF sub-check (formerly spf-strictness-checker) ---------------------
 
 def spf_strictness(domain: str, spf_rec: str | None) -> list[dict]:
     rows: list[dict] = []
     if spf_rec is None:
-        return rows  # kasus "No SPF" sudah dilaporkan pemanggil
+        return rows  # the "No SPF" case is already reported by the caller
     if spf_rec.rstrip().endswith("-all"):
         rows.append(finding(domain, f"SPF strict on {domain}: -all", "info",
-                            f"SPF hard-fail (-all): {spf_rec[:200]} — pengirim "
-                            "tak terdaftar ditolak. AMAN.",
-                            category="AMAN", verdict=0))
+                            f"SPF hard-fail (-all): {spf_rec[:200]}: unregistered "
+                            "senders are rejected. CLEAR.",
+                            category="CLEAR", verdict=0))
     elif spf_rec.rstrip().endswith("?all"):
         rows.append(finding(domain, f"SPF neutral (?all) on {domain}", "low",
-                            f"SPF berakhir ?all: {spf_rec[:200]} — hasil "
-                            "pemeriksaan dianggap netral, bukan hard-fail.",
-                            rec="Ganti ke -all atau ~all.", cwe="CWE-290"))
+                            f"SPF ends with ?all: {spf_rec[:200]}: the check "
+                            "result is treated as neutral, not a hard-fail.",
+                            rec="Change it to -all or ~all.", cwe="CWE-290"))
     return rows
 
 
-# --- Sub-check MTA-STS (dulu mta-sts-checker; 1 GET) -----------------------
+# --- MTA-STS sub-check (formerly mta-sts-checker; 1 GET) -----------------------
 
 def fetch_mta_sts(domain: str, timeout: float = 15.0) -> dict:
-    """SATU GET ke https://mta-sts.<domain>/.well-known/mta-sts.txt."""
+    """ONE GET to https://mta-sts.<domain>/.well-known/mta-sts.txt."""
     url = f"https://mta-sts.{domain}/.well-known/mta-sts.txt"
     req = urllib.request.Request(url, headers={"User-Agent": UA})
     try:
@@ -265,8 +265,8 @@ def fetch_mta_sts(domain: str, timeout: float = 15.0) -> dict:
 
 def mta_sts_posture(domain: str, fetched: dict | None = None
                     ) -> tuple[list[dict], int]:
-    """Postur MTA-STS: policy via 1 GET + fallback TXT DoH bila fetch
-    gagal. Return (rows, jumlah_get_ke_target)."""
+    """MTA-STS posture: the policy via 1 GET + a DoH TXT fallback when the fetch
+    fails. Returns (rows, number_of_gets_to_target)."""
     rows: list[dict] = []
     f = fetched if fetched is not None else fetch_mta_sts(domain)
     st, body = f.get("status"), (f.get("body") or "")
@@ -277,27 +277,27 @@ def mta_sts_posture(domain: str, fetched: dict | None = None
                                           "mode: none"))
         if has_version and has_mode:
             rows.append(finding(domain, f"MTA-STS valid on {domain}", "info",
-                                f"mta-sts.txt valid (version+mode) — kebijakan "
-                                f"TLS SMTP ditegakkan. Preview: {body[:200]}",
-                                category="AMAN", verdict=0))
+                                f"mta-sts.txt valid (version+mode): the SMTP "
+                                f"TLS policy is enforced. Preview: {body[:200]}",
+                                category="CLEAR", verdict=0))
         elif has_version or "mx:" in low:
             rows.append(finding(domain, f"MTA-STS present on {domain} (partial)",
                                 "low",
-                                f"mta-sts.txt 200 tapi tidak lengkap (lead): "
+                                f"mta-sts.txt 200 but incomplete (lead): "
                                 f"{body[:200]}",
-                                rec="Pastikan version: STSv1 + mode: "
+                                rec="Ensure version: STSv1 + mode: "
                                     "enforce/testing/none + mx:",
                                 cwe="CWE-319"))
         else:
             rows.append(finding(domain, f"MTA-STS unexpected body on {domain}",
                                 "low",
-                                f"mta-sts.txt 200 tapi body tidak sesuai "
+                                f"mta-sts.txt 200 but the body does not match "
                                 f"MTA-STS (lead): {body[:200]}",
                                 cwe="CWE-319"))
     elif st is None:
-        # zero-FP (pelajaran wildcard DNS apple.com): subdomain bisa
-        # dijawab record WILDCARD yang bukan MTA-STS — "TXT exists" hanya
-        # sah kalau recordnya cocok skema resmi (v=STSv1, RFC 8460)
+        # zero-FP (apple.com wildcard DNS lesson): a subdomain can be
+        # answered by a WILDCARD record that is not MTA-STS: "TXT exists" is only
+        # valid when the record matches the official scheme (v=STSv1, RFC 8460)
         sts_txts = [x for x in txt_records(f"_mta-sts.{domain}")
                     if x.strip('"').lower().startswith("v=stsv1")]
         raw_txts = txt_records(f"_mta-sts.{domain}")
@@ -307,10 +307,10 @@ def mta_sts_posture(domain: str, fetched: dict | None = None
                 tool=TOOL, title=f"MTA-STS not determinable on {domain} "
                                  f"(wildcard DNS)",
                 severity="info",
-                description=f"_mta-sts.{domain} menjawab TXT wildcard "
-                            f"({raw_txts[0][:60]}...) yang BUKAN skema "
-                            "MTA-STS — status MTA-STS tidak dapat dinilai "
-                            "dari DNS (tanpa klaim, fail-closed).",
+                description=f"_mta-sts.{domain} answers with a wildcard TXT "
+                            f"({raw_txts[0][:60]}...) that is NOT the "
+                            "MTA-STS scheme: the MTA-STS status cannot be judged "
+                            "from DNS (no claim, fail-closed).",
                 target_url=domain,
                 evidence_kind="dns", finding_class="posture",
                 confidence=1.0, status="unconfirmed", verdict=1,
@@ -319,56 +319,56 @@ def mta_sts_posture(domain: str, fetched: dict | None = None
             rows.append(finding(
                 domain, f"MTA-STS TXT exists but mta-sts.txt fetch failed "
                         f"on {domain}", "low",
-                f"_mta-sts TXT ada tapi mta-sts.txt tidak terambil: "
+                f"_mta-sts TXT exists but mta-sts.txt could not be fetched: "
                 f"{str(f.get('error', ''))[:200]} (lead).",
-                rec="Pastikan mta-sts.txt dapat diakses via HTTPS.",
+                rec="Make sure mta-sts.txt is reachable over HTTPS.",
                 cwe="CWE-319"))
         else:
             rows.append(finding(domain, f"No MTA-STS on {domain}", "low",
-                                "Tidak ada MTA-STS (lead): SMTP tanpa "
-                                "kebijakan TLS — downgrade STARTTLS "
-                                "mungkin.",
-                                rec="Publikasikan MTA-STS + TLSRPT.",
+                                "No MTA-STS (lead): SMTP without a "
+                                "TLS policy: a STARTTLS downgrade "
+                                "is possible.",
+                                rec="Publish MTA-STS + TLSRPT.",
                                 cwe="CWE-319"))
     else:
         rows.append(finding(domain, f"MTA-STS not found on {domain}: {st}",
                             "info",
-                            f"GET {st} — tidak ada MTA-STS (SURFACE).",
+                            f"GET {st}: no MTA-STS (SURFACE).",
                             category="SURFACE", verdict=0))
     return rows, 1
 
 
-# --- Sub-check DNSSEC (dulu dnssec-checker) --------------------------------
+# --- DNSSEC sub-check (formerly dnssec-checker) --------------------------------
 
 def dnssec_posture(domain: str) -> list[dict]:
-    """Postur DNSSEC via flag AD pada DoH (type A, do=1)."""
+    """DNSSEC posture via the AD flag on DoH (type A, do=1)."""
     doc = doh_doc(domain, "A", extra="&do=1")
     if doc is None:
         return [finding(domain, f"DNSSEC check inconclusive on {domain}",
                         "info",
-                        "DoH gagal — tidak ada klaim (fail-closed).",
+                        "DoH failed: no claim (fail-closed).",
                         category="MISC", verdict=1)]
     if doc.get("AD"):
         return [finding(domain, f"DNSSEC validated on {domain} (AD=true)",
                         "info",
-                        "DoH AD flag true — rantai DNSSEC valid (AMAN).",
-                        category="AMAN", verdict=0)]
+                        "DoH AD flag true: the DNSSEC chain is valid (CLEAR).",
+                        category="CLEAR", verdict=0)]
     return [finding(domain, f"DNSSEC not validated on {domain} (AD=false)",
                     "info",
-                    "DoH AD flag false — tidak ada validasi DNSSEC "
-                    "(SURFACE, bukan klaim kerentanan).",
+                    "DoH AD flag false: no DNSSEC validation "
+                    "(SURFACE, not a vulnerability claim).",
                     category="SURFACE", verdict=0)]
 
 
-# --- Sub-check CAA (dulu dns-caa-checker) ----------------------------------
+# --- CAA sub-check (formerly dns-caa-checker) ----------------------------------
 
 def caa_posture(domain: str) -> list[dict]:
-    """Postur CAA (type 257): CA mana yang boleh menerbitkan sertifikat."""
+    """CAA posture (type 257): which CAs may issue certificates."""
     answers = doh(domain, "257")
     if answers and str(answers[0][1]).startswith("__doh_error__"):
         return [finding(domain, f"CAA check inconclusive on {domain}",
                         "info",
-                        f"DoH gagal: {answers[0][1][:200]} — tidak ada klaim "
+                        f"DoH failed: {answers[0][1][:200]}: no claim "
                         "(fail-closed).",
                         category="MISC", verdict=1)]
     caa = [d for t, d in answers
@@ -377,13 +377,13 @@ def caa_posture(domain: str) -> list[dict]:
         txt = " ".join(caa)
         return [finding(domain, f"CAA present on {domain}: {txt[:80]}",
                         "info",
-                        f"CAA record ada: {txt[:200]} — penerbitan "
-                        "sertifikat dibatasi CA terdaftar. AMAN.",
-                        category="AMAN", verdict=0)]
+                        f"CAA record present: {txt[:200]}: certificate "
+                        "issuance is limited to the listed CAs. CLEAR.",
+                        category="CLEAR", verdict=0)]
     return [finding(domain, f"No CAA on {domain}", "low",
-                    "Tidak ada CAA — CA mana pun bisa menerbitkan "
-                    "sertifikat untuk domain ini (lead).",
-                    rec='Tambah CAA: 0 issue "letsencrypt.org"',
+                    "No CAA: any CA can issue "
+                    "certificates for this domain (lead).",
+                    rec='Add CAA: 0 issue "letsencrypt.org"',
                     cwe="CWE-306")]
 
 
@@ -391,14 +391,14 @@ def audit(domain: str, mta_sts: bool = True) -> tuple[list[dict], int]:
     rows: list[dict] = []
     target_gets = 0
 
-    # Warisan org domain (anti-FP): "No DMARC/No SPF pada subdomain" TIDAK
-    # boleh dilaporkan sebagai risiko kalau policy org domain (tag sp=,
-    # atau p= yang diwarisi subdomain) tetap menolak spoof dari subdomain
-    # ini (RFC 7489 §6.6.3). Dihitung SEKALI di awal, dipakai semua seksi.
+    # Org domain inheritance (anti-FP): "No DMARC/No SPF on a subdomain" must
+    # NOT be reported as a risk when the org domain policy (the sp= tag,
+    # or a p= inherited by the subdomain) still rejects spoofing from this
+    # subdomain (RFC 7489 section 6.6.3). Computed ONCE up front, used by every section.
     org_src, org_d = org_dmarc_policy(domain)
     org_policy = None
     if org_d:
-        org_policy = org_d.get("sp") or org_d.get("p") or "<absen>"
+        org_policy = org_d.get("sp") or org_d.get("p") or "<absent>"
 
     # --- SPF
     spf_rec = None
@@ -408,20 +408,20 @@ def audit(domain: str, mta_sts: bool = True) -> tuple[list[dict], int]:
             break
     vendors = {}
     if spf_rec is None:
-        mitigasi = ""
+        mitigation = ""
         sev_nosspf = "medium"
         if org_policy in ("quarantine", "reject"):
-            mitigasi = (f" DMARC org domain ({org_src}) p={org_policy} "
-                        "tetap menolak spoof From domain ini karena "
-                        "alignment gagal — risiko dimitigasi.")
+            mitigation = (f" DMARC org domain ({org_src}) p={org_policy} "
+                        "still rejects spoofing of this From domain because "
+                        "alignment fails: the risk is mitigated.")
             sev_nosspf = "low"
         rows.append(finding(domain, f"No SPF record on {domain}", sev_nosspf,
-                            "Domain tanpa SPF: server mana pun bisa mengirim "
-                            "email dengan From domain ini tanpa melanggar SPF "
-                            "(DMARC tetap bisa menutup bila p=reject)."
-                            + mitigasi,
-                            rec="Publikasikan SPF dengan inventaris sender "
-                                "resmi.",
+                            "A domain without SPF: any server can send "
+                            "email with this From domain without breaking SPF "
+                            "(DMARC can still close it with p=reject)."
+                            + mitigation,
+                            rec="Publish SPF with the inventory of official "
+                                "senders.",
                             cwe="CWE-290"))
     else:
         spf = parse_spf(spf_rec)
@@ -431,25 +431,25 @@ def audit(domain: str, mta_sts: bool = True) -> tuple[list[dict], int]:
             rows.append(finding(domain, f"SPF authorizes third-party sender "
                                        f"on {domain}: {vendor} ({inc})",
                                 "info",
-                                "Kanal kirim email resmi via pihak ketiga — "
-                                "setiap kanal adalah akun yang bisa mengirim "
-                                "email yang lolos alignment atas nama "
+                                "An official email sending channel via a third party: "
+                                "every channel is an account that can send "
+                                "email that passes alignment on behalf of the "
                                 "domain.",
                                 verdict=0))
         if spf["qualifier"] == "~all":
             rows.append(finding(domain, f"SPF soft-fail (~all) on {domain}",
                                 "low",
-                                "SPF berakhir ~all: pengirim tak terdaftar "
-                                "hanya soft-fail — penerima cenderung tidak "
-                                "menolak.",
-                                rec="Pertimbangkan -all setelah inventaris "
-                                    "sender lengkap dan DMARC enforcement.",
+                                "SPF ends with ~all: unregistered senders "
+                                "only soft-fail: receivers tend not to "
+                                "reject.",
+                                rec="Consider -all once the sender inventory "
+                                    "is complete and DMARC is enforced.",
                                 cwe="CWE-290"))
         elif spf["qualifier"] == "none":
             rows.append(finding(domain,
-                                f"SPF tanpa qualifier all on {domain}", "low",
-                                "SPF tidak diakhiri mechanism all — perilaku "
-                                "default netral (dianggap neutral), bukan "
+                                f"SPF without an all qualifier on {domain}", "low",
+                                "SPF does not end with an all mechanism: the "
+                                "default behaviour is neutral, not a "
                                 "hard-fail.",
                                 cwe="CWE-290"))
     rows.extend(spf_strictness(domain, spf_rec))
@@ -463,61 +463,61 @@ def audit(domain: str, mta_sts: bool = True) -> tuple[list[dict], int]:
     if dmarc_rec is None:
         if org_policy in ("quarantine", "reject"):
             tag_src = (f"sp={org_policy}" if "sp" in (org_d or {})
-                       else f"p={org_policy} (diwarisi subdomain)")
+                       else f"p={org_policy} (inherited by the subdomain)")
             rows.append(finding(domain, f"No DMARC record on {domain} "
                                         f"(covered by org domain {org_src}: "
                                         f"{tag_src})", "info",
-                                f"Subdomain {domain} tidak punya record DMARC "
-                                f"sendiri, tetapi evaluasi DMARC jatuh ke org "
-                                f"domain {org_src} yang menetapkan {tag_src} "
-                                "— spoof From domain ini TETAP ditolak "
-                                "penerima yang menghormati DMARC. Bukan "
-                                "risiko aktif.",
-                                rec="Opsional: publikasikan DMARC eksplisit "
-                                    "per subdomain bila ingin laporan rua "
-                                    "terpisah.",
-                                category="AMAN", verdict=0))
+                                f"Subdomain {domain} has no DMARC record "
+                                f"of its own, but DMARC evaluation falls to the org "
+                                f"domain {org_src}, which sets {tag_src}: "
+                                "spoofing of this From domain is STILL rejected by "
+                                "receivers that honour DMARC. Not an "
+                                "active risk.",
+                                rec="Optional: publish an explicit DMARC "
+                                    "per subdomain if you want separate rua "
+                                    "reports.",
+                                category="CLEAR", verdict=0))
         else:
             rows.append(finding(domain, f"No DMARC record on {domain}",
                                 "medium",
-                                "Domain tanpa DMARC: penerima yang menghormati "
-                                "DMARC tidak punya instruksi apa pun atas "
-                                "email yang gagal SPF/DKIM — spoofing brand "
-                                "tidak ditolak.",
-                                rec="Publikasikan DMARC mulai p=none + rua, "
-                                    "lalu naikkan bertahap ke quarantine/"
+                                "A domain without DMARC: receivers that honour "
+                                "DMARC have no instruction at all for "
+                                "email that fails SPF/DKIM: brand spoofing "
+                                "is not rejected.",
+                                rec="Publish DMARC starting at p=none + rua, "
+                                    "then raise it step by step to quarantine/"
                                     "reject.",
                                 cwe="CWE-290"))
     else:
         d = parse_dmarc(dmarc_rec)
-        policy = d.get("p", "<absen>")
+        policy = d.get("p", "<absent>")
         if policy == "none":
             rows.append(finding(domain, f"DMARC policy p=none on {domain}",
                                 "medium",
-                                f"DMARC {dmarc_rec[:80]} — policy "
-                                "monitor-only: email spoof yang gagal SPF/"
-                                "DKIM TIDAK ditolak penerima yang menghormati "
-                                "DMARC. Spoofing brand bebas dijalankan.",
-                                rec="Roadmap enforcement: p=quarantine lalu "
-                                    "p=reject setelah inventaris sender + "
+                                f"DMARC {dmarc_rec[:80]}: a monitor-only "
+                                "policy: spoofed email that fails SPF/"
+                                "DKIM is NOT rejected by receivers that honour "
+                                "DMARC. Brand spoofing runs freely.",
+                                rec="Enforcement roadmap: p=quarantine, then "
+                                    "p=reject after the sender inventory + "
                                     "monitoring rua.",
                                 cwe="CWE-290"))
         elif policy in ("quarantine", "reject"):
             rows.append(finding(domain, f"DMARC enforcement active on "
                                         f"{domain}: p={policy}", "info",
-                                f"DMARC {dmarc_rec[:80]} — spoof gagal "
-                                "alignment ditolak/dikarantina penerima yang "
-                                "menghormati DMARC.",
-                                category="AMAN", verdict=0))
+                                f"DMARC {dmarc_rec[:80]}: spoofing that fails "
+                                "alignment is rejected/quarantined by receivers that "
+                                "honour DMARC.",
+                                category="CLEAR", verdict=0))
         if "sp" not in d:
-            rows.append(finding(domain, f"DMARC tanpa tag sp (subdomain ikut "
+            rows.append(finding(domain, f"DMARC without an sp tag (subdomains follow "
                                         f"p={policy}) on {domain}", "info",
-                                "Subdomain mewarisi policy apex — inventaris "
-                                "sender subdomain perlu cakup sama.",
+                                "Subdomains inherit the apex policy: the subdomain "
+                                "sender inventory needs the same coverage.",
                                 verdict=0))
 
-    # --- DKIM selector vendor umum (bukti sender aktif)
-    # record selector bisa TXT langsung ATAU CNAME ke host vendor
+    # --- Common vendor DKIM selectors (evidence of an active sender)
+    # a selector record can be a TXT directly OR a CNAME to a vendor host
     dkim_active = []
     for sel in DKIM_SELECTORS:
         answers = doh(f"{sel}._domainkey.{domain}", "TXT")
@@ -526,8 +526,8 @@ def audit(domain: str, mta_sts: bool = True) -> tuple[list[dict], int]:
             continue
         cname = [d for t, d in answers if t == 5]
         txts = [d for t, d in answers if t == 16]
-        # Fp6: kunci DKIM yang REVOKED (p= kosong) bukan sender aktif —
-        # hanya p= dengan materi kunci non-trivial yang dihitung
+        # Fp6: a REVOKED DKIM key (empty p=) is not an active sender:
+        # only a p= with non-trivial key material counts
         valid_txt = [d for d in txts if re.search(r"p=[A-Za-z0-9+/]{8,}", d, re.I)]
         if not cname and not valid_txt:
             continue
@@ -539,8 +539,8 @@ def audit(domain: str, mta_sts: bool = True) -> tuple[list[dict], int]:
     for sel, vendor, sample in dkim_active:
         rows.append(finding(domain, f"Active DKIM sender on {domain}: {vendor} "
                                     f"({sel}._domainkey)", "info",
-                            f"Selector DKIM terpasang ({sample}...) — vendor "
-                            "ini sedang/tersedia untuk mengirim atas nama "
+                            f"DKIM selector installed ({sample}...): this vendor "
+                            "is/can be sending on behalf of the "
                             "domain.",
                             verdict=0))
         in_spf = any(vendor.lower() in v.lower() for v in vendors)
@@ -548,13 +548,13 @@ def audit(domain: str, mta_sts: bool = True) -> tuple[list[dict], int]:
             rows.append(finding(domain, f"DKIM-verified sender NOT in SPF on "
                                         f"{domain}: {vendor} "
                                         f"({sel}._domainkey)", "low",
-                                "Vendor terverifikasi DKIM di domain ini "
-                                "tetapi tidak terdaftar di SPF — inventaris "
-                                "sender tidak sinkron; kanal bisa lolos DMARC "
-                                "via DKIM alignment di luar daftar resmi.",
-                                rec="Sinkronkan inventaris sender (SPF "
-                                    "include atau hapus verifikasi yang tak "
-                                    "dipakai).",
+                                "A vendor is DKIM-verified on this domain "
+                                "but not listed in SPF: the sender inventory "
+                                "is out of sync; the channel can pass DMARC "
+                                "via DKIM alignment outside the official list.",
+                                rec="Sync the sender inventory (an SPF "
+                                    "include, or remove unused "
+                                    "verifications).",
                                 cwe="CWE-290"))
 
     # --- Sub-check MTA-STS (1 GET per domain — safety class 1-request)
@@ -563,7 +563,7 @@ def audit(domain: str, mta_sts: bool = True) -> tuple[list[dict], int]:
         rows.extend(sts_rows)
         target_gets += gets
 
-    # --- Sub-check DNSSEC + CAA (DoH murni, 0 trafik ke target)
+    # --- DNSSEC + CAA sub-checks (pure DoH, 0 traffic to the target)
     rows.extend(dnssec_posture(domain))
     rows.extend(caa_posture(domain))
 
@@ -573,10 +573,10 @@ def audit(domain: str, mta_sts: bool = True) -> tuple[list[dict], int]:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--domain", action="append", required=True,
-                    help="domain yang diaudit; boleh diulang")
+                    help="domain to audit; repeatable")
     ap.add_argument("--out", default="findings.json")
     ap.add_argument("--no-mta-sts", action="store_true",
-                    help="lewati sub-check MTA-STS (nol request ke target)")
+                    help="skip the MTA-STS sub-check (zero requests to the target)")
     args = ap.parse_args()
     rows: list[dict] = []
     total_gets = 0
@@ -587,9 +587,9 @@ def main() -> int:
     write_findings(args.out, rows, {"domains": args.domain, "method": "DoH",
                                     "requests": total_gets,
                                     "safety_class": "1-request"})
-    aman = sum(1 for r in rows if r.get("category") == "AMAN")
-    mode = "nol-request" if args.no_mta_sts else f"{total_gets} GET MTA-STS"
-    print(f"{TOOL}: {len(rows)} temuan ({aman} AMAN, {mode}) -> {args.out}")
+    clear = sum(1 for r in rows if r.get("category") in ("CLEAR", "AMAN"))
+    mode = "zero-request" if args.no_mta_sts else f"{total_gets} GET MTA-STS"
+    print(f"{TOOL}: {len(rows)} findings ({clear} CLEAR, {mode}) -> {args.out}")
     return 0
 
 

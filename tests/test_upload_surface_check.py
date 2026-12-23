@@ -1,4 +1,4 @@
-"""Test upload_surface_check — NOL jaringan, GET di-mock.
+"""Test upload_surface_check — ZERO network, GET mocked.
 
 Kontrak: form multipart + input file -> inventori verdict 0; input
 tanpa accept -> catatan klien-side; tanpa form -> clean; network fail
@@ -39,13 +39,13 @@ class UploadSurfaceCheckTest(unittest.TestCase):
         self.assertEqual(meta["forms"], 2)
         self.assertEqual(meta["file_inputs"], 2)
         self.assertTrue(all(r["verdict"] == 0 for r in rows))
-        found = [r for r in rows if "Permukaan upload" in r["title"]]
+        found = [r for r in rows if "File upload surface" in r["title"]]
         self.assertEqual(len(found), 1)
         self.assertIn("/upload", found[0]["description"])
 
     def test_no_accept_filter_note(self):
         rows, meta = us.audit("https://t.example", [res(200, UPLOAD_PAGE)])
-        note = [r for r in rows if "tanpa filter accept" in r["title"]]
+        note = [r for r in rows if "without an accept filter" in r["title"]]
         self.assertEqual(len(note), 1)
         self.assertTrue(meta["file_inputs"] > len([1]))  # 2 input, 1 accept
 
@@ -62,7 +62,7 @@ class UploadSurfaceCheckTest(unittest.TestCase):
     def test_network_fail_fail_closed(self):
         rows, meta = us.audit("https://t.example",
                               [res(None, "", error="Err")])
-        self.assertTrue(any("tanpa klaim AMAN" in r["title"] for r in rows))
+        self.assertTrue(any("no CLEAR claim" in r["title"] for r in rows))
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""test_ssrf_metadata_map — nol jaringan. aws+plain-get->L1(+unreachable L0),
+"""test_ssrf_metadata_map — zero network. aws+plain-get->L1(+unreachable L0),
 gcp+plain-get->gated L0 (butuh header), gcp+header-control->L1, provider tak
 dikenal->fail-closed, validasi, CLI, determinisme.
 """

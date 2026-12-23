@@ -1,30 +1,30 @@
-"""[SAFETY: read-only LAN] lan-watch — inventaris perangkat jaringan
-LOKAL milik sendiri (kafe/rumah) — bukan alat serang.
+"""[SAFETY: read-only LAN] lan-watch — inventory of devices on your own LOCAL
+network (café/home) — not an attack tool.
 
-Fungsi:
-  1. --scan : ping-sweep subnet lokal (bounded 254 host, timeout pendek)
-     + baca tabel ARP Windows + vendor dari OUI MAC + hostname NetBIOS
-     (nbtstat, opsional) -> inventaris + deteksi perangkat BARU vs
-     baseline (drift, pola nightrun).
-  2. --watch N : ulangi scan tiap N menit (log join/leave).
-  3. --block-guide <ip|mac> : panduan PEMILIK jaringan untuk memblokir
-     perangkat secara PERMANEN via router (URL persis + setting persis
-     + kriteria lulus/gagal) — bukan ARP-cut.
+Functions:
+  1. --scan : ping-sweep of the local subnet (bounded to 254 hosts, short timeout)
+     + read the Windows ARP table + vendor from the MAC OUI + NetBIOS hostname
+     (nbtstat, optional) -> inventory + detection of NEW devices vs
+     the baseline (drift, the nightrun pattern).
+  2. --watch N : repeat the scan every N minutes (join/leave log).
+  3. --block-guide <ip|mac> : a guide for the network OWNER to block a
+     device PERMANENTLY via the router (exact URL + exact setting
+     + pass/fail criteria) — not an ARP cut.
 
-Batas jujur (fail-closed):
-  - tool ini TIDAK memblokir apa pun dan TIDAK melakukan ARP-spoofing;
-    pemutusan permanen = fitur router (MAC filter / guest SSID / QoS)
-    — lebih andal, permanen, dan tidak merusak stabilitas LAN sendiri;
-  - pemindaian hanya ke subnet antarmuka lokal milik sendiri (254 host,
-    ICMP ping satu paket) — sah sebagai admin jaringan SENDIRI;
-  - perangkat TIDAK menjawab ping tetap bisa terlihat via ARP table
-    (cache gateway); yang tidak terlihat sama sekali = tidak diklaim;
-  - bandwidth per-perangkat TIDAK diukur (butuh sniffing promiscuous/
-    statistik router) — keputusan blokir dari kebaruan/identitas
-    perangkat, bukan tebakan lalu lintas.
+Honest limits (fail-closed):
+  - this tool does NOT block anything and does NOT do ARP spoofing;
+    permanent disconnection = a router feature (MAC filter / guest SSID / QoS)
+    — more reliable, permanent, and does not damage your own LAN's stability;
+  - scanning only targets the subnet of your own local interface (254 hosts,
+    one ICMP ping packet) — legitimate as the admin of your OWN network;
+  - devices that do NOT answer ping can still be seen via the ARP table
+    (gateway cache); anything not seen at all = not claimed;
+  - per-device bandwidth is NOT measured (needs promiscuous sniffing/
+    router statistics) — block decisions come from device novelty/identity,
+    not traffic guesses.
 
-Windows-first (arp/nbtstat/ping builtin). Subnet lain = ganti --cidr
-(milik sendiri — pemindaian jaringan ORANG LAIN bukan fungsi ini).
+Windows-first (built-in arp/nbtstat/ping). Other subnets = change --cidr
+(your own — scanning OTHER PEOPLE's networks is not this tool's function).
 """
 from __future__ import annotations
 
@@ -42,9 +42,9 @@ ROOT = Path(__file__).resolve().parents[1]
 STATE_DIR = ROOT / "findings" / "lan-watch"
 STATE_FILE = STATE_DIR / "devices.json"
 
-# OUI prefix umum (8 bit vendor pertama, lowercase tanpa '-') — subset
-# kurasi perangkat yang sering muncul di jaringan konsumen Indonesia.
-# Lookup lengkap: --oui-file <csv IEEE> (di-cache lokal setelah unduh).
+# common OUI prefixes (the first vendor bytes, lowercase without '-') — a curated
+# subset of devices that often appear on consumer networks in Indonesia.
+# Full lookup: --oui-file <IEEE csv> (cached locally after download).
 OUI_COMMON = {
     "00:45:e2": "CyberTAN", "98:3f:a4": "Router/gateway",
     "14:7f:ce": "Apple", "a4:83:e7": "Apple", "f0:18:98": "Apple",
@@ -65,17 +65,17 @@ OUI_COMMON = {
     "d2:29:28": "Randomized", "d6:c7:04": "Randomized",
     "f6:a9:32": "Randomized", "f6:dd:92": "Randomized",
 }
-# byte pertama dengan bit LSB-1 (unicast multicast bit) + lokal bit = MAC
-# acak perangkat modern (iOS/Android privacy) — sinyal "bukan infrastruktur"
+# a first byte with the LSB-1 bit (unicast multicast bit) + the local bit = the random
+# MAC of modern devices (iOS/Android privacy) — a "not infrastructure" signal
 
 
 def local_ip() -> str | None:
-    """IP antarmuka lokal (tanpa traffic ke internet — UDP connect ke
-    gateway-range dummy TIDAK dipakai; pakai route tabel via socket
-    trick standar: connect UDP 8.8.8.8 TIDAK mengirim paket)."""
+    """The local interface IP (no traffic to the internet — a UDP connect to a
+    dummy gateway range is NOT used; uses the route table via the standard
+    socket trick: connecting UDP to 8.8.8.8 does NOT send packets)."""
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
-        s.connect(("8.8.8.8", 80))  # tidak terkirim (UDP tanpa data)
+        s.connect(("8.8.8.8", 80))  # not sent (UDP without data)
         return s.getsockname()[0]
     except OSError:
         return None
@@ -91,8 +91,8 @@ def subnet_of(ip: str, cidr: int = 24) -> str | None:
 
 
 def ping_sweep(subnet: str, timeout_s: int = 1, workers: int = 32) -> set[str]:
-    """ICMP ping satu paket ke .1-.254 (bounded 254). Windows ping:
-    -n 1 -w <ms>. Return daftar IP yang menjawab."""
+    """One ICMP ping packet to .1-.254 (bounded to 254). Windows ping:
+    -n 1 -w <ms>. Returns the list of IPs that answer."""
     ips = [f"{subnet}.{i}" for i in range(1, 255)]
     alive: set[str] = set()
     from concurrent.futures import ThreadPoolExecutor
@@ -117,7 +117,7 @@ def ping_sweep(subnet: str, timeout_s: int = 1, workers: int = 32) -> set[str]:
 
 
 def parse_arp(text: str) -> dict[str, str]:
-    """Parse output `arp -a` (Windows) — murni, testable."""
+    """Parse `arp -a` (Windows) output — pure, testable."""
     out: dict[str, str] = {}
     for line in text.splitlines():
         m = re.match(r"\s*(\d+\.\d+\.\d+\.\d+)\s+"
@@ -136,7 +136,7 @@ def parse_arp(text: str) -> dict[str, str]:
 
 
 def arp_table() -> dict[str, str]:
-    """Tabel ARP Windows: MAC per IP (hanya entri LAN yang valid)."""
+    """Windows ARP table: MAC per IP (valid LAN entries only)."""
     try:
         r = subprocess.run(["arp", "-a"], capture_output=True, text=True,
                            timeout=15)
@@ -147,7 +147,7 @@ def arp_table() -> dict[str, str]:
 
 def netbios_name(ip: str, timeout_s: int = 4) -> str | None:
     """Hostname NetBIOS via nbtstat (Windows builtin) — bounded 1 call
-    per IP (dipanggil HANYA utk perangkat baru/berubah)."""
+    per IP (called ONLY for new/changed devices)."""
     try:
         r = subprocess.run(["nbtstat", "-A", ip], capture_output=True,
                            text=True, timeout=timeout_s + 3)
@@ -163,11 +163,11 @@ def oui_vendor(mac: str) -> str | None:
     prefix = ":".join(mac.lower().split(":")[:3])
     if prefix in OUI_COMMON:
         return OUI_COMMON[prefix]
-    # MAC acak perangkat modern: bit "locally administered" = 0x02 di
-    # octet PERTAMA (IEEE) — privacy iOS/Android/Windows
+    # random MAC of modern devices: the "locally administered" bit = 0x02 in
+    # the FIRST octet (IEEE) — iOS/Android/Windows privacy
     first = int(mac.split(":")[0], 16)
     if first & 0x02:
-        return "Perangkat (MAC acak — privacy)"
+        return "Device (random MAC — privacy)"
     return None
 
 
@@ -190,15 +190,15 @@ def scan_once(cidr: str | None, with_names: bool) -> dict:
     ip = local_ip()
     subnet = cidr or (subnet_of(ip) if ip else None)
     if not subnet:
-        return {"ok": False, "error": "subnet lokal tidak ketemu — "
-                "sambungkan Wi-Fi dulu atau pakai --cidr"}
+        return {"ok": False, "error": "local subnet not found — "
+                "connect to Wi-Fi first or use --cidr"}
     alive = ping_sweep(subnet)
     arps = arp_table()
     macs: dict[str, str] = {}
     for ip2, mac in arps.items():
         if ip2.startswith(subnet + ".") and (alive or True):
             macs[ip2] = mac
-    # IP hidup via ping tapi belum di ARP (jarang) = tanpa MAC
+    # IPs alive via ping but not yet in ARP (rare) = no MAC
     for ip2 in alive:
         macs.setdefault(ip2, None)
     devices = []
@@ -216,7 +216,7 @@ def scan_once(cidr: str | None, with_names: bool) -> dict:
 
 
 def diff_state(scan: dict, state: dict) -> dict:
-    """Drift: perangkat baru (MAC/IP belum pernah terlihat) vs hilang."""
+    """Drift: new devices (MAC/IP never seen before) vs gone ones."""
     now = scan.get("scan_epoch")
     known = state.get("devices", {})
     seen_now = {}
@@ -239,8 +239,8 @@ def diff_state(scan: dict, state: dict) -> dict:
 
 
 def finding_rows(scan: dict, diff: dict) -> list[dict]:
-    """Kontrak findings: perangkat baru = lead L1 (fakta, verifikasi
-    manual — bukan klaim penyerang); inventaris penuh = L0."""
+    """Findings contract: new devices = L1 leads (a fact, verify
+    manually — not an attacker claim); the full inventory = L0."""
     sys.path.insert(0, str(ROOT / "core"))
     from findings import make_finding  # noqa: E402
     rows = []
@@ -248,17 +248,17 @@ def finding_rows(scan: dict, diff: dict) -> list[dict]:
         d = diff["known"][k]
         rows.append(make_finding(
             tool="lan-watch",
-            title=f"Perangkat baru di LAN {scan['subnet']}: "
-                  f"{d['hostname'] or d['vendor'] or 'tanpa nama'} "
+            title=f"New device on LAN {scan['subnet']}: "
+                  f"{d['hostname'] or d['vendor'] or 'unnamed'} "
                   f"({d['ip']})",
             severity="low",
-            description=f"Perangkat baru terlihat (MAC {d.get('mac') or '?'}"
-                        f", vendor {d.get('vendor') or '?'}) — verifikasi "
-                        "manual: milikmu/tamu sah? Bila asing, blokir "
-                        "permanen via router (lihat --block-guide). "
-                        "Lead = fakta kebaruan, BUKAN klaim penyerang.",
-            recommendation="Kenali perangkat; bila asing -> MAC filter "
-                           "di router + pisahkan tamu ke guest SSID.",
+            description=f"New device seen (MAC {d.get('mac') or '?'}"
+                        f", vendor {d.get('vendor') or '?'}) — verify "
+                        "manually: yours/a legitimate guest? If unknown, block it "
+                        "permanently via the router (see --block-guide). "
+                        "Lead = a novelty fact, NOT an attacker claim.",
+            recommendation="Identify the device; if unknown -> MAC filter "
+                           "on the router + move guests to a guest SSID.",
             cwe=None, target_url=f"lan://{scan['subnet']}/{d['ip']}",
             request=f"ping-sweep {scan['subnet']}.0/24",
             response=f"{d['ip']} mac={d.get('mac')} "
@@ -272,7 +272,7 @@ def finding_rows(scan: dict, diff: dict) -> list[dict]:
 
 
 def block_guide(target: str, scan: dict | None) -> str:
-    """Panduan blokir PERMANEN via router (pemilik jaringan)."""
+    """A guide to blocking PERMANENTLY via the router (network owner)."""
     ip = target if re.match(r"\d+\.\d+\.\d+\.\d+", target) else None
     mac = None
     if scan:
@@ -281,31 +281,31 @@ def block_guide(target: str, scan: dict | None) -> str:
                 ip, mac = d["ip"], d.get("mac") or mac
     gw = subnet_of(ip) + ".1" if ip else "192.168.1.1"
     lines = [
-        "BLOKIR PERMANEN via router (bukan ARP-cut — alasan di docstring):",
-        f"  Target: {ip or target}  MAC: {mac or '(jalankan --scan dulu)'}",
+        "PERMANENT BLOCK via the router (not an ARP cut — reasons in the docstring):",
+        f"  Target: {ip or target}  MAC: {mac or '(run --scan first)'}",
         "",
-        "  Langkah (umum, semua router ISP/konsumen punya fitur ini):",
-        f"  1. Buka panel router: http://{gw}/ (login admin — di stiker "
-        "router / dari ISP).",
-        "  2. Cari menu (nama berbeda tiap merk):",
+        "  Steps (general, every ISP/consumer router has this feature):",
+        f"  1. Open the router panel: http://{gw}/ (admin login — on the router "
+        "sticker / from the ISP).",
+        "  2. Find the menu (names differ per brand):",
         "     - TP-Link: Wireless / Advanced -> Wireless MAC Filtering",
-        "     - ZTE/Indihome: Network -> WLAN -> MAC Filter (atau "
+        "     - ZTE/Indihome: Network -> WLAN -> MAC Filter (or "
         "Access Control)",
         "     - Huawei: WLAN -> Advanced Configuration -> MAC Filter",
         "     - Xiaomi: Wi-Fi settings -> Device management",
-        "  3. Mode filter = DENY/Blacklist, lalu tambahkan MAC target:",
-        f"     {mac or '<MAC dari --scan>'}",
-        "  4. (Lebih baik utk kafe) Aktifkan GUEST SSID terpisah dgn:",
-        "     - client isolation ON (tamu tak bisa lihat tamu lain),",
-        "     - bandwidth limit per klien (mis. 5-10 Mbps),",
-        "     - password gampang diganti tanpa ganggu perangkatmu.",
+        "  3. Filter mode = DENY/Blacklist, then add the target MAC:",
+        f"     {mac or '<MAC from --scan>'}",
+        "  4. (Better for cafés) Enable a separate GUEST SSID with:",
+        "     - client isolation ON (guests cannot see other guests),",
+        "     - a per-client bandwidth limit (e.g. 5-10 Mbps),",
+        "     - a password that is easy to change without disturbing your devices.",
         "",
-        "  Kriteria lulus: jalankan --scan lagi 2-3 menit setelah apply "
-        "-> perangkat target TIDAK muncul lagi (atau muncul tapi tak "
-        "bisa internet). Kriteria gagal: masih muncul -> MAC yang "
-        "diblokir salah (perangkat modern bisa pakai MAC acak per "
-        "SSID — blokir berdasarkan MAC yang tercatat di router, bukan "
-        "dari scan ini saja).",
+        "  Pass criteria: run --scan again 2-3 minutes after applying "
+        "-> the target device does NOT appear again (or appears but cannot "
+        "reach the internet). Fail criteria: still appears -> the blocked "
+        "MAC is wrong (modern devices can use a random MAC per "
+        "SSID — block based on the MAC recorded in the router, not "
+        "only from this scan).",
     ]
     return "\n".join(lines)
 
@@ -313,23 +313,23 @@ def block_guide(target: str, scan: dict | None) -> str:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--scan", action="store_true",
-                    help="scan sekali + update state + laporan")
-    ap.add_argument("--watch", type=int, default=0, metavar="MENIT",
-                    help="ulangi scan tiap N menit (ctrl+C untuk stop)")
+                    help="scan once + update state + report")
+    ap.add_argument("--watch", type=int, default=0, metavar="MINUTES",
+                    help="repeat the scan every N minutes (ctrl+C to stop)")
     ap.add_argument("--cidr", default=None,
-                    help="subnet eksplisit (default: subnet lokal), "
-                         "mis. 192.168.1")
+                    help="explicit subnet (default: the local subnet), "
+                         "e.g. 192.168.1")
     ap.add_argument("--no-names", action="store_true",
-                    help="lewati lookup hostname NetBIOS")
+                    help="skip the NetBIOS hostname lookup")
     ap.add_argument("--block-guide", default=None, metavar="IP|MAC",
-                    help="cetak panduan blokir permanen via router")
+                    help="print the permanent router block guide")
     ap.add_argument("--out", default=None,
-                    help="tulis findings JSON (kontrak secai)")
+                    help="write the findings JSON (secai contract)")
     args = ap.parse_args()
 
     if args.block_guide:
-        # resolve MAC: dari state scan terakhir dulu (NOL request),
-        # scan langsung hanya bila --scan juga diminta
+        # resolve the MAC: from the last scan state first (ZERO requests),
+        # scan directly only when --scan is also requested
         scan = None
         tgt = args.block_guide
         for d in load_state().get("devices", {}).values():
@@ -341,7 +341,7 @@ def main() -> int:
         print(block_guide(args.block_guide, scan))
         return 0
     if not args.scan and not args.watch:
-        ap.error("--scan atau --watch wajib (atau --block-guide)")
+        ap.error("--scan or --watch is required (or --block-guide)")
 
     state = load_state()
     interval = max(1, args.watch or 1)
@@ -362,12 +362,12 @@ def main() -> int:
         ts = datetime.fromtimestamp(scan["scan_epoch"]) \
                       .strftime("%H:%M:%S")
         print(f"[{ts}] {scan['subnet']}.0/24: "
-              f"{len(scan['devices'])} perangkat | "
-              f"BARU: {len(diff['new_keys'])} | "
-              f"hilang: {len(diff['gone_keys'])}")
+              f"{len(scan['devices'])} devices | "
+              f"NEW: {len(diff['new_keys'])} | "
+              f"gone: {len(diff['gone_keys'])}")
         for k in diff["new_keys"]:
             d = diff["known"][k]
-            print(f"    + BARU {d['ip']} {d.get('mac') or '?'} "
+            print(f"    + NEW {d['ip']} {d.get('mac') or '?'} "
                   f"{d.get('vendor') or '?'} "
                   f"{('[' + d['hostname'] + ']') if d.get('hostname') else ''}")
         rows = finding_rows(scan, diff)

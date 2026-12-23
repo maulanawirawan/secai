@@ -1,41 +1,41 @@
-r"""[AUDIT: read-only] gcp_orgpolicy_audit — audit OFFLINE cakupan
-Organization Policy GCP dari ekspor JSON gcloud: constraint keamanan
-esensial yang hilang, dry-run, lemah (enforced=false / allValues=ALLOW /
-restoreDefault), dan pengecualian listPolicy.
+r"""[AUDIT: read-only] gcp_orgpolicy_audit — OFFLINE audit of GCP Organization
+Policy coverage from a gcloud JSON export: missing essential security
+constraints, dry-run, weak (enforced=false / allValues=ALLOW /
+restoreDefault), and listPolicy exceptions.
 
-Ranah: org/folder/project POLICY guardrail — berbeda dari firewall
-rules VPC (gcp_fw_audit, #0630) dan IAM escalation (iam_escalation_scan,
-B13); tidak diduplikasi.
+Scope: org/folder/project POLICY guardrails — different from VPC firewall
+rules (gcp_fw_audit, #0630) and IAM escalation (iam_escalation_scan,
+B13); not duplicated.
 
-Input -> mekanisme -> output:
-  - Input : JSON daftar policy (array). Field: constraint,
+Input -> mechanism -> output:
+  - Input : a JSON list of policies (array). Fields: constraint,
             booleanPolicy.enforced, listPolicy.allValues/
             allowedValues/deniedValues, restoreDefault, dryRunSpec
-            (policy dry-run muncul sbg entry terpisah).
-  - Mekanisme: peta constraint -> status (enforced-valid / dry-run /
-            weak / restore-default / hilang), lalu dibandingkan dgn
-            baseline ekspektasi (boolean-enforced, list-deny, present).
+            (dry-run policies appear as separate entries).
+  - Mechanism: map constraint -> status (enforced-valid / dry-run /
+            weak / restore-default / missing), then compare with the
+            expected baseline (boolean-enforced, list-deny, present).
   - Output: JSON {schema, stats, findings, notes}; finding =
             {check, severity, constraint, message}.
 
-Cek (zero-FP: hanya bentuk eksplisit di ekspor):
-  constraint-missing        (high): constraint baseline tidak ada di
-                            ekspor (pendek daftar eksplisit — belum
-                            diset di scope org).
+Checks (zero-FP: explicit forms in the export only):
+  constraint-missing        (high): a baseline constraint is not in the
+                            export (a short explicit list — not yet
+                            set in the org scope).
   constraint-weak           (high): booleanPolicy.enforced=false,
-                            ATAU list-deny dgn allValues != DENY,
-                            ATAU restoreDefault (direset ke default
+                            OR list-deny with allValues != DENY,
+                            OR restoreDefault (reset to the Google
                             Google).
-  constraint-dry-run        (medium): hanya dryRunSpec yang ada
-                            (dampak dimonitor, BELUM enforce).
-  constraint-exceptions     (medium): listPolicy dgn allowedValues/
-                            deniedValues eksplisit (pengecualian sah
-                            seperti bastion — minta review + catat
-                            owner, bukan blokir).
-  entry-unparsed            (high): elemen bukan objek / tanpa spec
-                            dikenal (fail-closed).
+  constraint-dry-run        (medium): only a dryRunSpec exists
+                            (impact monitored, NOT yet enforced).
+  constraint-exceptions     (medium): listPolicy with explicit allowedValues/
+                            deniedValues (legitimate exceptions
+                            such as bastions — ask for review + record the
+                            owner, not a block).
+  entry-unparsed            (high): elements that are not objects / without a
+                            known spec (fail-closed).
 
-Baseline (dari tabel sumber; --skip-constraint utk anti-FP):
+Baseline (from the source table; --skip-constraint for anti-FP):
   compute.vmExternalIpAccess            (list-deny)
   gcp.resourceLocations                 (present)
   iam.disableServiceAccountKeyCreation  (boolean)
@@ -46,20 +46,20 @@ Baseline (dari tabel sumber; --skip-constraint utk anti-FP):
   sql.restrictPublicIp                  (boolean)
 
 Fail-closed:
-  - file tidak ada / JSON tidak valid / bukan array -> exit 2.
-  - daftar KOSONG -> exit 2 (bukan audit; salah scope/flag --format —
-    org tanpa policy sama sekali dinyatakan via temuan
-    constraint-missing dari ekspor yang benar, bukan dari ekspor
-    kosong yang tidak bisa dibedakan).
-  - constraint di luar baseline dihitung stats.extra_constraints
-    (inventaris, bukan temuan).
+  - missing file / invalid JSON / not an array -> exit 2.
+  - an EMPTY list -> exit 2 (not an audit; wrong scope/--format flag —
+    an org without any policies is stated via
+    constraint-missing findings from a correct export, not from an
+    empty export that cannot be told apart).
+  - constraints outside the baseline are counted in stats.extra_constraints
+    (inventory, not findings).
 
-Catatan: ekspor per-scope (org/folder/project) tidak menyertakan
-efek pewarisan lintas-scope — bandingkan ekspor org vs folder vs
-project secara manual bila hierarki dipakai (cf. METHODS).
-Exit: 0 bersih; 1 ada temuan >= --fail-on (default high); 2 error input.
+Note: per-scope exports (org/folder/project) do not include
+cross-scope inheritance effects — compare org vs folder vs
+project exports manually when a hierarchy is used (cf. METHODS).
+Exit: 0 clean; 1 findings >= --fail-on (default high); 2 input error.
 
-Pemakaian:
+Usage:
   python tools/gcp_orgpolicy_audit.py --policies orgpolicy.json --out audit.json
   python tools/gcp_orgpolicy_audit.py --policies orgpolicy.json \
       --skip-constraint constraints/sql.restrictPublicIp --fail-on medium
@@ -76,7 +76,7 @@ MAX_FILE_BYTES = 16 * 1024 * 1024
 
 SEV_ORDER = {"info": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
 
-# baseline sumber: constraint -> ekspektasi
+# source baseline: constraint -> expectation
 BASELINE: "dict[str, str]" = {
     "constraints/compute.vmExternalIpAccess": "list-deny",
     "constraints/gcp.resourceLocations": "present",
@@ -90,7 +90,7 @@ BASELINE: "dict[str, str]" = {
 
 
 def _classify_spec(policy: dict) -> "str | None":
-    """Kembalikan 'valid' / 'weak' / 'exceptions' / 'restore' / None."""
+    """Return 'valid' / 'weak' / 'exceptions' / 'restore' / None."""
     bp = policy.get("booleanPolicy")
     if isinstance(bp, dict):
         return "valid" if bp.get("enforced") is True else "weak"
@@ -107,7 +107,7 @@ def _classify_spec(policy: dict) -> "str | None":
         if isinstance(lp.get("deniedValues"), list) \
                 and lp["deniedValues"]:
             return "exceptions"
-        return "weak"  # listPolicy tanpa isi apa pun = tidak mengikat
+        return "weak"  # a listPolicy with no content at all = not binding
     if "restoreDefault" in policy:
         return "restore"
     return None
@@ -124,7 +124,7 @@ def audit_policies(policies: "list[dict]") -> "tuple[list[dict], dict]":
         "unparsed": 0,
     }
 
-    # rank status terbaik per constraint: valid > exceptions > weak/restore
+    # best status rank per constraint: valid > exceptions > weak/restore
     RANK = {"valid": 3, "exceptions": 2, "weak": 1, "restore": 1}
     status_map: "dict[str, str]" = {}
     dryrun_constraints: "set[str]" = set()
@@ -135,8 +135,8 @@ def audit_policies(policies: "list[dict]") -> "tuple[list[dict], dict]":
             findings.append({
                 "check": "entry-unparsed", "severity": "high",
                 "constraint": "",
-                "message": "elemen ekspor bukan objek policy — tidak "
-                           "dievaluasi (fail-closed).",
+                "message": "the export element is not a policy object — not "
+                           "evaluated (fail-closed).",
             })
             continue
         stats["entries_total"] += 1
@@ -153,9 +153,9 @@ def audit_policies(policies: "list[dict]") -> "tuple[list[dict], dict]":
             findings.append({
                 "check": "entry-unparsed", "severity": "high",
                 "constraint": constraint,
-                "message": "policy tanpa booleanPolicy/listPolicy/"
-                           "restoreDefault/dryRunSpec yang dikenal — "
-                           "tidak dievaluasi (fail-closed).",
+                "message": "policy without a known booleanPolicy/listPolicy/"
+                           "restoreDefault/dryRunSpec — "
+                           "not evaluated (fail-closed).",
             })
             continue
         if not constraint:
@@ -163,8 +163,8 @@ def audit_policies(policies: "list[dict]") -> "tuple[list[dict], dict]":
             findings.append({
                 "check": "entry-unparsed", "severity": "high",
                 "constraint": "",
-                "message": "objek policy tanpa field constraint — tidak "
-                           "bisa dipetakan (fail-closed).",
+                "message": "policy object without a constraint field — cannot "
+                           "be mapped (fail-closed).",
             })
             continue
         cur = status_map.get(constraint)
@@ -186,71 +186,71 @@ def audit_policies(policies: "list[dict]") -> "tuple[list[dict], dict]":
             findings.append({
                 "check": "constraint-dry-run", "severity": "medium",
                 "constraint": constraint,
-                "message": "hanya dryRunSpec yang ada — dampak dimonitor "
-                           "belum di-enforce; selesaikan dry-run lalu "
-                           "set policy efektif.",
+                "message": "only a dryRunSpec exists — the impact is monitored "
+                           "but not enforced; finish the dry run and then "
+                           "set an effective policy.",
             })
             continue
         if status is None:
             findings.append({
                 "check": "constraint-missing", "severity": "high",
                 "constraint": constraint,
-                "message": f"constraint baseline ({expectation}) tidak ada "
-                           "di ekspor — belum diset di scope ini; "
-                           "guardrail default Google berlaku.",
+                "message": f"baseline constraint ({expectation}) is not in "
+                           "the export — not yet set in this scope; "
+                           "Google's default guardrail applies.",
             })
             continue
         if status == "weak":
             findings.append({
                 "check": "constraint-weak", "severity": "high",
                 "constraint": constraint,
-                "message": "policy ada tapi tidak mengikat "
+                "message": "the policy exists but is not binding "
                            "(enforced=false / allValues=ALLOW / listPolicy "
-                           "kosong) — sama efeknya dgn tidak diset.",
+                           "empty) — the same effect as not being set.",
             })
         elif status == "restore":
             findings.append({
                 "check": "constraint-weak", "severity": "high",
                 "constraint": constraint,
-                "message": "restoreDefault — constraint di-reset ke "
-                           "perilaku default Google (tidak mengikat).",
+                "message": "restoreDefault — the constraint is reset to "
+                           "Google's default behaviour (not binding).",
             })
         elif status == "exceptions" and expectation == "list-deny":
             findings.append({
                 "check": "constraint-exceptions", "severity": "medium",
                 "constraint": constraint,
-                "message": "listPolicy dgn daftar nilai eksplisit — "
-                           "pengecualian (mis. bastion) sah bila "
-                           "direview: pastikan owner + alasan "
-                           "terdokumentasi.",
+                "message": "listPolicy with an explicit value list — "
+                           "exceptions (e.g. bastions) are legitimate when "
+                           "reviewed: make sure the owner + reason are "
+                           "documented.",
             })
-        # exceptions dgn expectation 'present' (resourceLocations):
-        # keberadaan list-policy cukup = bukan temuan
+        # exceptions with the 'present' expectation (resourceLocations):
+        # the existence of a list policy is enough = not a finding
     return findings, stats
 
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Audit cakupan Organization Policy GCP dari ekspor "
-                    "JSON gcloud — offline, nol jaringan.")
+        description="GCP Organization Policy coverage audit from a gcloud JSON "
+                    "export — offline, zero network.")
     ap.add_argument("--policies", required=True,
-                    help="JSON ekspor: gcloud org-policies list "
+                    help="JSON export: gcloud org-policies list "
                          "--organization=ORG_ID --format=json")
     ap.add_argument("--skip-constraint", action="append", default=[],
                     metavar="CONSTRAINT",
-                    help="abaikan constraint ini (bisa diulang); dicatat")
+                    help="ignore this constraint (repeatable); recorded")
     ap.add_argument("--fail-on", default="high",
                     choices=["low", "medium", "high", "critical"],
-                    help="severity minimum yang memicu exit 1 (default high)")
+                    help="minimum severity that triggers exit 1 (default high)")
     ap.add_argument("--out", default=None)
     args = ap.parse_args(argv)
 
     path = Path(args.policies)
     try:
         if not path.is_file():
-            raise ValueError(f"file tidak ada: {path}")
+            raise ValueError(f"file not found: {path}")
         if path.stat().st_size > MAX_FILE_BYTES:
-            raise ValueError("file terlalu besar")
+            raise ValueError("file too large")
         doc = json.loads(path.read_text(encoding="utf-8"))
     except ValueError as exc:
         print(json.dumps({"schema": SCHEMA, "error": str(exc)}),
@@ -260,14 +260,14 @@ def main(argv: "list[str] | None" = None) -> int:
     if not isinstance(doc, list):
         print(json.dumps({
             "schema": SCHEMA,
-            "error": "ekspor harus array policy JSON (pakai --format=json)",
+            "error": "the export must be a JSON array of policies (use --format=json)",
         }), file=sys.stderr)
         return 2
     if not doc:
         print(json.dumps({
             "schema": SCHEMA,
-            "error": "daftar policy kosong — bukan audit; cek scope "
-                     "(org/folder/project) dan --format ekspor",
+            "error": "empty policy list — not an audit; check the scope "
+                     "(org/folder/project) and the export --format",
         }), file=sys.stderr)
         return 2
 
@@ -287,20 +287,20 @@ def main(argv: "list[str] | None" = None) -> int:
     hit = [f for f in findings
            if SEV_ORDER.get(f["severity"], 0) >= threshold]
     notes = [
-        "audit cakupan per-scope: ekspor org-policies list tidak "
-        "menyertakan efek pewarisan lintas org/folder/project — "
-        "bandingkan ekspor tiap scope bila hierarki dipakai.",
-        "constraint di luar baseline dihitung di stats.extra_constraints "
-        "(inventaris), bukan temuan.",
-        "dry-run policy (Policy Intelligence) adalah langkah rollout yang "
-        "sah — temuan dry-run = reminder menyelesaikan enforcement.",
+        "per-scope coverage audit: the org-policies list export does not "
+        "include inheritance effects across org/folder/project — "
+        "compare each scope's export when a hierarchy is used.",
+        "constraints outside the baseline are counted in stats.extra_constraints "
+        "(inventory), not findings.",
+        "dry-run policies (Policy Intelligence) are a legitimate rollout "
+        "step — dry-run findings = a reminder to finish enforcement.",
     ]
     if stats.get("unparsed"):
-        notes.append("ada elemen tak ter-parse — hasil TIDAK dianggap "
-                     "bersih (fail-closed).")
+        notes.append("some elements could not be parsed — the result is NOT treated as "
+                     "clean (fail-closed).")
     if stats.get("skipped_constraints"):
-        notes.append(f"{stats['skipped_constraints']} temuan disaring via "
-                     "--skip-constraint — saringan dicatat, tidak dipendam.")
+        notes.append(f"{stats['skipped_constraints']} findings filtered via "
+                     "--skip-constraint — the filter is recorded, not hidden.")
 
     report = {
         "schema": SCHEMA,

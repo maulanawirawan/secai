@@ -1,14 +1,14 @@
-"""[SAFETY: bounded-requests] vcenter-posture — deteksi appliance
-VMware vCenter/vSphere dari target URL (POSTURE; latar: vCenter berulang
-jadi target eksploitasi appliance-enterprise — jalur web UI/SDK yang
-terpapar adalah permukaan nomor satu). Read-only, maks 3 GET ke /ui,
+"""[SAFETY: bounded-requests] vcenter-posture: detects a VMware
+vCenter/vSphere appliance from the target URL (POSTURE; background: vCenter
+keeps being an enterprise-appliance exploitation target, and an exposed web
+UI/SDK path is the number one surface). Read-only, max 3 GETs to /ui,
 /sdk, /.
 
-Signature ketat (zero-FP): token eksplisit "vmware"/"vcenter"/"vsphere"
-di body/header. Versi eksplisit (token bersebelahan angka x.y.z)
-dicatat sebagai fakta utk cve-matcher; TANPA versi eksplisit = TIDAK
-ada klaim rentan (fail-closed, tidak ada fabrikasi rentang).
-401/403 di /sdk = layanan ada namun terlindungi (posture, bukan lead).
+Strict signature (zero-FP): an explicit "vmware"/"vcenter"/"vsphere" token
+in the body/header. An explicit version (token next to an x.y.z number)
+is recorded as a fact for cve-matcher; WITHOUT an explicit version there
+is NO vulnerable claim (fail-closed, no fabricated ranges).
+401/403 on /sdk = the service exists but is protected (posture, not a lead).
 """
 from __future__ import annotations
 
@@ -48,7 +48,7 @@ def _fetch(base: str, path: str) -> dict:
 
 
 def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
-    """Murni: hasil probe -> (rows, meta) kontrak."""
+    """Pure: probe results -> (rows, meta) contract."""
     base = url.rstrip("/")
     probes: list[dict] = []
     for r in results:
@@ -65,19 +65,19 @@ def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
     rows: list[dict] = []
     if detected:
         paths = ", ".join(str(p["path"]) for p in detected)
-        ver_s = (f" versi eksplisit: {', '.join(versions)}"
+        ver_s = (f" explicit version: {', '.join(versions)}"
                  if versions else
-                 " versi TIDAK terdeteksi eksplisit (verifikasi manual)")
+                 " version NOT explicitly detected (verify manually)")
         rows.append(make_finding(
             tool="vcenter-posture",
-            title="Appliance VMware vCenter/vSphere terdeteksi di %s (%s)"
+            title="VMware vCenter/vSphere appliance detected on %s (%s)"
                   % (base, paths),
             severity="medium",
-            description="Token eksplisit vmware/vcenter/vsphere di "
-                        "respons %s.%s L1 lead — cek paparan /ui & /sdk "
-                        "dari internet + versi vs advisory." % (paths, ver_s),
-            recommendation="Isolasi vCenter dari internet, patch sesuai "
-                           "advisory terbaru, audit SSO/admin akun.",
+            description="Explicit vmware/vcenter/vsphere token in the "
+                        "%s response.%s L1 lead: check /ui & /sdk exposure "
+                        "from the internet + the version against advisories." % (paths, ver_s),
+            recommendation="Isolate vCenter from the internet, patch per the "
+                           "latest advisory, audit SSO/admin accounts.",
             target_url=base, evidence_kind="request-response",
             finding_class="posture", confidence=1.0, status="confirmed",
             verdict=1,
@@ -86,26 +86,26 @@ def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
     elif not responded:
         rows.append(make_finding(
             tool="vcenter-posture",
-            title="Gagal jaringan pada %s — tanpa klaim AMAN" % base,
+            title="Network failure on %s: no CLEAR claim" % base,
             severity="info",
-            description="Semua GET gagal jaringan (fail-closed).",
+            description="Every GET failed at the network level (fail-closed).",
             target_url=base, evidence_kind="request-response",
             finding_class="posture", confidence=1.0, status="confirmed",
             verdict=0,
-            extra={"category": "AMAN", "safety_class": "bounded-requests",
+            extra={"category": "CLEAR", "safety_class": "bounded-requests",
                    "network_error": True,
                    "error": (results[0].get("error") if results else "") or ""}))
     else:
         rows.append(make_finding(
             tool="vcenter-posture",
-            title="Tidak ada marker VMware/vCenter di %s" % base,
+            title="No VMware/vCenter marker on %s" % base,
             severity="info",
-            description="Probe /ui, /sdk, / tanpa token eksplisit "
-                        "(AMAN/inventaris — signature ketat).",
+            description="Probes /ui, /sdk, / carry no explicit token "
+                        "(CLEAR/inventory, strict signature).",
             target_url=base, evidence_kind="request-response",
             finding_class="posture", confidence=1.0, status="confirmed",
             verdict=0,
-            extra={"category": "AMAN", "safety_class": "bounded-requests"}))
+            extra={"category": "CLEAR", "safety_class": "bounded-requests"}))
 
     meta = {"url": base, "requests": len(results),
             "detected": bool(detected), "versions": versions}

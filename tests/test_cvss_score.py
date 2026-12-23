@@ -1,8 +1,8 @@
-"""Nol jaringan — test cvss_score (kalkulator CVSS v3.1 fail-closed).
+"""Zero network — tests for cvss_score (fail-closed CVSS v3.1 calculator).
 
-Skor acuan = contoh vektor pada spesifikasi CVSS v3.1 (FIRST) yang
-nilai akhirnya sudah terverifikasi publik (mis. 9.8 utk vektor lengkap
-AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H).
+Reference scores = example vectors from the CVSS v3.1 specification
+(FIRST) whose final values are publicly verified (e.g. 9.8 for the full
+vector AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H).
 """
 from __future__ import annotations
 
@@ -19,30 +19,30 @@ import cvss_score as cs  # noqa: E402
 
 
 class TestParse(unittest.TestCase):
-    """Nol jaringan — parser vektor fail-closed."""
+    """Zero network — fail-closed vector parser."""
 
-    def test_valid_dengan_prefix(self):
+    def test_valid_with_prefix(self):
         m = cs.parse_vector("CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H")
         self.assertEqual(m["AV"], "N")
         self.assertEqual(m["S"], "U")
 
-    def test_valid_tanpa_prefix(self):
+    def test_valid_without_prefix(self):
         m = cs.parse_vector("AV:N/AC:L/PR:L/UI:R/S:C/C:L/I:L/A:N")
         self.assertEqual(len(m), 8)
 
-    def test_metric_hilang_ditolak(self):
+    def test_missing_metric_rejected(self):
         with self.assertRaises(ValueError):
-            cs.parse_vector("AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H")  # A hilang
+            cs.parse_vector("AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H")  # A missing
 
-    def test_metric_tak_kenal_ditolak(self):
+    def test_unknown_metric_rejected(self):
         with self.assertRaises(ValueError):
             cs.parse_vector("AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H/ZZ:Q")
 
-    def test_duplikat_ditolak(self):
+    def test_duplicate_rejected(self):
         with self.assertRaises(ValueError):
             cs.parse_vector("AV:N/AV:L/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H")
 
-    def test_nilai_invalid_ditolak(self):
+    def test_invalid_value_rejected(self):
         with self.assertRaises(ValueError):
             cs.parse_vector("AV:X/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H")
         with self.assertRaises(ValueError):
@@ -50,7 +50,7 @@ class TestParse(unittest.TestCase):
 
 
 class TestScore(unittest.TestCase):
-    """Nol jaringan — skor acuan spesifikasi v3.1."""
+    """Zero network — reference scores from the v3.1 specification."""
 
     def test_98_critical(self):
         r = cs.score_vector(cs.parse_vector(
@@ -59,11 +59,11 @@ class TestScore(unittest.TestCase):
         self.assertEqual(r["severity"], "CRITICAL")
         self.assertFalse(r["scope_changed"])
 
-    def test_scope_changed_contoh(self):
-        # vektor scope-changed klasik (kerentanan VM host -> guest dsb.)
+    def test_scope_changed_example(self):
+        # classic scope-changed vector (VM host -> guest flaw, etc.)
         r = cs.score_vector(cs.parse_vector(
             "AV:N/AC:L/PR:L/UI:N/S:C/C:H/I:H/A:H"))
-        # spesifikasi: skor scope-changed dibatasi <= 10 dan di-kali 1.08
+        # spec: a scope-changed score is capped at <= 10 and scaled by 1.08
         self.assertTrue(8.0 < r["base_score"] <= 10.0)
         self.assertEqual(r["severity"], "CRITICAL")
 
@@ -85,8 +85,8 @@ class TestScore(unittest.TestCase):
         self.assertTrue(3.9 < r["base_score"] <= 6.9)
         self.assertEqual(r["severity"], "MEDIUM")
 
-    def test_urutan_output_normatif(self):
-        # vektor output selalu urutan spec (AV..A) walau input acak
+    def test_output_order_is_normative(self):
+        # the output vector always follows spec order (AV..A), any input order
         r = cs.score_vector(cs.parse_vector(
             "C:H/A:H/I:H/S:U/UI:N/PR:N/AC:L/AV:N"))
         self.assertEqual(r["vector"],
@@ -94,7 +94,7 @@ class TestScore(unittest.TestCase):
 
 
 class TestCli(unittest.TestCase):
-    """Nol jaringan — CLI."""
+    """Zero network — CLI."""
 
     def test_valid_exit0(self):
         out = Path(tempfile.mkdtemp()) / "cvss.json"

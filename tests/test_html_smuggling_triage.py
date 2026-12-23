@@ -1,6 +1,6 @@
-"""Test html_smuggling_triage — NOL jaringan, dokumen di-mock.
+"""Test html_smuggling_triage — ZERO network, dokumen mocked.
 
-Kontrak yang dikunci:
+Contracts locked in:
   - pola smuggling lengkap (msSaveOrOpenBlob/createObjectURL/event-arm/
     js-anchor-download/hidden-iframe/embedded-base64) terskor high;
   - zero-FP: halaman normal (link unduh biasa, script eksternal) -> 0

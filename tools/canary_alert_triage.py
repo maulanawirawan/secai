@@ -1,27 +1,27 @@
-"""[SAFETY: read-only] canary_alert_triage — triase OFFLINE alert
-Canarytoken (thinkst) dari file .eml alert atau JSON webhook, menjadi
-temuan terstruktur untuk ditindaklanjuti (siapa, di mana, kapan, via
-apa).
+"""[SAFETY: read-only] canary_alert_triage — OFFLINE triage of Canarytoken
+(thinkst) alerts from alert .eml files or webhook JSON, turned into
+structured findings to act on (who, where, when, via
+what).
 
-Format input yang dikenali:
-  - .eml alert canarytoken (multipart/plain; URL alert asli dipertahankan
-    sebagai bukti, isi HTML tidak di-parsing sebagai HTML)
+Recognised input formats:
+  - canarytoken .eml alert (multipart/plain; the original alert URL is kept
+    as evidence, HTML content is not parsed as HTML)
   - JSON webhook canarytoken ({"token_type"|"memo", "src_ip", "time", ...})
-  - beberapa file sekaligus (--alert diulang)
+  - several files at once (--alert repeated)
 
-Mekanisme (semua lead berbasis bukti):
-  - canary-triggered : file alert valid ter-dekode -> high (canary = umpan
-                       yang TIDAK boleh tersentuh; setiap trigger = sinyal)
-  - source-info      : IP sumber + user-agent + lokasi teks yang bisa
-                       diangkat dari alert, dilampirkan sbg evidence
-  - memo-context     : memo/token_type dipakai sbg konteks umpan
-  - unparseable      : file tak dikenali dilaporkan (tidak dibuang)
+Mechanisms (all evidence-based leads):
+  - canary-triggered : valid decoded alert file -> high (a canary is bait
+                       that must NOT be touched; every trigger = a signal)
+  - source-info      : source IP + user-agent + text location that can be
+                       lifted from the alert, attached as evidence
+  - memo-context     : memo/token_type used as bait context
+  - unparseable      : unrecognised files are reported (not discarded)
 
-Fail-closed: tidak ada alert valid -> exit 2. Temuan = LEAD investigasi.
+Fail-closed: no valid alert -> exit 2. Findings = investigation LEAD.
 
-Pemakaian:
+Usage:
   python tools/canary_alert_triage.py --alert a.eml --alert b.json --out t.json
-Exit: 0 sukses; 2 input error.
+Exit: 0 success; 2 input error.
 """
 from __future__ import annotations
 
@@ -122,9 +122,9 @@ def analyze(alerts: list[dict], unparseable: list[str]) -> list[dict]:
         ctx = a.get("memo") or a.get("token_type") or "canarytoken"
         findings.append({
             "type": "canary-triggered", "severity": sev,
-            "detail": (f"canary umpan tersentuh ({ctx[:60]}) via "
-                       f"{a['container']} — sumber: "
-                       f"{a.get('src_ip') or '(tidak terekstrak)'}"),
+            "detail": (f"bait canary touched ({ctx[:60]}) via "
+                       f"{a['container']} — source: "
+                       f"{a.get('src_ip') or '(not extracted)'}"),
             "evidence": {
                 "token_type": a.get("token_type"),
                 "memo": a.get("memo"),
@@ -138,7 +138,7 @@ def analyze(alerts: list[dict], unparseable: list[str]) -> list[dict]:
         if a.get("src_ip"):
             findings.append({
                 "type": "source-info", "severity": "info",
-                "detail": (f"sumber trigger: {a['src_ip']}"
+                "detail": (f"trigger source: {a['src_ip']}"
                            + (f" UA: {a['user_agent'][:60]}"
                               if a.get("user_agent") else "")),
                 "evidence": {"src_ip": a["src_ip"],
@@ -148,8 +148,8 @@ def analyze(alerts: list[dict], unparseable: list[str]) -> list[dict]:
     if unparseable:
         findings.append({
             "type": "unparseable", "severity": "info",
-            "detail": f"{len(unparseable)} file tidak terkenali sebagai "
-                      f"alert canarytoken (dilampirkan utk audit)",
+            "detail": f"{len(unparseable)} files not recognised as "
+                      f"canarytoken alerts (attached for audit)",
             "evidence": {"files": unparseable[:10]},
         })
     return findings
@@ -160,7 +160,7 @@ def triage_files(paths: list[Path]) -> dict:
     unparseable: list[str] = []
     for p in paths:
         if not p.is_file():
-            raise ValueError(f"file tidak ada: {p}")
+            raise ValueError(f"file not found: {p}")
         a = None
         if p.suffix.lower() == ".json" or p.read_bytes()[:1] in (b"{", b"["):
             a = _parse_json_webhook(p)
@@ -172,7 +172,7 @@ def triage_files(paths: list[Path]) -> dict:
             a["file"] = str(p)
             alerts.append(a)
     if not alerts:
-        raise ValueError("tidak ada alert canarytoken valid ditemukan")
+        raise ValueError("no valid canarytoken alert found")
     findings = analyze(alerts, unparseable)
     return {
         "schema": SCHEMA,
@@ -181,8 +181,8 @@ def triage_files(paths: list[Path]) -> dict:
         "unparseable_files": unparseable[:_UNP_MAX],
         "finding_count": len(findings),
         "findings": findings,
-        "note": "canary adalah umpan — setiap trigger diperlakukan sinyal "
-                "investigasi prioritas, bukan keputusan otomatis",
+        "note": "a canary is bait — every trigger is treated as a priority "
+                "investigation signal, not an automatic decision",
         "read_only": True,
     }
 
@@ -192,11 +192,11 @@ _UNP_MAX = 10
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Triase alert canarytoken (.eml/JSON) "
-                    "(read-only, NOL jaringan)")
+        description="Canarytoken alert triage (.eml/JSON) "
+                    "(read-only, ZERO network)")
     ap.add_argument("--alert", action="append", required=True,
-                    help="file alert .eml atau JSON (diulang)")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help=".eml or JSON alert file (repeatable)")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     try:

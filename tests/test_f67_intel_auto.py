@@ -1,6 +1,6 @@
 """Test F67 — mesin auto-update intel + audit dependensi.
 
-NOL jaringan (fetch/urlopen di-mock). Yang dikunci:
+ZERO network (fetch/urlopen mocked). Locked in:
   - parser NVD cpeMatch: range start/end + exact; wildcard murni dilewati;
   - sync_nvd_ranges: bootstrap vs delta, merge, manifest, TTL skip;
   - verify_counts nvd-ranges: mismatch -> exit 2;
@@ -235,13 +235,13 @@ class DependencyMatchTest(unittest.TestCase):
         self.assertEqual(lod["fixed"], "4.17.21")
         self.assertTrue(all(validate_finding(r) == [] for r in rows))
 
-    def test_no_match_single_aman_row(self):
+    def test_no_match_single_clear_row(self):
         rows, meta = dc.check_deps(
             [{"ecosystem": "npm", "name": "clean", "version": "1.0.0"}],
             {})
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["verdict"], 0)
-        self.assertEqual(rows[0]["category"], "AMAN")
+        self.assertEqual(rows[0]["category"], "CLEAR")
 
 
 class OsvTest(unittest.TestCase):

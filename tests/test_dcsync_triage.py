@@ -1,12 +1,12 @@
 """test_dcsync_triage — triase log Windows Security XML utk DCSync
-(#0541), nol jaringan.
+(#0541), zero network.
 
 Fixture = ekspor Windows Security XML sintetis (4662) sesuai spesifikasi
 spesifikasi internal: GUID replikasi DS-Replication-Get-Changes[-All] +
 AccessMask 0x100 dari akun non-DC, saringan akun mesin, allowlist
 principal replikasi sah, korelasi IP DC. Ranah 4768/4769 (Kerberos)
 sengaja TIDAK disentuh (kerberos_log_triage B14) — diuji sebagai
-pembagian ranah.
+domain split.
 """
 from __future__ import annotations
 
@@ -151,14 +151,14 @@ def test_4662_without_guid_not_dark_not_flagged(tmp_path):
     rc, out, err = _run("--log", str(p), "--json")
     assert rc == 0
     assert out["findings"] == []
-    assert not any("4662 tidak ada" in n for n in out["notes"])
+    assert not any("EID 4662 is missing" in n for n in out["notes"])
 
 
 def test_absent_4662_coverage_note(tmp_path):
     p = _file(tmp_path, _ev(4768, TargetUserName="u"))
     rc, out, err = _run("--log", str(p), "--json")
     assert rc == 0
-    assert any("4662 tidak ada" in n for n in out["notes"])
+    assert any("EID 4662 is missing" in n for n in out["notes"])
 
 
 def test_zero_events_fails_closed(tmp_path):
@@ -174,7 +174,7 @@ def test_kerberos_events_delegated_to_other_tool(tmp_path):
               _ev(4769, TargetUserName="u", ServiceName="cifs"))
     rc, out, err = _run("--log", str(p), "--json")
     assert rc == 0 and out["findings"] == []
-    assert any("4662 tidak ada" in n for n in out["notes"])
+    assert any("EID 4662 is missing" in n for n in out["notes"])
 
 
 # ------------------------------------------------------- modes

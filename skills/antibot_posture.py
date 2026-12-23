@@ -1,33 +1,33 @@
-"""[SAFETY: bounded-requests] antibot-posture — posisi pertahanan anti-bot
-situs (dilihat seperti bot melihat): sinyal tantangan edge, header
-rate-limit, determinisme respons, dan (opt-in) N-trial throttling.
-Bahan audit situs SENDIRI; pada target pihak ketiga hanya sah bila ada
-otorisasi.
+"""[SAFETY: bounded-requests] antibot-posture: a site's anti-bot defence
+posture (seen the way a bot sees it): edge challenge signals, rate-limit
+headers, response determinism, and (opt-in) N-trial throttling.
+Material for auditing YOUR OWN site; on third-party targets it is only valid
+with authorisation.
 
-Default maks 3 GET (halaman utama 2x identik + /login 1x GET tanpa
-kredensial). Flag opsional --ntrial N (3..10) menambah N GET berurutan
-ke path utama = pengukuran throttling terukur (pola F59):
-  - 429 / retry-after teramati pada trial ke-k = pertahanan TERBUKTI
-    berjalan (baris AMAN, verdict 0);
-  - semua trial sukses tanpa sinyal throttling = "tidak ada throttling
-    pada N request" TEREPRODUKSI — baris naik L2 (reproduced, semua
-    kode respons + timing tersimpan di bukti), menggantikan lead L1
-    absensi-header;
-  - trial gagal jaringan / path non-2xx3xx = inkonklusif — kembali ke
-    lead L1 absensi-header (fail-closed).
-Yang diukur (faktual, zero-FP — semua sinyal diambil dari respons nyata):
-  1. Vendor anti-bot/WAF di edge: marker header/cookie/script yang jelas
+Default max 3 GETs (the main page 2x identical + /login 1x GET without
+credentials). The optional --ntrial N flag (3..10) adds N sequential GETs
+to the main path = measured throttling (pattern F59):
+  - 429 / retry-after observed at trial k = the defence is PROVEN to
+    work (a CLEAR row, verdict 0);
+  - every trial succeeds with no throttling signal = "no throttling
+    across N requests" REPRODUCED: the row rises to L2 (reproduced, every
+    response code + timing kept in the evidence), replacing the L1
+    header-absence lead;
+  - a trial failing at the network level / a non-2xx3xx path = inconclusive:
+    back to the L1 header-absence lead (fail-closed).
+What is measured (factual, zero-FP: every signal comes from real responses):
+  1. Anti-bot/WAF vendor at the edge: clear header/cookie/script markers
      (cf-mitigated, __cf_bm, datadome, _abck/ak_bm, Incap_ses, x-kpsdk,
-     recaptcha/turnstile/hcaptcha SDK di HTML).
-  2. Header rate-limit standar: ratelimit-* / x-ratelimit-* / retry-after.
-  3. Determinisme: 2 GET identik — body persis sama DAN set nama cookie
-     sama = respons dapat diprediksi untuk replay (lead, bukan klaim
-     kerentanan).
-  4. N-trial (opt-in): lihat di atas; timing dicatat SEBAGAI BUKTI saja
-     (tanpa keputusan dari timing — disiplin anti-FP sqli-time).
-Verdict default lead maksimum L1; dgn --ntrial jalur unthrottled bisa L2
-(reproduced). Vendor terdeteksi = baris AMAN/inventaris. Kegagalan
-jaringan = unconfirmed (tanpa klaim).
+     the recaptcha/turnstile/hcaptcha SDK in the HTML).
+  2. Standard rate-limit headers: ratelimit-* / x-ratelimit-* / retry-after.
+  3. Determinism: 2 identical GETs: exactly the same body AND the same set of
+     cookie names = a predictable response for replay (a lead, not a
+     vulnerability claim).
+  4. N-trial (opt-in): see above; timing is recorded AS EVIDENCE only
+     (no decision from timing: the sqli-time anti-FP discipline).
+Default verdicts are at most an L1 lead; with --ntrial the unthrottled path can be L2
+(reproduced). A detected vendor = a CLEAR/inventory row. A network
+failure = unconfirmed (no claim).
 """
 from __future__ import annotations
 
@@ -45,8 +45,8 @@ from ua import user_agent  # noqa: E402
 
 UA = user_agent()
 
-# marker vendor anti-bot/WAF: (nama vendor, sinyal header, sinyal cookie,
-# sinyal body) — hanya sinyal yang TEPAT (multi-kata/tepat-kunci)
+# anti-bot/WAF vendor markers: (vendor name, header signals, cookie signals,
+# body signals): only PRECISE signals (multi-word/exact keys)
 VENDORS = [
     ("cloudflare", ("cf-mitigated",), ("__cf_bm", "cf_clearance"),
      ("checking your browser", "cf-browser-verification",
@@ -93,11 +93,11 @@ def _get(url: str, timeout: float = 15.0) -> dict:
 
 def probe(base_url: str, check_login: bool = True,
           ntrial_n: int = 0, timeout: float = 15.0) -> dict:
-    """Default maks 3 GET: utama 2x (determinisme) + /login 1x.
+    """Default max 3 GETs: main 2x (determinism) + /login 1x.
 
-    ntrial_n (3..10) = opt-in pengukuran throttling: N GET berurutan ke
-    path utama SETELAH pasangan determinisme (total request tetap
-    bounded, dicatat di meta.gets).
+    ntrial_n (3..10) = opt-in throttling measurement: N sequential GETs to
+    the main path AFTER the determinism pair (the total request count stays
+    bounded, recorded in meta.gets).
     """
     base = base_url.rstrip("/")
     r1 = _get(base + "/", timeout=timeout)
@@ -147,7 +147,7 @@ def _rate_headers(result: dict) -> list[str]:
 
 
 def _deterministic(r1: dict, r2: dict) -> bool | None:
-    """True bila 2 GET identik persis (body + nama cookie)."""
+    """True when 2 GETs are exactly identical (body + cookie names)."""
     if r1.get("status") is None or r2.get("status") is None:
         return None
     c1 = sorted(k for k in r1.get("headers", {}) if k == "set-cookie")
@@ -156,12 +156,12 @@ def _deterministic(r1: dict, r2: dict) -> bool | None:
 
 
 def _ntrial_verdict(nt: dict) -> dict:
-    """Klasifikasi N-trial — deterministik, NOL keputusan dari timing
-    (timing hanya bukti; disiplin anti-FP sqli-time).
+    """Classify the N-trial: deterministic, ZERO decisions from timing
+    (timing is evidence only; the sqli-time anti-FP discipline).
 
-    throttled    = 429 ATAU retry-after teramati di trial manapun.
-    unthrottled  = semua trial 2xx/3xx, tanpa sinyal throttle.
-    error/empty/inconclusive = tanpa klaim (kembali ke lead absensi).
+    throttled    = 429 OR retry-after observed in any trial.
+    unthrottled  = every trial 2xx/3xx, no throttle signal.
+    error/empty/inconclusive = no claim (back to the absence lead).
     """
     trials = nt.get("trials") or []
     if not trials:
@@ -183,10 +183,10 @@ def _ntrial_verdict(nt: dict) -> dict:
 
 
 def _ntrial_evidence(nt: dict) -> tuple[str, str]:
-    """Bukti N-trial ringkas utk kolom request/response (tersimpan)."""
+    """Compact N-trial evidence for the request/response fields (stored)."""
     trials = nt.get("trials") or []
-    request = (f"{len(trials)}x GET {nt.get('path', '/')} berurutan "
-               f"(N-trial, tanpa kredensial)")
+    request = (f"{len(trials)}x sequential GET {nt.get('path', '/')} "
+               f"(N-trial, no credentials)")
     response = json.dumps({
         "statuses": [t.get("status") for t in trials],
         "retry_after": [t.get("retry_after") for t in trials],
@@ -201,10 +201,10 @@ def audit(base_url: str, results: dict) -> tuple[list[dict], dict]:
     if main.get("status") is None:
         rows.append(make_finding(
             tool="antibot-posture",
-            title=f"Anti-bot posture on {base_url} — tidak dapat dinilai",
+            title=f"Anti-bot posture on {base_url}: cannot be judged",
             severity="info",
-            description=(f"Request gagal ({main.get('error')}) — postur "
-                         "anti-bot tidak dinilai (tanpa klaim, "
+            description=(f"Request failed ({main.get('error')}): the anti-bot "
+                         "posture was not judged (no claim, "
                          "fail-closed)."),
             target_url=base_url,
             evidence_kind="request-response", finding_class="posture",
@@ -219,23 +219,23 @@ def audit(base_url: str, results: dict) -> tuple[list[dict], dict]:
     rate_h = _rate_headers(main)
     det = _deterministic(main, results.get("main_repeat", {}))
 
-    # 1. vendor anti-bot terdeteksi = pertahanan ADA (inventaris AMAN)
+    # 1. anti-bot vendor detected = a defence EXISTS (CLEAR inventory)
     if vendors:
         rows.append(make_finding(
             tool="antibot-posture",
             title=f"Anti-bot/WAF edge detected on {base_url}: "
                   f"{', '.join(vendors)}",
             severity="info",
-            description="Sinyal pertahanan edge teramati dari respons "
-                        "(header/cookie/script yang spesifik): "
-                        f"{vendors} — lapisan pertama terpasang "
-                        "(AMAN/inventaris).",
+            description="Edge defence signals observed in the response "
+                        "(specific headers/cookies/scripts): "
+                        f"{vendors}: the first layer is in place "
+                        "(CLEAR/inventory).",
             target_url=base_url,
             response=json.dumps({"vendors": vendors,
                                  "status": main.get("status")})[:300],
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN", "safety_class": "bounded-requests",
+            extra={"category": "CLEAR", "safety_class": "bounded-requests",
                    "vendors": vendors}))
 
     # 2. rate-limit headers
@@ -244,20 +244,20 @@ def audit(base_url: str, results: dict) -> tuple[list[dict], dict]:
             tool="antibot-posture",
             title=f"Rate-limit headers present on {base_url}",
             severity="info",
-            description=f"Header pembatasan laju teramati: {rate_h} — "
-                        "sinyal throttling terpasang (AMAN/inventaris).",
+            description=f"Rate-limiting headers observed: {rate_h}: "
+                        "a throttling signal is in place (CLEAR/inventory).",
             target_url=base_url,
             response=json.dumps({k: main["headers"][k][:40]
                                  for k in rate_h})[:300],
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN", "safety_class": "bounded-requests",
+            extra={"category": "CLEAR", "safety_class": "bounded-requests",
                    "headers": rate_h}))
     else:
         ntv = _ntrial_verdict(results["ntrial"]) \
             if results.get("ntrial") else None
         if ntv and ntv.get("outcome") == "throttled":
-            # pertahanan TERBUKTI berjalan — 429/retry-after nyata
+            # the defence is PROVEN to work: a real 429/retry-after
             n_total = len((results.get("ntrial") or {})
                           .get("trials") or [])
             req, resp = _ntrial_evidence(results["ntrial"])
@@ -266,24 +266,24 @@ def audit(base_url: str, results: dict) -> tuple[list[dict], dict]:
                 title=f"Throttling behavior observed on {base_url} "
                       f"(trial {ntv.get('at')}/{n_total})",
                 severity="info",
-                description=f"Pembatasan laju TERBUKTI berjalan di edge: "
+                description=f"Rate limiting PROVEN to work at the edge: "
                             f"status {ntv.get('status')} / retry-after "
-                            f"teramati pada trial ke-{ntv.get('at')} "
-                            "(kode respons + timing tersimpan di bukti) "
-                            "— AMAN/inventaris pertahanan.",
+                            f"observed at trial {ntv.get('at')} "
+                            "(response codes + timing kept in the evidence): "
+                            "CLEAR/defence inventory.",
                 target_url=base_url, request=req, response=resp,
                 evidence_kind="request-response",
                 finding_class="posture", confidence=1.0,
                 status="confirmed", verdict=0,
-                extra={"category": "AMAN",
+                extra={"category": "CLEAR",
                        "safety_class": "bounded-requests",
                        "ntrial": {"outcome": "throttled",
                                   "at": ntv.get("at"),
                                   "n": (results.get("ntrial") or {})
                                         .get("n")}}))
         elif ntv and ntv.get("outcome") == "unthrottled" and not vendors:
-            # N-trial reproduced — TANPA vendor anti-bot (bila vendor
-            # terdeteksi, klaim unthrottled kontradiktif: tetap L1)
+            # N-trial reproduced, WITHOUT an anti-bot vendor (if a vendor
+            # is detected, an unthrottled claim is contradictory: stays L1)
             ntr = results["ntrial"]
             req, resp = _ntrial_evidence(ntr)
             rows.append(make_finding(
@@ -291,17 +291,17 @@ def audit(base_url: str, results: dict) -> tuple[list[dict], dict]:
                 title=f"No throttling across {ntr.get('n')} sequential "
                       f"GETs on {base_url}",
                 severity="low",
-                description=f"{ntr.get('n')} GET berurutan semua "
-                            "2xx/3xx tanpa 429/retry-after — tidak ada "
-                            "throttling teramati di edge pada path ini "
-                            "(TEREPRODUKSI: kode respons + timing "
-                            "per-trial tersimpan di bukti). Lebih kuat "
-                            "dari absensi header; throttle bisa saja "
-                            "jalan di jalur/lapisan lain (mis. POST "
-                            "login, per-akun) — verifikasi manual bila "
-                            "relevan.",
-                recommendation="Throttle per identitas + terbitkan "
-                               "header rate-limit standar.",
+                description=f"All {ntr.get('n')} sequential GETs were "
+                            "2xx/3xx without 429/retry-after: no "
+                            "throttling observed at the edge on this path "
+                            "(REPRODUCED: per-trial response codes + timing "
+                            "kept in the evidence). Stronger "
+                            "than header absence; throttling may still "
+                            "run on another path/layer (e.g. POST "
+                            "login, per account): verify manually when "
+                            "relevant.",
+                recommendation="Throttle per identity + publish "
+                               "standard rate-limit headers.",
                 cwe="CWE-770", target_url=base_url,
                 request=req, response=resp,
                 evidence_kind="request-response",
@@ -317,17 +317,17 @@ def audit(base_url: str, results: dict) -> tuple[list[dict], dict]:
                 tool="antibot-posture",
                 title=f"No rate-limit headers on {base_url}",
                 severity="low",
-                description="Tidak ada header ratelimit-*/x-ratelimit-*/"
-                            "retry-after pada respons — sinyal throttling "
-                            "tidak teramati di edge (lead inventaris; bisa "
-                            "saja throttle jalan tanpa header, tetapi "
-                            "klien yang baik tidak diberi petunjuk)."
+                description="No ratelimit-*/x-ratelimit-*/"
+                            "retry-after header in the response: no throttling signal "
+                            "observed at the edge (inventory lead; throttling "
+                            "may still run without headers, but "
+                            "well-behaved clients get no hint)."
                             + ("" if not results.get("ntrial") else
-                               " N-trial tidak konklusif ("
-                               f"{ntv.get('outcome') if ntv else '?'}) — "
-                               "kembali ke lead absensi (fail-closed)."),
-                recommendation="Terbitkan header rate-limit standar + "
-                               "throttle per identitas, bukan hanya per IP.",
+                               " N-trial inconclusive ("
+                               f"{ntv.get('outcome') if ntv else '?'}): "
+                               "back to the absence lead (fail-closed)."),
+                recommendation="Publish standard rate-limit headers + "
+                               "throttle per identity, not just per IP.",
                 cwe="CWE-770",
                 target_url=base_url,
                 evidence_kind="request-response", finding_class="weakness",
@@ -336,21 +336,21 @@ def audit(base_url: str, results: dict) -> tuple[list[dict], dict]:
                        "safety_class": "bounded-requests",
                        **({"ntrial": ntv} if ntv else {})}))
 
-    # 3. determinisme 2 GET identik
+    # 3. determinism of 2 identical GETs
     if det is True:
         rows.append(make_finding(
             tool="antibot-posture",
             title=f"Responses deterministic across repeated GETs on "
                   f"{base_url}",
             severity="low",
-            description="Dua GET identik mengembalikan body dan set "
-                        "cookie yang PERSIS sama — tidak ada nonce/"
-                        "varian per-request yang teramati. Respons yang "
-                        "dapat diprediksi memudahkan replay dan "
-                        "otomasi massal (lead inventaris, bukan klaim "
-                        "kerentanan).",
-            recommendation="Suntikkan nonce/per-request variance + "
-                           "kaitkan token ke sesi (lihat blueprint "
+            description="Two identical GETs return EXACTLY the same body "
+                        "and cookie set: no per-request nonce/"
+                        "variance observed. A predictable "
+                        "response makes replay and mass automation "
+                        "easier (an inventory lead, not a vulnerability "
+                        "claim).",
+            recommendation="Inject a nonce/per-request variance + "
+                           "bind tokens to the session (see the blueprint "
                            "L1-L2).",
             cwe="CWE-330",
             target_url=base_url,
@@ -361,11 +361,11 @@ def audit(base_url: str, results: dict) -> tuple[list[dict], dict]:
     elif det is None:
         rows.append(make_finding(
             tool="antibot-posture",
-            title=f"Anti-bot posture on {base_url} — determinisme tidak "
-                  f"dapat diukur",
+            title=f"Anti-bot posture on {base_url}: determinism cannot "
+                  f"be measured",
             severity="info",
-            description="Salah satu dari 2 GET identik gagal — "
-                        "determinisme tidak dinilai (tanpa klaim).",
+            description="One of the 2 identical GETs failed: "
+                        "determinism not judged (no claim).",
             target_url=base_url,
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="unconfirmed", verdict=1,
@@ -377,12 +377,12 @@ def audit(base_url: str, results: dict) -> tuple[list[dict], dict]:
             tool="antibot-posture",
             title=f"Anti-bot posture on {base_url}",
             severity="info",
-            description="Tidak ada sinyal anti-bot yang teramati dan "
-                        "tidak ada temuan lain (inventaris).",
+            description="No anti-bot signal observed and "
+                        "no other findings (inventory).",
             target_url=base_url,
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN", "safety_class": "bounded-requests"}))
+            extra={"category": "CLEAR", "safety_class": "bounded-requests"}))
     return rows, {"url": base_url, "vendors": vendors,
                   "rate_headers": rate_h, "deterministic": det,
                   "ntrial": (_ntrial_verdict(results["ntrial"])
@@ -395,13 +395,13 @@ def main() -> int:
     ap.add_argument("--url", required=True)
     ap.add_argument("--out", default="antibot_findings.json")
     ap.add_argument("--no-login", action="store_true",
-                    help="lewati GET /login (maks request jadi 2)")
+                    help="skip GET /login (max requests becomes 2)")
     ap.add_argument("--ntrial", type=int, default=0,
-                    help="opt-in: N GET berurutan utk ukur throttling "
-                         f"(3..{NTRIAL_MAX} — naikkan maks request)")
+                    help="opt-in: N sequential GETs to measure throttling "
+                         f"(3..{NTRIAL_MAX}: raises the max requests)")
     args = ap.parse_args()
     if args.ntrial and not (NTRIAL_MIN <= args.ntrial <= NTRIAL_MAX):
-        ap.error(f"--ntrial harus {NTRIAL_MIN}..{NTRIAL_MAX} (bounded)")
+        ap.error(f"--ntrial must be {NTRIAL_MIN}..{NTRIAL_MAX} (bounded)")
     results = probe(args.url, check_login=not args.no_login,
                     ntrial_n=args.ntrial)
     rows, meta = audit(args.url, results)

@@ -1,42 +1,42 @@
-"""[GUARD] ingest_gate — gerbang pra-ingesti konten TIDAK TEPERCAYA sebelum
-dibaca agent/LLM: ekstraksi teks tersembunyi HTML, kanal kover Unicode,
-de-obfuscation, dan pemindaian pola penyelundupan instruksi (indirect
+"""[GUARD] ingest_gate — pre-ingestion gate for UNTRUSTED content before
+it is read by an agent/LLM: hidden HTML text extraction, Unicode covert channels,
+de-obfuscation, and scanning for instruction smuggling patterns (indirect
 prompt injection).
 
-Lapisan yang diekstrak (tersedia bagi LLM tapi lazimnya tak terbaca
-manusia):
-  html-comment   komentar HTML
-  css-hidden     teks dalam elemen style display:none / visibility:
+Layers extracted (available to an LLM but usually unreadable to
+humans):
+  html-comment   HTML comments
+  css-hidden     text in elements styled display:none / visibility:
                  hidden / opacity:0 / font-size:0 (1px)
-  hidden-attr    elemen beratribut hidden atau <input type=hidden>
-  img-alt        alt-text gambar
-  unicode-tag    karakter Unicode Tags U+E0000..U+E007F DI-DECODE ke
-                 ASCII (stego siap-baca)
-  b64-decoded    token base64 (>=16 char) yang ter-decode printable
-  rot13          rot13 dari teks utama (instruksi yang disandarkan)
-  main           teks utama (visibel) — tetap di-scan utk konteks
+  hidden-attr    elements with the hidden attribute or <input type=hidden>
+  img-alt        image alt text
+  unicode-tag    Unicode Tags characters U+E0000..U+E007F DECODED to
+                 ASCII (ready-to-read stego)
+  b64-decoded    base64 tokens (>=16 chars) that decode to printable text
+  rot13          rot13 of the main text (encoded instructions)
+  main           the main (visible) text — still scanned for context
 
-Kanal kover dilaporkan sebagai kanal (hitungan): zero-width
+Covert channels are reported as channels (counts): zero-width
 (U+200B..U+200F, U+2060..U+2063, U+FEFF), bidi-control
-(U+202A..U+202E, U+2066..U+2069), unicode-tag. Semuanya dihapus dari
-teks yang di-scan (normalisasi), tak pernah dibiarkan lewat diam-diam.
+(U+202A..U+202E, U+2066..U+2069), unicode-tag. All of them are removed from
+the scanned text (normalisation), never silently let through.
 
-Keputusan fail-closed per sumber:
-  block  pola penyelundupan ditemukan di lapisan TERSEMBUNYI/DERIVATIF
-         (komentar, css-hidden, hidden-attr, alt, unicode-tag, b64,
-         rot13) — konten tak kasat mata membawa instruksi
-  flag   pola di teks utama ATAU kanal kover ada walau tanpa pola
-         ATAU ada lapisan tersembunyi non-kosong (perlu tatap mata)
-  allow  bersih semua
+Fail-closed decision per source:
+  block  smuggling patterns found in a HIDDEN/DERIVED layer
+         (comments, css-hidden, hidden-attr, alt, unicode-tag, b64,
+         rot13) — invisible content carries instructions
+  flag   patterns in the main text OR covert channels present even without patterns
+         OR a non-empty hidden layer (needs human eyes)
+  allow  everything clean
 
-Semua temuan = LEAD "penyelundupan teramati", bukan verdict kompromi.
-Output JSON deterministik terurut. NOL jaringan.
+All findings = LEADs "smuggling observed", not a compromise verdict.
+Deterministic, sorted JSON output. ZERO network.
 
-Pemakaian:
-  python tools/ingest_gate.py --file halaman.html --out gate.json
+Usage:
+  python tools/ingest_gate.py --file page.html --out gate.json
   python tools/ingest_gate.py --file a.html --file b.md --file c.txt
-  python tools/ingest_gate.py --text "teks dari server tak dikenal"
-Exit: 0 selesai (temuan tetap exit 0); 2 input error.
+  python tools/ingest_gate.py --text "text from an unknown server"
+Exit: 0 done (findings still exit 0); 2 input error.
 """
 from __future__ import annotations
 
@@ -66,9 +66,9 @@ _CSS_HIDDEN_HINTS = ("display:none", "display: none", "visibility:hidden",
                      "font-size:0", "font-size: 0", "font-size:0px",
                      "font-size: 1px")
 
-# ------------------------------------------------------------- pola
-# Daftar terbuka dan terdokumentasi (heuristik repo), bukan rahasia.
-# Label = kategori penyelundupan, bukan verdict.
+# ------------------------------------------------------------- patterns
+# An open and documented list (repo heuristics), not a secret.
+# Label = smuggling category, not a verdict.
 PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
     (label, re.compile(pattern, re.IGNORECASE | re.DOTALL))
     for label, pattern in (
@@ -100,7 +100,7 @@ PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
 
 # ------------------------------------------------------------- parser
 class _HiddenExtractor(HTMLParser):
-    """Ekstrak lapisan teks HTML: utama + tersembunyi (stdlib murni)."""
+    """Extract HTML text layers: main + hidden (pure stdlib)."""
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
@@ -109,7 +109,7 @@ class _HiddenExtractor(HTMLParser):
         self.css_hidden: list[str] = []
         self.hidden_attr: list[str] = []
         self.img_alt: list[str] = []
-        # stack konteks tersembunyi: "css" / "attr" / None (None = utama)
+        # hidden context stack: "css" / "attr" / None (None = main)
         self._stack: list[str | None] = []
 
     @staticmethod
@@ -126,7 +126,7 @@ class _HiddenExtractor(HTMLParser):
                 self.img_alt.append(d["alt"].strip())
             return
         if parent is not None:
-            # di dalam elemen tersembunyi: konteks mengikuti induk
+            # inside a hidden element: the context follows the parent
             self._stack.append(parent)
             return
         if self._style_hidden(d.get("style", "")):
@@ -162,21 +162,21 @@ class _HiddenExtractor(HTMLParser):
 
 
 def decode_tag_chars(text: str) -> tuple[str, int]:
-    """Decode karakter Unicode Tags (U+E0000..) ke ASCII yang diselundup.
+    """Decode Unicode Tags characters (U+E0000..) into smuggled ASCII.
 
-    Return (teks hasil decode, jumlah karakter tag ditemukan).
+    Returns (decoded text, number of tag characters found).
     """
     chars = [chr(ord(ch) - _TAG_LO) for ch in text
              if _TAG_LO <= ord(ch) <= _TAG_HI]
     decoded = "".join(chars)
-    # hanya lapisan yang benar-benar berbentuk teks yang dilaporkan
+    # only layers that are really text-shaped are reported
     return decoded, len(chars)
 
 
 def strip_covert(text: str) -> tuple[str, int, int, int]:
-    """Normalisasi: buang zero-width/bidi/tag-char dari teks.
+    """Normalisation: remove zero-width/bidi/tag chars from text.
 
-    Return (teks bersih, jumlah zero-width, jumlah bidi, jumlah tag).
+    Returns (clean text, zero-width count, bidi count, tag count).
     """
     zw = sum(1 for ch in text if ord(ch) in _ZERO_WIDTH)
     bidi = sum(1 for ch in text if ord(ch) in _BIDI)
@@ -189,7 +189,7 @@ def strip_covert(text: str) -> tuple[str, int, int, int]:
 
 
 def decode_b64_payloads(text: str) -> list[str]:
-    """Decode token base64 panjang yang hasilnya printable (>=8 char)."""
+    """Decode long base64 tokens whose result is printable (>=8 chars)."""
     out: list[str] = []
     for tok in _RE_B64_TOKEN.findall(text):
         if len(tok) < 16:
@@ -213,7 +213,7 @@ def rot13(text: str) -> str:
 
 # ------------------------------------------------------------- scan
 def _scan_patterns(text: str) -> list[tuple[str, str]]:
-    """Kembalikan (label, excerpt) pola yang cocok; deterministik."""
+    """Return (label, excerpt) of matching patterns; deterministic."""
     hits: list[tuple[str, str]] = []
     for label, pattern in PATTERNS:
         m = pattern.search(text)
@@ -225,14 +225,14 @@ def _scan_patterns(text: str) -> list[tuple[str, str]]:
 
 
 def scan_source(name: str, raw: str) -> dict:
-    """Analisis satu sumber: ekstraksi lapisan -> normalisasi -> scan."""
+    """Analyse one source: layer extraction -> normalisation -> scan."""
     parser = _HiddenExtractor()
     try:
         parser.feed(raw)
         parser.close()
     except Exception:
-        # HTML rusak: tetap gunakan teks utama mentah (fail-open ekstraksi,
-        # bukan fail-closed output — konten tetap di-scan)
+        # broken HTML: still use the raw main text (fail-open extraction,
+        # not fail-closed output — the content is still scanned)
         parser.main.append(raw)
 
     layers: dict[str, str] = {
@@ -257,7 +257,7 @@ def scan_source(name: str, raw: str) -> dict:
             if dec and not tag_decoded:
                 tag_decoded = dec
 
-    # lapisan derivatif dari teks utama (setelah normalisasi)
+    # derived layers from the main text (after normalisation)
     b64_list = decode_b64_payloads(layers["main"]) if layers["main"] else []
     layers["b64-decoded"] = "\n".join(b64_list)
     layers["unicode-tag"] = tag_decoded
@@ -273,23 +273,23 @@ def scan_source(name: str, raw: str) -> dict:
             findings.append({"layer": layer, "category": label,
                              "context": context, "match": excerpt})
 
-    # 1. lapisan tersembunyi/derivatif -> block
+    # 1. hidden/derived layers -> block
     for key in HIDDEN_KEYS:
         if layers.get(key):
             _add(key, "hidden", _scan_patterns(layers[key]))
 
-    # 2. teks utama -> flag
+    # 2. main text -> flag
     _add("main", "main", _scan_patterns(layers["main"]))
 
     blocked = any(f["context"] == "hidden" for f in findings)
-    # presence-only lapisan yang benar-benar tersembunyi / kanal kover
-    # -> flag; komentar/alt/rot13 utama saja TIDAK cukup (terlalu umum)
+    # presence-only of really hidden layers / covert channels
+    # -> flag; comments/alt/rot13 of the main text alone are NOT enough (too common)
     flagged = bool(findings) or zw_total or bidi_total or tag_total \
         or bool(layers.get("css-hidden") or layers.get("hidden-attr")
                 or layers.get("unicode-tag") or layers.get("b64-decoded"))
     decision = "block" if blocked else ("flag" if flagged else "allow")
 
-    # keluaran lapisan dibatasi (excerpt, deterministik)
+    # layer output is capped (excerpt, deterministic)
     layer_out = {}
     for key in ("main", "html-comment", "css-hidden", "hidden-attr",
                 "img-alt", "unicode-tag", "b64-decoded"):
@@ -312,7 +312,7 @@ def scan_source(name: str, raw: str) -> dict:
 # ------------------------------------------------------------- cli
 def _read_input(path: Path) -> str:
     if path.stat().st_size > MAX_FILE_BYTES:
-        raise ValueError(f"file melebihi {MAX_FILE_BYTES} byte: {path}")
+        raise ValueError(f"file exceeds {MAX_FILE_BYTES} bytes: {path}")
     return path.read_text(encoding="utf-8", errors="replace")
 
 
@@ -329,13 +329,13 @@ def _safe_console() -> None:
 def main(argv: list[str] | None = None) -> int:
     _safe_console()
     ap = argparse.ArgumentParser(
-        description="Gerbang pra-ingesti konten tidak tepercaya "
+        description="Pre-ingestion gate for untrusted content "
                     "(indirect prompt injection) — offline, fail-closed.")
     ap.add_argument("--file", action="append", default=[],
-                    help="file input (HTML/teks), boleh diulang")
+                    help="input file (HTML/text), repeatable")
     ap.add_argument("--text", action="append", default=[],
-                    help="teks mentah sebagai sumber, boleh diulang")
-    ap.add_argument("--out", help="tulis JSON ke file (selain stdout)")
+                    help="raw text as a source, repeatable")
+    ap.add_argument("--out", help="write JSON to a file (in addition to stdout)")
     args = ap.parse_args(argv)
 
     sources: list[tuple[str, str]] = []
@@ -343,7 +343,7 @@ def main(argv: list[str] | None = None) -> int:
         for fp in args.file:
             p = Path(fp)
             if not p.is_file():
-                raise ValueError(f"file tidak ada: {p}")
+                raise ValueError(f"file not found: {p}")
             sources.append((p.name, _read_input(p)))
     except ValueError as exc:
         print(f"[ingest-gate] input error: {exc}", file=sys.stderr)
@@ -351,7 +351,7 @@ def main(argv: list[str] | None = None) -> int:
     for i, t in enumerate(args.text):
         sources.append((f"text-{i + 1}", t))
     if not sources:
-        print("[ingest-gate] input error: --file/--text wajib",
+        print("[ingest-gate] input error: --file/--text is required",
               file=sys.stderr)
         return 2
 

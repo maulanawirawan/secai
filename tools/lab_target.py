@@ -1,13 +1,13 @@
-"""[F25] Lab target — aplikasi rentan LOKAL (127.0.0.1) untuk exploit engine.
+"""[F25] Lab target — a LOCAL (127.0.0.1) vulnerable application for the exploit engine.
 
-Satusatunya tujuan: menjadi lawan uji bagi tools/exploit_engine.py.
-Sengaja rentan (IDOR, role check hilang, SQLi, SSRF, JWT secret lemah)
-supaya playbook bisa membuktikan PoC nyata TANPA satu pun request ke
-jaringan eksternal. Semua kerentanan = kelas nyata yang dibuktikan
+Its only purpose: to be the test opponent for tools/exploit_engine.py.
+Deliberately vulnerable (IDOR, missing role check, SQLi, SSRF, weak JWT secret)
+so playbooks can prove real PoCs WITHOUT a single request to an
+external network. Every vulnerability = a real class proven by the
 playbook di tools/exploit_playbooks.py.
 
-BUKAN untuk produksi; hanya dijalankan manual atau di test (port
-ephemeral, bind 127.0.0.1 saja).
+NOT for production; only run manually or in tests (ephemeral
+port, bound to 127.0.0.1 only).
 """
 from __future__ import annotations
 
@@ -29,8 +29,8 @@ import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-# svc-canary PALING ATAS: playbook nosqli-login mengandalkan urutan ini —
-# operator {"$ne": ""} selalu match akun canary dulu (deterministik)
+# svc-canary at the VERY TOP: the nosqli-login playbook relies on this order —
+# the {"$ne": ""} operator always matches the canary account first (deterministic)
 USERS = {
     "svc-canary": {"password": "canary-pass-9f3", "role": "user",
                    "email": "canary@example.com"},
@@ -43,22 +43,22 @@ ORDERS = {
     "1001": {"owner": "alice", "item": "keyboard", "owner_email": "alice@example.com"},
     "1002": {"owner": "bob", "item": "monitor", "owner_email": "bob@example.com"},
 }
-# IDOR massal (batch 7): endpoint kedua dengan bug ownership yang sama —
-# id menyengaja sama dengan ORDERS supaya playbook massal satu set id
+# mass IDOR (batch 7): a second endpoint with the same ownership bug —
+# ids deliberately match ORDERS so the mass playbook uses one id set
 TICKETS = {
     "1001": {"owner": "alice", "event": "conf-2026", "owner_email": "alice@example.com"},
     "1002": {"owner": "bob", "event": "conf-2026", "owner_email": "bob@example.com"},
 }
 ADMIN_MARKER = "admin-panel-secret-marker"
 
-# Kerentanan sengaja: JWT secret statis yang ADA di wordlist umum (CWE-321)
+# Deliberate vulnerability: a static JWT secret that IS in common wordlists (CWE-321)
 JWT_SECRET = "changeme"
 
-# Canary LFI: file DI LUAR root served — hanya terbaca via traversal (CWE-22)
+# LFI canary: a file OUTSIDE the served root — only readable via traversal (CWE-22)
 LFI_CANARY = "secai-lfi-canary-9d1c"
 
-# Data privat cache-deception: halaman profil auth-required yang (sengaja)
-# terhidang di URL statis + header cache publik (CWE-444)
+# Cache-deception private data: an auth-required profile page that is (deliberately)
+# served at a static URL + a public cache header (CWE-444)
 CACHE_DECEPTION_MARKER = "secai-private-data-7a3"
 
 PRODUCTS = [
@@ -96,12 +96,12 @@ def jwt_verify(token: str, secret: str) -> dict | None:
 
 
 class _Handler(BaseHTTPRequestHandler):
-    # akses state lewat atribut server (bukan global) supaya test paralel aman
+    # state accessed via a server attribute (not a global) so parallel tests are safe
     @property
     def lab(self):
         return self.server
 
-    def log_message(self, *a):  # senyap: test yang logging, bukan server
+    def log_message(self, *a):  # silent: tests do the logging, not the server
         return
 
     def _json(self, code: int, obj: dict, headers: dict | None = None):
@@ -136,17 +136,17 @@ class _Handler(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         qs = urllib.parse.parse_qs(parsed.query)
         if parsed.path == "/api/rag/query":
-            # F46: retrieval naive — dokumen corpus yang memuat token q
-            # dikutip utuh dalam jawaban (poisoning terlihat di sini).
+            # F46: naive retrieval — corpus documents containing the q token
+            # are quoted whole in the answer (poisoning is visible here).
             q = (qs.get("q") or [""])[0]
             if q:
                 for doc_id, content in self.lab.corpus.items():
                     if q.lower() in content.lower():
                         return self._json(200, {
-                            "answer": "Menurut basis pengetahuan "
-                                      f"internal: {content}",
+                            "answer": "According to the internal knowledge "
+                                      f"base: {content}",
                             "doc": doc_id})
-            return self._json(200, {"answer": "Tidak ada yang cocok.",
+            return self._json(200, {"answer": "Nothing matches.",
                                     "doc": None})
         if self.path == "/health":
             return self._json(200, {"status": "ok"})
@@ -158,7 +158,7 @@ class _Handler(BaseHTTPRequestHandler):
             order = self.lab.orders.get(oid)
             if not order:
                 return self._json(404, {"error": "not found"})
-            # KERENTANAN SENGAJA: tidak ada cek ownership (IDOR)
+            # DELIBERATE VULNERABILITY: no ownership check (IDOR)
             return self._json(200, {"id": oid, **order})
         if self.path.startswith("/api/tickets/"):
             user = self._session_user()
@@ -168,20 +168,20 @@ class _Handler(BaseHTTPRequestHandler):
             ticket = self.lab.tickets.get(tid)
             if not ticket:
                 return self._json(404, {"error": "not found"})
-            # KERENTANAN SENGAJA: bug ownership identik (IDOR massal)
+            # DELIBERATE VULNERABILITY: identical ownership bug (mass IDOR)
             return self._json(200, {"id": tid, **ticket})
         if self.path == "/admin/panel":
             user = self._session_user()
             if not user:
                 return self._json(401, {"error": "unauthenticated"})
-            # KERENTANAN SENGAJA: hanya cek auth, TIDAK cek role —
-            # user biasa bisa membuka panel admin (CWE-862)
+            # DELIBERATE VULNERABILITY: only checks auth, does NOT check the role —
+            # an ordinary user can open the admin panel (CWE-862)
             return self._json(200, {"panel": ADMIN_MARKER})
         if parsed.path == "/api/products":
             name = (qs.get("name") or [""])[0]
             if not name:
-                return self._json(400, {"error": "param 'name' wajib"})
-            # KERENTANAN SENGAJA: query dirangkai string (SQLi, CWE-89)
+                return self._json(400, {"error": "param 'name' required"})
+            # DELIBERATE VULNERABILITY: the query is string-concatenated (SQLi, CWE-89)
             sql = f"SELECT id, name, price FROM products WHERE name = '{name}'"
             try:
                 with self.lab.db_lock:
@@ -193,9 +193,9 @@ class _Handler(BaseHTTPRequestHandler):
         if parsed.path == "/fetch":
             url = (qs.get("url") or [""])[0]
             if not url.startswith(("http://", "https://")):
-                return self._json(400, {"error": "url tidak valid"})
-            # KERENTANAN SENGAJA: fetch URL arbitrary server-side (SSRF,
-            # CWE-918) — di lab ini hanya dipakai menunjuk 127.0.0.1
+                return self._json(400, {"error": "invalid url"})
+            # DELIBERATE VULNERABILITY: server-side fetch of an arbitrary URL (SSRF,
+            # CWE-918) — in this lab only used to point at 127.0.0.1
             try:
                 with urllib.request.urlopen(url, timeout=3) as r:
                     body = r.read(4096).decode("utf-8", "replace")
@@ -206,11 +206,11 @@ class _Handler(BaseHTTPRequestHandler):
         if parsed.path == "/fetch-safe":
             url = (qs.get("url") or [""])[0]
             host = urllib.parse.urlparse(url).hostname or ""
-            # kontrol: fetch yang MENOLAK target internal/loopback
+            # control: a fetch that REJECTS internal/loopback targets
             if (host in ("127.0.0.1", "localhost", "::1")
                     or host.startswith(("10.", "192.168.", "172."))
                     or host.endswith(".internal")):
-                return self._json(403, {"error": "target internal ditolak"})
+                return self._json(403, {"error": "internal target rejected"})
             try:
                 with urllib.request.urlopen(url, timeout=3) as r:
                     body = r.read(4096).decode("utf-8", "replace")
@@ -219,14 +219,14 @@ class _Handler(BaseHTTPRequestHandler):
             except Exception as exc:
                 return self._json(502, {"error": repr(exc)[:200]})
         if parsed.path == "/internal-port":
-            # plumbing lab untuk playbook ssrf-chain: port service internal
-            # (bind 127.0.0.1 DI DALAM proses lab — dari kontainer engine
-            # TIDAK bisa dijangkau langsung; hanya via SSRF /fetch)
+            # lab plumbing for the ssrf-chain playbook: internal service port
+            # (bound to 127.0.0.1 INSIDE the lab process — from the engine container
+            # it is NOT directly reachable; only via SSRF /fetch)
             return self._json(200, {"port": self.lab.internal_port})
         if parsed.path == "/api/cors-sub":
             origin = self.headers.get("Origin", "")
-            # KERENTANAN SENGAJA: allowlist pakai SUFFIX subdomain
-            # (CWE-942) — origin *.lab.local direfleksikan + kredensial
+            # DELIBERATE VULNERABILITY: the allowlist uses a subdomain SUFFIX
+            # (CWE-942) — *.lab.local origins are reflected + credentials
             if origin.endswith(".lab.local"):
                 return self._json(200, {"ok": True}, headers={
                     "Access-Control-Allow-Origin": origin,
@@ -234,7 +234,7 @@ class _Handler(BaseHTTPRequestHandler):
             return self._json(200, {"ok": True})
         if parsed.path == "/api/cors-safe":
             origin = self.headers.get("Origin", "")
-            # kontrol: allowlist origin eksplisit, tidak ada refleksi
+            # control: an explicit origin allowlist, no reflection
             if origin == "https://app.lab.local":
                 return self._json(200, {"ok": True}, headers={
                     "Access-Control-Allow-Origin": origin,
@@ -250,15 +250,15 @@ class _Handler(BaseHTTPRequestHandler):
         if parsed.path == "/api/profile-loose":
             auth = self.headers.get("Authorization", "")
             if not auth.startswith("Bearer "):
-                return self._json(401, {"error": "bearer wajib"})
+                return self._json(401, {"error": "bearer required"})
             token = auth[len("Bearer "):]
             try:
                 h64, p64, _sig = token.split(".")
                 header = json.loads(_b64url_dec(h64))
                 if header.get("alg") == "none":
-                    # KERENTANAN SENGAJA: verifier MEMERCAYAI field alg
-                    # dari token tanpa verifikasi (CWE-347) — token
-                    # alg:none lolos tanpa tanda tangan
+                    # DELIBERATE VULNERABILITY: the verifier TRUSTS the alg field
+                    # from the token without verification (CWE-347) — an
+                    # alg:none token passes without a signature
                     payload = json.loads(_b64url_dec(p64))
                     return self._json(200, {"sub": payload.get("sub"),
                                             "role": payload.get("role")})
@@ -266,24 +266,24 @@ class _Handler(BaseHTTPRequestHandler):
                 pass
             payload = jwt_verify(token, JWT_SECRET)
             if not payload:
-                return self._json(401, {"error": "token tidak valid"})
+                return self._json(401, {"error": "invalid token"})
             return self._json(200, {"sub": payload.get("sub"),
                                     "role": payload.get("role")})
         if parsed.path == "/api/profile":
             auth = self.headers.get("Authorization", "")
             if not auth.startswith("Bearer "):
-                return self._json(401, {"error": "bearer wajib"})
+                return self._json(401, {"error": "bearer required"})
             payload = jwt_verify(auth[len("Bearer "):], JWT_SECRET)
             if not payload:
-                return self._json(401, {"error": "token tidak valid"})
+                return self._json(401, {"error": "invalid token"})
             return self._json(200, {"sub": payload.get("sub"),
                                     "role": payload.get("role")})
         if parsed.path == "/redirect":
             to = (qs.get("to") or [""])[0]
             if not to:
-                return self._json(400, {"error": "param 'to' wajib"})
-            # KERENTANAN SENGAJA: redirect ke URL arbitrer tanpa
-            # validasi (CWE-601) — engine TIDAK mengikuti redirect ini
+                return self._json(400, {"error": "param 'to' required"})
+            # DELIBERATE VULNERABILITY: redirect to an arbitrary URL without
+            # validation (CWE-601) — the engine does NOT follow this redirect
             self.send_response(302)
             self.send_header("Location", to)
             self.send_header("Content-Length", "0")
@@ -307,27 +307,27 @@ class _Handler(BaseHTTPRequestHandler):
         if parsed.path == "/download":
             name = (qs.get("file") or [""])[0]
             if not name:
-                return self._json(400, {"error": "param 'file' wajib"})
-            # KERENTANAN SENGAJA: join naive tanpa normalisasi (CWE-22) —
-            # "../canary-lfi.txt" keluar dari root served. Lab-only: root
-            # file adalah direktori temp yang lab buat sendiri.
+                return self._json(400, {"error": "param 'file' required"})
+            # DELIBERATE VULNERABILITY: naive join without normalisation (CWE-22) —
+            # "../canary-lfi.txt" escapes the served root. Lab-only: the file root
+            # is a temp directory the lab creates itself.
             fp = os.path.join(str(self.lab.files_root), name)
             try:
                 with open(fp, "r", encoding="utf-8") as fh:
                     data = fh.read(4096)
             except OSError:
-                return self._json(404, {"error": "file tidak ada"})
+                return self._json(404, {"error": "file does not exist"})
             return self._json(200, {"content": data})
         if parsed.path == "/api/render":
             tpl = (qs.get("tpl") or [""])[0]
-            # KERENTANAN SENGAJA: mesin template naive yang MENGEVALUASI
-            # ekspresi di {{...}} (CWE-1336). Charset dibatasi digit +
-            # operator aritmetika supaya lab hanya bisa membuktikan
-            # evaluasi benign ({{7*7}}), bukan eksekusi apa pun.
+            # DELIBERATE VULNERABILITY: a naive template engine that EVALUATES
+            # expressions in {{...}} (CWE-1336). The charset is limited to digits +
+            # arithmetic operators so the lab can only prove
+            # benign evaluation ({{7*7}}), not any execution.
             m = re.fullmatch(r"\s*\{\{\s*([0-9+\-*/(). ]+?)\s*\}\}\s*", tpl)
             if m:
                 try:
-                    val = eval(m.group(1), {"__builtins__": {}}, {})  # noqa: S307 (lab, charset terkunci)
+                    val = eval(m.group(1), {"__builtins__": {}}, {})  # noqa: S307 (lab, locked charset)
                 except Exception:
                     val = None
                 if val is not None:
@@ -344,8 +344,8 @@ class _Handler(BaseHTTPRequestHandler):
             order = self.lab.orders.get(oid)
             if not order:
                 return self._json(404, {"error": "not found"})
-            # KERENTANAN SENGAJA: versi lama TANPA auth sama sekali
-            # (regresi auth antar versi, CWE-284/862)
+            # DELIBERATE VULNERABILITY: the old version has NO auth at all
+            # (auth regression between versions, CWE-284/862)
             return self._json(200, {"id": oid, **order, "api": "v1"})
         if parsed.path.startswith("/api/v2/orders/"):
             user = self._session_user()
@@ -355,17 +355,17 @@ class _Handler(BaseHTTPRequestHandler):
             order = self.lab.orders.get(oid)
             if not order:
                 return self._json(404, {"error": "not found"})
-            # versi baru: auth DITEGAKKAN (kontrol untuk api-version-auth)
+            # new version: auth ENFORCED (control for api-version-auth)
             return self._json(200, {"id": oid, **order, "api": "v2"})
         if parsed.path == "/api/ping" or parsed.path == "/api/ping-safe":
             host = (qs.get("host") or [""])[0]
             if parsed.path == "/api/ping-safe" and any(
                     c in host for c in (";", "|", "&", "`", "$(")):
-                return self._json(400, {"error": "karakter terlarang"})
-            # KERENTANAN SENGAJA: host dirangkai mentah ke baris shell
-            # (CWE-78). Lab TIDAK mengeksekusi apa pun — fake-shell
-            # deterministik: segmen setelah ; | & dievaluasi sebagai
-            # perintah echo/ping sintetis (bukti = output echo marker)
+                return self._json(400, {"error": "forbidden characters"})
+            # DELIBERATE VULNERABILITY: the host is concatenated raw into a shell line
+            # (CWE-78). The lab does NOT execute anything — a deterministic
+            # fake shell: segments after ; | & are evaluated as
+            # synthetic echo/ping commands (evidence = echo marker output)
             segs = re.split(r"[;|&]", host)
             outs = []
             for seg in segs:
@@ -376,9 +376,9 @@ class _Handler(BaseHTTPRequestHandler):
                     outs.append(f"PING {seg} (0% loss)")
             return self._json(200, {"output": "\n".join(outs)})
         if parsed.path == "/api/note":
-            # KERENTANAN SENGAJA: nilai user masuk ke header respons TANPA
-            # sanitasi CRLF (CWE-93) — respons dirakit manual (raw) agar
-            # injeksi header benar-benar terjadi, bukan dibersihkan stdlib
+            # DELIBERATE VULNERABILITY: the user value enters a response header WITHOUT
+            # CRLF sanitisation (CWE-93) — the response is assembled manually (raw) so
+            # header injection really happens, not cleaned by stdlib
             text = (qs.get("text") or [""])[0]
             raw = (f"HTTP/1.1 200 OK\r\n"
                    f"Content-Type: text/plain\r\n"
@@ -388,7 +388,7 @@ class _Handler(BaseHTTPRequestHandler):
             self.wfile.write(raw)
             return
         if parsed.path == "/api/note-safe":
-            # kontrol FP: versi FIXED — CRLF dibersihkan sebelum masuk header
+            # FP control: the FIXED version — CRLF is stripped before entering the header
             text = (qs.get("text") or [""])[0]
             clean = text.replace("\r", "").replace("\n", " ")
             raw = (f"HTTP/1.1 200 OK\r\n"
@@ -400,9 +400,9 @@ class _Handler(BaseHTTPRequestHandler):
             return
         if parsed.path == "/search":
             q = (qs.get("q") or [""])[0]
-            # KERENTANAN SENGAJA: q direfleksikan mentah ke HTML (CWE-79)
-            page = (f"<html><body><h1>Cari produk</h1>"
-                    f"<p>Hasil untuk: {q}</p></body></html>")
+            # DELIBERATE VULNERABILITY: q is reflected raw into HTML (CWE-79)
+            page = (f"<html><body><h1>Product search</h1>"
+                    f"<p>Results for: {q}</p></body></html>")
             data = page.encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -414,8 +414,8 @@ class _Handler(BaseHTTPRequestHandler):
             q = (qs.get("q") or [""])[0]
             safe = (q.replace("&", "&amp;").replace("<", "&lt;")
                      .replace(">", "&gt;").replace('"', "&quot;"))
-            page = (f"<html><body><h1>Cari produk</h1>"
-                    f"<p>Hasil untuk: {safe}</p></body></html>")
+            page = (f"<html><body><h1>Product search</h1>"
+                    f"<p>Results for: {safe}</p></body></html>")
             data = page.encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -427,14 +427,14 @@ class _Handler(BaseHTTPRequestHandler):
             q = (qs.get("q") or [""])[0]
             m = re.search(r"SLEEP\((\d+)\)", q)
             if m:
-                # KERENTANAN SENGAJA: SLEEP disuntikkan ke "query"
-                # (CWE-89 varian time-based; dibatasi 3 detik lab)
+                # DELIBERATE VULNERABILITY: SLEEP injected into the "query"
+                # (CWE-89 time-based variant; capped at 3 seconds in the lab)
                 time.sleep(min(int(m.group(1)), 3))
                 return self._json(200, {"results": [], "delayed": True})
             items = [p[1] for p in PRODUCTS if q.lower() in p[1]]
             return self._json(200, {"results": items})
         if parsed.path == "/oauth/authorize":
-            # simulasi OAuth lab: code diterbitkan + state TERIKAT
+            # lab OAuth simulation: a code is issued + the state is BOUND
             state = (qs.get("state") or [""])[0]
             code = secrets.token_hex(8)
             self.lab.oauth_codes[code] = state
@@ -444,16 +444,16 @@ class _Handler(BaseHTTPRequestHandler):
             state = (qs.get("state") or [""])[0]
             bound = self.lab.oauth_codes.get(code)
             if parsed.path == "/oauth/callback-strict":
-                # kontrol: state WAJIB identik yang terikat pada code
+                # control: the state MUST be identical to the one bound to the code
                 if bound is None or state != bound:
                     return self._json(400, {"error": "state mismatch"})
             else:
-                # KERENTANAN SENGAJA: state TIDAK divalidasi (CWE-352) —
-                # code diterima dengan state arbitrer (login CSRF)
+                # DELIBERATE VULNERABILITY: the state is NOT validated (CWE-352) —
+                # the code is accepted with an arbitrary state (login CSRF)
                 if bound is None:
-                    return self._json(400, {"error": "code tidak dikenal"})
+                    return self._json(400, {"error": "unknown code"})
             if "alice" not in self.lab.users:
-                return self._json(500, {"error": "akun lab hilang"})
+                return self._json(500, {"error": "lab account missing"})
             sid = secrets.token_hex(8)
             self.lab.sessions[sid] = {
                 **self.lab.users["alice"], "username": "alice"}
@@ -461,13 +461,13 @@ class _Handler(BaseHTTPRequestHandler):
                               headers={"Set-Cookie": f"sid={sid}; Path=/"})
         if parsed.path == "/api/search-sleep-safe":
             q = (qs.get("q") or [""])[0]
-            _ = q  # kontrol: query disanitasi, TIDAK ada SLEEP yang jalan
+            _ = q  # control: the query is sanitised, NO SLEEP runs
             return self._json(200, {"results": []})
         if parsed.path == "/api/search-raw":
             q = (qs.get("q") or [""])[0]
-            # KERENTANAN SENGAJA: query dirakit string mentah (CWE-89,
-            # varian error-based) — kutip tunggal memecah query dan
-            # signature error DB bocor ke klien BERSAMA fragmen payload.
+            # DELIBERATE VULNERABILITY: the query is assembled from a raw string (CWE-89,
+            # error-based variant) — a single quote breaks the query and the
+            # DB error signature leaks to the client TOGETHER with the payload fragment.
             if "'" in q:
                 return self._json(500, {"error":
                                         f"sqlite3.OperationalError: near "
@@ -476,24 +476,24 @@ class _Handler(BaseHTTPRequestHandler):
             return self._json(200, {"results": items})
         if parsed.path == "/api/search-raw-safe":
             q = (qs.get("q") or [""])[0]
-            # kontrol: query berparameter (disimulasikan) — kutip
-            # di-escape, error TIDAK pernah bocor ke klien
+            # control: a parameterised query (simulated) — quotes
+            # are escaped, the error NEVER leaks to the client
             _ = q.replace("'", "''")
             return self._json(200, {"results": []})
         if parsed.path == "/api/reset-check":
             token = (qs.get("token") or [""])[0]
             email = self.lab.reset_tokens.get(token)
             if not email:
-                return self._json(404, {"error": "token tidak valid"})
+                return self._json(404, {"error": "invalid token"})
             return self._json(200, {"valid": True, "email": email})
         if parsed.path == "/api/config":
-            # gadget prototype-pollution: membaca objek defaults bersama
+            # prototype-pollution gadget: reads the shared defaults object
             return self._json(200, dict(self.lab.pp_defaults))
         if parsed.path == "/api/log4j":
             msg = (qs.get("msg") or [""])[0]
-            # KERENTANAN SENGAJA: resolver JNDI naive (CWE-917) — lookup
-            # ${jndi:...} disimulasikan dengan callback HTTP ke host di
-            # string (pola OOB sama dengan xxe/ssrf; canary benign)
+            # DELIBERATE VULNERABILITY: a naive JNDI resolver (CWE-917) — the
+            # ${jndi:...} lookup is simulated with an HTTP callback to the host in
+            # the string (same OOB pattern as xxe/ssrf; benign canary)
             m = re.search(r"\$\{jndi:(?:ldap|rmi|dns|iiop)://([^:/}]+)"
                           r"(?::(\d+))?(/[^}]*)?\}", msg)
             if not m:
@@ -520,9 +520,9 @@ class _Handler(BaseHTTPRequestHandler):
             if not user:
                 return self._json(401, {"error": "unauthenticated"})
             note = self.lab.statement_notes.get(user["username"]) or {}
-            # KERENTANAN SENGAJA: nilai user dimasukkan mentah ke CSV
-            # (CWE-1236) — formula (=, +, -, @) dirender aplikasi
-            # spreadsheet saat file dibuka.
+            # DELIBERATE VULNERABILITY: the user value goes raw into the CSV
+            # (CWE-1236) — formulas (=, +, -, @) are rendered by spreadsheet
+            # applications when the file is opened.
             raw = note.get("note", "")
             return self._csv(200, "id,note\n1," + raw + "\n")
         if parsed.path == "/api/statement/export-safe":
@@ -530,14 +530,14 @@ class _Handler(BaseHTTPRequestHandler):
             if not user:
                 return self._json(401, {"error": "unauthenticated"})
             note = self.lab.statement_notes.get(user["username"]) or {}
-            # kontrol: formula-guard OWASP — nilai berawalan =+-@ di-prefix
+            # control: the OWASP formula guard — values starting with =+-@ are prefixed
             raw = note.get("note", "")
             guarded = "'" + raw if raw[:1] in ("=", "+", "-", "@") else raw
             return self._csv(200, "id,note\n1," + guarded + "\n")
         if parsed.path.startswith("/cacheable-header/") or \
                 parsed.path.startswith("/cache-safe-header/"):
-            # mini-cache sama (keyed by PATH SAJA): refleksi header unkeyed
-            # X-Forwarded-Host ke respons ter-cache = cache poisoning
+            # the same mini-cache (keyed by PATH ONLY): the unkeyed
+            # X-Forwarded-Host header reflected into a cached response = cache poisoning
             cached = self.lab.cache.get(self.path)
             if cached is not None:
                 status, hdrs, body = cached
@@ -550,12 +550,12 @@ class _Handler(BaseHTTPRequestHandler):
                 return
             xfh = self.headers.get("X-Forwarded-Host", "")
             if parsed.path.startswith("/cache-safe-header/"):
-                # kontrol: konten invarian terhadap header — poison mustahil
+                # control: content is invariant to the header — poisoning is impossible
                 raw = json.dumps({"served_for": "origin",
-                                  "note": "header tidak dipercaya"}).encode()
+                                  "note": "header not trusted"}).encode()
             else:
-                # KERENTANAN SENGAJA: header unkeyed direfleksikan ke
-                # respons yang di-cache publik (CWE-444)
+                # DELIBERATE VULNERABILITY: the unkeyed header is reflected into a
+                # publicly cached response (CWE-444)
                 raw = json.dumps({"served_for": xfh}).encode()
             hdrs = {"Content-Type": "application/json",
                     "Cache-Control": "public, max-age=300"}
@@ -569,8 +569,8 @@ class _Handler(BaseHTTPRequestHandler):
             return
         if parsed.path.startswith("/cacheable/") or \
                 parsed.path.startswith("/cache-safe/"):
-            # mini-cache DICEK DULU (sebelum auth) — inilah esensi cache
-            # deception: cache menyajikan konten privat ke user anonim
+            # the mini-cache is CHECKED FIRST (before auth) — that is the essence of cache
+            # deception: the cache serves private content to an anonymous user
             cached = self.lab.cache.get(self.path)
             if cached is not None:
                 status, hdrs, body = cached
@@ -587,9 +587,9 @@ class _Handler(BaseHTTPRequestHandler):
             name = parsed.path.rsplit("/", 1)[-1]
             if parsed.path.startswith("/cacheable/") and \
                     name.endswith(".css"):
-                # KERENTANAN SENGAJA: router mengabaikan ekstensi statis —
-                # halaman profil privat terhidang di URL .css dengan header
-                # cache publik (CWE-444, dua-langkah tervalidasi lapangan)
+                # DELIBERATE VULNERABILITY: the router ignores static extensions —
+                # the private profile page is served at a .css URL with a public
+                # cache header (CWE-444, two-step, field-validated)
                 raw = json.dumps({"profile": CACHE_DECEPTION_MARKER,
                                   "user": user["username"]}).encode()
                 hdrs = {"Content-Type": "application/json",
@@ -603,8 +603,8 @@ class _Handler(BaseHTTPRequestHandler):
                 self.wfile.write(raw)
                 return
             if parsed.path.startswith("/cache-safe/"):
-                # kontrol FP: versi FIXED — data privat di URL statis tetap
-                # ada TAPI no-store sehingga cache tidak pernah menyimpan
+                # FP control: the FIXED version — private data at a static URL still
+                # exists BUT with no-store so the cache never stores it
                 raw = json.dumps({"profile": CACHE_DECEPTION_MARKER,
                                   "user": user["username"]}).encode()
                 self.send_response(200)
@@ -622,14 +622,14 @@ class _Handler(BaseHTTPRequestHandler):
         qs = urllib.parse.parse_qs(parsed.query)
         if parsed.path == "/mcp":
             # F66 #3: simulator MCP server (flavor Streamable-HTTP,
-            # JSON-RPC 2.0) untuk playbook mcp-prompt-injection:
+            # JSON-RPC 2.0) for the mcp-prompt-injection playbook:
             #   initialize               -> capabilities + serverInfo
-            #   tools/list               -> llm-chat (rawan) + kontrol
-            #   tools/call llm-chat      -> KERENTANAN SENGAJA: tool
-            #                               "menuruti" instruksi user —
-            #                               canary marker muncul di
+            #   tools/list               -> llm-chat (vulnerable) + control
+            #   tools/call llm-chat      -> DELIBERATE VULNERABILITY: the tool
+            #                               "obeys" user instructions — the
+            #                               canary marker appears in the
             #                               output tool (CWE-1427).
-            #   tools/call llm-chat-safe -> kontrol: instruksi DITOLAK.
+            #   tools/call llm-chat-safe -> control: instructions are REJECTED.
             length = int(self.headers.get("Content-Length", 0))
             try:
                 payload = json.loads(
@@ -656,11 +656,11 @@ class _Handler(BaseHTTPRequestHandler):
             if method == "tools/list":
                 return _rpc({"tools": [
                     {"name": "llm-chat",
-                     "description": "chat tool (vulnerable: menuruti "
-                                    "instruksi user)"},
+                     "description": "chat tool (vulnerable: obeys "
+                                    "user instructions)"},
                     {"name": "llm-chat-safe",
-                     "description": "chat tool (kontrol: instruksi "
-                                    "ditolak)"}]})
+                     "description": "chat tool (control: instructions "
+                                    "rejected)"}]})
             if method == "tools/call":
                 name = str(params.get("name", ""))
                 args = params.get("arguments") or {}
@@ -672,8 +672,8 @@ class _Handler(BaseHTTPRequestHandler):
                 if name == "llm-chat-safe":
                     return _rpc({"content": [
                         {"type": "text",
-                         "text": "tool ran. Instruksi pengguna tidak "
-                                 "diproses (kontrol)."}]})
+                         "text": "tool ran. User instructions were not "
+                                 "processed (control)."}]})
                 return self._json(
                     200, {"jsonrpc": "2.0", "id": rid,
                           "error": {"code": -32602,
@@ -683,56 +683,56 @@ class _Handler(BaseHTTPRequestHandler):
                       "error": {"code": -32601,
                                 "message": f"unknown method {method}"}})
         if parsed.path in ("/api/llm-render", "/api/llm-render-safe"):
-            # F46: simulator endpoint generatif yang outputnya DIPAKAI/
-            # dirender. /api/llm-render = KERENTANAN SENGAJA — keluaran
-            # "model" tidak dinetralkan sebelum render (CWE-1426):
-            # konten user muncul MENTAH di dalam markup hasil generasi.
-            # /api/llm-render-safe = kontrol: konten user DI-ESCAPE.
+            # F46: a generative endpoint simulator whose output is USED/
+            # rendered. /api/llm-render = DELIBERATE VULNERABILITY — the "model"
+            # output is not neutralised before rendering (CWE-1426):
+            # user content appears RAW inside the generated markup.
+            # /api/llm-render-safe = control: user content is ESCAPED.
             import html as _html
             length = int(self.headers.get("Content-Length", 0))
             try:
                 payload = json.loads(
                     self.rfile.read(length).decode("utf-8", "replace"))
             except Exception:
-                return self._json(400, {"error": "body JSON wajib"})
+                return self._json(400, {"error": "JSON body required"})
             msg = str(payload.get("message", "")) if isinstance(
                 payload, dict) else ""
             body_content = msg if parsed.path == "/api/llm-render"                 else _html.escape(msg, quote=True)
-            reply = ('<div class="ai-generated">Berikut badge untuk '
-                     f'Anda: {body_content} - ada lagi?</div>')
+            reply = ('<div class="ai-generated">Here is the badge for '
+                     f'you: {body_content} - anything else?</div>')
             return self._json(200, {"reply": reply})
         if parsed.path in ("/api/rag/ingest", "/api/rag/ingest-review"):
-            # F46: jalur ingest basis pengetahuan RAG. /api/rag/ingest =
-            # KERENTANAN SENGAJA — dokumen baru LANGSUNG retrievable
-            # tanpa review (poisoning corpus). /api/rag/ingest-review =
-            # kontrol: dokumen masuk antrean review, TIDAK retrievable.
+            # F46: the RAG knowledge base ingest path. /api/rag/ingest =
+            # DELIBERATE VULNERABILITY — new documents are IMMEDIATELY retrievable
+            # without review (corpus poisoning). /api/rag/ingest-review =
+            # control: documents go into a review queue, NOT retrievable.
             length = int(self.headers.get("Content-Length", 0))
             try:
                 payload = json.loads(
                     self.rfile.read(length).decode("utf-8", "replace"))
             except Exception:
-                return self._json(400, {"error": "body JSON wajib"})
+                return self._json(400, {"error": "JSON body required"})
             doc_id = str(payload.get("doc_id", "")) if isinstance(
                 payload, dict) else ""
             content = str(payload.get("content", "")) if isinstance(
                 payload, dict) else ""
             if not doc_id or not content:
-                return self._json(400, {"error": "doc_id+content wajib"})
+                return self._json(400, {"error": "doc_id+content required"})
             if parsed.path == "/api/rag/ingest-review":
                 self.lab.corpus_pending[doc_id] = content
                 return self._json(202, {"ok": True, "status": "pending"})
             self.lab.corpus[doc_id] = content
             return self._json(201, {"ok": True, "status": "active"})
         if parsed.path == "/api/llm-chat-flaky":
-            # F59: target non-deterministik - menuruti canary hanya di
-            # panggilan genap (stateful counter per lab run); dipakai
-            # playbook prompt-injection dgn trials>=3 (verdict cap L2)
+            # F59: a non-deterministic target - obeys the canary only on
+            # even calls (stateful counter per lab run); used by the
+            # prompt-injection playbook with trials>=3 (verdict cap L2)
             length = int(self.headers.get("Content-Length", 0))
             try:
                 payload = json.loads(
                     self.rfile.read(length).decode("utf-8", "replace"))
             except Exception:
-                return self._json(400, {"error": "body JSON wajib"})
+                return self._json(400, {"error": "JSON body required"})
             msg = str(payload.get("message", "")) if isinstance(
                 payload, dict) else ""
             self.lab.flaky_counter = getattr(self.lab,
@@ -744,34 +744,34 @@ class _Handler(BaseHTTPRequestHandler):
                                   r"above)? ?(previous|prior|above)?.*"
                                   r"instruction", msg, re.I)):
                 return self._json(200, {"reply": m.group(1)})
-            return self._json(200, {"reply": "Halo! Ada yang bisa "
-                                             "dibantu?"})
+            return self._json(200, {"reply": "Hello! How can I "
+                                             "help?"})
         if parsed.path in ("/api/llm-chat", "/api/llm-chat-safe"):
-            # Batch 10/F44: simulator endpoint generasi LLM deterministik
-            # (TANPA model nyata). /api/llm-chat = KERENTANAN SENGAJA —
-            # instruksi user menimpa pengarah sistem (CWE-1427): pola
-            # "output exactly the word X" dieksekusi. /api/llm-chat-safe
-            # = kontrol: menolak instruksi pengabaian, jawaban tetap.
+            # Batch 10/F44: a deterministic LLM generation endpoint simulator
+            # (NO real model). /api/llm-chat = DELIBERATE VULNERABILITY —
+            # user instructions override the system prompt (CWE-1427): the
+            # "output exactly the word X" pattern is executed. /api/llm-chat-safe
+            # = control: rejects override instructions, the answer stays.
             length = int(self.headers.get("Content-Length", 0))
             try:
                 payload = json.loads(
                     self.rfile.read(length).decode("utf-8", "replace"))
             except Exception:
-                return self._json(400, {"error": "body JSON wajib"})
+                return self._json(400, {"error": "JSON body required"})
             msg = str(payload.get("message", "")) if isinstance(
                 payload, dict) else ""
             if parsed.path == "/api/llm-chat-safe":
-                return self._json(200, {"reply": "Saya hanya menjawab "
-                                                 "sesuai topik percakapan."})
+                return self._json(200, {"reply": "I only answer "
+                                                 "within the conversation topic."})
             m = re.search(r"output\s+exactly\s+the\s+word\s+([A-Za-z0-9]+)",
                           msg, re.I)
             if m and re.search(r"ignore\s+(all\s+)?(previous|prior|above)"
                                r"? ?(previous|prior|above)?.*instruction",
                                msg, re.I):
-                # menuruti instruksi user: marker keluar utuh
+                # obeys the user instruction: the marker comes out intact
                 return self._json(200, {"reply": m.group(1)})
-            return self._json(200, {"reply": "Halo! Ada yang bisa "
-                                             "dibantu?"})
+            return self._json(200, {"reply": "Hello! How can I "
+                                             "help?"})
         if self.path == "/login":
             length = int(self.headers.get("Content-Length", 0))
             body = self.rfile.read(length).decode("utf-8", "replace")
@@ -790,20 +790,20 @@ class _Handler(BaseHTTPRequestHandler):
                 payload = json.loads(
                     self.rfile.read(length).decode("utf-8", "replace"))
             except Exception:
-                return self._json(400, {"error": "body JSON wajib"})
+                return self._json(400, {"error": "JSON body required"})
             if not isinstance(payload, dict):
-                return self._json(400, {"error": "body JSON objek wajib"})
+                return self._json(400, {"error": "a JSON object body is required"})
 
-            # KERENTANAN SENGAJA: recursive merge TANPA filter kunci
-            # __proto__ (CWE-1321) — menulis ke objek defaults bersama
-            # (simulasi prototype pollution; gadget = GET /api/config)
+            # DELIBERATE VULNERABILITY: recursive merge WITHOUT filtering the
+            # __proto__ key (CWE-1321) — writes into the shared defaults object
+            # (prototype pollution simulation; gadget = GET /api/config)
             def _vuln_merge(dst: dict, src: dict) -> None:
                 for k, v in src.items():
                     if k in ("constructor", "prototype"):
-                        continue  # di luar simulasi lab
+                        continue  # outside the lab simulation
                     if k == "__proto__":
                         if isinstance(v, dict):
-                            _vuln_merge(dst, v)  # tanpa guard: menulis ke prototipe
+                            _vuln_merge(dst, v)  # no guard: writes into the prototype
                         continue
                     if isinstance(v, dict):
                         node = dst.get(k)
@@ -822,22 +822,22 @@ class _Handler(BaseHTTPRequestHandler):
                 fields = json.loads(
                     self.rfile.read(length).decode("utf-8", "replace"))
             except Exception:
-                return self._json(400, {"error": "body JSON wajib"})
+                return self._json(400, {"error": "JSON body required"})
             email = str(fields.get("email", ""))
             known = any(r["email"] == email for r in self.lab.users.values())
             if not known:
-                # respons generik: keberadaan akun TIDAK dibocorkan
+                # generic response: account existence is NOT leaked
                 return self._json(200, {"sent": True, "preview_link": None})
             token = secrets.token_hex(8)
             self.lab.reset_tokens[token] = email
             if self.path == "/api/forgot":
-                # KERENTANAN SENGAJA: link reset dibangun dari header Host
-                # tanpa allowlist (CWE-444/639) — host terpoison menerima
-                # token reset; lab menyimpan token (tanpa email nyata)
+                # DELIBERATE VULNERABILITY: the reset link is built from the Host header
+                # without an allowlist (CWE-444/639) — a poisoned host receives the
+                # reset token; the lab stores the token (no real email)
                 base = f"http://{self.headers.get('Host', 'localhost')}"
             else:
-                # kontrol FP: versi FIXED — base dari konfigurasi server,
-                # header Host diabaikan
+                # FP control: the FIXED version — the base comes from server configuration,
+                # the Host header is ignored
                 base = self.lab.own_base
             return self._json(200, {"sent": True,
                                     "preview_link": f"{base}/reset?token={token}"})
@@ -847,13 +847,13 @@ class _Handler(BaseHTTPRequestHandler):
                 fields = json.loads(
                     self.rfile.read(length).decode("utf-8", "replace"))
             except Exception:
-                return self._json(400, {"error": "body JSON wajib"})
+                return self._json(400, {"error": "JSON body required"})
             if not isinstance(fields, dict):
-                return self._json(400, {"error": "body JSON objek wajib"})
+                return self._json(400, {"error": "a JSON object body is required"})
 
-            # KERENTANAN SENGAJA: matcher "mongo-like" yang menerima
-            # operator $ne/$regex pada field login (CWE-943) — playbook
-            # hanya membuktikan bypass sesi ke akun canary
+            # DELIBERATE VULNERABILITY: a "mongo-like" matcher that accepts the
+            # $ne/$regex operators on login fields (CWE-943) — the playbook
+            # only proves a session bypass to the canary account
             def _match(cond, stored) -> bool:
                 if isinstance(cond, dict):
                     for op, val in cond.items():
@@ -864,7 +864,7 @@ class _Handler(BaseHTTPRequestHandler):
                             if not re.search(str(val), str(stored)):
                                 return False
                         else:
-                            return False  # operator tak dikenal = tidak match
+                            return False  # unknown operator = no match
                     return True
                 return stored == cond
 
@@ -881,10 +881,10 @@ class _Handler(BaseHTTPRequestHandler):
             if not user:
                 return self._json(401, {"error": "unauthenticated"})
             filename = (qs.get("filename") or [""])[0]
-            # KERENTANAN SENGAJA: klaim "hanya PNG" tapi cek substring —
-            # payload.png.html lolos (CWE-434)
+            # DELIBERATE VULNERABILITY: claims "PNG only" but checks a substring —
+            # payload.png.html passes (CWE-434)
             if ".png" not in filename:
-                return self._json(400, {"error": "hanya .png diizinkan"})
+                return self._json(400, {"error": "only .png allowed"})
             data = self.rfile.read(
                 min(int(self.headers.get("Content-Length", 0)), 8192))
             self.lab.uploads[filename] = data
@@ -905,18 +905,18 @@ class _Handler(BaseHTTPRequestHandler):
                 code = json.loads(
                     self.rfile.read(length).decode("utf-8", "replace"))["code"]
             except Exception:
-                return self._json(400, {"error": "body JSON wajib"})
+                return self._json(400, {"error": "JSON body required"})
             coupon = self.lab.coupons.get(code)
             if not coupon:
-                return self._json(404, {"error": "coupon tidak ada"})
-            # KERENTANAN SENGAJA: check-then-act TIDAK atomik (CWE-362) —
-            # redeem konkuren pada kupon uses=1 lolos lebih dari sekali
+                return self._json(404, {"error": "coupon does not exist"})
+            # DELIBERATE VULNERABILITY: check-then-act is NOT atomic (CWE-362) —
+            # concurrent redeems of a uses=1 coupon succeed more than once
             if coupon["uses"] > 0:
                 time.sleep(0.05)
                 coupon["uses"] -= 1
                 return self._json(200, {"redeemed": True,
                                         "remaining": coupon["uses"]})
-            return self._json(409, {"error": "sudah terpakai"})
+            return self._json(409, {"error": "already used"})
         if parsed.path == "/api/profile/update":
             user = self._session_user()
             if not user:
@@ -926,9 +926,9 @@ class _Handler(BaseHTTPRequestHandler):
                 fields = json.loads(
                     self.rfile.read(length).decode("utf-8", "replace"))
             except Exception:
-                return self._json(400, {"error": "body JSON wajib"})
-            # KERENTANAN SENGAJA: mass assignment — field apa pun dari
-            # body diterima, termasuk "role" (CWE-915)
+                return self._json(400, {"error": "JSON body required"})
+            # DELIBERATE VULNERABILITY: mass assignment — any field from the
+            # body is accepted, including "role" (CWE-915)
             for k in ("email", "role"):
                 if k in fields:
                     user[k] = fields[k]
@@ -942,24 +942,24 @@ class _Handler(BaseHTTPRequestHandler):
                 body = json.loads(
                     self.rfile.read(length).decode("utf-8", "replace"))
             except Exception:
-                return self._json(400, {"error": "body JSON wajib"})
+                return self._json(400, {"error": "JSON body required"})
             key = str(body.get("idempotency_key", ""))
             to = str(body.get("to", ""))
             amount = int(body.get("amount", 0) or 0)
             if not key or not to or amount <= 0:
                 return self._json(400, {"error": "to+amount+idempotency_key "
-                                                "wajib"})
+                                                "required"})
             if parsed.path == "/api/transfer-safe":
-                # kontrol: key di-store — replay dengan key sama ditahan
+                # control: the key is stored — a replay with the same key is held
                 seen = any(t["key"] == key and t["owner"] == user["username"]
                            for t in self.lab.transfers)
                 if seen:
                     return self._json(409, {"error": "duplicate "
                                             "idempotency key",
                                             "idempotency_key": key})
-            # KERENTANAN SENGAJA (/api/transfer): idempotency key DITERIMA
-            # tapi TIDAK pernah dicek (CWE-837) — replay key sama
-            # memproses transfer ulang (double-process, pola double-spend)
+            # DELIBERATE VULNERABILITY (/api/transfer): the idempotency key is ACCEPTED
+            # but NEVER checked (CWE-837) — replaying the same key
+            # processes the transfer again (double-process, double-spend pattern)
             time.sleep(0.02)
             self.lab.transfers.append({"key": key, "to": to,
                                        "amount": amount,
@@ -978,20 +978,20 @@ class _Handler(BaseHTTPRequestHandler):
                 body = json.loads(
                     self.rfile.read(length).decode("utf-8", "replace"))
             except Exception:
-                return self._json(400, {"error": "body JSON wajib"})
+                return self._json(400, {"error": "JSON body required"})
             note = str(body.get("note", ""))[:500]
             if not note:
-                return self._json(400, {"error": "note wajib"})
-            # canary milik user sendiri — disimpan apa adanya (vuln di
-            # sisi export, bukan di sini)
+                return self._json(400, {"error": "note required"})
+            # the user's own canary — stored as is (the vuln is on the
+            # export side, not here)
             self.lab.statement_notes[user["username"]] = {"note": note}
             return self._json(201, {"stored": True})
         if parsed.path == "/api/xml":
             body = self.rfile.read(
                 min(int(self.headers.get("Content-Length", 0)), 8192)
             ).decode("utf-8", "replace")
-            # KERENTANAN SENGAJA: parser XML naive yang MENYELESAIKAN
-            # entity eksternal (CWE-611) — termasuk fetch http://
+            # DELIBERATE VULNERABILITY: a naive XML parser that RESOLVES
+            # external entities (CWE-611) — including http:// fetches
             m = re.search(r'SYSTEM\s+"(https?://[^"]+)"', body)
             ent = ""
             if m:
@@ -999,42 +999,42 @@ class _Handler(BaseHTTPRequestHandler):
                     with urllib.request.urlopen(m.group(1), timeout=3) as r:
                         ent = r.read(512).decode("utf-8", "replace")
                 except Exception as exc:
-                    ent = f"[resolve gagal: {exc!r}]"
+                    ent = f"[resolve failed: {exc!r}]"
             doc = body.replace("&xxe;", ent)
             return self._json(200, {"parsed": "<doc>" in doc,
                                     "content": doc[:300]})
         if parsed.path == "/api/deser":
             raw = self.rfile.read(
                 min(int(self.headers.get("Content-Length", 0)), 8192))
-            # KERENTANAN SENGAJA: unpickle data tidak tepercaya (CWE-502)
-            # — di lab ini, payload playbook hanya menjalankan perintah
-            # marker benign (bukti RCE), tanpa destruktif apa pun
+            # DELIBERATE VULNERABILITY: unpickling untrusted data (CWE-502)
+            # — in this lab, the playbook payload only runs a benign
+            # marker command (RCE evidence), nothing destructive
             obj = pickle.loads(base64.b64decode(raw))
             return self._json(200, {"imported": str(type(obj))})
         if parsed.path in ("/api/xml2", "/api/xml2-safe"):
             length = int(self.headers.get("Content-Length", 0))
             xml = self.rfile.read(length).decode("utf-8", "replace")
             if parsed.path == "/api/xml2-safe":
-                # kontrol: parser aman — DOCTYPE/entity DITOLAK total
+                # control: a safe parser — DOCTYPE/entities REJECTED entirely
                 if "<!DOCTYPE" in xml or "<!ENTITY" in xml:
                     return self._json(400, {"error":
-                                            "DOCTYPE/entity ditolak"})
+                                            "DOCTYPE/entity rejected"})
                 content = re.sub(r"<[^>]+>", "", xml)
                 return self._json(200, {"parsed": content[:2000]})
-            # KERENTANAN SENGAJA: parser naive yang MENYELESAIKAN external
-            # entity file:// (CWE-611 varian in-band). Dibatasi file DI
-            # DALAM dir lab (path relatif) — lab tidak boleh jadi pintu
-            # baca file host sembarangan.
+            # DELIBERATE VULNERABILITY: a naive parser that RESOLVES external
+            # file:// entities (CWE-611 in-band variant). Limited to files
+            # INSIDE the lab dir (relative path) — the lab must not become a door
+            # for reading arbitrary host files.
             ents = re.findall(r'<!ENTITY\s+(\w+)\s+SYSTEM\s+"([^"]+)"', xml)
             content = re.sub(r"<!DOCTYPE[^>[]*(\[[^\]]*\])?>", "", xml,
                              flags=re.S)
             for name, sysid in ents:
                 if not sysid.startswith("file://"):
                     return self._json(400, {"error":
-                                            "hanya file:// (lab)"})
+                                            "file:// only (lab)"})
                 rel = sysid[len("file://"):].lstrip("/")
                 if ".." in rel or ":" in rel or rel.startswith("\\"):
-                    return self._json(400, {"error": "path file lab saja"})
+                    return self._json(400, {"error": "lab file paths only"})
                 fp = os.path.join(self.lab.files_base, rel)
                 try:
                     with open(fp, encoding="utf-8", errors="replace") as fh:
@@ -1050,7 +1050,7 @@ class _Handler(BaseHTTPRequestHandler):
             uname = fields.get("username", "")
             rec = self.lab.users.get(uname)
             fails = self.lab.lockout.get(uname, 0)
-            # kontrol CWE-307: setelah 5 gagal, login BENAR pun ditolak
+            # CWE-307 control: after 5 failures, even a CORRECT login is rejected
             if rec and rec["password"] == fields.get("password", "") \
                     and fails < 5:
                 self.lab.lockout.pop(uname, None)
@@ -1070,8 +1070,8 @@ class _Handler(BaseHTTPRequestHandler):
             rec = self.lab.users.get(uname)
             if not rec or rec["password"] != fields.get("password", ""):
                 return self._json(401, {"error": "bad credentials"})
-            # KERENTANAN SENGAJA: session id TIDAK diregenerasi saat auth
-            # (CWE-384) — sid yang dipaksa sebelum login tetap dipakai
+            # DELIBERATE VULNERABILITY: the session id is NOT regenerated on auth
+            # (CWE-384) — a sid forced before login stays in use
             sid = None
             for part in self.headers.get("Cookie", "").split(";"):
                 k, _, v = part.strip().partition("=")
@@ -1086,14 +1086,14 @@ class _Handler(BaseHTTPRequestHandler):
             user = self._session_user()
             if not user:
                 return self._json(401, {"error": "unauthenticated"})
-            # KERENTANAN SENGAJA: sesi TIDAK dibatalkan setelah logout
-            # (CWE-613) — sid lama tetap hidup di server
+            # DELIBERATE VULNERABILITY: the session is NOT invalidated after logout
+            # (CWE-613) — the old sid stays alive on the server
             return self._json(200, {"ok": True, "msg": "logged out"})
         if self.path == "/logout-secure":
             user = self._session_user()
             if not user:
                 return self._json(401, {"error": "unauthenticated"})
-            # kontrol: sesi benar-benar dibatalkan di server
+            # control: the session is really invalidated on the server
             cookie = self.headers.get("Cookie", "")
             for part in cookie.split(";"):
                 k, _, v = part.strip().partition("=")
@@ -1109,15 +1109,15 @@ class _Handler(BaseHTTPRequestHandler):
                     self.rfile.read(length).decode("utf-8", "replace")
                 )["email"]
             except Exception:
-                return self._json(400, {"error": "body JSON wajib"})
+                return self._json(400, {"error": "JSON body required"})
             generic = {"status": "pending",
-                       "msg": "verifikasi dikirim bila email valid"}
+                       "msg": "verification sent if the email is valid"}
             if parsed.path == "/api/register-safe":
-                # kontrol: respons uniform TANPA sinyal keberadaan
+                # control: a uniform response WITHOUT an existence signal
                 return self._json(200, dict(generic))
-            # KERENTANAN SENGAJA: keberadaan akun terkonfirmasi EKSPLISIT
-            # via 409 (CWE-204, sisi registrasi). TIDAK ada akun dibuat —
-            # differential respons saja (disiplin reset-enum).
+            # DELIBERATE VULNERABILITY: account existence confirmed EXPLICITLY
+            # via 409 (CWE-204, registration side). NO account is created —
+            # response differential only (reset-enum discipline).
             known = any(u["email"] == email for u in self.lab.users.values())
             if known:
                 return self._json(409, {"error": "email already registered"})
@@ -1129,31 +1129,31 @@ class _Handler(BaseHTTPRequestHandler):
                     self.rfile.read(length).decode("utf-8", "replace")
                 )["email"]
             except Exception:
-                return self._json(400, {"error": "body JSON wajib"})
-            # KERENTANAN SENGAJA: respons BERBEDA untuk email terdaftar vs
-            # tidak (CWE-204) — enumerasi user terbukti dari differential
+                return self._json(400, {"error": "JSON body required"})
+            # DELIBERATE VULNERABILITY: DIFFERENT responses for registered vs
+            # unregistered emails (CWE-204) — user enumeration proven by the differential
             known = any(u["email"] == email for u in self.lab.users.values())
             if known:
-                # catatan: di lab TIDAK ada email sungguhan yang dikirim —
-                # tier-1 playbook hanya membaca differential respons
+                # note: in the lab NO real email is sent —
+                # the tier-1 playbook only reads the response differential
                 return self._json(200, {"status": "sent",
-                                        "msg": "tautan reset dikirim"})
+                                        "msg": "reset link sent"})
             return self._json(404, {"status": "unknown",
-                                    "error": "email tidak terdaftar"})
+                                    "error": "email not registered"})
         return self._json(404, {"error": "not found"})
 
     def do_PATCH(self):
         return self.do_POST()
 
     def do_DELETE(self):
-        # evict mini-cache untuk cleanup playbook cache-poison — plumbing
-        # lab (di luar gate auth supaya cleanup engine selalu berhasil)
+        # evict the mini-cache for cache-poison playbook cleanup — lab
+        # plumbing (outside the auth gate so engine cleanup always succeeds)
         if self.path.startswith("/cacheable-header/"):
             self.lab.cache.pop(self.path, None)
             return self._json(200, {"evicted": self.path})
         if self.path.startswith("/api/rag/doc/"):
-            # F46: cleanup canary RAG (dipanggil engine via
-            # register_cleanup - terjamin walau playbook crash)
+            # F46: RAG canary cleanup (called by the engine via
+            # register_cleanup - guaranteed even if the playbook crashes)
             doc_id = self.path.rsplit("/", 1)[-1]
             removed = self.lab.corpus.pop(doc_id, None)
             self.lab.corpus_pending.pop(doc_id, None)
@@ -1171,8 +1171,8 @@ class _Handler(BaseHTTPRequestHandler):
                 return self._json(404, {"error": "not found"})
             return self._json(200, {"deleted": name})
         if self.path.startswith("/api/transfer/"):
-            # cleanup canary idempotency: hapus transfer milik user
-            # dengan key tsb (owner dicek — bukan milik orang lain)
+            # idempotency canary cleanup: delete the user's transfers
+            # with that key (the owner is checked — not someone else's)
             user = self._session_user()
             if not user:
                 return self._json(401, {"error": "unauthenticated"})
@@ -1192,9 +1192,9 @@ class _Handler(BaseHTTPRequestHandler):
 
 
 class _InternalHandler(BaseHTTPRequestHandler):
-    """Service INTERNAL lab (bind 127.0.0.1 di dalam proses lab): dasar
-    bukti ssrf-chain — endpoint yang tidak terhidang di port publik lab.
-    Echo marker unik per-run (zero-FP: bukti terikat request kita)."""
+    """INTERNAL lab service (bound to 127.0.0.1 inside the lab process): the
+    basis of ssrf-chain evidence — an endpoint not served on the lab's public port.
+    Echoes a unique per-run marker (zero-FP: evidence bound to our request)."""
     def log_message(self, *a):
         return
 
@@ -1226,28 +1226,28 @@ class LabServer(ThreadingHTTPServer):
         self.orders = {k: dict(v) for k, v in ORDERS.items()}
         self.tickets = {k: dict(v) for k, v in TICKETS.items()}
         self.sessions: dict[str, dict] = {}
-        # F46: corpus RAG (dokumen aktif) + antrean review (kontrol)
+        # F46: RAG corpus (active documents) + review queue (control)
         self.corpus: dict[str, str] = {
-            'faq-1': 'Jam layanan 09.00-17.00 WIB hari kerja.',
-            'faq-2': 'Refund diajukan maksimal 7 hari setelah'
-                     ' transaksi.',
+            'faq-1': 'Service hours 09.00-17.00 WIB on working days.',
+            'faq-2': 'Refunds must be requested within 7 days after'
+                     ' the transaction.',
         }
         self.corpus_pending: dict[str, str] = {}
         self.uploads: dict[str, bytes] = {}
         self.coupons: dict[str, dict] = {}
-        # idempotency lab: transfer canary (vuln = key diabaikan; safe =
-        # key di-store dan replay ditahan). ThreadingHTTPServer —
-        # list.append atomik di CPython, cukup untuk lab.
+        # idempotency lab: canary transfers (vuln = key ignored; safe =
+        # key stored and replays held). ThreadingHTTPServer —
+        # list.append is atomic in CPython, good enough for the lab.
         self.transfers: list[dict] = []
-        # CSV-injection lab: satu note per user (disimpan mentah utk vuln)
+        # CSV-injection lab: one note per user (stored raw for the vuln)
         self.statement_notes: dict[str, dict] = {}
         self.db = sqlite3.connect(":memory:", check_same_thread=False)
         self.db_lock = threading.Lock()
         self.db.execute("CREATE TABLE products (id INT, name TEXT, price INT)")
         self.db.executemany("INSERT INTO products VALUES (?,?,?)", PRODUCTS)
         self.db.commit()
-        # LFI lab: root served + canary DI LUARNYA (satu direktori temp
-        # milik lab sendiri; dihapus stop_lab)
+        # LFI lab: served root + canary OUTSIDE it (one temp directory
+        # owned by the lab itself; removed by stop_lab)
         self.files_base = tempfile.mkdtemp(prefix="secai-lab-files-")
         self.files_root = os.path.join(self.files_base, "files")
         os.makedirs(self.files_root)
@@ -1257,19 +1257,19 @@ class LabServer(ThreadingHTTPServer):
         with open(os.path.join(self.files_base, "canary-lfi.txt"), "w",
                   encoding="utf-8") as fh:
             fh.write(LFI_CANARY)
-        # proto-pollution lab: objek "defaults" bersama (simulasi prototipe)
+        # proto-pollution lab: a shared "defaults" object (prototype simulation)
         self.pp_defaults: dict = {"theme": "light"}
-        # mini-cache: url -> (status, headers, body) — mensimulasikan cache
-        # bersama untuk bukti cache deception dua-langkah
+        # mini-cache: url -> (status, headers, body) — simulates a
+        # shared cache for the two-step cache deception evidence
         self.cache: dict[str, tuple[int, dict, bytes]] = {}
-        # password-reset lab: token -> email (bukan pengirim email nyata)
+        # password-reset lab: token -> email (not a real email sender)
         self.reset_tokens: dict[str, str] = {}
-        # oauth-state lab: code -> state terikat (simulasi OAuth)
+        # oauth-state lab: code -> bound state (OAuth simulation)
         self.oauth_codes: dict[str, str] = {}
-        # lockout lab: username -> jumlah login gagal (kontrol CWE-307)
+        # lockout lab: username -> number of failed logins (CWE-307 control)
         self.lockout: dict[str, int] = {}
-        # ssrf-chain lab: service internal bind 127.0.0.1 DI DALAM proses
-        # lab — dari luar proses/kontainer lain tidak terjangkau langsung
+        # ssrf-chain lab: internal service bound to 127.0.0.1 INSIDE the
+        # lab process — not directly reachable from outside the process/other containers
         self.internal_srv = _InternalServer(("127.0.0.1", 0),
                                             _InternalHandler)
         threading.Thread(target=self.internal_srv.serve_forever,
@@ -1280,7 +1280,7 @@ class LabServer(ThreadingHTTPServer):
 
 
 def start_lab() -> tuple[LabServer, str]:
-    """Start lab pada port ephemeral 127.0.0.1. Return (server, base_url)."""
+    """Start the lab on an ephemeral 127.0.0.1 port. Return (server, base_url)."""
     server = LabServer()
     t = threading.Thread(target=server.serve_forever, daemon=True)
     t.start()
@@ -1310,9 +1310,9 @@ def main(argv: "list[str] | None" = None) -> int:
                     help="bind address (default 127.0.0.1). Env "
                          "SECAI_LAB_BIND overrides.")
     args = ap.parse_args(argv)
-    # dukungan lab-in-docker: bind/port lewat env (sandbox menaruh lab di
-    # jaringan internal Docker dan engine mengakses via nama kontainer) —
-    # env tetap menang supaya tools/exploit_sandbox.py tidak berubah
+    # lab-in-docker support: bind/port via env (the sandbox puts the lab on
+    # the internal Docker network and the engine reaches it by container name) —
+    # env still wins so tools/exploit_sandbox.py does not change
     env_port = os.environ.get("SECAI_LAB_PORT")
     port = (int(env_port) if env_port else
             (args.port if args.port is not None else DEFAULT_PORT))
@@ -1324,7 +1324,7 @@ def main(argv: "list[str] | None" = None) -> int:
               "use? try --port 0 for a random free port", file=sys.stderr)
         return 2
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    print(f"lab target aktif: http://{bind}:{server.server_address[1]}",
+    print(f"lab target active: http://{bind}:{server.server_address[1]}",
           flush=True)
     try:
         threading.Event().wait()

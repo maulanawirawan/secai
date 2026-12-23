@@ -1,8 +1,8 @@
-//! Skill runner: eksekusi skill (Python atau lainnya) sebagai subproses,
-//! lalu buka findings.json hasilnya, validasi setiap baris terhadap
-//! kontrak, dan tulis SATU findings.json (satu pintu).
-//! Fail-closed: skill gagal / output tidak valid = error keras, bukan
-//! output kosong yang diemte.
+//! Skill runner: execute a skill (Python or anything else) as a
+//! subprocess, then open the findings.json it produced, validate every
+//! row against the contract, and write ONE findings.json (single door).
+//! Fail-closed: a failed skill / invalid output = a hard error, not an
+//! empty output quietly emitted.
 
 use crate::contract::{Finding, FindingsDoc};
 use serde_json::json;
@@ -93,9 +93,9 @@ pub struct RunResult {
     pub skill_outputs: Vec<PathBuf>,
 }
 
-/// Jalankan satu skill: skill_argv[0] = program, sisanya argumen.
-/// Skill wajib menulis findings.json di path yang kita tentukan lewat
-/// placeholder `@OUT@` di argv (diganti path absolut output).
+/// Run one skill: skill_argv[0] = program, the rest are arguments.
+/// The skill must write findings.json at the path we set through the
+/// `@OUT@` placeholder in argv (replaced with the absolute output path).
 pub fn run_skill(
     skill_argv: &[String],
     out_path: &Path,
@@ -104,9 +104,9 @@ pub fn run_skill(
     run_skill_with_env(skill_argv, out_path, workdir, &[])
 }
 
-/// Sama dengan run_skill + env tambahan untuk proses skill (F20:
-/// SECAI_UA untuk profil User-Agent, HTTP(S)_PROXY untuk proxy run).
-/// Env menggantikan nilai bawaan bila key sama.
+/// Same as run_skill plus extra env for the skill process (F20:
+/// SECAI_UA for the User-Agent profile, HTTP(S)_PROXY for a proxy run).
+/// Env overrides the default value when the key matches.
 pub fn run_skill_with_env(
     skill_argv: &[String],
     out_path: &Path,
@@ -165,7 +165,7 @@ pub fn run_skill_with_env(
             ));
         }
     }
-    // Baca dan validasi output (after timeout and size check)
+    // Read and validate the output (after timeout and size check)
     let raw = std::fs::read_to_string(&out_abs)
         .map_err(|e| format!("skill did not produce {out_abs:?}: {e}"))?;
     // Defensive second size check on raw string length
@@ -202,20 +202,22 @@ pub const BUDGET_ENV: &str = "SECAI_NET_BUDGET_FILE";
 pub const AUDIT_ENV: &str = "SECAI_NET_AUDIT";
 pub const SCOPE_ENV: &str = "SECAI_NET_SCOPE_FILE";
 
-/// Fase 2-B lanjutan (docs/CONTROLLED-NETWORK.md §3): jalankan skill di
-/// bawah net-guard — env diinjeksi, audit diverifikasi, fail-closed.
+/// Phase 2-B continued (docs/CONTROLLED-NETWORK.md §3): run the skill
+/// under net-guard — env injected, audit verified, fail-closed.
 ///
-/// - budget file `{limit, used:0}` dibuat runner (milik runner);
-/// - PYTHONPATH di-merge: repo root + `tools/net_guard` (sitecustomize
-///   memuat `core.net_guard.auto_install_from_env`);
-/// - `caller_env`: env tambahan milik pemanggil (UA low-profile, proxy
-///   rotasi, dll). Env guard SELALU ditulis SETELAH env pemanggil —
-///   pemanggil tidak bisa menimpa/mematikan guard lewat extra_env
-///   (SECAI_NET_GUARD=0 dari lupa ter-override -> tetap "1").
-/// - setelah skill selesai: audit log WAJIB ada, WAJIB memuat baris
-///   `guard-install` (bukti patch socket terpasang di proses skill),
-///   semua baris JSON valid, dan `used <= limit` — pelanggaran apa pun
-///   = Err (hard-fail), bukan output kosong yang diemte.
+/// - the budget file `{limit, used:0}` is created by the runner (owned
+///   by the runner);
+/// - PYTHONPATH is merged: repo root + `tools/net_guard` (sitecustomize
+///   loads `core.net_guard.auto_install_from_env`);
+/// - `caller_env`: extra env owned by the caller (low-profile UA, proxy
+///   rotation, etc.). The guard env is ALWAYS written AFTER the caller
+///   env — the caller cannot overwrite or disable the guard through
+///   extra_env (a stray SECAI_NET_GUARD=0 is overridden -> stays "1").
+/// - after the skill finishes: the audit log MUST exist, MUST contain a
+///   `guard-install` row (evidence the socket patch was installed in the
+///   skill process), every row must be valid JSON, and `used <= limit` —
+///   any violation = Err (hard-fail), not an empty output quietly
+///   emitted.
 pub fn run_skill_guarded(
     skill_argv: &[String],
     out_path: &Path,
@@ -226,8 +228,8 @@ pub fn run_skill_guarded(
 ) -> Result<RunResult, String> {
     if budget_limit == 0 {
         return Err(
-            "net-guard: budget 0 — tolak sebelum spawn (tidak ada koneksi \
-             yang dijanjikan; kurangi kebutuhan skill atau naikkan limit)"
+            "net-guard: budget 0 — rejected before spawn (no connection is \
+             promised; reduce what the skill needs or raise the limit)"
                 .to_string(),
         );
     }
@@ -248,8 +250,8 @@ pub fn run_skill_guarded(
     )
     .map_err(|e| format!("cannot write budget file: {e}"))?;
 
-    // root repo (CARGO_MANIFEST_DIR = <root>/core-rs -> parent = <root>)
-    // supaya sitecustomize bisa `from core.net_guard import ...`.
+    // repo root (CARGO_MANIFEST_DIR = <root>/core-rs -> parent = <root>)
+    // so sitecustomize can do `from core.net_guard import ...`.
     let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .map(|p| p.to_path_buf())
@@ -275,14 +277,15 @@ pub fn run_skill_guarded(
         ("PYTHONPATH".to_string(), py_path),
     ]);
     if let Some(scope) = scope_path {
-        // Fase 2-C: scope-check + pin-IP anti-rebinding di sisi skill
+        // Phase 2-C: scope-check + IP pinning (anti-rebinding) skill-side
         extra_env.push((SCOPE_ENV.to_string(), scope.display().to_string()));
     }
 
     let res = run_skill_with_env(skill_argv, out_path, workdir, &extra_env);
 
-    // Verifikasi audit tidak boleh di-lewati meski skill sukses —
-    // skill yang berjalan tanpa guard tidak bisa dinilai (fail-closed).
+    // Audit verification must not be skipped even when the skill
+    // succeeded — a skill that ran without the guard cannot be judged
+    // (fail-closed).
     let verify = verify_audit(&audit_path);
     let used_final = read_budget_used(&budget_path);
     let _ = std::fs::remove_file(&budget_path);
@@ -293,7 +296,7 @@ pub fn run_skill_guarded(
         if used > budget_limit {
             return Err(format!(
                 "net-guard: budget used {used} > limit {budget_limit} \
-                 (kontrak rusak)"
+                 (contract violated)"
             ));
         }
     }
@@ -304,9 +307,9 @@ pub fn run_skill_guarded(
     Ok(res)
 }
 
-/// Verifikasi audit log net-guard (JSONL): file ADA, setiap baris JSON
-/// valid dengan field kontrak, dan ada minimal satu baris
-/// `kind="guard-install"`. Kembalikan (koneksi_tercatat, allowed).
+/// Verify the net-guard audit log (JSONL): the file EXISTS, every line
+/// is valid JSON with the contract fields, and there is at least one
+/// `kind="guard-install"` row. Returns (connections_recorded, allowed).
 pub fn verify_audit(path: &Path) -> Result<(usize, usize), String> {
     let raw = std::fs::read_to_string(path)
         .map_err(|_| format!("net-guard audit log missing: {path:?}"))?;
@@ -326,7 +329,7 @@ pub fn verify_audit(path: &Path) -> Result<(usize, usize), String> {
         }
         if v["allowed"].as_bool().is_none() {
             return Err(format!(
-                "audit line {}: 'allowed' bukan boolean",
+                "audit line {}: 'allowed' is not a boolean",
                 i + 1
             ));
         }
@@ -341,8 +344,8 @@ pub fn verify_audit(path: &Path) -> Result<(usize, usize), String> {
     }
     if !installed {
         return Err(
-            "net-guard: tidak ada baris 'guard-install' — skill berjalan \
-             tanpa guard (hard-fail)"
+            "net-guard: no 'guard-install' row — the skill ran without \
+             the guard (hard-fail)"
                 .to_string(),
         );
     }
@@ -355,7 +358,7 @@ fn read_budget_used(path: &Path) -> Option<usize> {
     v.get("used").and_then(|u| u.as_u64()).map(|u| u as usize)
 }
 
-/// Validasi file findings.json apa pun terhadap kontrak.
+/// Validate any findings.json file against the contract.
 pub fn validate_file(path: &Path) -> Result<(usize, Vec<String>), String> {
     if let Ok(meta) = std::fs::metadata(path) {
         if meta.len() > MAX_FINDINGS_BYTES {
@@ -386,7 +389,8 @@ pub fn validate_file(path: &Path) -> Result<(usize, Vec<String>), String> {
     Ok((doc.findings.len(), errs))
 }
 
-/// Tulis dokumen findings.json satu pintu (untuk merge hasil multi-skill).
+/// Write the single-door findings.json document (to merge multi-skill
+/// results).
 pub fn write_merged(
     path: &Path,
     sources: &[String],
@@ -424,7 +428,7 @@ mod tests {
     use crate::contract::{finding_id, verdict_tag};
 
     fn make_finding_json(tool: &str, title: &str, verdict: i8, target: &str) -> serde_json::Value {
-        // buat baris dengan id/tag benar sesuai kontrak python
+        // build a row with the correct id/tag per the python contract
         let tag = verdict_tag(verdict);
         let id = finding_id(tool, title, Some(target), None, None);
         json!({
@@ -450,7 +454,7 @@ mod tests {
 
     #[test]
     fn write_merged_records_dedup_metadata() {
-        // merge lintas-mode: data.dedup hanya muncul saat dedup aktif
+        // cross-mode merge: data.dedup appears only when dedup is on
         let tmp = std::env::temp_dir().join(format!("secai_wm_{}", std::process::id()));
         std::fs::create_dir_all(&tmp).unwrap();
         let f = make_finding_json("t", "x", 1, "e.id");
@@ -471,13 +475,13 @@ mod tests {
             &std::fs::read_to_string(&out_plain).unwrap(),
         )
         .unwrap();
-        assert!(doc2["data"].get("dedup").is_none(), "tanpa dedup: tanpa metadata");
+        assert!(doc2["data"].get("dedup").is_none(), "no dedup: no metadata");
         let _ = std::fs::remove_dir_all(&tmp);
     }
 
     #[test]
     fn id_matches_python_sha256_16() {
-        // Nilai ekspektasi dihitung python (kontrak core/findings.py):
+        // Expected values computed in python (core/findings.py contract):
         //   sha256(b"t|x|example.id||")[:16]  => 660699c3c1db8a6f
         //   sha256(b"email-sender-surface|SPF soft-fail (~all) on example.go.id|example.go.id||")[:16]
         //     => b9ef722b963affb2
@@ -520,18 +524,18 @@ mod tests {
     #[test]
     fn extra_fields_survive_roundtrip() {
         let mut v = make_finding_json("t", "x", 1, "e.id");
-        v["category"] = json!("AMAN");
+        v["category"] = json!("CLEAR");
         v["safety_class"] = json!("read-only");
         let f: Finding = serde_json::from_value(v.clone()).unwrap();
         assert!(f.validate().is_ok());
         let back = serde_json::to_value(&f).unwrap();
-        assert_eq!(back["category"], json!("AMAN"));
+        assert_eq!(back["category"], json!("CLEAR"));
         assert_eq!(back["safety_class"], json!("read-only"));
     }
 
     #[test]
     fn runner_executes_python_subprocess_and_validates() {
-        // Simulasi skill python: tulis findings.json valid via placeholder @OUT@
+        // Simulated python skill: write a valid findings.json via @OUT@
         let tmp = std::env::temp_dir().join(format!("secai_test_{}", std::process::id()));
         std::fs::create_dir_all(&tmp).unwrap();
         let out = tmp.join("out.json");
@@ -566,18 +570,18 @@ open(sys.argv[1],"w").write(json.dumps({"ok":True,"data":{"k":1},"findings":rows
         let out = tmp.join("out.json");
         let script = r#"
 import json, sys
-rows=[{"tool":"t","title":"broken","severity":"gila","verdict":1,
+rows=[{"tool":"t","title":"broken","severity":"insane","verdict":1,
        "verdict_tag":"WRONG","id":"00","reportable":True}]
 open(sys.argv[1],"w").write(json.dumps({"ok":True,"data":{},"findings":rows}))
 "#;
         let argv = vec!["python".to_string(), "-c".to_string(), script.to_string(), "@OUT@".to_string()];
         let res = run_skill(&argv, &out, None).expect("run should execute");
-        assert!(!res.ok, "harus gagal validasi kontrak");
+        assert!(!res.ok, "contract validation must fail");
         assert!(!res.invalid.is_empty());
         let _ = std::fs::remove_dir_all(&tmp);
     }
 
-    // ---- net-guard Fase 2-B lanjutan (run_skill_guarded / verify_audit) ----
+    // ---- net-guard Phase 2-B continued (run_skill_guarded / verify_audit) ----
 
     fn audit_row(kind: &str, allowed: bool) -> String {
         serde_json::json!({"ts": 1.0, "pid": 1, "kind": kind,
@@ -619,7 +623,7 @@ open(sys.argv[1],"w").write(json.dumps({"ok":True,"data":{},"findings":rows}))
             .join(format!("secai_t_vc_{}.jsonl", std::process::id()));
         std::fs::write(
             &p,
-            format!("{}\nbukan-json\n", audit_row("guard-install", true)),
+            format!("{}\nnot-json\n", audit_row("guard-install", true)),
         )
         .unwrap();
         let err = verify_audit(&p).unwrap_err();
@@ -640,8 +644,8 @@ open(sys.argv[1],"w").write(json.dumps({"ok":True,"data":{},"findings":rows}))
 
     #[test]
     fn guarded_run_records_connections_with_budget() {
-        // e2e: dua attempt ke 127.0.0.1:9 dengan budget 1 -> 1 allowed,
-        // 1 ditolak SEBELUM connect; marker guard-install ada.
+        // e2e: two attempts to 127.0.0.1:9 with budget 1 -> 1 allowed,
+        // 1 denied BEFORE connect; the guard-install marker is present.
         let script = r#"
 import socket, json, sys
 for _ in range(2):
@@ -669,8 +673,8 @@ json.dump({"ok": True, "findings": []},
 
     #[test]
     fn guarded_run_hard_fails_when_skill_removes_audit() {
-        // Skill yang menghapus audit log = berjalan tanpa bukti guard
-        // -> runner hard-fail (fail-closed dua lapis).
+        // A skill that deletes the audit log = ran without guard
+        // evidence -> runner hard-fail (two layers of fail-closed).
         let script = r#"
 import os, json, sys
 json.dump({"ok": True, "findings": []},
@@ -694,9 +698,10 @@ except Exception:
 
     #[test]
     fn guarded_run_with_scope_passes_through_and_audits_deny() {
-        // Fase 2-C: scope file (127.0.0.1 DI LUAR scope) -> kedua attempt
-        // ter-scope-deny; skill tetap exit 0 (menangkap OSError); audit
-        // memuat baris scope-deny dan guard-install tetap ada.
+        // Phase 2-C: scope file (127.0.0.1 OUTSIDE scope) -> both
+        // attempts are scope-denied; the skill still exits 0 (it catches
+        // OSError); the audit holds scope-deny rows and guard-install is
+        // still present.
         let script = r#"
 import socket, json, sys
 denied = 0

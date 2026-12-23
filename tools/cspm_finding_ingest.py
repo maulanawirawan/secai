@@ -1,39 +1,39 @@
-"""[INGEST] cspm_finding_ingest — ingest temuan CSPM eksternal (Prowler
+"""[INGEST] cspm_finding_ingest — ingests external CSPM findings (Prowler
 flat/OCSF + ScoutSuite) -> findings.json secai.
 
-Kenapa secai butuh ini: pemindaian postur cloud (Prowler/ScoutSuite) pada
-lab menghasilkan file JSON/JSONL yang belum punya jalur masuk findings.json
-— sarif_ingest hanya menerima SARIF 2.1.0. Tool ini satu pintu untuk keduanya
-(verdict L0 OBSERVED — temuan postur = lead, bukan bukti runtime), sehingga
-bisa di-merge (merge_findings) dan diaudit bersama temuan lain.
+Why secai needs this: cloud posture scans (Prowler/ScoutSuite) in the
+lab produce JSON/JSONL files that had no path into findings.json
+— sarif_ingest only accepts SARIF 2.1.0. This tool is a single entry point for both
+(verdict L0 OBSERVED — posture findings = leads, not runtime proof), so they
+can be merged (merge_findings) and audited together with other findings.
 
-Format input yang dikenali (deteksi otomatis per file):
-  1. Prowler flat JSON   : array objek (CheckId/Severity/Status/ResourceId/
+Recognised input formats (auto-detected per file):
+  1. Prowler flat JSON   : array of objects (CheckId/Severity/Status/ResourceId/
                            Provider/AccountId/Region/ResourceType/
                            StatusExtended).
-  2. Prowler OCSF JSONL  : satu objek per baris (severity_id 0-6, status_id,
+  2. Prowler OCSF JSONL  : one object per line (severity_id 0-6, status_id,
                            resource.uid, finding_info.title, metadata
                            product.name/provider).
-  3. ScoutSuite JSON     : laporan penuh; dikumpulkan rekursif dari node
-                           yang punya kunci level+items (services.<svc>.
+  3. ScoutSuite JSON     : full report; collected recursively from nodes
+                           that have level+items keys (services.<svc>.
                            findings.*; danger->high, warning->medium,
-                           sisanya bukan temuan).
+                           the rest are not findings).
 
-Severity dinormalisasi ke secai: critical/high/medium/low/info. Nilai
-severity di luar himpunan -> temuan DITOLAK (dihitung di meta), bukan
-didiam-diamkan (fail-closed ala sarif_ingest).
+Severity is normalised to secai: critical/high/medium/low/info. Severity
+values outside the set -> the finding is DENIED (counted in meta), not
+silently ignored (fail-closed like sarif_ingest).
 
 Fail-closed:
-  - bukan JSON/JSONL valid / tidak ada temuan ter-parse di SEMUA file
+  - not valid JSON/JSONL / no findings parsed in ALL files
     -> error exit 2.
-  - severity tak dikenali -> ditolak + dicatat meta.rejected_severity.
-  - status tak dikenali (bukan FAIL/PASS atau padanannya) -> status
-    "unknown" dihitung di meta dan temuan TETAP masuk dgn catatan
-    (postur tidak bisa disimpulkan bersih).
+  - unrecognised severity -> denied + recorded in meta.rejected_severity.
+  - unrecognised status (not FAIL/PASS or equivalents) -> status
+    "unknown" is counted in meta and the finding STILL goes in with a note
+    (posture cannot be concluded as clean).
 
-Exit: 0 findings.json tertulis; 2 input tidak valid.
+Exit: 0 findings.json written; 2 invalid input.
 
-Pemakaian:
+Usage:
   python tools/cspm_finding_ingest.py --input prowler.json --out findings/cspm.json
   python tools/cspm_finding_ingest.py --input prowler-ocsf.jsonl \
       scout-results.json --out findings/cspm.json
@@ -124,9 +124,9 @@ def parse_ocsf_line(obj: dict) -> "dict | None":
     cloud = (obj.get("cloud") or {}).get("provider") \
         if isinstance(obj.get("cloud"), dict) else None
     status_id = obj.get("status_id")
-    # OCSF: 4=Resolved dianggap tidak aktif; lainnya dianggap aktif-FAIL
-    # bila temuan dibawa (Prowler OCSF hanya menulis finding yang berstatus
-    # failure utk checks yang gagal; status_id dibiarkan menyertai).
+    # OCSF: 4=Resolved is treated as inactive; others as active-FAIL
+    # when a finding is carried (Prowler OCSF only writes findings with a
+    # failure status for failed checks; status_id is left alongside).
     status = "PASS" if status_id == 4 else "FAIL" if status_id is not None \
         else "UNKNOWN"
     sev = OCSF_SEV.get(obj.get("severity_id"))
@@ -150,7 +150,7 @@ def parse_ocsf_line(obj: dict) -> "dict | None":
 
 def collect_scout(node: object, out: "list[dict]",
                   path: str = "") -> None:
-    """Rekursif: kumpulkan node findings ScoutSuite (punya level+items)."""
+    """Recursive: collect ScoutSuite findings nodes (with level+items)."""
     if isinstance(node, dict):
         level = node.get("level")
         items = node.get("items")
@@ -176,8 +176,8 @@ def collect_scout(node: object, out: "list[dict]",
 
 
 def load_norms(path: Path) -> "tuple[list[dict], list[str]]":
-    """Baca satu file -> (normalized list, errors). Deteksi format otomatis:
-    JSON utuh dulu (array/objek), kalau gagal -> JSONL baris-per-baris."""
+    """Read one file -> (normalized list, errors). Auto-detects the format:
+    whole JSON first (array/object), if that fails -> JSONL line by line."""
     errors: list[str] = []
     text = path.read_text(encoding="utf-8")
     stripped = text.lstrip()
@@ -189,7 +189,7 @@ def load_norms(path: Path) -> "tuple[list[dict], list[str]]":
             doc = json.loads(text)
             json_ok = True
         except json.JSONDecodeError:
-            pass  # JSONL baris-ganda -> cabang fallback di bawah
+            pass  # multi-line JSONL -> fallback branch below
     if json_ok and isinstance(doc, dict) \
             and isinstance(doc.get("configurationItems"), list):
         norms = parse_flat([x for x in doc["configurationItems"]
@@ -199,7 +199,7 @@ def load_norms(path: Path) -> "tuple[list[dict], list[str]]":
     elif json_ok and isinstance(doc, dict):
         collect_scout(doc, norms)
     if not norms:
-        # JSONL: satu objek per baris (OCSF/generik)
+        # JSONL: one object per line (OCSF/generic)
         for line_no, line in enumerate(text.splitlines(), 1):
             line = line.strip()
             if not line:
@@ -207,7 +207,7 @@ def load_norms(path: Path) -> "tuple[list[dict], list[str]]":
             try:
                 obj = json.loads(line)
             except json.JSONDecodeError:
-                errors.append(f"{path}:{line_no}: baris bukan JSON")
+                errors.append(f"{path}:{line_no}: line is not JSON")
                 continue
             norm = parse_ocsf_line(obj)
             if norm is None:
@@ -219,9 +219,9 @@ def load_norms(path: Path) -> "tuple[list[dict], list[str]]":
 
 def ingest(paths: "list[str | Path]",
            min_severity: str = "info") -> "tuple[list[dict], dict]":
-    """Baca satu/lebih ekspor CSPM -> (findings kontrak, meta)."""
+    """Read one/more CSPM exports -> (contract findings, meta)."""
     if min_severity not in SEV_ORDER:
-        raise ValueError(f"--min-severity tidak sah: {min_severity!r} "
+        raise ValueError(f"invalid --min-severity: {min_severity!r} "
                          f"(allowed: {'|'.join(SEV_ORDER)})")
     norms: list[dict] = []
     errors: list[str] = []
@@ -233,8 +233,8 @@ def ingest(paths: "list[str | Path]",
         except (OSError, json.JSONDecodeError, ValueError) as exc:
             errors.append(f"{p}: {exc}")
     if not norms:
-        raise ValueError("tidak ada temuan CSPM yang ter-parse:\n  "
-                         + "\n  ".join(errors or ["(tidak ada input)"]))
+        raise ValueError("no CSPM findings parsed:\n  "
+                         + "\n  ".join(errors or ["(no input)"]))
 
     meta: dict = {"inputs": len(paths), "file_errors": errors,
                   "parsed": len(norms), "pass_count": 0,
@@ -250,7 +250,7 @@ def ingest(paths: "list[str | Path]",
             meta["unknown_status"] += 1
         sev = _norm_severity(norm["severity_raw"]) \
             if norm["severity_raw"] is not None else None
-        # OCSF memetakan severity_id langsung ke label secai
+        # OCSF maps severity_id directly to a secai label
         if sev is None and norm["severity_raw"] is not None:
             sev = str(norm["severity_raw"]).lower()
         if sev not in SEV_ORDER:
@@ -276,8 +276,8 @@ def ingest(paths: "list[str | Path]",
             title=title[:300],
             severity=norm["severity"],
             description=norm["detail"] or norm["title"],
-            recommendation="Verifikasi manual + remediasi sesuai kontrol "
-                           "postur cloud; temuan postur = lead statis.",
+            recommendation="Verify manually + remediate according to the cloud "
+                           "posture control; posture findings = static leads.",
             target_url=None,
             file_path=None,
             line_start=None,
@@ -302,20 +302,20 @@ def ingest(paths: "list[str | Path]",
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="cspm_finding_ingest — ingest temuan CSPM eksternal "
+        description="cspm_finding_ingest — ingests external CSPM findings "
                     "(Prowler flat/OCSF, ScoutSuite) -> findings.json "
                     "secai (fail-closed; L0 OBSERVED).")
     ap.add_argument("--input", required=True, nargs="+",
-                    help="satu/lebih file JSON/JSONL hasil CSPM")
+                    help="one/more CSPM JSON/JSONL result files")
     ap.add_argument("--out", required=True, help="path findings.json output")
     ap.add_argument("--min-severity", default="info",
                     choices=sorted(SEV_ORDER),
-                    help="severity minimum yang diemisikan (default: info)")
+                    help="minimum severity emitted (default: info)")
     args = ap.parse_args(argv)
     try:
         findings, meta = ingest(args.input, min_severity=args.min_severity)
     except ValueError as exc:
-        print(f"[cspm-ingest] ditolak: {exc}", file=sys.stderr)
+        print(f"[cspm-ingest] denied: {exc}", file=sys.stderr)
         return 2
     write_findings(args.out, findings, meta=meta)
     print(f"[cspm-ingest] inputs={meta['inputs']} parsed={meta['parsed']} "

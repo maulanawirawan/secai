@@ -1,16 +1,16 @@
-"""[SAFETY: 1-request] internal-info-leak-checker — jejak infrastruktur
-internal di respons API (CWE-200) — port dari deep_probe legacy
+"""[SAFETY: 1-request] internal-info-leak-checker: traces of internal
+infrastructure in API responses (CWE-200), ported from legacy deep_probe
 (private-ip-leak / internal-hostname-leak).
 
-SATU GET. ZERO-FP disiplin:
-  - HANYA respons NON-HTML (application/json, text/plain) — halaman HTML
-    publik sering memuat contoh IP di dokumentasi = sarang FP, dilewati;
-  - HANYA RFC1918 private IPv4 lengkap (10/8, 172.16/12, 192.168/16)
-    dengan oktet valid — loopback 127.0.0.1 dan versi dokumentasi tidak
-    dipicu karena konteks non-HTML + full-form;
-  - IP dipotong (two-octet) di bukti supaya output rendah-profil.
+ONE GET. ZERO-FP discipline:
+  - ONLY NON-HTML responses (application/json, text/plain): public HTML
+    pages often show sample IPs in documentation = an FP nest, skipped;
+  - ONLY complete RFC1918 private IPv4 (10/8, 172.16/12, 192.168/16)
+    with valid octets: loopback 127.0.0.1 and documentation ranges do not
+    trigger because of the non-HTML + full-form context;
+  - IPs are truncated (two octets) in the evidence to keep output low-profile.
 
-Fail-closed: tanpa kecocokan = AMAN L0 (inventaris).
+Fail-closed: no match = CLEAR L0 (inventory).
 """
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ HTML_TYPES = ("text/html", "application/xhtml")
 
 
 def probe(url: str, timeout: float = 20.0) -> dict:
-    """SATU GET; return {status, content_type, body}."""
+    """ONE GET; returns {status, content_type, body}."""
     req = urllib.request.Request(url, headers={"User-Agent": UA})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -68,7 +68,7 @@ def audit(url: str, result: dict) -> tuple[list[dict], dict]:
             extra={"category": "MISC", "safety_class": "1-request"}))
         return rows, {"url": url, "error": True}
     is_html = any(t in ctype for t in HTML_TYPES)
-    # zero-FP: konteks non-HTML saja (dokumentasi HTML = sarang FP)
+    # zero-FP: non-HTML context only (HTML documentation = an FP nest)
     hits: list[str] = [] if is_html else \
         [m.group(0) for m in PRIVATE_IP.finditer(body)]
     uniq = sorted(set(hits))
@@ -79,13 +79,13 @@ def audit(url: str, result: dict) -> tuple[list[dict], dict]:
             tool="internal-info-leak-checker",
             title=f"Internal IP leak via API response on {url}",
             severity="low",
-            description=f"Respons {ctype.split(';')[0] or 'non-HTML'} "
-                        f"memuat {len(uniq)} alamat IP privat RFC1918 "
-                        "(topologi jaringan internal terbaca publik — "
-                        "lead; dipotong di bukti).",
-            recommendation="Jangan sertakan alamat internal di respons "
-                           "API; proxy/reverse-proxy yang menyuntik "
-                           "header internal juga diperiksa.",
+            description=f"The {ctype.split(';')[0] or 'non-HTML'} response "
+                        f"contains {len(uniq)} private RFC1918 IP addresses "
+                        "(internal network topology readable in public: "
+                        "lead; truncated in the evidence).",
+            recommendation="Do not include internal addresses in API "
+                           "responses; also check proxies/reverse proxies "
+                           "that inject internal headers.",
             cwe="CWE-200",
             target_url=url,
             response=f"private ips (redacted): {redacted}",
@@ -97,15 +97,15 @@ def audit(url: str, result: dict) -> tuple[list[dict], dict]:
         rows.append(make_finding(
             tool="internal-info-leak-checker",
             title=f"No internal IP leak on {url}", severity="info",
-            description=("Konteks HTML — tidak diaudit (anti-FP)."
+            description=("HTML context: not audited (anti-FP)."
                          if is_html else
-                         "Tidak ada IP privat RFC1918 di respons "
-                         "(AMAN, inventaris)."),
+                         "No private RFC1918 IP in the response "
+                         "(CLEAR, inventory)."),
             target_url=url,
             response=f"content-type: {ctype or 'none'}",
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN", "safety_class": "1-request",
+            extra={"category": "CLEAR", "safety_class": "1-request",
                    "html_skip": is_html}))
     return rows, {"url": url, "requests": 1, "hits": len(uniq),
                   "html_skip": is_html}
@@ -119,8 +119,8 @@ def main() -> int:
     result = probe(args.url)
     rows, meta = audit(args.url, result)
     write_findings(args.out, rows, {**meta, "safety_class": "1-request"})
-    # meta TIDAK selalu bawa 'hits' (jalur fetch gagal) — jangan crash
-    print(f"internal-info-leak-checker: {len(rows)} temuan "
+    # meta does NOT always carry 'hits' (the fetch-failed path): do not crash
+    print(f"internal-info-leak-checker: {len(rows)} findings "
           f"({meta.get('hits', 0)} hit) -> {args.out}")
     return 0
 

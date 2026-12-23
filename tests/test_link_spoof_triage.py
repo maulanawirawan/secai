@@ -1,6 +1,6 @@
-"""Test link_spoof_triage — NOL jaringan, artefak HTML/JS di-mock.
+"""Test link_spoof_triage — ZERO network, artefak HTML/JS mocked.
 
-Kontrak yang dikunci:
+Contracts locked in:
   - halaman spoof klasik: <a href="https://bank.example"> + handler
     preventDefault() + window.location = "https://phish.example" ->
     preventdefault-redirect + href-target-mismatch (medium);

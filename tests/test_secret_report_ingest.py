@@ -1,4 +1,4 @@
-"""Nol jaringan — test secret_report_ingest (ingest gitleaks/trufflehog
+"""Zero network — test secret_report_ingest (ingest gitleaks/trufflehog
 + diff baseline).
 
 Fixture dibangun inline mengikuti format JSON natif gitleaks (array
@@ -185,7 +185,7 @@ class TestMain(unittest.TestCase):
         self.assertEqual(len(doc["findings"]), 1)
 
     def test_garbage_exit2(self):
-        f1 = _tmpfile("bukan json sama sekali", ".json")
+        f1 = _tmpfile("not json sama sekali", ".json")
         rc, _ = self._run(["--report", str(f1)])
         self.assertEqual(rc, 2)
 

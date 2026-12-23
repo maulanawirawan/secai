@@ -1,18 +1,18 @@
-"""[SAFETY: bounded-requests] archive-url-checker — URL arsip Wayback
-yang masih hidup / menarik (CWE-538/200), konsep publik ala
-waymore/gau + port engine archive_diff legacy (endpoint terlupakan
-yang masih HIDUP).
+"""[SAFETY: bounded-requests] archive-url-checker: Wayback archive URLs
+that are still alive / interesting (CWE-538/200), a public concept like
+waymore/gau + a port of the legacy archive_diff engine (forgotten endpoints
+that are still ALIVE).
 
-Dua tahap:
-  1. PASIF — CDX API web.archive.org (1 GET, limit 300, collapse
-     urlkey): daftar URL historis domain; klasifikasi pola menarik
-     (api/admin/backup/config/.env/.sql/.bak/swagger/graphql/debug)
-     murni dari string URL — nol klaim konten.
-  2. LIVE (bounded, maks MAX_LIVE = 5) — SATU GET per URL menarik
-     TERATAS: status "masih hidup" adalah FAKTUM, bukan kerentanan;
-     lead L2 hanya untuk pola file sensitif yang masih hidup.
+Two stages:
+  1. PASSIVE: web.archive.org CDX API (1 GET, limit 300, collapse
+     urlkey): the domain's historical URL list; interesting patterns are
+     classified (api/admin/backup/config/.env/.sql/.bak/swagger/graphql/debug)
+     purely from the URL string, zero content claims.
+  2. LIVE (bounded, max MAX_LIVE = 5): ONE GET per TOP interesting
+     URL: "still alive" status is a FACT, not a vulnerability;
+     L2 lead only for sensitive file patterns that are still alive.
 
-Fail-closed: CDX gagal/kosong = L0 inventaris, tanpa live check.
+Fail-closed: CDX failed/empty = L0 inventory, no live check.
 """
 from __future__ import annotations
 
@@ -30,9 +30,9 @@ from ua import user_agent  # noqa: E402
 
 UA = user_agent()
 CDX_LIMIT = 300
-MAX_LIVE = 5  # estimasi bounded-requests orchestrator
+MAX_LIVE = 5  # bounded-requests estimate for the orchestrator
 
-# pola menarik murni dari nama path (zero-FP: klasifikasi string, bukan klaim)
+# interesting patterns purely from the path name (zero-FP: string classification, not a claim)
 PATTERNS = {
     "api-surface": ("/api/", "graphql", "/v1/", "/v2/"),
     "admin-panel": ("admin", "dashboard", "manager", "cpanel"),
@@ -60,7 +60,7 @@ def cdx_fetch(domain: str, timeout: float = 30.0) -> dict:
 
 
 def classify(urls: list[str]) -> dict:
-    """Klasifikasi pola murni dari string URL (zero-FP)."""
+    """Classify patterns purely from the URL string (zero-FP)."""
     out: dict[str, list[str]] = {}
     for u in urls:
         low = u.lower()
@@ -71,7 +71,7 @@ def classify(urls: list[str]) -> dict:
 
 
 def live_check(urls: list[str], timeout: float = 15.0) -> dict:
-    """SATU GET per URL (maks MAX_LIVE): status hidup = faktum."""
+    """ONE GET per URL (max MAX_LIVE): alive status = fact."""
     out: dict = {}
     for u in urls[:MAX_LIVE]:
         req = urllib.request.Request(u, headers={"User-Agent": UA})
@@ -102,10 +102,10 @@ def audit(domain: str, cdx: dict, classified: dict, live: dict | None) \
         tool="archive-url-checker",
         title=f"Archive URL inventory on {domain}: {total} URLs",
         severity="info",
-        description=f"CDX Wayback mengembalikan {total} URL historis "
-                    "dengan pola menarik: "
+        description=f"Wayback CDX returned {total} historical URLs "
+                    "with interesting patterns: "
                     f"{ {k: len(v) for k, v in classified.items()} } — "
-                    "inventaris permukaan terlupakan (0 klaim).",
+                    "an inventory of forgotten surface (0 claims).",
         target_url=domain, response=json.dumps(
             {k: v[:3] for k, v in classified.items()})[:400],
         evidence_kind="archive", finding_class="posture",
@@ -119,12 +119,12 @@ def audit(domain: str, cdx: dict, classified: dict, live: dict | None) \
                 title=f"Sensitive path pattern in archive on {domain}: "
                       f"{cls} ({len(urls)} URL)",
                 severity="low",
-                description=f"URL historis berpola '{cls}' ditemukan di "
-                            "arsip — kandidat endpoint terlupakan untuk "
-                            "dicek manual (lead; keberadaan URL arsip "
-                            "BUKAN bukti file masih ada).",
-                recommendation="Cek manual apakah path masih hidup; hapus "
-                               "arsip/backup dari webroot.",
+                description=f"Historical URLs with the '{cls}' pattern found in "
+                            "the archive: forgotten-endpoint candidates to "
+                            "check manually (lead; an archived URL is "
+                            "NOT evidence that the file still exists).",
+                recommendation="Check manually whether the path is still alive; remove "
+                               "archives/backups from the webroot.",
                 cwe="CWE-538",
                 target_url=urls[0], response="\n".join(urls[:5])[:400],
                 evidence_kind="archive", finding_class="posture",
@@ -141,12 +141,12 @@ def audit(domain: str, cdx: dict, classified: dict, live: dict | None) \
                     tool="archive-url-checker",
                     title=f"Archived sensitive URL still live on {domain}",
                     severity="medium",
-                    description=f"URL arsip berpola sensitif MASIH hidup "
-                                "(HTTP 200 saat dicek ulang): {u} — "
-                                "verifikasi konten manual; bukti hanya "
-                                "status, konten TIDAK dibaca penuh.",
-                    recommendation="Hapus/blokir file; rotasi kredensial "
-                                   "bila berupa config.",
+                    description=f"An archived URL with a sensitive pattern is STILL alive "
+                                "(HTTP 200 on re-check): {u}: "
+                                "verify the content manually; the evidence is "
+                                "the status only, the content was NOT read in full.",
+                    recommendation="Remove/block the file; rotate credentials "
+                                   "if it is a config.",
                     cwe="CWE-538",
                     target_url=u, response=f"status {res['status']}",
                     evidence_kind="request-response",
@@ -165,7 +165,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--domain", required=True)
     ap.add_argument("--no-live", action="store_true",
-                    help="CDX pasif saja (0 GET ke domain)")
+                    help="passive CDX only (0 GETs to the domain)")
     ap.add_argument("--out", default="archive_url_findings.json")
     args = ap.parse_args()
     cdx = cdx_fetch(args.domain)
@@ -181,8 +181,8 @@ def main() -> int:
     rows, meta = audit(args.domain, cdx, classified, live)
     write_findings(args.out, rows, {**meta,
                                     "safety_class": "bounded-requests"})
-    print(f"archive-url-checker: {len(rows)} temuan "
-          f"({meta.get('urls', 0)} URL arsip, "
+    print(f"archive-url-checker: {len(rows)} findings "
+          f"({meta.get('urls', 0)} archive URLs, "
           f"{meta.get('live_checked', 0)} live check) -> {args.out}")
     return 0
 

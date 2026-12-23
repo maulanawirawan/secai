@@ -1,4 +1,4 @@
-"""Nol jaringan — test elf_checksec (enumerasi mitigasi ELF: NX/PIE/
+"""Zero network — test elf_checksec (enumerasi mitigasi ELF: NX/PIE/
 RELRO/canary; fail-closed). ELF uji dibangun byte-per-byte dari
 spesifikasi (tanpa compiler, tanpa jaringan)."""
 from __future__ import annotations
@@ -298,14 +298,14 @@ class ElfChecksec(unittest.TestCase):
         self.assertTrue(r["mitigations"]["CANARY"])
         self.assertFalse(r["mitigations"]["PIE"])
         self.assertEqual(r["verdict"], "WEAK")
-        self.assertTrue(any("statis" in n for n in r["notes"]))
+        self.assertTrue(any("static" in n for n in r["notes"]))
 
     def test_static_without_canary(self) -> None:
         r = self._one(etype=2, has_interp=False, no_dynamic=True,
                       has_relro=False, canary_names=(),
                       extra_payload=b"no symbols here at all")
         self.assertFalse(r["mitigations"]["CANARY"])
-        self.assertTrue(any("pencarian byte" in n for n in r["notes"]))
+        self.assertTrue(any("byte search" in n for n in r["notes"]))
 
     def test_fortify_and_rpath_notes(self) -> None:
         r = self._one(fortify_names=("__printf_chk",),
@@ -323,13 +323,13 @@ class ElfChecksec(unittest.TestCase):
         self.assertEqual(code, 2)
         assert out is not None
         self.assertEqual(out["files"][0]["verdict"], "INCONCLUSIVE")
-        self.assertIn("bukan file ELF", out["files"][0]["reason"])
+        self.assertIn("not an ELF file", out["files"][0]["reason"])
         # header terpangkas
         short = self._write(build_elf()[:30])
         code, out, _ = _run_cli([short])
         self.assertEqual(code, 2)
         assert out is not None
-        self.assertIn("terpangkas", out["files"][0]["reason"])
+        self.assertIn("truncated", out["files"][0]["reason"])
 
     def test_require_gate(self) -> None:
         path = self._write(build_elf(**{**FULL, "canary_names": ()}))

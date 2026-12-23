@@ -1,30 +1,30 @@
-"""[SAFETY: bounded-requests] cached-sensitive-files — deteksi respons
-sensitif yang ter-cache ke file statis publik (CWE-538/312).
+"""[SAFETY: bounded-requests] cached-sensitive-files: detects sensitive
+responses cached into public static files (CWE-538/312).
 
-Pola nyata: cache plugin WordPress (mis. WP Fastest Cache) menulis hasil
-render halaman internal ke direktori statis publik. Kasus terdokumentasi
-(CVE-2026-111464, 1.5.3): respons `wp-activate.php` multisite — yang
-memuat username + password plaintext hasil aktivasi — ikut ter-cache ke
-`/wp-content/cache/all/wp-activate.php/index.html` dan bisa dibaca siapa
-pun tanpa login. Patch 1.5.4 menambah guard `pagenow` + exclude list,
-sehingga file tidak pernah ditulis.
+A real pattern: a WordPress cache plugin (e.g. WP Fastest Cache) writes the
+rendered output of an internal page into a public static directory. A
+documented case (CVE-2026-111464, 1.5.3): the multisite `wp-activate.php`
+response, which shows the plaintext username + password from the activation,
+gets cached to `/wp-content/cache/all/wp-activate.php/index.html` and can be
+read by anyone without logging in. Patch 1.5.4 added a `pagenow` guard + an
+exclude list, so the file is never written.
 
-Dua GET ke path statis yang TERDOKUMENTASI publik (bukan bruteforce,
-bukan directory scan):
-  1. /wp-content/cache/all/wp-activate.php/index.html  (pola WPFC)
+Two GETs to PUBLICLY DOCUMENTED static paths (no brute force,
+no directory scan):
+  1. /wp-content/cache/all/wp-activate.php/index.html  (WPFC pattern)
   2. /wp-content/cache/supercache/{host}/wp-activate.php/index.html
-     (varian WP Super Cache dengan path per-host)
+     (the WP Super Cache variant with a per-host path)
 
 Fail-closed / zero-FP:
-  - 404 / error fetch  -> AMAN, tanpa temuan (file tidak pernah ditulis).
-  - 200 TANPA marker   -> bukan halaman hasil aktivasi; TANPA temuan.
+  - 404 / fetch error  -> CLEAR, no finding (the file was never written).
+  - 200 WITHOUT marker -> not an activation result page; NO finding.
   - 200 + marker
-    `signup-welcome` (blok sukses aktivasi multisite core WordPress,
-    hanya muncul SETELAH aktivasi berhasil) -> temuan L3 terkonfirmasi
-    dengan cuplikan bukti.
+    `signup-welcome` (the WordPress core multisite activation success block,
+    only shown AFTER a successful activation) -> a confirmed L3 finding
+    with an evidence snippet.
 
-Marker ini tidak ada di halaman form aktivasi, sehingga respons tidak
-bisa dikelirukan dengan halaman input normal.
+This marker is absent from the activation form page, so the response cannot
+be confused with a normal input page.
 """
 from __future__ import annotations
 
@@ -41,20 +41,20 @@ from ua import user_agent  # noqa: E402
 
 UA = user_agent()
 
-# Blok sukses aktivasi multisite core WordPress. Hanya dirender pada
-# halaman aktivasi BERHASIL (bukan form input) — marker FP-rendah.
+# The WordPress core multisite activation success block. Only rendered on a
+# SUCCESSFUL activation page (not the input form): a low-FP marker.
 SUCCESS_MARKER = "signup-welcome"
-# Kredensial plaintext dirender di dalam blok sukses tersebut.
+# Plaintext credentials are rendered inside that success block.
 CRED_HINT = re.compile(
     r"(username|password)[^<>]{0,40}(?:<[^>]+>\s*)*[A-Za-z0-9!@#$%^&*_.-]{4,}",
     re.IGNORECASE,
 )
 
-MAX_LIVE = 2  # batas keras: dua GET ke path statis terdokumentasi
+MAX_LIVE = 2  # hard limit: two GETs to documented static paths
 
 
 def fetch_once(url: str, timeout: float = 30.0) -> dict:
-    """SATU GET per path cache. Tidak ada retry (melanggar batas)."""
+    """ONE GET per cache path. No retries (that would break the limit)."""
     req = urllib.request.Request(url, headers={"User-Agent": UA})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -65,7 +65,7 @@ def fetch_once(url: str, timeout: float = 30.0) -> dict:
 
 
 def cache_paths(base_url: str) -> list[str]:
-    """Dua path cache statis terdokumentasi (tethap tanpa bruteforce)."""
+    """Two documented static cache paths (fixed, no brute force)."""
     base = base_url.rstrip("/")
     host = urllib.parse.urlparse(base_url).netloc
     return [
@@ -75,10 +75,10 @@ def cache_paths(base_url: str) -> list[str]:
 
 
 def audit(url: str, result: dict) -> tuple[list[dict], dict]:
-    """Klasifikasi satu respons cache. Fail-closed: hanya 200 + marker.
+    """Classify one cache response. Fail-closed: only 200 + marker.
 
-    Kontrak skill: return (rows, meta) — meta membawa status cache yang
-    diperiksa agar pemeriksa bisa membedakan 'aman' dari 'tidak diperiksa'.
+    Skill contract: return (rows, meta); meta carries the cache status that
+    was checked, so a reviewer can tell 'clear' apart from 'not checked'.
     """
     body = result.get("body", "")
     status = result.get("status")
@@ -96,22 +96,22 @@ def audit(url: str, result: dict) -> tuple[list[dict], dict]:
     severity = "high" if cred_visible else "medium"
     conf = 0.9 if cred_visible else 0.75
     desc = (
-        "File cache publik berisi halaman hasil aktivasi multisite WordPress "
-        "(marker 'signup-welcome'): username dan password plaintext hasil "
-        "aktivasi ikut tersimpan dan bisa dibaca tanpa login. Pola yang sama "
-        "terdokumentasi pada WP Fastest Cache <= 1.5.3 (CVE-2026-111464)."
+        "A public cache file holds a WordPress multisite activation result page "
+        "(marker 'signup-welcome'): the plaintext username and password from the "
+        "activation are stored with it and readable without logging in. The same pattern "
+        "is documented for WP Fastest Cache <= 1.5.3 (CVE-2026-111464)."
     )
     if not cred_visible:
-        desc += " Pola kredensial tidak terverifikasi pada cuplikan ini."
+        desc += " The credential pattern is not verified in this snippet."
     f = make_finding(
         tool="cached-sensitive-files",
         title="Cached wp-activate success page is publicly readable",
         severity=severity,
         description=desc,
         recommendation=(
-            "Perbarui plugin cache ke versi yang meng-exclude wp-activate.php, "
-            "hapus direktori cache lama, dan rotasi kredensial akun yang baru "
-            "diaktivasi selama periode terekspos."
+            "Update the cache plugin to a version that excludes wp-activate.php, "
+            "delete the old cache directory, and rotate the credentials of accounts "
+            "activated during the exposure period."
         ),
         cwe="CWE-538",
         target_url=url,
@@ -128,11 +128,11 @@ def audit(url: str, result: dict) -> tuple[list[dict], dict]:
 
 def main() -> int:
     ap = argparse.ArgumentParser(
-        description="Deteksi file cache statis yang membocorkan halaman "
-                    "aktivasi multisite WordPress (read-only, 2 GET)."
+        description="Detect static cache files that leak the WordPress "
+                    "multisite activation page (read-only, 2 GETs)."
     )
-    ap.add_argument("--url", required=True, help="URL dasar target (mis. https://site.id/)")
-    ap.add_argument("--out", required=True, help="path keluaran findings.json")
+    ap.add_argument("--url", required=True, help="target base URL (e.g. https://site.id/)")
+    ap.add_argument("--out", required=True, help="findings.json output path")
     args = ap.parse_args()
 
     probes = cache_paths(args.url)[:MAX_LIVE]
@@ -154,7 +154,7 @@ def main() -> int:
     }
     write_findings(args.out, findings, meta)
     print(
-        f"cached-sensitive-files: {len(findings)} temuan "
+        f"cached-sensitive-files: {len(findings)} findings "
         f"({len(probes)} request) -> {args.out}"
     )
     return 0

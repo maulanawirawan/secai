@@ -1,28 +1,28 @@
-"""[SAFETY: read-only] vbs_decode_triage — dekode OFFLINE skrip ter-encode
-VBE / JScript.Encode lalu triase isi terdekodenya untuk indikator
-eksekusi/unduhan (keluarga malware downloader & dropper VBS).
+"""[SAFETY: read-only] vbs_decode_triage — OFFLINE decoding of encoded
+VBE / JScript.Encode scripts, then triage of the decoded content for
+execution/download indicators (VBS downloader & dropper malware families).
 
-Format input yang dikenali:
-  - file .vbe/.vbs/.jse/.js berisi blok '#@~^......==...==^#~@'
-  - satu file boleh berisi lebih dari satu blok encode
-Mekanisme:
-  - decode          : ekstrak payload tiap blok, pre-replace escape
-                      (@& @# @* @! @$), substitusi per-karakter via tabel +
-                      kombinasi index%64 (index hanya bertambah pada ASCII)
-  - triase terdekod : indikator eksekusi (WScript.Shell/Run/Execute/
+Recognised input formats:
+  - .vbe/.vbs/.jse/.js files containing '#@~^......==...==^#~@' blocks
+  - one file may contain more than one encoded block
+Mechanisms:
+  - decode          : extract each block's payload, pre-replace escapes
+                      (@& @# @* @! @$), per-character substitution via table +
+                      index%64 combination (index only advances on ASCII)
+  - decoded triage  : execution indicators (WScript.Shell/Run/Execute/
                       regsvr32/powershell/certutil/mshta/rundll32),
-                      unduhan (URLDownloadToFile/XMLHttpRequest/adodb.stream/
+                      downloads (URLDownloadToFile/XMLHttpRequest/adodb.stream/
                       http://|https://), obfuscation (chr()/base64 blob/
-                      eval), dan persistence (run/runonce registry key)
-  - setiap indikator dilaporkan dengan cuplikan baris ter-redaksi (max 160)
+                      eval), and persistence (run/runonce registry keys)
+  - every indicator is reported with a redacted line snippet (max 160)
 
-Fail-closed: file kosong / tidak ada blok encode -> exit 2. Temuan = LEAD
-triase statis, bukan klaim malware terkonfirmasi.
+Fail-closed: empty file / no encoded block -> exit 2. Findings = static triage
+LEAD, not a confirmed malware claim.
 
-Pemakaian:
-  python tools/vbs_decode_triage.py --file sample.vbe --out triase.json
+Usage:
+  python tools/vbs_decode_triage.py --file sample.vbe --out triage.json
   python tools/vbs_decode_triage.py --file drop.vbs --redact off
-Exit: 0 sukses; 2 input error.
+Exit: 0 success; 2 input error.
 """
 from __future__ import annotations
 
@@ -58,8 +58,8 @@ _UNPARSED_SAMPLE_MAX = 10
 
 
 def decode_block(payload: str) -> str:
-    """Dekode satu payload blok VBE (algoritma mandiri di atas konstanta
-    format — lihat docstring)."""
+    """Decode one VBE block payload (standalone algorithm over the format
+    constants — see the docstring)."""
     for a, b in _RE_ESC:
         payload = payload.replace(a, b)
     out = bytearray()
@@ -99,8 +99,8 @@ def analyze_blocks(decoded: list[str]) -> list[dict]:
                 findings.append({
                     "type": sig, "severity": sev,
                     "block": bi,
-                    "detail": (f"{len(hits)} indikator {sig.split('-')[0]} di "
-                               f"blok #{bi}: {', '.join(hits[:4])}"),
+                    "detail": (f"{len(hits)} {sig.split('-')[0]} indicators in "
+                               f"block #{bi}: {', '.join(hits[:4])}"),
                     "evidence": {"hits": hits[:8],
                                  "sample": _redact(text)},
                 })
@@ -111,14 +111,14 @@ def analyze_blocks(decoded: list[str]) -> list[dict]:
     if urls:
         findings.append({
             "type": "url-extraction", "severity": "medium",
-            "detail": f"{len(urls)} URL unik di dalam skrip terdekodenya",
+            "detail": f"{len(urls)} unique URLs in the decoded script",
             "evidence": {"urls": sorted(urls)[:10]},
         })
     if len(decoded) >= 2 and b64_seen == len(decoded):
         findings.append({
             "type": "b64-dominant", "severity": "medium",
-            "detail": (f"semua {len(decoded)} blok memuat blob base64 "
-                       f"panjang (pola dropper bertingkat)"),
+            "detail": (f"all {len(decoded)} blocks contain long base64 "
+                       f"blobs (multi-stage dropper pattern)"),
             "evidence": {"blocks": len(decoded), "b64_blocks": b64_seen},
         })
     return findings
@@ -127,10 +127,10 @@ def analyze_blocks(decoded: list[str]) -> list[dict]:
 def triage_file(path: Path, redact_off: bool = False) -> dict:
     text = path.read_text(encoding="utf-8", errors="replace")
     if not text.strip():
-        raise ValueError("file kosong")
+        raise ValueError("empty file")
     matches = list(_RE_BLOCK.finditer(text))
     if not matches:
-        raise ValueError("tidak ada blok encode VBE/JScript.Encode ditemukan")
+        raise ValueError("no VBE/JScript.Encode encoded block found")
     decoded = []
     for m in matches:
         decoded.append(decode_block(m.group(1)))
@@ -147,25 +147,25 @@ def triage_file(path: Path, redact_off: bool = False) -> dict:
         "decoded_preview": [_redact(d, 120) for d in decoded],
         "finding_count": len(findings),
         "findings": findings,
-        "note": "triase statis teks terdekodenya — skrip TIDAK dieksekusi",
+        "note": "static triage of the decoded text — the script is NOT executed",
         "read_only": True,
     }
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Dekode VBE/JScript.Encode + triase indikator "
-                    "(read-only, NOL eksekusi, NOL jaringan)")
+        description="Decode VBE/JScript.Encode + indicator triage "
+                    "(read-only, ZERO execution, ZERO network)")
     ap.add_argument("--file", required=True,
-                    help="file .vbe/.vbs/.jse/.js berisi blok encode")
+                    help=".vbe/.vbs/.jse/.js file containing encoded blocks")
     ap.add_argument("--redact", choices=["on", "off"], default="on",
-                    help="redaksi cuplikan (default on)")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="redact snippets (default on)")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     path = Path(args.file)
     if not path.is_file():
-        print(f"ERROR: file tidak ada: {path}", file=sys.stderr)
+        print(f"ERROR: file not found: {path}", file=sys.stderr)
         return 2
     try:
         result = triage_file(path, redact_off=(args.redact == "off"))

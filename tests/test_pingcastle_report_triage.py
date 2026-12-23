@@ -1,12 +1,12 @@
-"""Test pingcastle_report_triage — NOL jaringan, laporan di-mock.
+"""Test pingcastle_report_triage — ZERO network, laporan mocked.
 
-Kontrak yang dikunci:
+Contracts locked in:
   - XML skor 22 + RiskId rules + points >= 200 -> ad-score-critical +
     ad-rules-listed + ad-points-heavy (high);
   - skor 42 -> ad-score-low + rules (medium);
   - zero-FP: laporan sehat skor 85 tanpa aturan -> 0 sinyal clean;
   - HTML format ("Health score: 42") ter-parse;
-  - fail-closed: tanpa konteks AD-health -> exit 2; file hilang -> 2.
+  - fail-closed: tanpa konteks AD-health -> exit 2; missing file -> 2.
 """
 from __future__ import annotations
 

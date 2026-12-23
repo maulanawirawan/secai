@@ -1,4 +1,4 @@
-"""Test retest_ledger — NOL jaringan, findings.json di-mock.
+"""Test retest_ledger — ZERO network, findings.json mocked.
 
 Kontrak: persisted / persisted-changed / fixed / new-lead / new-info
 akurat; fixed_ratio dari lead lama; fail-closed: file rusak/hilang

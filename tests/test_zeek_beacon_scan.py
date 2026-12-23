@@ -1,4 +1,4 @@
-"""Nol jaringan — test zeek_beacon_scan (kandidat beacon dari conn.log).
+"""Zero network — test zeek_beacon_scan (kandidat beacon dari conn.log).
 
 Log Zeek sintetis dibangun di memori: TSV dengan header #fields dan
 JSON lines. Tidak ada file capture nyata, tidak ada jaringan.
@@ -54,9 +54,9 @@ def beacon_rows(n: int = 20, period: float = 60.0, jitter: float = 0.0,
 
 
 class TestScan(unittest.TestCase):
-    """Nol jaringan — agregat interval + ambang."""
+    """Zero network — agregat interval + ambang."""
 
-    def test_beacon_reguler_terdeteksi(self):
+    def test_regular_beacon_detected(self):
         conns, bad = zb.parse_conn_log(tsv_log(beacon_rows()))
         self.assertEqual(bad, [])
         r = zb.scan(conns)
@@ -69,7 +69,7 @@ class TestScan(unittest.TestCase):
         self.assertLessEqual(c["cv"], 0.25)
         self.assertAlmostEqual(c["mean_interval_s"], 60.0, delta=1.0)
 
-    def test_trafik_acak_tidak_terdeteksi(self):
+    def test_random_traffic_not_detected(self):
         # interval berosilasi lebar -> CV besar
         rows = [(1_700_000_000.0 + i * (5 if i % 3 else 120),
                  BEACONER, C2, 443) for i in range(30)]
@@ -77,7 +77,7 @@ class TestScan(unittest.TestCase):
         self.assertEqual(r["candidates"], [])
         self.assertEqual(r["verdict"], "CLEAN_NO_REGULAR_PAIR")
 
-    def test_burst_konkuren_dibuang_min_interval(self):
+    def test_concurrent_burst_dropped_by_min_interval(self):
         rows = [(1_700_000_000.0 + i * 0.01, BEACONER, C2, 443)
                 for i in range(30)]
         r = _scan(tsv_log(rows))
@@ -90,13 +90,13 @@ class TestScan(unittest.TestCase):
         r2 = _scan(tsv_log(rows), min_conns=5)
         self.assertEqual(len(r2["candidates"]), 1)
 
-    def test_severity_high_untuk_banyak_koneksi(self):
+    def test_severity_high_for_many_connection(self):
         r = _scan(tsv_log(beacon_rows(n=55)))
         self.assertEqual(r["candidates"][0]["severity"], "high")
         r2 = _scan(tsv_log(beacon_rows(n=12)))
         self.assertEqual(r2["candidates"][0]["severity"], "medium")
 
-    def test_pasangan_lain_tidak_menular(self):
+    def test_other_pair_not_affected(self):
         # beacon ke C2 + traffic tak beraturan host lain -> 1 kandidat
         rows = beacon_rows() + [(1_700_000_000.0 + i * (3 if i % 2 else 11),
                                  SQUID, VICTIM, 8080) for i in range(15)]
@@ -111,27 +111,27 @@ class TestScan(unittest.TestCase):
         r = zb.scan(conns)
         self.assertEqual(len(r["candidates"]), 1)
 
-    def test_baris_rusak_tercatat(self):
+    def test_broken_line_recorded(self):
         txt = tsv_log(beacon_rows(n=12)) + "baris-sampah\n"
         conns, bad = zb.parse_conn_log(txt)
         self.assertEqual(len(conns), 12)
         self.assertEqual(len(bad), 1)
 
-    def test_header_tanpa_kolom_wajib(self):
+    def test_header_without_column_required(self):
         conns, bad = zb.parse_conn_log("#fields\tts\tuid\n1.0\tC1\n")
         self.assertEqual(conns, [])
         self.assertTrue(bad)
 
 
 class TestCLI(unittest.TestCase):
-    """Nol jaringan — CLI exit code + JSON."""
+    """Zero network — CLI exit code + JSON."""
 
     def _run(self, *extra):
         return subprocess.run(
             [sys.executable, str(ROOT / "tools" / "zeek_beacon_scan.py"),
              *extra], capture_output=True, text=True, timeout=60)
 
-    def test_exit_1_beacon_0_bersih_2_error(self):
+    def test_exit_1_beacon_0_clean_2_error(self):
         with tempfile.TemporaryDirectory() as td:
             beacon = Path(td) / "beacon.log"
             beacon.write_text(tsv_log(beacon_rows()), encoding="utf-8")
@@ -157,7 +157,7 @@ class TestCLI(unittest.TestCase):
             r3 = self._run("--log", str(kosong))
             self.assertEqual(r3.returncode, 2)
 
-    def test_fail_on_high_medium_tidak_gagal(self):
+    def test_fail_on_high_medium_does_not_fail(self):
         with tempfile.TemporaryDirectory() as td:
             f = Path(td) / "beacon12.log"
             f.write_text(tsv_log(beacon_rows(n=12)), encoding="utf-8")

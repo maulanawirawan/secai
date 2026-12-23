@@ -1,32 +1,32 @@
-"""[TRIAGE: score] ssvc_triage — prioritas kerentanan via SSVC
-(Stakeholder- Specific Vulnerability Categorization): tabel keputusan
-resmi SSVC v2.0 deployer + sub-tabel human impact, kosakata outcome CISA
-Guide — OFFLINE, nol jaringan, fail-closed.
+"""[TRIAGE: score] ssvc_triage — vulnerability prioritisation via SSVC
+(Stakeholder- Specific Vulnerability Categorization): the official SSVC v2.0
+deployer decision table + human impact sub-table, CISA Guide outcome
+vocabulary — OFFLINE, zero network, fail-closed.
 
-Kenapa secai butuh: keluarga triase kerentanan sudah punya cvss_score
-(skor teknis CVSS v3.1), owasp_risk_rating (konteks bisnis web),
-risk_matrix_80030 (register 5x5 NIST), brocards_triage (gerbang mutu
-laporan), vuln_sla_aging (aging + SLA severity statis) — belum ada yang
-menaikkan prioritas dari STATUS EKSPLOITASI (KEV/PoC/EPSS), exposure
-sistem, automatability, dan human impact sekaligus = SSVC.
+Why secai needs it: the vulnerability triage family already has cvss_score
+(technical CVSS v3.1 score), owasp_risk_rating (web business context),
+risk_matrix_80030 (NIST 5x5 register), brocards_triage (report quality
+gate), vuln_sla_aging (aging + static severity SLA) — none of them
+raises priority from EXPLOITATION STATUS (KEV/PoC/EPSS), system
+exposure, automatability and human impact together = SSVC.
 
 Fail-closed:
-  - source/kev/epss JSON tidak ada/rusak/berstruktur salah -> exit 2;
-  - titik keputusan di luar kosakata, automatable bukan bool/yes/no ->
-    entri masuk errors, tak pernah dinilai;
-  - CVSS vektor yang ADA tapi malformed (metrik tak dikenal) -> error
-    (typo-protection), meski automatable eksplisit;
-  - EPSS bukan angka 0-1 -> baris dilewati (dihitung), file rusak
-    global tetap exit 2;
+  - source/kev/epss JSON missing/broken/wrongly structured -> exit 2;
+  - decision points outside the vocabulary, automatable not bool/yes/no ->
+    entry goes to errors, never assessed;
+  - a CVSS vector that IS present but malformed (unknown metric) -> error
+    (typo protection), even when automatable is explicit;
+  - EPSS not a number 0-1 -> row skipped (counted), a globally broken
+    file still exits 2;
   - --fail-on act|attend|track*|track|any -> exit 1.
 
-Pemakaian:
+Usage:
   python tools/ssvc_triage.py --source vulns.json --kev-json kev.json
   python tools/ssvc_triage.py --source v.json --kev-json kev.json \
       --default-exposure open --default-safety marginal \
       --default-mission mef-failure --default-automatable yes \
       --out ssvc.json --fail-on attend
-Exit: 0 selesai; 1 ada keputusan >= --fail-on; 2 input error.
+Exit: 0 done; 1 a decision >= --fail-on exists; 2 input error.
 """
 from __future__ import annotations
 
@@ -47,7 +47,7 @@ MISSION = ("degraded", "mef-support-crippled", "mef-failure",
            "mission-failure")
 HUMAN = ("low", "medium", "high", "very high")
 
-# kosakata outcome tabel resmi (SSVC v2.0 deployer) -> nama CISA Guide
+# official table outcome vocabulary (SSVC v2.0 deployer) -> CISA Guide name
 OUTCOME_CISA = {
     "immediate": "act",
     "out-of-cycle": "attend",
@@ -56,17 +56,17 @@ OUTCOME_CISA = {
 }
 CISA_ORDER = ("track", "track*", "attend", "act")
 CISA_LABEL = {
-    "track": "Track — pantau, patch di siklus normal",
-    "track*": "Track* — pantau ketat, prioritaskan window berikutnya",
-    "attend": "Attend — eskalasi, percepat remediasi",
-    "act": "Act — terapkan mitigasi segera, awareness eksekutif",
+    "track": "Track — monitor, patch in the normal cycle",
+    "track*": "Track* — monitor closely, prioritise the next window",
+    "attend": "Attend — escalate, speed up remediation",
+    "act": "Act — apply mitigation immediately, executive awareness",
 }
-# SLA default heuristik acuan internal (bukan kebijakan resmi)
-CISA_SLA = {"track": "90 hari", "track*": "60 hari", "attend": "14 hari",
-            "act": "48 jam"}
+# default heuristic SLA, internal reference (not official policy)
+CISA_SLA = {"track": "90 days", "track*": "60 days", "attend": "14 days",
+            "act": "48 hours"}
 
-# sub-tabel Human Impact resmi SSVC v2.0.2 (safety x mission -> human);
-# sumber: CERT/CC SSVC data/csv/ssvc/human_impact_1_0_0.csv (CMU SEI)
+# official SSVC v2.0.2 Human Impact sub-table (safety x mission -> human);
+# source: CERT/CC SSVC data/csv/ssvc/human_impact_1_0_0.csv (CMU SEI)
 HUMAN_TABLE: dict[tuple[str, str], str] = {
     ("negligible", "degraded"): "low",
     ("negligible", "mef-support-crippled"): "low",
@@ -86,9 +86,9 @@ HUMAN_TABLE: dict[tuple[str, str], str] = {
     ("catastrophic", "mission-failure"): "very high",
 }
 
-# tabel keputusan resmi SSVC v2.0 deployer 'Patch Application Priority'
+# official SSVC v2.0 deployer decision table 'Patch Application Priority'
 # (exploitation x system exposure x automatable x human impact ->
-# defer|scheduled|out-of-cycle|immediate); sumber: CERT/CC SSVC
+# defer|scheduled|out-of-cycle|immediate); source: CERT/CC SSVC
 # data/csv/ssvc/deployer_patch_application_priority_1_0_0.csv (CMU SEI);
 # key = (exploitation, exposure, automatable, human_impact)
 DEPLOYER_TABLE: dict[tuple[str, str, str, str], str] = {}
@@ -144,53 +144,53 @@ for _m in _ROW_RE.finditer(_TABLE_TEXT):
     DEPLOYER_TABLE[(_m[1], _m[2], _m[3], _m[4])] = _m[5]
 if len(DEPLOYER_TABLE) != 72:
     raise RuntimeError(
-        f"tabel deployer harus 72 baris unik, dapat {len(DEPLOYER_TABLE)}")
+        f"deployer table must have 72 unique rows, got {len(DEPLOYER_TABLE)}")
 
 
 def human_impact(safety: str, mission: str) -> str:
-    """Lookup sub-tabel human impact resmi (input sudah kanonik)."""
+    """Look up the official human impact sub-table (input already canonical)."""
     return HUMAN_TABLE[(safety, mission)]
 
 
 def ssvc_outcome(exploitation: str, exposure: str, automatable: str,
                  human: str) -> str:
-    """Lookup tabel deployer resmi -> defer/scheduled/out-of-cycle/
-    immediate (input sudah kanonik)."""
+    """Look up the official deployer table -> defer/scheduled/out-of-cycle/
+    immediate (input already canonical)."""
     return DEPLOYER_TABLE[(exploitation, exposure, automatable, human)]
 
 
 def cisa_decision(outcome: str) -> tuple[str, str, str]:
-    """Outcome SSVC resmi -> (decision CISA, label, SLA default)."""
+    """Official SSVC outcome -> (CISA decision, label, default SLA)."""
     dec = OUTCOME_CISA[outcome]
     return dec, CISA_LABEL[dec], CISA_SLA[dec]
 
 
 def parse_cvss_automatable(vector: str) -> bool:
-    """Derivasi automatable dari vektor CVSS v3.x (heuristik skill
-    sumber): AV:N + AC:L + UI:N = yes. Vektor malformed/metrik
-    tak dikenal = ValueError (vektor CVSS v4.0 pakai kosakata metrik
-    berbeda -> ditolak, bukan ditebak)."""
+    """Derive automatable from a CVSS v3.x vector (heuristic of the source
+    skill): AV:N + AC:L + UI:N = yes. Malformed vector/unknown
+    metric = ValueError (CVSS v4.0 vectors use a different metric
+    vocabulary -> rejected, not guessed)."""
     text = (vector or "").strip()
     if not text.startswith("CVSS:"):
-        raise ValueError(f"vektor tidak diawali 'CVSS:': {vector!r}")
+        raise ValueError(f"vector does not start with 'CVSS:': {vector!r}")
     metrics: dict[str, str] = {}
     for part in text.split("/")[1:]:
         if ":" not in part:
-            raise ValueError(f"komponen vektor tak sah: {part!r}")
+            raise ValueError(f"invalid vector component: {part!r}")
         key, val = part.split(":", 1)
         if not key or not val or key in metrics:
-            raise ValueError(f"komponen vektor tak sah: {part!r}")
+            raise ValueError(f"invalid vector component: {part!r}")
         metrics[key] = val
     known = {"AV", "AC", "PR", "UI", "S", "C", "I", "A", "E", "RL",
              "RC", "MAV", "MAC", "MPR", "MUI", "MS", "MC", "MI", "MA",
              "CR", "IR", "AR"}
     unknown = set(metrics) - known
     if unknown:
-        raise ValueError(f"metrik CVSS tak dikenal: {sorted(unknown)}")
+        raise ValueError(f"unknown CVSS metric: {sorted(unknown)}")
     for req in ("AV", "AC", "UI"):
         if req not in metrics:
-            raise ValueError(f"vektor tanpa metrik {req} "
-                             f"(AV/AC/UI wajib utk derivasi)")
+            raise ValueError(f"vector without metric {req} "
+                             f"(AV/AC/UI required for derivation)")
     return (metrics["AV"] == "N" and metrics["AC"] == "L"
             and metrics["UI"] == "N")
 
@@ -203,25 +203,25 @@ def _norm_automatable(value: object) -> str:
         return "yes"
     if text in ("no", "false"):
         return "no"
-    raise ValueError(f"automatable tak sah (bool/yes/no): {value!r}")
+    raise ValueError(f"invalid automatable (bool/yes/no): {value!r}")
 
 
 def _resolve_exploitation(entry: dict, kev: "set[str] | None",
                           epss_map: "dict[str, float] | None",
                           threshold: float) -> tuple[str, str]:
-    """Eksploitation -> (value, source); ValueError bila tak bisa
-    dinilai dengan bukti."""
+    """Exploitation -> (value, source); ValueError when it cannot be
+    assessed with evidence."""
     explicit = entry.get("exploitation")
     if explicit is not None:
         val = str(explicit).strip().lower()
         if val not in EXPLOITATION:
-            raise ValueError(f"exploitation di luar kosakata: "
+            raise ValueError(f"exploitation outside the vocabulary: "
                              f"{explicit!r} ({'|'.join(EXPLOITATION)})")
         return val, "explicit"
     cve = str(entry.get("cve") or "").strip().upper()
     if not cve:
-        raise ValueError("exploitation tak bisa dinilai: tanpa cve "
-                         "dan tanpa flag eksplisit")
+        raise ValueError("exploitation cannot be assessed: no cve "
+                         "and no explicit flag")
     if kev is not None and cve in kev:
         return "active", "derived:kev"
     if epss_map is not None and cve in epss_map:
@@ -235,12 +235,12 @@ def _resolve_exploitation(entry: dict, kev: "set[str] | None",
 def resolve_points(entry: dict, defaults: dict,
                    kev: "set[str] | None", epss_map: "dict[str, float] | None",
                    threshold: float) -> dict:
-    """Selesaikan 5 titik keputusan satu entri -> dict lengkap dgn
-    sumber per titik. ValueError utk input salah — pemanggil
-    memutuskan error vs lanjut."""
+    """Resolve the 5 decision points of one entry -> full dict with the
+    source per point. ValueError for wrong input — the caller
+    decides error vs continue."""
     ref = str(entry.get("id") or "").strip()
     if not ref:
-        raise ValueError("entri tanpa id")
+        raise ValueError("entry without id")
 
     exploit, exploit_src = _resolve_exploitation(entry, kev, epss_map,
                                                  threshold)
@@ -250,13 +250,13 @@ def resolve_points(entry: dict, defaults: dict,
         exposure = defaults.get("exposure")
         exposure_src = "default"
         if exposure is None:
-            raise ValueError("exposure wajib: flag/per-entri "
-                             "atau --default-exposure")
+            raise ValueError("exposure required: flag/per-entry "
+                             "or --default-exposure")
     else:
         exposure = str(exposure).strip().lower()
         exposure_src = "explicit"
     if exposure not in EXPOSURE:
-        raise ValueError(f"exposure di luar kosakata: {exposure!r} "
+        raise ValueError(f"exposure outside the vocabulary: {exposure!r} "
                          f"({'|'.join(EXPOSURE)})")
 
     auto_val = entry.get("automatable")
@@ -270,8 +270,8 @@ def resolve_points(entry: dict, defaults: dict,
             auto_val = defaults.get("automatable")
             auto_src = "default"
             if auto_val is None:
-                raise ValueError("automatable wajib: flag/per-entri, "
-                                 "cvss_vector utk derivasi, atau "
+                raise ValueError("automatable required: flag/per-entry, "
+                                 "cvss_vector for derivation, or "
                                  "--default-automatable")
     else:
         auto_val = _norm_automatable(auto_val)
@@ -282,13 +282,13 @@ def resolve_points(entry: dict, defaults: dict,
         safety = defaults.get("safety")
         safety_src = "default"
         if safety is None:
-            raise ValueError("safety wajib: flag/per-entri "
-                             "atau --default-safety")
+            raise ValueError("safety required: flag/per-entry "
+                             "or --default-safety")
     else:
         safety = str(safety).strip().lower()
         safety_src = "explicit"
     if safety not in SAFETY:
-        raise ValueError(f"safety di luar kosakata: {safety!r} "
+        raise ValueError(f"safety outside the vocabulary: {safety!r} "
                          f"({'|'.join(SAFETY)})")
 
     mission = entry.get("mission")
@@ -296,13 +296,13 @@ def resolve_points(entry: dict, defaults: dict,
         mission = defaults.get("mission")
         mission_src = "default"
         if mission is None:
-            raise ValueError("mission wajib: flag/per-entri "
-                             "atau --default-mission")
+            raise ValueError("mission required: flag/per-entry "
+                             "or --default-mission")
     else:
         mission = str(mission).strip().lower()
         mission_src = "explicit"
     if mission not in MISSION:
-        raise ValueError(f"mission di luar kosakata: {mission!r} "
+        raise ValueError(f"mission outside the vocabulary: {mission!r} "
                          f"({'|'.join(MISSION)})")
 
     human = human_impact(safety, mission)
@@ -322,10 +322,10 @@ def resolve_points(entry: dict, defaults: dict,
             "safety_impact": {"value": safety, "source": safety_src},
             "mission_impact": {"value": mission, "source": mission_src},
         },
-        "formula": "human_impact=tabel(safety x mission); "
-                   "outcome=tabel deployer SSVC v2.0(exploitation x "
-                   "exposure x automatable x human); nama=map CISA "
-                   "Guide; SLA=default heuristik acuan internal",
+        "formula": "human_impact=table(safety x mission); "
+                   "outcome=SSVC v2.0 deployer table(exploitation x "
+                   "exposure x automatable x human); name=CISA "
+                   "Guide map; SLA=default heuristic, internal reference",
     }
     if entry.get("cve"):
         row["cve"] = str(entry["cve"]).strip().upper()
@@ -341,13 +341,13 @@ def resolve_points(entry: dict, defaults: dict,
 def assess(entries: list, kev: "set[str] | None",
            epss_map: "dict[str, float] | None", threshold: float,
            defaults: dict) -> dict:
-    """Nilai semua entri; entri cacat masuk errors (fail-closed per
-    entri), sisanya dinilai dan diurut severity."""
+    """Assess all entries; defective entries go to errors (fail-closed per
+    entry), the rest are assessed and sorted by severity."""
     ranked: list[dict] = []
     errors: list[str] = []
     for idx, rec in enumerate(entries):
         if not isinstance(rec, dict):
-            errors.append(f"#index-{idx}: record bukan objek")
+            errors.append(f"#index-{idx}: record is not an object")
             continue
         try:
             ranked.append(resolve_points(rec, defaults, kev, epss_map,
@@ -374,24 +374,24 @@ def assess(entries: list, kev: "set[str] | None",
 
 def _read_json(path: Path, what: str) -> object:
     if not path.exists():
-        raise ValueError(f"{what} tidak ada: {path}")
+        raise ValueError(f"{what} does not exist: {path}")
     raw = path.read_bytes()
     if len(raw) > MAX_FILE_BYTES:
-        raise ValueError(f"{what} terlalu besar (> {MAX_FILE_BYTES} b)")
+        raise ValueError(f"{what} too large (> {MAX_FILE_BYTES} b)")
     try:
         return json.loads(raw.decode("utf-8-sig", errors="replace"))
     except ValueError as exc:
-        raise ValueError(f"{what} JSON rusak: {exc}") from exc
+        raise ValueError(f"{what} corrupt JSON: {exc}") from exc
 
 
 def load_kev_set(path: Path) -> set[str]:
-    """Katalog CISA KEV offline (known_exploited_vulnerabilities.json)
-    -> set CVE id. Struktur salah = ValueError (fail-closed)."""
+    """Offline CISA KEV catalogue (known_exploited_vulnerabilities.json)
+    -> set of CVE ids. Wrong structure = ValueError (fail-closed)."""
     data = _read_json(path, "kev-json")
     if not isinstance(data, dict) or not isinstance(
             data.get("vulnerabilities"), list):
-        raise ValueError("kev-json bukan katalog CISA KEV "
-                         "(tanpa vulnerabilities[])")
+        raise ValueError("kev-json is not a CISA KEV catalogue "
+                         "(no vulnerabilities[])")
     cves: set[str] = set()
     for item in data["vulnerabilities"]:
         if isinstance(item, dict):
@@ -399,19 +399,19 @@ def load_kev_set(path: Path) -> set[str]:
             if cve:
                 cves.add(cve)
     if not cves:
-        raise ValueError("kev-json tidak berisi cveID")
+        raise ValueError("kev-json contains no cveID")
     return cves
 
 
 def load_epss_map(path: Path) -> dict[str, float]:
-    """Ekspor EPSS FIRST offline ({"data":[{"cve","epss"},...]}) ->
-    {cve: float}. Baris cacat dilewati (dihitung); struktur salah =
+    """Offline FIRST EPSS export ({"data":[{"cve","epss"},...]}) ->
+    {cve: float}. Defective rows skipped (counted); wrong structure =
     ValueError."""
     data = _read_json(path, "epss-json")
     if not isinstance(data, dict) or not isinstance(data.get("data"),
                                                    list):
-        raise ValueError("epss-json bukan ekspor EPSS FIRST "
-                         "(tanpa data[])")
+        raise ValueError("epss-json is not a FIRST EPSS export "
+                         "(no data[])")
     scores: dict[str, float] = {}
     skipped = 0
     for item in data["data"]:
@@ -430,41 +430,41 @@ def load_epss_map(path: Path) -> dict[str, float]:
             continue
         scores[cve] = val
     if not scores:
-        raise ValueError("epss-json tidak berisi skor EPSS valid")
+        raise ValueError("epss-json contains no valid EPSS score")
     return scores
 
 
 def _parse_args(argv: "list[str] | None" = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(
-        description="ssvc_triage — prioritas kerentanan SSVC v2.0 "
-                    "(tabel deployer resmi CERT/CC + kosakata CISA "
-                    "Guide; read-only, nol jaringan, fail-closed).")
+        description="ssvc_triage — SSVC v2.0 vulnerability prioritisation "
+                    "(official CERT/CC deployer table + CISA Guide "
+                    "vocabulary; read-only, zero network, fail-closed).")
     ap.add_argument("--source", required=True,
-                    help="file JSON entri kerentanan (list)")
+                    help="JSON file of vulnerability entries (list)")
     ap.add_argument("--kev-json",
-                    help="katalog CISA KEV offline "
+                    help="offline CISA KEV catalogue "
                          "(known_exploited_vulnerabilities.json)")
     ap.add_argument("--epss-json",
-                    help="ekspor EPSS FIRST offline "
+                    help="offline FIRST EPSS export "
                          "({\"data\":[{\"cve\",\"epss\"}]})")
     ap.add_argument("--epss-poc-threshold", type=float, default=0.5,
-                    help="ambang EPSS -> poc (default 0.5, heuristik "
-                         "acuan internal; pakai epss > ambang)")
+                    help="EPSS -> poc threshold (default 0.5, heuristic "
+                         "internal reference; uses epss > threshold)")
     ap.add_argument("--default-exposure", choices=EXPOSURE,
-                    help="exposure default utk entri tanpa nilai "
-                         "(tercatat sbg 'default')")
+                    help="default exposure for entries without a value "
+                         "(recorded as 'default')")
     ap.add_argument("--default-safety", choices=SAFETY,
                     help="safety impact default")
     ap.add_argument("--default-mission", choices=MISSION,
                     help="mission impact default")
     ap.add_argument("--default-automatable", choices=AUTOMATABLE,
-                    help="automatable default utk entri tanpa nilai/"
+                    help="default automatable for entries without a value/"
                          "cvss_vector")
     ap.add_argument("--fail-on",
                     choices=("act", "attend", "track*", "track", "any"),
-                    help="exit 1 bila ada keputusan seberat itu "
+                    help="exit 1 when there is a decision that severe "
                          "(any = act|attend)")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+    ap.add_argument("--out", help="write the JSON result to a file")
     return ap.parse_args(argv)
 
 
@@ -472,8 +472,8 @@ def main(argv: "list[str] | None" = None) -> int:
     args = _parse_args(argv)
     for name in ("exposure", "safety", "mission", "automatable"):
         if getattr(args, f"default_{name}") is None:
-            print(f"[ssvc] gagal: --default-{name} wajib "
-                  f"(fail-closed — titik keputusan tidak ditebak)",
+            print(f"[ssvc] failed: --default-{name} required "
+                  f"(fail-closed — decision points are not guessed)",
                   file=sys.stderr)
             return 2
     defaults = {"exposure": args.default_exposure,
@@ -489,14 +489,14 @@ def main(argv: "list[str] | None" = None) -> int:
         if args.epss_json:
             epss_map = load_epss_map(Path(args.epss_json))
         if not 0.0 <= args.epss_poc_threshold <= 1.0:
-            raise ValueError("--epss-poc-threshold di luar 0-1")
+            raise ValueError("--epss-poc-threshold outside 0-1")
     except ValueError as exc:
-        print(f"[ssvc] gagal: {exc}", file=sys.stderr)
+        print(f"[ssvc] failed: {exc}", file=sys.stderr)
         return 2
     if isinstance(data, dict):
         data = data.get("vulnerabilities") or data.get("entries")
     if not isinstance(data, list):
-        print("[ssvc] JSON harus list atau objek berisi "
+        print("[ssvc] JSON must be a list or an object containing "
               "'vulnerabilities'/'entries'", file=sys.stderr)
         return 2
     result = assess(data, kev, epss_map, args.epss_poc_threshold,
@@ -505,8 +505,8 @@ def main(argv: "list[str] | None" = None) -> int:
         "schema": SCHEMA,
         "source": args.source,
         "model": "SSVC v2.0 deployer Patch Application Priority "
-                 "(tabel resmi CERT/CC, CMU SEI) + map kosakata CISA "
-                 "Guide",
+                 "(official CERT/CC table, CMU SEI) + CISA Guide vocabulary "
+                 "map",
         "kev_used": kev is not None,
         "epss_used": epss_map is not None,
         "epss_poc_threshold": args.epss_poc_threshold,
@@ -514,9 +514,9 @@ def main(argv: "list[str] | None" = None) -> int:
         "summary": result["summary"],
         "vulnerabilities": result["ranked"],
         "errors": result["errors"],
-        "note": "sumber tiap titik keputusan tercatat di "
-                "decision_points[*].source; SLA = default heuristik "
-                "acuan internal, bukan kebijakan resmi.",
+        "note": "the source of each decision point is recorded in "
+                "decision_points[*].source; SLA = default heuristic "
+                "internal reference, not official policy.",
     }
     rendered = json.dumps(out, indent=2, ensure_ascii=False)
     if args.out:
@@ -524,7 +524,7 @@ def main(argv: "list[str] | None" = None) -> int:
     s = result["summary"]
     dist = ", ".join(f"{k}={s['by_decision'][k]}" for k in CISA_ORDER
                      if s["by_decision"][k])
-    print(f"[ssvc] {s['total']} entri dinilai ({dist or 'kosong'}); "
+    print(f"[ssvc] {s['total']} entries assessed ({dist or 'empty'}); "
           f"error={s['errors']}")
     for row in result["ranked"][:10]:
         dp = row["decision_points"]

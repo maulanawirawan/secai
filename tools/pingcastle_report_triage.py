@@ -1,36 +1,36 @@
-r"""[SAFETY: read-only] pingcastle_report_triage — wave-7 triase OFFLINE
-laporan kesehatan Active Directory bergaya PingCastle (ekspor XML /
-HTML berisi skor kesehatan + aturan risiko; parser schema-light dari
-nol, stdlib murni, tanpa jaringan). Nilai: memprioritaskan temuan AD
-tanpa perlu membuka laporan lengkap.
+r"""[SAFETY: read-only] pingcastle_report_triage — wave-7 OFFLINE triage of
+PingCastle-style Active Directory health reports (XML /
+HTML export with a health score + risk rules; schema-light parser built from
+scratch, pure stdlib, no network). Value: prioritising AD findings
+without opening the full report.
 
-Input: satu file XML/HTML/JSON ekspor. Yang dibaca (schema-light —
-bekerja di beberapa varian versi):
-  - skor kesehatan: <HealthcheckRiskScore>NN</...> (XML/JSON) ATAU
+Input: one exported XML/HTML/JSON file. What is read (schema-light —
+works across several version variants):
+  - health score: <HealthcheckRiskScore>NN</...> (XML/JSON) OR
     "Health score: NN" (HTML);
-  - aturan risiko: <RiskId>...</RiskId> / "RiskId" tokens dgn points
-    bila ada (<Points>NN</Points>).
+  - risk rules: <RiskId>...</RiskId> / "RiskId" tokens with points
+    when present (<Points>NN</Points>).
 
-Sinyal per artefak (semua deterministik dari data):
-  - ad-score-critical : skor < 30 — kondisi AD kritis (empirik: skor
-                        rendah = banyak indikator risiko).
-  - ad-score-low      : skor < 50 — kesehatan rendah.
-  - ad-rules-listed   : >= --min-rules (default 5) RiskId ter-ekstrak —
-                        inventori aturan risiko (daftar RiskId selalu
-                        masuk evidence walau di bawah ambang).
-  - ad-points-heavy   : total points >= 200 (ambang --min-points) —
-                        bobot risiko besar menurut aturan.
-Skor = jumlah sinyal; >= 3 high, == 2 medium, == 1 low, 0 info. Laporan
-AD sehat (skor >= 50, aturan sedikit/points kecil) -> 0 sinyal
+Signals per artefact (all deterministic from the data):
+  - ad-score-critical : score < 30 — critical AD state (empirical: a low
+                        score = many risk indicators).
+  - ad-score-low      : score < 50 — low health.
+  - ad-rules-listed   : >= --min-rules (default 5) RiskIds extracted —
+                        risk rule inventory (the RiskId list always
+                        goes into evidence even below the threshold).
+  - ad-points-heavy   : total points >= 200 (threshold --min-points) —
+                        large risk weight according to the rules.
+Score = number of signals; >= 3 high, == 2 medium, == 1 low, 0 info. A healthy
+AD report (score >= 50, few rules/small points) -> 0 signals
 (zero-FP).
 
-Fail-closed: file tanpa konteks laporan AD-health (HealthcheckRiskScore
-/ Health score / RiskId) sama sekali -> exit 2; file tidak ada ->
-exit 2. Temuan = LEAD (skor = titik awal review, bukan keputusan).
+Fail-closed: file without any AD-health report context (HealthcheckRiskScore
+/ Health score / RiskId) -> exit 2; missing file ->
+exit 2. Findings = LEAD (the score = a starting point for review, not a decision).
 
-Pemakaian:
+Usage:
   python tools/pingcastle_report_triage.py --file report.xml --out r.json
-Exit: 0 sukses; 2 input error.
+Exit: 0 success; 2 input error.
 """
 from __future__ import annotations
 
@@ -73,10 +73,10 @@ def _extract(text: str) -> "tuple[int | None, list[str], int]":
 
 def triage_text(text: str, *, min_points: int = 200,
                 min_rules: int = 5) -> dict:
-    """Triase laporan AD-health -> dict hasil. Raise ValueError bila
-    tanpa konteks."""
+    """Triage an AD-health report -> result dict. Raises ValueError when there is
+    no context."""
     if not _RE_CTX.search(text):
-        raise ValueError("file tidak mengandung laporan kesehatan AD "
+        raise ValueError("file contains no AD health report "
                          "(HealthcheckRiskScore/Health score/RiskId)")
 
     try:
@@ -132,9 +132,9 @@ def triage_text(text: str, *, min_points: int = 200,
                        "signals": signals,
                        "evidence": evidence}] if n_signals > 0 else []),
         "clean_count": 0 if n_signals > 0 else 1,
-        "note": "skor kesehatan AD = titik awal review (ambang 30/50 "
-                "empirik) — baca aturan risiko aslinya sebelum "
-                "tindakan; laporan bisa lama (cek tanggal generate)",
+        "note": "AD health score = a starting point for review (30/50 "
+                "empirical thresholds) — read the original risk rules before "
+                "acting; the report may be old (check the generation date)",
         "read_only": True,
     }
 
@@ -142,17 +142,17 @@ def triage_text(text: str, *, min_points: int = 200,
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--file", required=True,
-                    help="ekspor XML/HTML laporan kesehatan AD")
+                    help="XML/HTML export of an AD health report")
     ap.add_argument("--min-points", type=int, default=200,
-                    help="ambang ad-points-heavy (default 200)")
+                    help="ad-points-heavy threshold (default 200)")
     ap.add_argument("--min-rules", type=int, default=5,
-                    help="ambang ad-rules-listed (default 5)")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="ad-rules-listed threshold (default 5)")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     path = Path(args.file)
     if not path.is_file():
-        print(f"ERROR: file tidak ada: {path}", file=sys.stderr)
+        print(f"ERROR: file not found: {path}", file=sys.stderr)
         return 2
     text = path.read_text(encoding="utf-8", errors="replace")
     try:

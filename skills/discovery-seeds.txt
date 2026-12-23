@@ -1,11 +1,11 @@
-# [F22] Seed list untuk program-discovery — SATU DOMAIN PER BARIS.
+# [F22] Seed list for program-discovery — ONE DOMAIN PER LINE.
 #
-# File ini IKUT di-release (export OSS) — JANGAN pernah menaruh domain
-# target rahasia di sini. Pemakaian:
-#   - rilis/default : biarkan kosong (tool no-op, 0 request — fail-closed);
-#   - operator lokal: isi seed milikmu sendiri ATAU jalankan tool dengan
-#     --seeds <file-lokal> yang tidak ikut export.
+# This file IS shipped in releases (OSS export) — NEVER put secret
+# target domains here. Usage:
+#   - release/default: leave empty (tool no-ops, 0 requests — fail-closed);
+#   - local operator : fill in your own seeds OR run the tool with
+#     --seeds <local-file> that is not exported.
 #
-# contoh format:
+# format example:
 # example.com
 # example.org

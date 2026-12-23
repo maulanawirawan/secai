@@ -1,39 +1,39 @@
-r"""[SAFETY: read-only] sysmon_triage — triase OFFLINE log Sysmon Windows
-(XML) untuk indikasi credential dumping (T1003), process injection
-(T1055), abuse elevation/UAC bypass (T1548.002), dan WMI persistence
-(T1546.003). TANPA jaringan.
+r"""[SAFETY: read-only] sysmon_triage — OFFLINE triage of Windows Sysmon logs
+(XML) for signs of credential dumping (T1003), process injection
+(T1055), elevation abuse/UAC bypass (T1548.002), and WMI persistence
+(T1546.003). NO network.
 
-Input -> mekanisme -> output:
-  - Input : file XML ekspor Sysmon (Event Viewer "Export XML" atau
-            `wevtutil /x`), satu file berisi banyak elemen <Event>,
-            atau --dir berisi beberapa file.
-  - Mekanisme: parser event -> cek deterministik per event + korelasi
-            consumer-binding WMI dalam file.
-  - Output: temuan {check, severity, eid, host?, message} + stats +
-            notes telemetri (EID yang tidak ada di log dicatat —
-            kegelapan deteksi tidak pernah dilaporkan "bersih").
+Input -> mechanism -> output:
+  - Input : a Sysmon XML export file (Event Viewer "Export XML" or
+            `wevtutil /x`), one file containing many <Event> elements,
+            or --dir containing several files.
+  - Mechanism: event parser -> deterministic per-event checks + in-file
+            WMI consumer-binding correlation.
+  - Output: findings {check, severity, eid, host?, message} + stats +
+            telemetry notes (EIDs missing from the log are recorded —
+            detection darkness is never reported as "clean").
 
-Cek (verdict = LEAD "teramati di log"; konteks proses sah bisa
-menghasilkan temuan — pakai --allow-source utk daftar proses sah
-milik lab):
-  lsass-access          (high)   : EID 10 TargetImage lsass.exe dgn
-                                   GrantedAccess mencurigakan
+Checks (verdict = LEAD "observed in the log"; legitimate process context can
+produce findings — use --allow-source for the lab's list of legitimate
+processes):
+  lsass-access          (high)   : EID 10 TargetImage lsass.exe with
+                                   suspicious GrantedAccess
                                    (0x0040 read, 0x1010/0x1410 query+read
                                    VM, 0x143A/0x1F0FFF/0x1F3FFF/0x1FFFFF
-                                   hampir semua) — proses biasa TIDAK
-                                   membaca lsasse (T1003.001).
-  cross-process-write   (high)   : EID 10GrantedAccess memuat
+                                   almost all) — ordinary processes do NOT
+                                   read lsass (T1003.001).
+  cross-process-write   (high)   : EID 10 GrantedAccess contains
                                    VM_WRITE(0x0020)+VM_OPERATION(0x0008)
-                                   atau CREATE_THREAD(0x0002) ke proses
-                                   bernilai tinggi (T1055).
-  remote-thread         (high)   : EID 8 CreateRemoteThread lintas
-                                   proses ke proses bernilai tinggi,
-                                   sumber bukan proses sistem (T1055.001).
-  process-tampering     (high)   : EID 25 image proses diganti saat
+                                   or CREATE_THREAD(0x0002) to a
+                                   high-value process (T1055).
+  remote-thread         (high)   : EID 8 cross-process CreateRemoteThread
+                                   into a high-value process,
+                                   the source is not a system process (T1055.001).
+  process-tampering     (high)   : EID 25 a process image replaced at
                                    runtime — hollowing (T1055.012).
-  dll-unusual-path      (medium) : EID 7 DLL dimuat dari Temp/Downloads/
-                                   Public/ProgramData ke proses sistem.
-  dump-cmdline          (high)   : EID 1 cmdline pola dump: rundll32
+  dll-unusual-path      (medium) : EID 7 DLLs loaded from Temp/Downloads/
+                                   Public/ProgramData into a system process.
+  dump-cmdline          (high)   : EID 1 cmdlines with dump patterns: rundll32
                                    comsvcs.dll MiniDump, procdump -ma,
                                    reg save hklm\sam/security/system,
                                    ntdsutil ifm, vssadmin create/delete
@@ -41,32 +41,32 @@ milik lab):
                                    lsadump::/kerberos::) (T1003).
   wmi-consumer          (high)   : EID 20 consumer CommandLineEvent-
                                    Consumer/ActiveScriptEventConsumer
-                                   (eksekusi kode saat trigger)
+                                   (code execution on trigger)
                                    (T1546.003).
   wmi-binding           (medium) : EID 21 FilterToConsumerBinding;
-                                   naik high bila consumer-nya sudah
-                                   ditandai suspicious di file sama.
+                                   raised to high when its consumer is already
+                                   flagged suspicious in the same file.
   wmi-filter-timer      (medium) : EID 19 WQL trigger timer (WITHIN)
-                                   /proses-start — persistence mekanisme.
-  uac-registry-hijack   (high)   : EID 12/13 menulis
+                                   /process-start — a persistence mechanism.
+  uac-registry-hijack   (high)   : EID 12/13 writes to
                                    HKCU\Software\Classes\{ms-settings,
                                    mscfile,exefile}\shell\open\command
                                    (hijack auto-elevate) (T1548.002).
   auto-elevate-parent   (high)   : EID 1 auto-elevate binary (fodhelper,
                                    computerdefaults, eventvwr, sdclt,
-                                   slui, cmstp) dari parent non-standar
+                                   slui, cmstp) from a non-standard parent
                                    (T1548.002).
 
 Fail-closed:
-  - XML tidak valid / nol event Sysmon ter-parse -> exit 2.
-  - EID wajib yang absen dari log dicatat di notes (coverage tidak
-    disimpulkan dari kegelapan).
-  - GrantedAccess tidak dikenal -> dibandingkan bit, bukan daftar
-    hardcoded saja; nilai tidak ter-parse tidak pernah "lolos bersih".
+  - invalid XML / zero parsed Sysmon events -> exit 2.
+  - Required EIDs missing from the log are recorded in notes (coverage is not
+    inferred from darkness).
+  - Unknown GrantedAccess -> compared bitwise, not against a
+    hardcoded list only; unparseable values never "pass as clean".
 
-Exit: 0 bersih; 1 ada temuan >= --fail-on (default high); 2 error input.
+Exit: 0 clean; 1 findings >= --fail-on (default high); 2 input error.
 
-Pemakaian:
+Usage:
   python tools/sysmon_triage.py --log sysmon.xml
   python tools/sysmon_triage.py --dir exports/ --fail-on medium
   python tools/sysmon_triage.py --log sysmon.xml --allow-source myedr.exe
@@ -86,7 +86,7 @@ MAX_FILE_BYTES = 256 * 1024 * 1024
 
 WATCHED_EIDS = frozenset({1, 7, 8, 10, 12, 13, 19, 20, 21, 25})
 
-# Access mask Windows (bit tunggal) + kombinasi umum yg ditemui di log.
+# Windows access masks (single bits) + common combinations seen in logs.
 LSASS_SUSPECT_ACCESS = frozenset({
     "0x0040", "0x1010", "0x1410", "0x143a", "0x1f0fff",
     "0x1f3fff", "0x1fffff",
@@ -99,8 +99,8 @@ HIGH_VALUE_PROCS = frozenset({
     "svchost.exe", "explorer.exe", "lsass.exe", "winlogon.exe",
     "csrss.exe", "services.exe", "smss.exe", "wininit.exe",
 })
-# Proses yang WAJAR membaca lsasse/operasi lintas proses di lab
-# (sensor EDR/AV/task manager) — default filter FP dari .
+# Processes that NORMALLY read lsass/do cross-process operations in a lab
+# (EDR/AV sensors/task manager) — the default FP filter.
 DEFAULT_ALLOW_SOURCE = frozenset({
     "csrss.exe", "lsass.exe", "svchost.exe", "msmpeng.exe",
     "wmiprvse.exe", "taskmgr.exe", "procexp.exe", "procexp64.exe",
@@ -164,14 +164,14 @@ def _parse_time(val: str) -> datetime | None:
 
 
 def _basename(path: str) -> str:
-    """Ambil nama file dari path Windows, lowercase."""
+    """Take the file name from a Windows path, lowercase."""
     if not path:
         return ""
     return path.replace("/", "\\").rsplit("\\", 1)[-1].lower()
 
 
 def parse_events(xml_text: str, src: str) -> list[dict]:
-    """Parse XML ekspor Sysmon -> daftar event yang diawasi (stabil)."""
+    """Parse a Sysmon XML export -> list of watched events (stable)."""
     wrapped = xml_text
     if not wrapped.lstrip().startswith("<?xml") and "<Event" in wrapped \
             and "<Events" not in wrapped and "<root" not in wrapped:
@@ -179,7 +179,7 @@ def parse_events(xml_text: str, src: str) -> list[dict]:
     try:
         root = ET.fromstring(wrapped)
     except ET.ParseError as exc:
-        raise ValueError(f"{src}: XML tidak valid ({exc})") from None
+        raise ValueError(f"{src}: invalid XML ({exc})") from None
 
     events: list[dict] = []
     for ev in root.iter():
@@ -212,8 +212,8 @@ def parse_events(xml_text: str, src: str) -> list[dict]:
         })
     if not events:
         raise ValueError(
-            f"{src}: nol event Sysmon ter-parse "
-            f"(EID diawasi: {sorted(WATCHED_EIDS)})")
+            f"{src}: zero Sysmon events parsed "
+            f"(watched EIDs: {sorted(WATCHED_EIDS)})")
     events.sort(key=lambda e: (e["time"] is None,
                                e["time"] or datetime.min.replace(
                                    tzinfo=timezone.utc)))
@@ -229,7 +229,7 @@ def _ends_with_high_value(image: str) -> bool:
 
 
 def _hex_access(raw: str) -> int | None:
-    """GrantedAccess '0x1010' -> 4112; None bila bukan angka hex."""
+    """GrantedAccess '0x1010' -> 4112; None when it is not a hex number."""
     try:
         return int(raw, 16) if raw else None
     except ValueError:
@@ -244,7 +244,7 @@ def triage(events: list[dict],
            allow: frozenset[str] | None = None) -> tuple[list[dict],
                                                          dict,
                                                          list[str]]:
-    """Semua event -> (temuan, stats, notes). Deterministik terurut."""
+    """All events -> (findings, stats, notes). Deterministic and sorted."""
     allow = frozenset(allow or ()) | DEFAULT_ALLOW_SOURCE
     findings: list[dict] = []
     seen_eids = {e["eid"] for e in events}
@@ -275,12 +275,12 @@ def triage(events: list[dict],
                     and not _is_allowed_source(source, allow):
                 if granted in LSASS_SUSPECT_ACCESS or acc is None:
                     add("lsass-access", "high", 10,
-                        "akses ke lsass.exe dgn GrantedAccess "
-                        f"mencurigakan ({granted or 'tak-ter-parse'})",
+                        "access to lsass.exe with a suspicious GrantedAccess "
+                        f"({granted or 'unparsed'})",
                         **base)
                 elif acc & (VM_WRITE | VM_OPERATION):
                     add("cross-process-write", "high", 10,
-                        "akses lintas-proses tulis memori ke lsass.exe",
+                        "cross-process memory-write access to lsass.exe",
                         **base)
             else:
                 if acc is not None and (acc & (VM_WRITE | VM_OPERATION)) \
@@ -289,8 +289,8 @@ def triage(events: list[dict],
                         and source and not _is_allowed_source(source, allow) \
                         and _basename(source) != _basename(target):
                     add("cross-process-write", "high", 10,
-                        "akses lintas-proses tulis memori (VM_WRITE+"
-                        "VM_OPERATION) ke proses bernilai tinggi",
+                        "cross-process memory-write access (VM_WRITE+"
+                        "VM_OPERATION) to a high-value process",
                         **base)
 
         elif eid == 8:
@@ -301,14 +301,14 @@ def triage(events: list[dict],
                     and _ends_with_high_value(target) \
                     and _basename(source) not in SYSTEM_THREAD_SOURCES:
                 add("remote-thread", "high", 8,
-                    "CreateRemoteThread lintas proses ke proses "
-                    "bernilai tinggi",
+                    "cross-process CreateRemoteThread into a "
+                    "high-value process",
                     source=source, target=target, host=host, ts=ts_s)
 
         elif eid == 25:
             add("process-tampering", "high", 25,
-                "image proses diganti saat runtime (ProcessTampering) "
-                "— indikasi process hollowing",
+                "process image replaced at runtime (ProcessTampering) "
+                "— a process hollowing sign",
                 image=d.get("Image", ""), host=host, ts=ts_s)
 
         elif eid == 7:
@@ -318,7 +318,7 @@ def triage(events: list[dict],
             if low and any(m in low for m in UNUSUAL_DLL_DIRS) \
                     and _ends_with_high_value(image):
                 add("dll-unusual-path", "medium", 7,
-                    "DLL dari direktori tak lazim dimuat proses sistem",
+                    "DLL from an unusual directory loaded by a system process",
                     image=image, loaded=loaded, host=host, ts=ts_s)
 
         elif eid == 1:
@@ -332,7 +332,7 @@ def triage(events: list[dict],
                 hit = ("mimikatz",)
             if hit:
                 add("dump-cmdline", "high", 1,
-                    "pola cmdline dump kredensial ("
+                    "credential dump cmdline pattern ("
                     + " ".join(hit) + ")",
                     image=image, command_line=d.get("CommandLine", ""),
                     host=host, ts=ts_s)
@@ -340,8 +340,8 @@ def triage(events: list[dict],
                     and _basename(parent) not in AUTO_ELEVATE_ALLOWED_PARENTS \
                     and parent:
                 add("auto-elevate-parent", "high", 1,
-                    "binary auto-elevate dijalankan dari parent "
-                    "non-standar — indikasi UAC bypass",
+                    "auto-elevate binary run from a non-standard "
+                    "parent — a UAC bypass sign",
                     image=image, parent_image=parent,
                     command_line=d.get("CommandLine", ""),
                     host=host, ts=ts_s)
@@ -350,8 +350,8 @@ def triage(events: list[dict],
             target_obj = d.get("TargetObject", "").lower()
             if any(k in target_obj for k in UAC_HIJACK_KEYS):
                 add("uac-registry-hijack", "high", eid,
-                    "penulisan key hijack auto-elevate (shell\\open\\"
-                    "command) — indikasi UAC bypass (T1548.002)",
+                    "auto-elevate hijack key write (shell\\open\\"
+                    "command) — a UAC bypass sign (T1548.002)",
                     target_object=d.get("TargetObject", ""),
                     details=d.get("Details", ""), image=d.get("Image", ""),
                     host=host, ts=ts_s)
@@ -362,8 +362,8 @@ def triage(events: list[dict],
             if "within" in qlow or "win32_processstarttrace" in qlow \
                     or "__instancemodificationevent" in qlow:
                 add("wmi-filter-timer", "medium", 19,
-                    "WMI event filter trigger timer/proses-start "
-                    "(mekanisme persistence)",
+                    "WMI event filter timer/process-start trigger "
+                    "(persistence mechanism)",
                     query=query, name=d.get("Name", ""), host=host,
                     ts=ts_s)
 
@@ -375,13 +375,13 @@ def triage(events: list[dict],
                 d.get("Name", ""), d.get("Type", ""),
                 d.get("CommandLine", ""), d.get("TargetObject", ""),
             ]).lower()
-            # normalkan spasi/tanda baca: "Command Line Event Consumer"
-            # dan "CommandLineEventConsumer" sama-sama cocok.
+            # normalise spaces/punctuation: "Command Line Event Consumer"
+            # and "CommandLineEventConsumer" both match.
             compact = re.sub(r"[^a-z0-9]", "", low_fields)
             if any(c in compact for c in WMI_EXEC_CONSUMERS):
                 suspicious_consumers.add(name or low_fields[:60])
                 add("wmi-consumer", "high", 20,
-                    "WMI event consumer eksekusi kode "
+                    "WMI event consumer code execution "
                     "(CommandLine/ActiveScript) — persistence T1546.003",
                     name=name, type_=d.get("Type", ""), host=host,
                     ts=ts_s)
@@ -390,8 +390,8 @@ def triage(events: list[dict],
             consumer = d.get("Consumer", "")
             sev = "high" if consumer in suspicious_consumers else "medium"
             add("wmi-binding", sev, 21,
-                "FilterToConsumerBinding WMI aktif (konfirmasi consumer "
-                "di EID 20 bila tersedia)",
+                "active WMI FilterToConsumerBinding (confirm the consumer "
+                "in EID 20 when available)",
                 consumer=consumer, filter_=d.get("Filter", ""),
                 host=host, ts=ts_s)
 
@@ -408,8 +408,8 @@ def triage(events: list[dict],
                      (20, "wmi-consumer"),
                      (21, "wmi-binding")):
         if eid not in seen_eids:
-            notes.append(f"EID {eid} tidak ada di log — deteksi {why} "
-                         "tidak dapat dinilai dari telemetri ini")
+            notes.append(f"EID {eid} missing from the log — {why} detection "
+                         "cannot be assessed from this telemetry")
     findings.sort(key=lambda f: (f["check"], f.get("ts", ""),
                                  f.get("source", ""),
                                  f.get("image", ""),
@@ -426,24 +426,24 @@ def _iter_files(args: argparse.Namespace) -> list[Path]:
             if p.suffix.lower() in (".xml",) and p.is_file())
         if not files:
             raise FileNotFoundError(
-                f"tidak ada file .xml di {args.dir}")
+                f"no .xml files in {args.dir}")
         return files
-    raise FileNotFoundError("wajib --log atau --dir")
+    raise FileNotFoundError("--log or --dir is required")
 
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Triase OFFLINE log Sysmon XML (T1003/T1055/"
-                    "T1548.002/T1546.003) — nol jaringan, read-only")
-    ap.add_argument("--log", help="file XML ekspor Sysmon")
-    ap.add_argument("--dir", help="direktori berisi file .xml")
+        description="OFFLINE Sysmon XML log triage (T1003/T1055/"
+                    "T1548.002/T1546.003) — zero network, read-only")
+    ap.add_argument("--log", help="Sysmon XML export file")
+    ap.add_argument("--dir", help="directory containing .xml files")
     ap.add_argument("--allow-source", action="append", default=[],
                     metavar="PROC.EXE",
-                    help="proses sah tambahan (repeatable) utk "
-                         "filter FP akses lintas proses")
+                    help="extra legitimate processes (repeatable) to "
+                         "filter cross-process access FPs")
     ap.add_argument("--fail-on", choices=["medium", "high"],
                     default="high")
-    ap.add_argument("--out", help="tulis hasil JSON ke file ini")
+    ap.add_argument("--out", help="write the JSON result to this file")
     args = ap.parse_args(argv)
 
     try:
@@ -485,8 +485,8 @@ def main(argv: "list[str] | None" = None) -> int:
         Path(args.out).write_text(out + "\n", encoding="utf-8")
     else:
         print(out)
-    # severity "penting": high=0 <= medium=1 <= low=2. hit bila ada
-    # temuan sekurang-kurangnya seberapa penting dgn --fail-on.
+    # "importance" severity: high=0 <= medium=1 <= low=2. a hit when there are
+    # findings at least as important as --fail-on.
     hit = any(order[f["severity"]] <= order[args.fail_on]
               for f in findings)
     return 1 if hit else 0

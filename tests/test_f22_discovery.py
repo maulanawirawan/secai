@@ -1,6 +1,6 @@
-"""Test F22 — program discovery. Semua sumber di-mock (nol jaringan).
+"""Test F22 — program discovery. Semua sumber mocked (zero network).
 
-Yang dikunci:
+Locked in:
   - seeds/meta parser fail-closed (domain invalid = error keras);
   - kriteria usia perusahaan/pendanaan TIDAK pernah ditebak (unverified);
   - verdict kandidat maksimal L1 (bukan klaim kerentanan);

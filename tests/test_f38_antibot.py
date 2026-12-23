@@ -1,6 +1,6 @@
 """Test F38 — skill antibot-posture (posisi pertahanan anti-bot).
 
-NOL jaringan (probe di-mock). Yang dikunci:
+ZERO network (probe mocked). Locked in:
   - vendor edge terdeteksi (cf-mitigated/__cf_bm) = AMAN L0 inventaris;
   - header rate-limit ada = AMAN; tidak ada = L1 BOT-DEFENSE (CWE-770);
   - 2 GET identik persis = L1 determinisme (CWE-330); beda = bukan lead;
@@ -58,7 +58,7 @@ class DeterminismTest(unittest.TestCase):
 
 
 class VendorTest(unittest.TestCase):
-    def test_cloudflare_marker_is_aman(self):
+    def test_cloudflare_marker_is_clear(self):
         res = {"main": R(200, "<html>ok</html>", {
             "cf-mitigated": "challenge",
             "set-cookie": "__cf_bm=abc; path=/"}),
@@ -82,7 +82,7 @@ class VendorTest(unittest.TestCase):
 
 
 class RateLimitTest(unittest.TestCase):
-    def test_rate_headers_present_aman(self):
+    def test_rate_headers_present_clear(self):
         res = {"main": R(200, "x", {"x-ratelimit-remaining": "99"}),
                "main_repeat": R(200, "x", {"x-ratelimit-remaining": "98"}),
                "login": None, "gets": 2}
@@ -143,13 +143,13 @@ class NtrialTest(unittest.TestCase):
         self.assertEqual(f["cwe"], "CWE-770")
         self.assertEqual(f["status"], "confirmed")
         # bukti N-trial tersimpan di baris (bukan stdout)
-        self.assertIn("4x GET", f["request"])
+        self.assertIn("4x sequential GET", f["request"])
         self.assertIn("[200,200,200,200]", f["response"])
         self.assertEqual(meta["ntrial"]["outcome"], "unthrottled")
         # baris L1 absensi-header TIDAK ikut terbit (naik kelas)
         self.assertIsNone(one(rows, "No rate-limit headers"))
 
-    def test_throttled_429_is_aman(self):
+    def test_throttled_429_is_clear(self):
         rows, meta = ab.audit(URL, ntrial_res([200, 200, 429, 200]))
         f = one(rows, "Throttling behavior observed")
         self.assertIsNotNone(f)

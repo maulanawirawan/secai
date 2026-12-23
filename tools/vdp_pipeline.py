@@ -1,26 +1,26 @@
-"""[F27] VDP pipeline — pipa recon klasik (subfinder/httpx/katana/dalfox
-gaya Kali) di dalam disiplin SecAI: policy-gated, bounded, zero-FP.
+"""[F27] VDP pipeline — a classic recon pipeline (Kali-style subfinder/httpx/katana/dalfox)
+inside SecAI's discipline: policy-gated, bounded, zero-FP.
 
 Tahapan per program (programs/index.json):
   enum   — subdomain-enum-surface + ct-inventory (read-only, data
-           publik via DoH/CT) -> kandidat host, dipisah nanti
-  alive  — SATU GET per kandidat (maks --max-hosts, default 25):
-           klasifikasi hidup/mati (padanan httpx) + postur banner
-  surf   — SATU GET per host hidup (maks --max-surf, default 10):
-           js-endpoints + form/param discovery (padanan katana-lite,
-           BUKAN deep crawl)
-  xss    — skills/xss_reflect_check.py (padanan dalfox versi marker
-           benign, 1 request/param, L2 lead): GATED — wajib
-           --scope-ack DAN program accepted=true DAN scope
-           mengizinkan (fail-closed; scanner otomatis ke produksi
-           umumnya dilarang VDP — cek rules dulu)
-  report — paket laporan markdown per program (klasifikasi, bukti,
-           kanal lapor dari security.txt / report_channel) + satu
-           findings.json gabungan via tools/merge_findings.py
+           public data via DoH/CT) -> candidate hosts, split later
+  alive  — ONE GET per candidate (max --max-hosts, default 25):
+           live/dead classification (httpx counterpart) + banner posture
+  surf   — ONE GET per live host (max --max-surf, default 10):
+           js-endpoints + form/param discovery (katana-lite counterpart,
+           NOT a deep crawl)
+  xss    — skills/xss_reflect_check.py (benign-marker dalfox
+           counterpart, 1 request/param, L2 lead): GATED — requires
+           --scope-ack AND program accepted=true AND the scope
+           allows it (fail-closed; automated scanners against production
+           are generally forbidden by VDPs — check the rules first)
+  report — a markdown report package per program (classification, evidence,
+           reporting channel from security.txt / report_channel) + one
+           merged findings.json via tools/merge_findings.py
 
-Semua output ke findings/vdp/<program>/<run-id>/. Tanpa --program
-dan --domains, tool no-op dengan baris audit (fail-closed, pola
-discovery-seeds kosong).
+All output goes to findings/vdp/<program>/<run-id>/. Without --program
+and --domains, the tool is a no-op with an audit line (fail-closed, the
+empty discovery-seeds pattern).
 """
 from __future__ import annotations
 
@@ -52,14 +52,14 @@ MAX_XSS_PARAMS = 8
 
 def _run_skill(script: str, args: list[str], out: Path,
                timeout: int = 180) -> dict | None:
-    """Jalankan skill python (kontrak findings.json). Return doc/None."""
+    """Run a python skill (findings.json contract). Returns doc/None."""
     p = out / f"{Path(script).stem}.findings.json"
     cmd = [sys.executable, str(ROOT / "skills" / script), *args,
            "--out", str(p)]
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout,
                        cwd=str(ROOT))
     if r.returncode != 0 or not p.exists():
-        print(f"[vdp] skill {script} gagal rc={r.returncode}: "
+        print(f"[vdp] skill {script} failed rc={r.returncode}: "
               f"{(r.stderr or '')[-200:]}", file=sys.stderr)
         return None
     try:
@@ -69,8 +69,8 @@ def _run_skill(script: str, args: list[str], out: Path,
 
 
 def _extract_candidates(doc: dict, domain: str) -> list[str]:
-    """Tarik kandidat host dari output skill enum: list JSON di
-    response (bentuk skill SURFACE) atau list di meta (hostnames)."""
+    """Pull candidate hosts from enum skill output: a JSON list in the
+    response (the SURFACE skill shape) or a list in meta (hostnames)."""
     cands: list[str] = []
     for f in doc.get("findings", []):
         val = (f.get("response") or "").strip()
@@ -98,22 +98,22 @@ def _extract_candidates(doc: dict, domain: str) -> list[str]:
 
 def _load_program(pid: str) -> dict:
     if not INDEX.exists():
-        raise SystemExit(f"programs/index.json tidak ada di {ROOT} — "
-                         "daftarkan program dulu (fail-closed)")
+        raise SystemExit(f"programs/index.json not found in {ROOT} — "
+                         "register the program first (fail-closed)")
     try:
         idx = json.loads(INDEX.read_text(encoding="utf-8"))
     except Exception as exc:
-        raise SystemExit(f"programs/index.json cacat: {exc} "
+        raise SystemExit(f"programs/index.json is broken: {exc} "
                          "(fail-closed)")
     for pr in idx.get("programs", []):
         if pr.get("id") == pid:
             return pr
-    raise SystemExit(f"program '{pid}' tidak ada di programs/index.json "
+    raise SystemExit(f"program '{pid}' is not in programs/index.json "
                      "(fail-closed)")
 
 
 def alive_probe(url: str, timeout: float = 12.0) -> dict:
-    """SATU GET per host — klasifikasi hidup/mati + postur minim."""
+    """ONE GET per host — live/dead classification + minimal posture."""
     req = urllib.request.Request(url, headers={"User-Agent": UA})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -124,7 +124,7 @@ def alive_probe(url: str, timeout: float = 12.0) -> dict:
                     "xfo": bool(r.headers.get("X-Frame-Options")),
                     "csp": bool(r.headers.get("Content-Security-Policy"))}
     except urllib.error.HTTPError as e:
-        # 4xx/5xx = server menjawab -> hidup
+        # 4xx/5xx = the server answers -> alive
         return {"alive": True, "status": e.code, "server": "", 
                 "content_type": "", "hsts": False, "xfo": False,
                 "csp": False}
@@ -134,8 +134,8 @@ def alive_probe(url: str, timeout: float = 12.0) -> dict:
 
 def audit_inventory(base_domain: str, results: dict) \
         -> tuple[list[dict], dict]:
-    """(rows, meta) dari hasil alive-check: hidup tanpa header proteksi
-    kunci = L1 lead postur; semua host tercatat (inventaris)."""
+    """(rows, meta) from the alive check: live without key protection
+    headers = an L1 posture lead; every host is recorded (inventory)."""
     from findings import make_finding
     rows: list[dict] = []
     alive = {h: r for h, r in results.items() if r.get("alive")}
@@ -147,9 +147,9 @@ def audit_inventory(base_domain: str, results: dict) \
                 tool="vdp-pipeline", title=f"Security headers missing on "
                                            f"{host}: {','.join(missing)}",
                 severity="low",
-                description=f"Host hidup ({r.get('status')}) tanpa "
-                            f"{', '.join(missing)} — postur dasar (lead; "
-                            "pasangan kelas lengkap dari tier0 skill).",
+                description=f"Live host ({r.get('status')}) without "
+                            f"{', '.join(missing)} — basic posture (lead; "
+                            "the full class pair comes from the tier0 skill).",
                 target_url=host, response=json.dumps(r)[:250],
                 evidence_kind="request-response", finding_class="posture",
                 confidence=1.0, status="confirmed", verdict=1,
@@ -163,7 +163,7 @@ def audit_inventory(base_domain: str, results: dict) \
 
 
 def discover_params(url: str, body: str) -> list[str]:
-    """Kandidat param dari form input + query di URL (naif, bounded)."""
+    """Candidate params from form inputs + the URL query (naive, bounded)."""
     import re
     params: list[str] = []
     for m in re.finditer(r"<input[^>]+name=[\"']([a-zA-Z0-9_-]{1,40})",
@@ -182,7 +182,7 @@ def discover_params(url: str, body: str) -> list[str]:
 
 
 def build_report(program: dict, domain: str, run_dir: Path) -> Path:
-    """Paket laporan markdown siap submit ke kanal resmi program."""
+    """A markdown report package ready to submit to the program's official channel."""
     findings_p = run_dir / "findings.json"
     rows: list[dict] = []
     if findings_p.exists():
@@ -191,55 +191,55 @@ def build_report(program: dict, domain: str, run_dir: Path) -> Path:
                 .get("findings", [])
         except Exception:
             pass
-    # lead substantif saja: terkonfirmasi, bukan inventaris AMAN,
-    # bukan baris error transport (unconfirmed)
+    # substantive leads only: confirmed, not CLEAR inventory,
+    # not transport error rows (unconfirmed)
     leads = [f for f in rows if f.get("verdict", 0) >= 1
              and f.get("status") == "confirmed"
-             and f.get("category") != "AMAN"]
+             and f.get("category") not in ("CLEAR", "AMAN")]
     lines = [
-        f"# Laporan VDP — {program.get('name', domain)}", "",
+        f"# VDP report — {program.get('name', domain)}", "",
         f"- Domain: `{domain}`",
         f"- Run: `{run_dir.name}` "
         f"({datetime.now(timezone.utc).isoformat(timespec='seconds')})",
-        f"- Kanal lapor: {program.get('report_channel', '(cek halaman program)')}",
+        f"- Reporting channel: {program.get('report_channel', '(check the program page)')}",
         f"- Policy: {program.get('policy_url', '-')}",
-        f"- Ringkasan: {len(leads)} lead (L1/L2, belum PoC) dari "
-        f"{len(rows)} baris audit — no proof, no report.", "",
-        "## Temuan (lead)", "",
+        f"- Summary: {len(leads)} leads (L1/L2, no PoC yet) from "
+        f"{len(rows)} audit rows — no proof, no report.", "",
+        "## Findings (leads)", "",
     ]
     inv_p = run_dir / "inventory.json"
     if inv_p.exists():
         try:
             inv = json.loads(inv_p.read_text(encoding="utf-8"))
-            lines += ["## Inventaris host (padanan alive/dead)", "",
-                      f"- Hidup: {len(inv.get('alive', []))} — "
+            lines += ["## Host inventory (alive/dead counterpart)", "",
+                      f"- Alive: {len(inv.get('alive', []))} — "
                       + ", ".join(f"`{h}`" for h in inv.get("alive", [])),
-                      f"- Mati: {len(inv.get('dead', []))} (tercatat, "
-                      "tidak dilaporkan)", ""]
+                      f"- Dead: {len(inv.get('dead', []))} (recorded, "
+                      "not reported)", ""]
         except Exception:
             pass
     if leads:
         for f in leads[:30]:
             lines += [f"### {f.get('title')}",
-                      f"- Kelas: {f.get('category')} | "
+                      f"- Class: {f.get('category')} | "
                       f"severity: {f.get('severity')} | verdict: "
                       f"L{f.get('verdict')} | CWE: {f.get('cwe', '-')}",
                       f"- Target: {f.get('target_url')}",
-                      f"- Bukti: `{(f.get('response') or '')[:200]}`",
-                      f"- Rekomendasi: {(f.get('recommendation') or '')[:300]}",
+                      f"- Evidence: `{(f.get('response') or '')[:200]}`",
+                      f"- Recommendation: {(f.get('recommendation') or '')[:300]}",
                       ""]
     else:
-        lines += ["Tidak ada lead pada run ini (semua AMAN/inventaris).", ""]
-    lines += ["## Aturan submit", "",
-              "1. Verifikasi scope + rules program SEBELUM mengirim "
-              "(otomatisasi dilarang di banyak VDP).",
-              "2. Lead L1/L2 = observasi postur/refleksi; sertakan "
-              "langkah reproduksi manual, bukan scanner.",
-              "3. Jangan submit klaim eksekusi (L3+) tanpa PoC dari "
-              "jalur playbook yang diizinkan program.",
-              "4. Satu laporan per temuan; temuan duplikat/di luar "
-              "scope = risiko banned.", ""]
-    p = run_dir / "laporan.md"
+        lines += ["No leads in this run (all CLEAR/inventory).", ""]
+    lines += ["## Submission rules", "",
+              "1. Verify the program scope + rules BEFORE sending "
+              "(automation is forbidden by many VDPs).",
+              "2. L1/L2 leads = posture/reflection observations; include "
+              "manual reproduction steps, not a scanner.",
+              "3. Do not submit execution claims (L3+) without a PoC from "
+              "a playbook path the program allows.",
+              "4. One report per finding; duplicate/out-of-"
+              "scope findings = risk of being banned.", ""]
+    p = run_dir / "report.md"
     p.write_text("\n".join(lines), encoding="utf-8")
     return p
 
@@ -249,9 +249,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--program", required=True,
                     help="id program di programs/index.json")
     ap.add_argument("--domains", default="",
-                    help="koma-berisi domain scope (kosong = domain "
-                         "utama program saja; jangan masukkan di luar "
-                         "scope resmi)")
+                    help="comma-separated scope domains (empty = the program's "
+                         "main domain only; do not include anything outside "
+                         "the official scope)")
     ap.add_argument("--stage", default="all",
                     choices=["enum", "alive", "surf", "xss", "report",
                              "all"])
@@ -259,15 +259,15 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--max-surf", type=int, default=MAX_SURF_DEFAULT)
     ap.add_argument("--max-params", type=int, default=MAX_XSS_PARAMS)
     ap.add_argument("--scope-ack", action="store_true",
-                    help="wajib untuk stage xss (rules program sudah "
-                         "dibaca & mengizinkan)")
+                    help="required for the xss stage (the program rules have been "
+                         "read & allow it)")
     ap.add_argument("--out-root", default="findings/vdp")
     args = ap.parse_args(argv)
 
     program = _load_program(args.program)
     domain = program.get("domain")
     if not domain:
-        print("program tanpa field domain — fail-closed", file=sys.stderr)
+        print("program without a domain field — fail-closed", file=sys.stderr)
         return 2
     domains = [d.strip() for d in args.domains.split(",") if d.strip()] \
         or [domain]
@@ -277,7 +277,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"[vdp] program={program['id']} run={run_id} "
           f"domains={domains} stage={args.stage}")
 
-    # ---- enum: kandidat subdomain (read-only, data publik)
+    # ---- enum: candidate subdomains (read-only, public data)
     candidates: list[str] = []
     if args.stage in ("enum", "all"):
         for d in domains:
@@ -292,9 +292,9 @@ def main(argv: list[str] | None = None) -> int:
         (run_dir / "enum.json").write_text(json.dumps(
             {"domain": domain, "candidates": candidates}, indent=1),
             encoding="utf-8")
-        print(f"[vdp] enum: {len(candidates)} kandidat")
+        print(f"[vdp] enum: {len(candidates)} candidates")
 
-    # ---- alive: klasifikasi hidup/mati (1 GET/kandidat, bounded)
+    # ---- alive: live/dead classification (1 GET/candidate, bounded)
     inventory = {}
     if args.stage in ("alive", "all"):
         probe = candidates[:args.max_hosts] \
@@ -311,10 +311,10 @@ def main(argv: list[str] | None = None) -> int:
         inventory = meta
         (run_dir / "inventory.json").write_text(json.dumps(
             meta, indent=1), encoding="utf-8")
-        print(f"[vdp] alive: {len(meta['alive'])} hidup / "
-              f"{len(meta['dead'])} mati")
+        print(f"[vdp] alive: {len(meta['alive'])} alive / "
+              f"{len(meta['dead'])} dead")
 
-    # ---- surf: js-endpoints + kandidat param (1 GET/host, bounded)
+    # ---- surf: js-endpoints + candidate params (1 GET/host, bounded)
     surf_hosts: list[str] = []
     if args.stage in ("surf", "all"):
         from findings import write_findings
@@ -343,17 +343,17 @@ def main(argv: list[str] | None = None) -> int:
                 {"url": url, "params": params,
                  "js_endpoints": bool(doc)}, indent=1), encoding="utf-8")
             time.sleep(0.4)
-        print(f"[vdp] surf: {len(surf_hosts)} host, param kandidat "
-              f"tersimpan")
+        print(f"[vdp] surf: {len(surf_hosts)} hosts, candidate params "
+              f"stored")
 
     # ---- xss: GATED (scope-ack + program accepted)
     if args.stage in ("xss", "all"):
         if not args.scope_ack:
-            print("[vdp] stage xss DILEWATI — butuh --scope-ack "
-                  "(rules program mengizinkan pengujian aktif)",
+            print("[vdp] xss stage SKIPPED — needs --scope-ack "
+                  "(the program rules allow active testing)",
                   file=sys.stderr)
         elif not program.get("accepted"):
-            print("[vdp] stage xss DITOLAK — program belum accepted=true "
+            print("[vdp] xss stage DENIED — the program is not yet accepted=true "
                   "(fail-closed)", file=sys.stderr)
         else:
             marker = f"xss-canary-{secrets.token_hex(6)}"
@@ -372,9 +372,9 @@ def main(argv: list[str] | None = None) -> int:
                                         params[:args.max_params]), [])],
                                  run_dir)
                 print(f"[vdp] xss {url}: "
-                      f"{len(doc['findings']) if doc else 0} baris")
+                      f"{len(doc['findings']) if doc else 0} rows")
 
-    # ---- report: merge + paket laporan
+    # ---- report: merge + report package
     if args.stage in ("report", "all"):
         parts = sorted(run_dir.glob("*.findings.json"))
         if parts:
@@ -388,7 +388,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"[vdp] merge rc={r.returncode}: "
                       f"{(r.stderr or '')[-200:]}", file=sys.stderr)
         rp = build_report(program, domain, run_dir)
-        print(f"[vdp] laporan: {rp}")
+        print(f"[vdp] report: {rp}")
     return 0
 
 

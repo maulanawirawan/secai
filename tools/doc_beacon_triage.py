@@ -1,13 +1,13 @@
-"""[SAFETY: read-only] doc_beacon_triage — nilai KUALITAS callback/URL
-beacon dokumen: OOXML external rels + RTF object/protocol tokens.
+"""[SAFETY: read-only] doc_beacon_triage — scores the QUALITY of document
+beacon callback/URLs: OOXML external rels + RTF object/protocol tokens.
 
-Fail-closed: file tidak ada / bukan OOXML+RTF yang bisa dibaca -> exit 2.
-Tanpa URL/object -> 0 temuan (exit 0) — dokumen web normal = aman (FP
-rendah, sesi pola maldoc_triage).
+Fail-closed: missing file / not a readable OOXML+RTF -> exit 2.
+No URL/object -> 0 findings (exit 0) — a normal web document = clear (low
+FP, same pattern as maldoc_triage).
 
-Pemakaian:
-  python tools/doc_beacon_triage.py --file sampel.docx --out hasil.json
-Exit: 0 sukses; 2 input error.
+Usage:
+  python tools/doc_beacon_triage.py --file sample.docx --out result.json
+Exit: 0 success; 2 input error.
 """
 from __future__ import annotations
 
@@ -55,7 +55,7 @@ def _url_signals(url: str) -> list[str]:
 
 
 def _extract_ooxml_urls(data: bytes) -> tuple[list[str], list[str]]:
-    """(semua external Target [URL + protokol], nama rels yang menampung)."""
+    """(all external Targets [URL + protocol], names of the rels holding them)."""
     urls: list[str] = []
     sources: list[str] = []
     with zipfile.ZipFile(__import__("io").BytesIO(data)) as zf:
@@ -76,8 +76,8 @@ def _extract_ooxml_urls(data: bytes) -> tuple[list[str], list[str]]:
                     urls.append(target)
                     sources.append(name)
                 elif _PROTO.match(target):
-                    # protokol-handler (ms-msdt:/msdt:/search-ms:) —
-                    # bukan http, tetap kandidat eksekusi (kelas Follina)
+                    # protocol handler (ms-msdt:/msdt:/search-ms:) —
+                    # not http, still an execution candidate (Follina class)
                     urls.append(target)
                     sources.append(name)
     return urls, sources
@@ -88,7 +88,7 @@ def triage_file(path: Path) -> dict:
     is_ooxml = data[:2] == b"PK"
     is_rtf = data[:5] == b"{\\rtf"
     if not (is_ooxml or is_rtf):
-        raise ValueError(f"bukan dokumen OOXML/RTF yang dikenali: {path}")
+        raise ValueError(f"not a recognised OOXML/RTF document: {path}")
 
     findings: list[dict] = []
     url_signals: list[str] = []
@@ -116,8 +116,8 @@ def triage_file(path: Path) -> dict:
             findings.append({
                 "type": "beacon-density",
                 "severity": "medium",
-                "detail": f"{nonbrand} external callback berisiko dari "
-                          f"{len(urls)} URL eksternal",
+                "detail": f"{nonbrand} risky external callbacks out of "
+                          f"{len(urls)} external URLs",
                 "evidence": "rels scan OOXML",
             })
     else:  # RTF
@@ -129,8 +129,8 @@ def triage_file(path: Path) -> dict:
             findings.append({
                 "type": "rtf-objdata-protocol",
                 "severity": "critical",
-                "detail": "RTF \\objdata dengan token protokol/objclass "
-                          "(kelas Follina — eksekusi tanpa makro)",
+                "detail": "RTF \\objdata with protocol/objclass tokens "
+                          "(Follina class — execution without macros)",
                 "evidence": f"tokens={tokens[:6]}",
             })
         for url in _URL_RE.findall(text)[:20]:
@@ -139,7 +139,7 @@ def triage_file(path: Path) -> dict:
                 findings.append({
                     "type": "rtf-beacon-url",
                     "severity": "high" if len(sigs) >= 2 else "medium",
-                    "detail": f"URL di RTF: {url[:160]}",
+                    "detail": f"URL in RTF: {url[:160]}",
                     "evidence": f"signals={sigs}",
                 })
         if _PROTO.search(text):
@@ -159,27 +159,27 @@ def triage_file(path: Path) -> dict:
         "finding_count": len(findings),
         "findings": findings,
         "clean": len(findings) == 0,
-        "note": "penilaian kualitas URL callback/objek — keberadaan rel "
-                "eksternal & remote template injection dilaporkan oleh "
-                "maldoc_triage (T1221); bukan keputusan final",
+        "note": "callback URL/object quality scoring — presence of external "
+                "rels & remote template injection is reported by "
+                "maldoc_triage (T1221); not a final decision",
         "read_only": True,
     }
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--file", required=True, help="dokumen OOXML/RTF")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+    ap.add_argument("--file", required=True, help="OOXML/RTF document")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     path = Path(args.file)
     if not path.is_file():
-        print(f"ERROR: file tidak ada: {path}", file=sys.stderr)
+        print(f"ERROR: file not found: {path}", file=sys.stderr)
         return 2
     try:
         result = triage_file(path)
     except zipfile.BadZipFile as exc:
-        print(f"ERROR: OOXML rusak: {exc}", file=sys.stderr)
+        print(f"ERROR: corrupt OOXML: {exc}", file=sys.stderr)
         return 2
     except (ValueError, OSError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

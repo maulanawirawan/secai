@@ -1,17 +1,17 @@
-//! F6 — Orchestrator native: satu perintah `secai scan` menjalankan
-//! pipa recon -> findings.json (satu pintu) -> laporan PDF.
+//! F6 — Native orchestrator: one `secai scan` command runs the
+//! recon pipe -> findings.json (single entry point) -> PDF report.
 //!
-//! Dibangun dari nol di core (Rust) — pengganti langsung pipa
-//! orchestrator + worker + queue di platform sejenis, tanpa infra
-//! tambahan: binary yang sama, kontrak yang sama.
+//! Built from scratch in the core (Rust) — a direct replacement for the
+//! orchestrator + worker + queue pipe of similar platforms, without extra
+//! infrastructure: the same binary, the same contract.
 //!
-//! Gerbang safety (fail-closed):
-//!   mode tier0 : hanya skill read-only + 1-request (data publik)
-//!   mode lab   : apa pun di registry (wajib --lab, LAB=1 gagal-closed
-//!                tetap jadi tanggung jawab skill masing-masing)
-//! Skill dengan safety class lain (active-probe, credential-bearing,
-//! state-changing) TIDAK ADA di registry tier0 dan TIDAK boleh masuk
-//! tanpa kelas + otorisasi eksplisit — registry adalah allowlist.
+//! Safety gate (fail-closed):
+//!   mode tier0 : only read-only + 1-request skills (public data)
+//!   mode lab   : anything in the registry (requires --lab, LAB=1 fail-closed
+//!                stays the responsibility of each skill)
+//! Skills with another safety class (active-probe, credential-bearing,
+//! state-changing) are NOT in the tier0 registry and must NOT enter
+//! without an explicit class + authorisation — the registry is an allowlist.
 
 use crate::contract::Finding;
 use crate::fao;
@@ -25,7 +25,7 @@ use std::time::Instant;
 // Registry schema — hardened, fail-closed
 // ---------------------------------------------------------------------------
 
-/// Daftar kelas yang diizinkan — enum tertutup. Nilai di luar ini = fail-closed.
+/// The list of allowed classes — a closed enum. Values outside it = fail-closed.
 pub const KNOWN_SAFETY_CLASSES: &[&str] = &[
     "read-only",
     "1-request",
@@ -35,7 +35,7 @@ pub const KNOWN_SAFETY_CLASSES: &[&str] = &[
     "state-changing",
 ];
 
-/// Kelas yang HANYA boleh jalan di mode lab. Di tier0 di-skip dengan baris audit.
+/// Classes that may ONLY run in lab mode. In tier0 they are skipped with an audit line.
 pub const LAB_ONLY_CLASSES: &[&str] = &[
     "active-probe",
     "credential-bearing",
@@ -43,29 +43,29 @@ pub const LAB_ONLY_CLASSES: &[&str] = &[
 ];
 
 /// Budget-request default per run (hard cap). Registry 45+ skill per
-/// target bisa meledakkan jumlah request — tanpa cap, satu skill yang
-/// "bohong" (bounded-requests tanpa batas nyata) bisa mengirim ratusan.
+/// target can blow up the request count — without a cap, a single skill that
+/// "lies" (bounded-requests without a real limit) could send hundreds.
 pub const DEFAULT_MAX_REQUESTS: usize = 64;
 
-/// Estimasi MAKSIMAL request per skill berdasar safety class — dipakai
-/// untuk proyeksi budget SEBELUM skill dijalankan. Skill yang membocorkan
-/// lebih dari estimasi ini tetap dihitung aktualnya (audit, bukan diam).
+/// MAXIMUM estimated requests per skill based on the safety class — used
+/// for budget projection BEFORE a skill runs. Skills that leak
+/// more than this estimate still have their actual count tallied (audit, not silence).
 pub fn estimate_max_requests(safety_class: &str) -> usize {
     match safety_class {
         "read-only" => 0,
         "1-request" => 1,
         "bounded-requests" => 5,
-        // kelas lab (active-probe dkk.) tidak pernah jalan di tier0;
-        // di lab, budget dihitung aktual — estimasi tidak membatasi.
+        // lab classes (active-probe etc.) never run in tier0;
+        // in the lab the budget is counted from actuals — the estimate does not limit.
         _ => usize::MAX,
     }
 }
 
-/// Estimasi per-skill: field `est_requests` (angka jujur per skill)
-/// menimpa proyeksi kelas bila ada. Kelas bounded default 5 — skill
-/// dengan jejak lebih besar WAJIB mendeklarasi angka nyata, kalau tidak
-/// proyeksi budget berbohong dan scan abort di tengah (kasus nyata
-/// nightrun 2026-11-01: param-probe-checker aktual 14 vs est kelas 5).
+/// Per-skill estimate: the `est_requests` field (an honest per-skill number)
+/// overrides the class projection when present. The bounded class defaults to 5 — skills
+/// with a larger footprint MUST declare the real number, otherwise the
+/// budget projection lies and the scan aborts midway (real case
+/// nightrun 2026-11-01: param-probe-checker actual 14 vs class est 5).
 pub fn estimate_skill_requests(s: &SkillSpec) -> usize {
     s.est_requests
         .unwrap_or_else(|| estimate_max_requests(&s.safety_class))
@@ -87,12 +87,12 @@ pub struct SkillSpec {
     pub needs: String,
     #[serde(default)]
     pub requires_evidence: bool,
-    /// Estimasi request AKTUAL per skill (opsional, menimpa proyeksi
-    /// kelas — lihat estimate_skill_requests).
+    /// ACTUAL estimated requests per skill (optional, overrides the class
+    /// projection — see estimate_skill_requests).
     #[serde(default)]
     pub est_requests: Option<usize>,
-    /// Flag eksplisit lab_only (opsional, default false). Jika true, skill
-    /// hanya boleh jalan di mode lab — fail-closed tier0.
+    /// Explicit lab_only flag (optional, default false). If true, the skill
+    /// may only run in lab mode — fail-closed in tier0.
     #[serde(default)]
     pub lab_only: bool,
 }
@@ -103,10 +103,10 @@ pub struct Registry {
     pub skills: Vec<SkillSpec>,
 }
 
-/// Validasi skema registry secara ketat (fail-closed).
-/// Dipanggil segera setelah deserialize — menolak registry cacat sebelum skill apa pun jalan.
+/// Strict registry schema validation (fail-closed).
+/// Called right after deserialisation — rejects a defective registry before any skill runs.
 pub fn validate_registry(reg: &Registry) -> Result<(), String> {
-    // version harus integer >0 (u32 sudah integer, cek >0)
+    // version must be an integer >0 (u32 is already an integer, check >0)
     if reg.version == 0 {
         return Err("registry.version must be integer >0 — fail-closed".into());
     }
@@ -115,7 +115,7 @@ pub fn validate_registry(reg: &Registry) -> Result<(), String> {
     }
     let mut seen_names: HashSet<String> = HashSet::new();
     for s in &reg.skills {
-        // name unik & non-empty
+        // unique & non-empty name
         if s.name.trim().is_empty() {
             return Err("registry skill.name must be non-empty — fail-closed".into());
         }
@@ -146,7 +146,7 @@ pub fn validate_registry(reg: &Registry) -> Result<(), String> {
                 ));
             }
         }
-        // safety_class enum tertutup
+        // closed safety_class enum
         if !is_known_safety_class(&s.safety_class) {
             return Err(format!(
                 "registry skill '{}': unknown safety_class '{}' — fail-closed (allowed: {})",
@@ -155,7 +155,7 @@ pub fn validate_registry(reg: &Registry) -> Result<(), String> {
                 KNOWN_SAFETY_CLASSES.join(", ")
             ));
         }
-        // needs enum (longgar tapi validasi nilai umum)
+        // needs enum (loose but validates common values)
         match s.needs.as_str() {
             "none" | "domain" | "target" | "source" => {},
             other => {
@@ -165,7 +165,7 @@ pub fn validate_registry(reg: &Registry) -> Result<(), String> {
                 ));
             }
         }
-        // lab_only sudah bool via serde default — tidak perlu validasi tambahan
+        // lab_only is already a bool via the serde default — no extra validation needed
     }
     Ok(())
 }
@@ -179,7 +179,7 @@ pub fn load_registry(path: &Path) -> Result<Registry, String> {
     Ok(reg)
 }
 
-/// Skill yang BOLEH jalan pada mode tertentu. tier0 = data publik murni.
+/// Skills that MAY run in a given mode. tier0 = purely public data.
 pub fn allowed_safety_classes(mode: &str) -> Result<Vec<&'static str>, String> {
     match mode {
         "tier0" => Ok(vec!["read-only", "1-request", "bounded-requests"]),
@@ -187,7 +187,7 @@ pub fn allowed_safety_classes(mode: &str) -> Result<Vec<&'static str>, String> {
                          "active-probe", "credential-bearing",
                          "state-changing"]),
         other => Err(format!(
-            "mode '{other}' tidak dikenal (tier0 | lab) — fail-closed"
+            "unknown mode '{other}' (tier0 | lab) — fail-closed"
         )),
     }
 }
@@ -197,34 +197,34 @@ pub struct ScanParams {
     pub target: Option<String>,
     pub domain: Option<String>,
     pub evidence: Option<String>,
-    /// F70 — path sumber LOKAL untuk skill review kode/konfigurasi
-    /// (repo-secret-scan, infra-config-audit): 0 request jaringan.
+    /// F70 — LOCAL source path for code/configuration review skills
+    /// (repo-secret-scan, infra-config-audit): 0 network requests.
     pub source: Option<String>,
     pub out_dir: PathBuf,
     pub registry: PathBuf,
     pub report: bool,
     pub dry_run: bool,
-    /// Hard cap request ke target per run. 0 = fail-closed (ditolak).
+    /// Hard cap on requests to the target per run. 0 = fail-closed (rejected).
     pub max_requests: usize,
-    /// F20 — profil User-Agent: None = identitas alat (default jujur);
-    /// Some("browser") = UA Chrome realistis; Some(custom) = string bebas.
+    /// F20 — User-Agent profile: None = tool identity (honest default);
+    /// Some("browser") = realistic Chrome UA; Some(custom) = a free string.
     pub ua: Option<String>,
-    /// F20 — proxy untuk SELURUH request run (termasuk DoH): env
-    /// HTTP_PROXY/HTTPS_PROXY/ALL_PROXY untuk proses skill.
+    /// F20 — proxy for EVERY request of the run (including DoH): env
+    /// HTTP_PROXY/HTTPS_PROXY/ALL_PROXY for the skill processes.
     pub proxy: Option<String>,
-    /// F20b — file daftar proxy (satu URL per baris, # = komentar):
-    /// round-robin deterministik per skill. Tidak boleh digabung
-    /// dengan --proxy. Semua penugasan tercatat di data.sources.
+    /// F20b — proxy list file (one URL per line, # = comment):
+    /// deterministic round-robin per skill. Must not be combined
+    /// with --proxy. Every assignment is recorded in data.sources.
     pub proxies_file: Option<String>,
-    /// Fase 2-C (CONTROLLED-NETWORK) — file scope JSON (domains/ips/
-    /// cidrs) untuk run tier0: default-deny + pin-IP anti-rebinding di
-    /// sisi skill. None = hanya budget (perilaku run --net-budget lama).
+    /// Phase 2-C (CONTROLLED-NETWORK) — scope JSON file (domains/ips/
+    /// cidrs) for tier0 runs: default-deny + anti-rebinding IP pinning on
+    /// the skill side. None = budget only (the old run --net-budget behaviour).
     pub net_scope: Option<String>,
 }
 
-/// Muat pool proxy dari file — satu URL per baris, kosong/# di-skip.
-/// Fail-closed: file tidak ada / tidak ada proxy valid / skema tidak
-/// dikenal = error. Userinfo (kredensial) dipisahkan dari tampilan.
+/// Load a proxy pool from a file — one URL per line, empty/# skipped.
+/// Fail-closed: missing file / no valid proxy / unknown scheme
+/// = error. Userinfo (credentials) is separated from display.
 pub fn load_proxy_pool(path: &str) -> Result<Vec<String>, String> {
     let raw = std::fs::read_to_string(path)
         .map_err(|e| format!("proxies-file {path:?}: {e}"))?;
@@ -238,7 +238,7 @@ pub fn load_proxy_pool(path: &str) -> Result<Vec<String>, String> {
             || line.starts_with("socks5://");
         if !valid {
             return Err(format!(
-                "proxies-file {path:?}: baris tidak valid '{line}' — harus http:// https:// atau socks5:// — fail-closed"
+                "proxies-file {path:?}: invalid line '{line}' — must be http:// https:// or socks5:// — fail-closed"
             ));
         }
         if !pool.contains(&line.to_string()) {
@@ -247,14 +247,14 @@ pub fn load_proxy_pool(path: &str) -> Result<Vec<String>, String> {
     }
     if pool.is_empty() {
         return Err(format!(
-            "proxies-file {path:?}: kosong — tidak ada proxy valid — fail-closed"
+            "proxies-file {path:?}: empty — no valid proxy — fail-closed"
         ));
     }
     Ok(pool)
 }
 
-/// Redaksi kredensial dari URL proxy untuk audit: http://user:pass@host:port
-/// -> http://***@host:port (rincian tetap operasional di file sumber).
+/// Redact credentials from a proxy URL for audit: http://user:pass@host:port
+/// -> http://***@host:port (operational details stay in the source file).
 pub fn redact_proxy(url: &str) -> String {
     match url.split_once("://") {
         Some((scheme, rest)) => match rest.split_once('@') {
@@ -265,8 +265,8 @@ pub fn redact_proxy(url: &str) -> String {
     }
 }
 
-/// Env untuk SATU skill: gabungan low_profile global + proxy rotasi
-/// skill tsb (menimpa env global bila ada).
+/// Env for ONE skill: the global low_profile merged with that skill's rotated
+/// proxy (overriding the global env when present).
 pub fn skill_env(p: &ScanParams, proxy: Option<&str>) -> Vec<(String, String)> {
     let mut env = low_profile_env(p);
     if let Some(px) = proxy {
@@ -278,7 +278,7 @@ pub fn skill_env(p: &ScanParams, proxy: Option<&str>) -> Vec<(String, String)> {
     env
 }
 
-/// Env yang diinjeksikan ke setiap proses skill untuk run ini.
+/// The env injected into every skill process of this run.
 pub fn low_profile_env(p: &ScanParams) -> Vec<(String, String)> {
     let mut env: Vec<(String, String)> = Vec::new();
     if let Some(ua) = &p.ua {
@@ -300,7 +300,7 @@ pub fn low_profile_env(p: &ScanParams) -> Vec<(String, String)> {
 #[derive(Debug)]
 pub struct ScanResult {
     pub skills_run: Vec<String>,
-    /// Skill yang dilewati karena budget-request habis (baris audit).
+    /// Skills skipped because the request budget ran out (audit line).
     pub skipped_budget: Vec<String>,
     pub total_findings: usize,
     pub reportable: usize,
@@ -310,8 +310,8 @@ pub struct ScanResult {
     pub elapsed_s: f64,
 }
 
-/// Seleksi skill (publik — dipakai run_scan DAN cmd_queue): kelas
-/// diizinkan + kebutuhan variabel tersedia + aturan mode bukti + gating lab_only.
+/// Skill selection (public — used by run_scan AND cmd_queue): allowed
+/// class + required variables available + evidence-mode rules + lab_only gating.
 pub fn select_skills<'a>(reg: &'a Registry, p: &ScanParams,
                          allowed: &[&'static str]) -> Vec<&'a SkillSpec> {
     let mut selected: Vec<&SkillSpec> = Vec::new();
@@ -327,7 +327,7 @@ pub fn select_skills<'a>(reg: &'a Registry, p: &ScanParams,
         }
         // 1) Gate allowlist mode
         if !allowed.contains(&s.safety_class.as_str()) {
-            // Audit line untuk kelas high-risk yang ditolak di tier0
+            // Audit line for high-risk classes rejected in tier0
             if is_lab_only_class(&s.safety_class) || s.lab_only {
                 eprintln!("skip lab-only skill {} in tier0 (audit)", s.name);
             }
@@ -337,7 +337,7 @@ pub fn select_skills<'a>(reg: &'a Registry, p: &ScanParams,
             continue;
         }
         if p.evidence.is_some() && s.safety_class == "1-request" {
-            continue; // kebijakan nol-request saat mode bukti
+            continue; // zero-request policy in evidence mode
         }
         match s.needs.as_str() {
             "none" => selected.push(s),
@@ -354,8 +354,8 @@ pub fn select_skills<'a>(reg: &'a Registry, p: &ScanParams,
 // Python executable resolution — sys.executable fallback chain
 // ---------------------------------------------------------------------------
 
-/// Helper find_python — coba env var PYTHON, lalu "python", "python3", "py".
-/// Probe via Command::new(candidate).arg("--version").status(), pick first yang exit 0, else fail.
+/// find_python helper — tries the PYTHON env var, then "python", "python3", "py".
+/// Probes via Command::new(candidate).arg("--version").status(), picks the first that exits 0, else fails.
 pub fn find_python() -> Result<String, String> {
     if let Ok(env_py) = std::env::var("PYTHON") {
         if !env_py.trim().is_empty() {
@@ -382,28 +382,28 @@ pub fn find_python() -> Result<String, String> {
     Err("no python interpreter found (tried PYTHON env, python, python3, py) — fail-closed".into())
 }
 
-/// Cari python executable yang tersedia: coba PYTHON env, lalu python3, lalu python.
-/// Mengembalikan nama executable yang lulus `--version`. Fail-closed: jika tidak ada
-/// yang ditemukan, kembalikan "python" dan biarkan caller error dengan pesan jelas.
+/// Find an available python executable: try the PYTHON env, then python3, then python.
+/// Returns the executable name that passes `--version`. Fail-closed: if none
+/// is found, return "python" and let the caller error with a clear message.
 pub fn resolve_python() -> String {
     find_python().unwrap_or_else(|_| "python".to_string())
 }
 
 pub fn run_scan(p: &ScanParams) -> Result<ScanResult, String> {
-    // fail-closed: budget 0 tidak berarti "tanpa batas" — itu penyalahgunaan
-    // F20b — pool proxy rotasi (opsional). Konflik dengan --proxy =
-    // fail-closed (pilih satu mode egress, jangan campur). Dimuat di
-    // awal: fail-closed ikut berlaku pada --dry-run.
+    // fail-closed: a budget of 0 does not mean "unlimited" — that is misuse
+    // F20b — rotating proxy pool (optional). Conflict with --proxy =
+    // fail-closed (pick one egress mode, do not mix). Loaded at the
+    // start: fail-closed applies to --dry-run too.
     if p.proxy.is_some() && p.proxies_file.is_some() {
-        return Err("--proxy dan --proxies tidak boleh digabung — pilih "
-            .to_string() + "satu mode egress — fail-closed");
+        return Err("--proxy and --proxies must not be combined — pick "
+            .to_string() + "one egress mode — fail-closed");
     }
     let proxy_pool: Vec<String> = match &p.proxies_file {
         Some(path) => load_proxy_pool(path)?,
         None => Vec::new(),
     };
     if p.max_requests == 0 {
-        return Err("max_requests=0 tidak valid (0 bukan 'tanpa batas') — "
+        return Err("max_requests=0 is invalid (0 is not 'unlimited') — "
             .to_string() + "fail-closed");
     }
     let allowed = allowed_safety_classes(&p.mode)?;
@@ -417,11 +417,11 @@ pub fn run_scan(p: &ScanParams) -> Result<ScanResult, String> {
             "low-profile: ua={} egress={}",
             p.ua.as_deref().unwrap_or("default"),
             if p.proxy.is_some() {
-                "satu proxy".to_string()
+                "single proxy".to_string()
             } else if !proxy_pool.is_empty() {
                 format!("round-robin {} proxy", proxy_pool.len())
             } else {
-                "langsung".to_string()
+                "direct".to_string()
             }
         );
         println!("registry: {} version={} total_skills={}", p.registry.display(), reg.version, reg.skills.len());
@@ -449,7 +449,7 @@ pub fn run_scan(p: &ScanParams) -> Result<ScanResult, String> {
     }
 
     if selected.is_empty() {
-        return Err("tidak ada skill yang cocok untuk mode/target ini — fail-closed".into());
+        return Err("no skill matches this mode/target — fail-closed".into());
     }
 
     let out_dir = &p.out_dir;
@@ -462,20 +462,20 @@ pub fn run_scan(p: &ScanParams) -> Result<ScanResult, String> {
     let t0 = Instant::now();
 
     for (skill_idx, s) in selected.iter().enumerate() {
-        // Sisa budget akuntansi run — dipakai dua lapis: proyeksi skip
-        // (tier0, sebelum spawn) dan limit net-guard (lapisan jaringan).
+        // Remaining run accounting budget — used in two layers: skip projection
+        // (tier0, before spawn) and the net-guard limit (network layer).
         let remaining = p.max_requests.saturating_sub(requests);
-        // --- Budget-request per run (hard cap): proyeksi dari safety
-        // class SEBELUM skill dijalankan; skill yang melebihi sisa budget
-        // di-skip dengan baris audit (bukan diam-diam).
-        // Enforce hanya di tier0: lab sudah lewat gerbang otorisasi dan
-        // kelas lab punya estimasi tak terbatas — di lab budget hanya
-        // metadata + baris audit (actual tetap dihitung).
+        // --- Per-run request budget (hard cap): projection from the safety
+        // class BEFORE the skill runs; skills exceeding the remaining budget
+        // are skipped with an audit line (not silently).
+        // Enforced only in tier0: the lab already passed the authorisation gate and
+        // lab classes have unlimited estimates — in the lab the budget is only
+        // metadata + an audit line (actuals are still counted).
         if p.mode == "tier0" {
             let est = estimate_skill_requests(s);
             if est > remaining {
                 eprintln!(
-                    "skip {}: budget-request habis (est {} > sisa {}) (audit)",
+                    "skip {}: request budget exhausted (est {} > remaining {}) (audit)",
                     s.name, est, remaining
                 );
                 skipped_budget.push(s.name.clone());
@@ -483,8 +483,8 @@ pub fn run_scan(p: &ScanParams) -> Result<ScanResult, String> {
             }
         }
 
-        // F20b — egress rotasi: satu skill = satu proxy (round-robin
-        // deterministik); penugasan tercatat di data.sources.
+        // F20b — rotating egress: one skill = one proxy (deterministic
+        // round-robin); the assignment is recorded in data.sources.
         let skill_proxy: Option<&String> = if proxy_pool.is_empty() {
             None
         } else {
@@ -504,13 +504,13 @@ pub fn run_scan(p: &ScanParams) -> Result<ScanResult, String> {
             })
             .collect();
         let res = if p.mode == "tier0" {
-            // CONTROLLED-NETWORK §3 — tier0 dijalankan DI BAWAH net-guard:
-            // limit jaringan = sisa budget akuntansi run. Skill jujur
-            // (est <= sisa) tidak merasakan perubahan; skill yang bohong
-            // tentang jumlah request-nya dipotong di socket, bukan cuma
-            // dicatat. Floor 1: skill est=0 (analisis lokal murni) tetap
-            // boleh jalan saat budget tepat habis — koneksi pertamanya
-            // tetap lewat gerbang + audit.
+            // CONTROLLED-NETWORK §3 — tier0 runs UNDER net-guard:
+            // network limit = the remaining run accounting budget. Honest skills
+            // (est <= remaining) feel no change; a skill that lies
+            // about its request count is cut at the socket, not just
+            // recorded. Floor 1: an est=0 skill (purely local analysis) may still
+            // run when the budget is exactly exhausted — its first connection
+            // still goes through the gate + audit.
             run_skill_guarded(
                 &argv,
                 &out_path,
@@ -520,8 +520,8 @@ pub fn run_scan(p: &ScanParams) -> Result<ScanResult, String> {
                 &skill_env(p, skill_proxy.map(|x| x.as_str())),
             )?
         } else {
-            // Lab: sudah lewat gerbang otorisasi (lab-only), net-guard
-            // tidak menegakkan budget lab (estimasi kelas = tak terbatas).
+            // Lab: already through the authorisation gate (lab-only), net-guard
+            // does not enforce the lab budget (class estimate = unlimited).
             run_skill_with_env(
                 &argv,
                 &out_path,
@@ -531,18 +531,18 @@ pub fn run_scan(p: &ScanParams) -> Result<ScanResult, String> {
         };
         if !res.ok {
             return Err(format!(
-                "skill '{}' melanggar kontrak ({}) — scan dihentikan (fail-closed)",
+                "skill '{}' violated the contract ({}) — scan stopped (fail-closed)",
                 s.name,
                 res.invalid.join("; ")
             ));
         }
         skills_run.push(s.name.clone());
 
-        // Gabungkan findings (satu pintu); jumlah request ke target
-        // diambil dari meta kontrak masing-masing skill. Kontrak
-        // write_findings menulis angka YANG SAMA di top-level dan
-        // data.requests — hitung SEKALI (top-level otoritatif, data
-        // hanya fallback) supaya budget & density tidak dobel.
+        // Merge findings (single entry point); the request count to the target
+        // is taken from each skill's contract meta. The
+        // write_findings contract writes THE SAME number at the top level and in
+        // data.requests — count it ONCE (top level is authoritative, data
+        // is only a fallback) so budget & density are not doubled.
         let raw = std::fs::read_to_string(&out_path).map_err(|e| e.to_string())?;
         let doc: serde_json::Value =
             serde_json::from_str(&raw).map_err(|e| e.to_string())?;
@@ -559,20 +559,20 @@ pub fn run_scan(p: &ScanParams) -> Result<ScanResult, String> {
             None => data_requests,
         };
         requests = requests.saturating_add(skill_requests);
-        // Hard-fail (audit 2026-10): dulu overflow hanya dicatat lalu scan
-        // lanjut — "hard cap" di dokumentasi tidak sesuai perilaku. Sekarang
-        // pelanggaran budget = pelanggaran kontrak: run berhenti fail-closed.
-        // (Penegakan di lapisan jaringan untuk proses eksternal = roadmap
-        // native-engine; ini gerbang akuntansi yang tegas.)
+        // Hard-fail (audit 2026-10): overflow used to be only recorded and the scan
+        // continued — the documented "hard cap" did not match the behaviour. Now
+        // a budget violation = a contract violation: the run stops fail-closed.
+        // (Network-layer enforcement for external processes = the native-engine
+        // roadmap; this is a firm accounting gate.)
         if requests > p.max_requests {
             return Err(format!(
-                "budget-request terlampaui oleh '{}': {} > {} — scan dihentikan (fail-closed)",
+                "request budget exceeded by '{}': {} > {} — scan stopped (fail-closed)",
                 s.name, requests, p.max_requests
             ));
         }
-        // Skill yang TIDAK melacak request-nya sendiri tidak bisa ditagih
-        // budget-nya — di tier0 itu lubang kebocoran: ditolak, bukan
-        // diasumsikan nol. (nuclei_runner dll = kelas lab, bukan tier0.)
+        // Skills that do NOT track their own requests cannot be billed
+        // for budget — in tier0 that is a leak: rejected, not
+        // assumed zero. (nuclei_runner etc = lab class, not tier0.)
         if p.mode == "tier0" {
             let untracked = doc
                 .get("data")
@@ -582,7 +582,7 @@ pub fn run_scan(p: &ScanParams) -> Result<ScanResult, String> {
                 || doc.get("requests_untracked").and_then(|v| v.as_bool()).unwrap_or(false);
             if untracked {
                 return Err(format!(
-                    "skill '{}' tidak melacak jumlah request-nya (requests_untracked) — tier0 menolak budget yang tak bisa ditegakkan (fail-closed)",
+                    "skill '{}' does not track its request count (requests_untracked) — tier0 rejects a budget that cannot be enforced (fail-closed)",
                     s.name
                 ));
             }
@@ -596,18 +596,18 @@ pub fn run_scan(p: &ScanParams) -> Result<ScanResult, String> {
         if let Some(arr) = doc.get("findings").and_then(|f| f.as_array()) {
             for f in arr {
                 let parsed: Finding = serde_json::from_value(f.clone())
-                    .map_err(|e| format!("baris invalid: {e}"))?;
+                    .map_err(|e| format!("invalid row: {e}"))?;
                 parsed.validate()?;
                 all_findings.push(parsed);
             }
         }
     }
 
-    // fail-closed: budget menghabiskan SEMUA skill = run gagal, bukan
-    // sukses kosong (hasil kosong yang "sukses" menyesatkan triage).
+    // fail-closed: a budget that consumes ALL skills = a failed run, not an
+    // empty success (an empty "successful" result misleads triage).
     if skills_run.is_empty() {
         return Err(format!(
-            "budget-request ({}): semua skill di-skip, tidak ada yang jalan — fail-closed",
+            "request budget ({}): every skill was skipped, none ran — fail-closed",
             p.max_requests
         ));
     }
@@ -616,11 +616,11 @@ pub fn run_scan(p: &ScanParams) -> Result<ScanResult, String> {
     // FAO: dedup + quorum + cross-confirm + evidence hash (F8)
     fao::correlate(&mut all_findings);
     // Hardened merged writer: include per-skill requests in data.sources + total requests
-    // (runner::write_merged dipakai untuk kompatibilitas, tapi kita enrich di sini)
-    // Tulis dengan per_skill_sources agar audit jelas berapa request per skill.
+    // (runner::write_merged is kept for compatibility, but we enrich here)
+    // Write with per_skill_sources so the audit clearly shows requests per skill.
     {
-        // Prefer enriched write; fallback ke runner helper jika perlu
-        // Kita tulis langsung agar data.sources = per-skill objects
+        // Prefer the enriched write; fall back to the runner helper if needed
+        // We write directly so data.sources = per-skill objects
         let doc = serde_json::json!({
             "ok": true,
             "data": {
@@ -632,9 +632,9 @@ pub fn run_scan(p: &ScanParams) -> Result<ScanResult, String> {
                 "budget": {
                     "max_requests": p.max_requests,
                     "skipped": skipped_budget,
-                    // true = setiap skill tier0 dijalankan di bawah
-                    // net-guard (audit diverifikasi per skill —
-                    // run_skill_guarded hard-fail tanpa bukti guard).
+                    // true = every tier0 skill ran under
+                    // net-guard (audit verified per skill —
+                    // run_skill_guarded hard-fails without guard evidence).
                     "net_guard": p.mode == "tier0",
                 },
                 "low_profile": {
@@ -656,14 +656,14 @@ pub fn run_scan(p: &ScanParams) -> Result<ScanResult, String> {
             serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?,
         )
         .map_err(|e| e.to_string())?;
-        // Keep write_merged file for legacy readers? Not needed — merged_path sudah enriched.
-        // Untuk menjaga kompatibilitas, pastikan juga runner helper tidak menimpa:
-        let _ = write_merged; // suppress unused warning jika future use
+        // Keep write_merged file for legacy readers? Not needed — merged_path is already enriched.
+        // To stay compatible, also make sure the runner helper does not overwrite:
+        let _ = write_merged; // suppress unused warning in case of future use
     }
-    // (opsional) laporan PDF via generator Typst — python via fallback chain
-    // Audit 2026-10: PDF dibuat SEBELUM manifest supaya report.pdf ikut
-    // tercakup rantai bukti run (dulu manifest ditulis lebih dulu — PDF
-    // terbaru tidak terdaftar).
+        // (optional) PDF report via the Typst generator — python via the fallback chain
+        // Audit 2026-10: the PDF is made BEFORE the manifest so report.pdf is
+        // covered by the run evidence chain (the manifest used to be written first — the latest
+        // PDF was not registered).
     let mut pdf_path = None;
     if p.report {
         let out_pdf = out_dir.join("report.pdf");
@@ -679,11 +679,11 @@ pub fn run_scan(p: &ScanParams) -> Result<ScanResult, String> {
         if status.success() {
             pdf_path = Some(out_pdf);
         } else {
-            return Err(format!("generator laporan gagal ({} exit {:?}) — fail-closed", py, status.code()));
+            return Err(format!("report generator failed ({} exit {:?}) — fail-closed", py, status.code()));
         }
     }
 
-    // run-manifest: sha256 semua artefak run (rantai bukti tingkat run)
+    // run-manifest: sha256 of every run artifact (run-level evidence chain)
     let mut manifest_files: Vec<PathBuf> = vec![merged_path.clone()];
     if let Some(pdf) = &pdf_path {
         manifest_files.push(pdf.clone());
@@ -707,7 +707,7 @@ pub fn run_scan(p: &ScanParams) -> Result<ScanResult, String> {
     })
 }
 
-/// CLI scan (blocking) — dipanggil dari main.
+/// CLI scan (blocking) — called from main.
 pub fn cmd_scan(args: &[String]) -> i32 {
     let mut p = ScanParams {
         mode: "tier0".into(),
@@ -729,17 +729,17 @@ pub fn cmd_scan(args: &[String]) -> i32 {
             "--target" => { p.target = args.get(i+1).cloned(); i += 2; }
             "--domain" => { p.domain = args.get(i+1).cloned(); i += 2; }
             "--evidence" => { p.evidence = args.get(i+1).cloned(); i += 2; }
-            // F70 — review sumber lokal (needs=source); tanpa target
+            // F70 — local source review (needs=source); no target
             "--source" => { p.source = args.get(i+1).cloned(); i += 2; }
             "--net-scope" => {
-                // Fase 2-C: file scope JSON (domains/ips/cidrs) untuk
-                // tier0 — default-deny + pin-IP anti-rebinding di sisi
-                // skill. Validasi keberadaan di sini (fail-closed awal):
-                // scope yang salah path = semua koneksi skill ditolak
-                // diam-diam di sisi guard.
+                // Phase 2-C: scope JSON file (domains/ips/cidrs) for
+                // tier0 — default-deny + anti-rebinding IP pinning on the
+                // skill side. Existence is validated here (early fail-closed):
+                // a scope with a wrong path = every skill connection silently
+                // rejected on the guard side.
                 let v = args.get(i+1).cloned().unwrap_or_default();
                 if v.trim().is_empty() || !std::path::Path::new(&v).is_file() {
-                    eprintln!("--net-scope butuh path file scope JSON yang ada — fail-closed");
+                    eprintln!("--net-scope needs an existing scope JSON file path — fail-closed");
                     return 2;
                 }
                 p.net_scope = Some(v);
@@ -753,7 +753,7 @@ pub fn cmd_scan(args: &[String]) -> i32 {
             "--ua" => {
                 let v = args.get(i+1).cloned().unwrap_or_default();
                 if v.trim().is_empty() {
-                    eprintln!("--ua butuh 'browser' atau string custom — fail-closed");
+                    eprintln!("--ua needs 'browser' or a custom string — fail-closed");
                     return 2;
                 }
                 p.ua = Some(v);
@@ -762,7 +762,7 @@ pub fn cmd_scan(args: &[String]) -> i32 {
             "--proxies" => {
                 let v = args.get(i+1).cloned().unwrap_or_default();
                 if v.trim().is_empty() {
-                    eprintln!("--proxies butuh path file daftar proxy — fail-closed");
+                    eprintln!("--proxies needs a proxy list file path — fail-closed");
                     return 2;
                 }
                 p.proxies_file = Some(v);
@@ -772,7 +772,7 @@ pub fn cmd_scan(args: &[String]) -> i32 {
                 let v = args.get(i+1).cloned().unwrap_or_default();
                 if !(v.starts_with("http://") || v.starts_with("https://")
                     || v.starts_with("socks5://")) {
-                    eprintln!("--proxy butuh URL http:// https:// atau socks5:// — fail-closed");
+                    eprintln!("--proxy needs an http:// https:// or socks5:// URL — fail-closed");
                     return 2;
                 }
                 p.proxy = Some(v);
@@ -782,7 +782,7 @@ pub fn cmd_scan(args: &[String]) -> i32 {
                 match args.get(i+1).and_then(|v| v.parse::<usize>().ok()) {
                     Some(n) => { p.max_requests = n; i += 2; }
                     None => {
-                        eprintln!("--max-requests butuh integer >= 1 — fail-closed");
+                    eprintln!("--max-requests needs an integer >= 1 — fail-closed");
                         return 2;
                     }
                 }
@@ -801,7 +801,7 @@ pub fn cmd_scan(args: &[String]) -> i32 {
                 );
             } else {
                 println!(
-                    "scan OK: {} skill ({} skip budget), {} temuan ({} reportable), {} request (cap {}), {:.1}s -> {}{}",
+                    "scan OK: {} skills ({} budget skips), {} findings ({} reportable), {} requests (cap {}), {:.1}s -> {}{}",
                     r.skills_run.len(), r.skipped_budget.len(),
                     r.total_findings, r.reportable, r.requests,
                     p.max_requests, r.elapsed_s, r.merged_path.display(),
@@ -813,7 +813,7 @@ pub fn cmd_scan(args: &[String]) -> i32 {
             0
         }
         Err(e) => {
-            eprintln!("SCAN DIHENTIKAN: {e}");
+            eprintln!("SCAN STOPPED: {e}");
             1
         }
     }
@@ -924,8 +924,8 @@ mod tests {
 
     #[test]
     fn scan_end_to_end_with_fake_registry() {
-        // registry sementara dengan dua "skill" python inline yang
-        // menulis findings.json valid — tidak menyentuh jaringan
+        // a temporary registry with two inline python "skills" that
+        // write valid findings.json — no network
         let tmp = std::env::temp_dir().join(format!("secai_scan_{}", std::process::id()));
         std::fs::create_dir_all(&tmp).unwrap();
         let reg_path = tmp.join("registry.json");
@@ -966,10 +966,10 @@ open(sys.argv[1],"w").write(json.dumps({"ok":True,"data":{},"findings":rows}))
             max_requests: DEFAULT_MAX_REQUESTS, ua: None, proxy: None, proxies_file: None,
             net_scope: None,
         };
-        let r = run_scan(&p).expect("scan harus sukses");
+        let r = run_scan(&p).expect("the scan must succeed");
         assert_eq!(r.skills_run.len(), 2);
-        // FAO: dua skill menulis temuan IDENTIK -> terdedup jadi 1
-        // (dup_count=2) — bukti FAO jalan di pipa nyata
+        // FAO: two skills write IDENTICAL findings -> deduped into 1
+        // (dup_count=2) — evidence FAO runs in the real pipe
         assert_eq!(r.total_findings, 1);
         let doc: serde_json::Value = serde_json::from_str(
             &std::fs::read_to_string(&r.merged_path).unwrap(),
@@ -979,30 +979,30 @@ open(sys.argv[1],"w").write(json.dumps({"ok":True,"data":{},"findings":rows}))
         let arr = doc["findings"].as_array().unwrap();
         assert_eq!(arr.len(), 1);
         assert_eq!(arr[0]["dup_count"], serde_json::json!(2));
-        assert!(arr[0]["evidence_hash"].is_string(), "evidence hash wajib ada");
+        assert!(arr[0]["evidence_hash"].is_string(), "the evidence hash is required");
         assert!(tmp.join("out").join("run-manifest.json").exists(),
-                "run-manifest.json wajib ditulis");
-        // hardened: data.sources harus per-skill objects dengan requests
+                "run-manifest.json must be written");
+        // hardened: data.sources must be per-skill objects with requests
         let sources = doc["data"]["sources"].as_array().unwrap();
         assert_eq!(sources.len(), 2);
         assert!(sources[0].get("requests").is_some());
         assert!(sources[0].get("skill").is_some());
-        // tier0 = setiap skill dijalankan di bawah net-guard (audit
-        // diverifikasi per skill — tanpa itu run_scan sudah Err).
+        // tier0 = every skill runs under net-guard (audit
+        // verified per skill — without it run_scan already returns Err).
         assert_eq!(
             doc["data"]["budget"]["net_guard"],
             serde_json::json!(true),
-            "tier0 scan wajib tercatat net_guard=true"
+            "a tier0 scan must record net_guard=true"
         );
         let _ = std::fs::remove_dir_all(&tmp);
     }
 
     #[test]
     fn scan_tier0_est0_skill_still_runs_when_budget_exhausted() {
-        // Floor 1 net-guard: skill est=0 (analisis lokal, 0 koneksi)
-        // tetap boleh jalan saat budget akuntansi tepat habis — tanpa
-        // floor, run_skill_guarded menolak budget 0 dan scan mati untuk
-        // skill yang bahkan tidak menyentuh jaringan.
+        // Floor 1 net-guard: an est=0 skill (local analysis, 0 connections)
+        // may still run when the accounting budget is exactly exhausted — without
+        // the floor, run_skill_guarded rejects budget 0 and the scan dies for
+        // a skill that does not even touch the network.
         let tmp = std::env::temp_dir().join(format!("secai_scan_ng_{}", std::process::id()));
         std::fs::create_dir_all(&tmp).unwrap();
         let reg_path = tmp.join("registry.json");
@@ -1028,7 +1028,7 @@ open(sys.argv[1],"w").write(json.dumps({"ok":True,"requests":0,"data":{},"findin
             report: false, dry_run: false, max_requests: 1,
             ua: None, proxy: None, proxies_file: None, net_scope: None,
         };
-        let r = run_scan(&p).expect("skill est=0 harus tetap jalan di budget habis");
+        let r = run_scan(&p).expect("an est=0 skill must still run with an exhausted budget");
         assert_eq!(r.skills_run.len(), 2);
         assert_eq!(r.requests, 1);
         let _ = std::fs::remove_dir_all(&tmp);
@@ -1036,7 +1036,7 @@ open(sys.argv[1],"w").write(json.dumps({"ok":True,"requests":0,"data":{},"findin
 
     #[test]
     fn source_skills_selected_only_with_source_param() {
-        // F70: skill needs=source hanya terpilih bila --source diset
+        // F70: needs=source skills are only selected when --source is set
         let reg = Registry {
             version: 1,
             skills: vec![
@@ -1054,7 +1054,7 @@ open(sys.argv[1],"w").write(json.dumps({"ok":True,"requests":0,"data":{},"findin
         };
         let allowed = allowed_safety_classes("tier0").unwrap();
         assert!(select_skills(&reg, &base(None), &allowed).is_empty(),
-                "tanpa --source tidak ada skill source yang terpilih");
+                "without --source no source skill is selected");
         let sel = select_skills(&reg, &base(Some("src".into())), &allowed);
         assert_eq!(sel.len(), 1);
         assert_eq!(sel[0].name, "cfg");
@@ -1062,7 +1062,7 @@ open(sys.argv[1],"w").write(json.dumps({"ok":True,"requests":0,"data":{},"findin
 
     #[test]
     fn registry_rejects_source_need_without_param_is_selection_only() {
-        // needs=source adalah nilai sah di registry (validasi registry lolos)
+        // needs=source is a valid registry value (registry validation passes)
         let reg = Registry {
             version: 1,
             skills: vec![SkillSpec { est_requests: None, name: "cfg".into(), cmd: vec!["python".into(), "skills/x.py".into()], safety_class: "read-only".into(), needs: "source".into(), requires_evidence: false, lab_only: false }],
@@ -1072,8 +1072,8 @@ open(sys.argv[1],"w").write(json.dumps({"ok":True,"requests":0,"data":{},"findin
 
     #[test]
     fn scan_fails_closed_on_budget_overflow() {
-        // audit 2026-10: dulu overflow hanya di-WARN dan scan lanjut —
-        // sekarang pelanggaran budget menghentikan run (fail-closed)
+        // audit 2026-10: overflow used to only WARN and the scan continued —
+        // now a budget violation stops the run (fail-closed)
         let tmp = std::env::temp_dir().join(format!("secai_bof_{}", std::process::id()));
         std::fs::create_dir_all(&tmp).unwrap();
         let reg_path = tmp.join("registry.json");
@@ -1098,15 +1098,15 @@ json.dump({"ok":True,"data":{},"requests":50,
             dry_run: false, max_requests: 10, ua: None, proxy: None, proxies_file: None,
             net_scope: None,
         };
-        let err = run_scan(&p).expect_err("overflow harus menggagalkan run");
-        assert!(err.contains("budget-request terlampaui"), "got: {err}");
+        let err = run_scan(&p).expect_err("overflow must fail the run");
+        assert!(err.contains("request budget exceeded"), "got: {err}");
         let _ = std::fs::remove_dir_all(&tmp);
     }
 
     #[test]
     fn tier0_rejects_untracked_request_skills() {
-        // audit 2026-10: skill yang tidak melacak request-nya sendiri
-        // = budget tak bisa ditegakkan — tier0 menolak (fail-closed)
+        // audit 2026-10: a skill that does not track its own requests
+        // = an unenforceable budget — tier0 rejects it (fail-closed)
         let tmp = std::env::temp_dir().join(format!("secai_untracked_{}", std::process::id()));
         std::fs::create_dir_all(&tmp).unwrap();
         let reg_path = tmp.join("registry.json");
@@ -1121,7 +1121,7 @@ json.dump({"ok":True,"data":{"requests_untracked":True},"requests":0,
         std::fs::write(
             &reg_path,
             serde_json::json!({"version": 1, "skills": [{
-                "name": "gelap", "cmd": ["python", "-c", script, "@OUT@"],
+                "name": "dark", "cmd": ["python", "-c", script, "@OUT@"],
                 "safety_class": "read-only", "needs": "none"}]}).to_string(),
         )
         .unwrap();
@@ -1131,7 +1131,7 @@ json.dump({"ok":True,"data":{"requests_untracked":True},"requests":0,
             dry_run: false, max_requests: DEFAULT_MAX_REQUESTS, ua: None, proxy: None, proxies_file: None,
             net_scope: None,
         };
-        let err = run_scan(&p).expect_err("untracked requests harus ditolak di tier0");
+        let err = run_scan(&p).expect_err("untracked requests must be rejected in tier0");
         assert!(err.contains("requests_untracked"), "got: {err}");
         let _ = std::fs::remove_dir_all(&tmp);
     }
@@ -1143,7 +1143,7 @@ json.dump({"ok":True,"data":{"requests_untracked":True},"requests":0,
         let reg_path = tmp.join("registry.json");
         let script = r#"import json,sys
 json.dump({"ok":True,"data":{},"findings":[{"tool":"t","title":"x",
-  "severity":"gila","verdict":1,"verdict_tag":"SALAH","id":"00",
+  "severity":"bogus","verdict":1,"verdict_tag":"WRONG","id":"00",
   "reportable":True}]}, open(sys.argv[1],"w"))
 "#;
         std::fs::write(
@@ -1159,14 +1159,14 @@ json.dump({"ok":True,"data":{},"findings":[{"tool":"t","title":"x",
             out_dir: tmp.join("out"), registry: reg_path, report: false, dry_run: false, max_requests: DEFAULT_MAX_REQUESTS, ua: None, proxy: None, proxies_file: None,
             net_scope: None,
         };
-        assert!(run_scan(&p).is_err(), "kontrak rusak harus menghentikan scan");
+        assert!(run_scan(&p).is_err(), "a broken contract must stop the scan");
         let _ = std::fs::remove_dir_all(&tmp);
     }
 
     #[test]
     fn active_probe_runs_only_in_lab_mode() {
-        // dua skill: read-only + active-probe (keduanya valid).
-        // tier0: hanya read-only yang boleh jalan. lab: keduanya.
+        // two skills: read-only + active-probe (both valid).
+        // tier0: only read-only may run. lab: both.
         let tmp = std::env::temp_dir().join(format!("secai_gate_{}", std::process::id()));
         std::fs::create_dir_all(&tmp).unwrap();
         let reg_path = tmp.join("registry.json");
@@ -1194,11 +1194,11 @@ json.dump({"ok":True,"data":{},"findings":[{"tool":"t","title":"ok",
             registry: reg_path.clone(), report: false, dry_run: false, max_requests: DEFAULT_MAX_REQUESTS, ua: None, proxy: None, proxies_file: None,
             net_scope: None,
         };
-        let t0 = run_scan(&base("tier0")).expect("tier0 harus jalan");
+        let t0 = run_scan(&base("tier0")).expect("tier0 must run");
         assert_eq!(t0.skills_run, vec!["safe".to_string()],
-                   "active-probe TIDAK boleh jalan di tier0");
-        let l0 = run_scan(&base("lab")).expect("lab harus jalan");
-        assert_eq!(l0.skills_run.len(), 2, "di lab keduanya jalan");
+                   "active-probe must NOT run in tier0");
+        let l0 = run_scan(&base("lab")).expect("lab must run");
+        assert_eq!(l0.skills_run.len(), 2, "in the lab both run");
         let _ = std::fs::remove_dir_all(&tmp);
     }
 
@@ -1207,7 +1207,7 @@ json.dump({"ok":True,"data":{},"findings":[{"tool":"t","title":"ok",
         let tmp = std::env::temp_dir().join(format!("secai_dry_{}", std::process::id()));
         std::fs::create_dir_all(&tmp).unwrap();
         let reg_path = tmp.join("registry.json");
-        // skill yang would fail if executed — dry-run must not execute it
+        // a skill that would fail if executed — dry-run must not execute it
         std::fs::write(
             &reg_path,
             serde_json::json!({"version": 1, "skills": [
@@ -1220,23 +1220,23 @@ json.dump({"ok":True,"data":{},"findings":[{"tool":"t","title":"ok",
             out_dir: tmp.join("out"), registry: reg_path, report: false, dry_run: true, max_requests: DEFAULT_MAX_REQUESTS, ua: None, proxy: None, proxies_file: None,
             net_scope: None,
         };
-        let r = run_scan(&p).expect("dry-run harus sukses tanpa eksekusi");
+        let r = run_scan(&p).expect("dry-run must succeed without execution");
         assert_eq!(r.skills_run.len(), 1);
         assert_eq!(r.requests, 0);
         assert_eq!(r.total_findings, 0);
         // dry-run must not create findings.json
-        assert!(!tmp.join("out").join("findings.json").exists(), "dry-run tidak boleh menulis file");
+        assert!(!tmp.join("out").join("findings.json").exists(), "dry-run must not write files");
         let _ = std::fs::remove_dir_all(&tmp);
     }
 
     #[test]
     fn requests_top_authoritative_data_is_fallback() {
-        // Kontrak write_findings menulis angka SAMA di top & data.requests —
-        // menghitung keduanya = dobel. Top otoritatif; data hanya fallback.
+        // The write_findings contract writes THE SAME number at the top & data.requests —
+        // counting both = double. Top is authoritative; data is only a fallback.
         let tmp = std::env::temp_dir().join(format!("secai_reqsum_{}", std::process::id()));
         std::fs::create_dir_all(&tmp).unwrap();
         let reg_path = tmp.join("registry.json");
-        // skill menulis top=3 dan data.requests=3 (angka sama, kasus nyata)
+        // the skill writes top=3 and data.requests=3 (same number, a real case)
         let script = r#"import json,sys,hashlib
 h=hashlib.sha256(f"t|ok|x.id||".encode()).hexdigest()[:16]
 json.dump({"ok":True,"data":{"requests":3},"requests":3,"findings":[{"tool":"t","title":"ok",
@@ -1244,7 +1244,7 @@ json.dump({"ok":True,"data":{"requests":3},"requests":3,"findings":[{"tool":"t",
   "finding_class":"posture","confidence":1.0,"status":"confirmed","verdict":0,
   "verdict_tag":"L0 OBSERVED - LEAD","id":h,"reportable":False}]}, open(sys.argv[1],"w"))
 "#;
-        // varian tanpa top-level (fallback ke data.requests)
+        // variant without a top level (fallback to data.requests)
         let script2 = r#"import json,sys,hashlib
 h=hashlib.sha256(f"t|ok|x.id||".encode()).hexdigest()[:16]
 json.dump({"ok":True,"data":{"requests":2},"findings":[{"tool":"t","title":"ok",
@@ -1266,8 +1266,8 @@ json.dump({"ok":True,"data":{"requests":2},"findings":[{"tool":"t","title":"ok",
             out_dir: tmp.join("out"), registry: reg_path, report: false, dry_run: false, max_requests: DEFAULT_MAX_REQUESTS, ua: None, proxy: None, proxies_file: None,
             net_scope: None,
         };
-        let r = run_scan(&p).expect("scan harus sukses");
-        assert_eq!(r.requests, 5, "s1 top=3 (bukan 3+3) + s2 fallback data=2");
+        let r = run_scan(&p).expect("the scan must succeed");
+        assert_eq!(r.requests, 5, "s1 top=3 (not 3+3) + s2 fallback data=2");
         let doc: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&r.merged_path).unwrap()).unwrap();
         assert_eq!(doc["requests"], serde_json::json!(5));
         assert_eq!(doc["data"]["sources"][0]["requests"], serde_json::json!(3));
@@ -1284,9 +1284,9 @@ json.dump({"ok":True,"data":{"requests":2},"findings":[{"tool":"t","title":"ok",
 
     #[test]
     fn estimate_skill_requests_override() {
-        // kasus nyata nightrun 2026-11-01: param-probe-checker aktual
-        // 2+12=14 — field est_requests WAJIB menimpa proyeksi kelas (5)
-        // supaya proyeksi budget jujur dan scan tidak abort di tengah.
+        // real case nightrun 2026-11-01: param-probe-checker actual
+        // 2+12=14 — the est_requests field MUST override the class projection (5)
+        // so the budget projection is honest and the scan does not abort midway.
         let s = SkillSpec {
             est_requests: Some(14),
             name: "param-probe-checker".into(),
@@ -1297,7 +1297,7 @@ json.dump({"ok":True,"data":{"requests":2},"findings":[{"tool":"t","title":"ok",
             lab_only: false,
         };
         assert_eq!(estimate_skill_requests(&s), 14);
-        // tanpa override = proyeksi kelas
+        // without an override = the class projection
         let s2 = SkillSpec {
             est_requests: None,
             ..s
@@ -1307,8 +1307,8 @@ json.dump({"ok":True,"data":{"requests":2},"findings":[{"tool":"t","title":"ok",
 
     #[test]
     fn low_profile_env_reaches_skill_process() {
-        // F20: --ua/--proxy diinjeksikan sebagai env ke proses skill;
-        // skill mencatat nilai env itu ke data.meta — diverifikasi balik.
+        // F20: --ua/--proxy are injected as env into the skill process;
+        // the skill records that env value into data.meta — verified back.
         let tmp = std::env::temp_dir().join(format!("secai_ua_{}", std::process::id()));
         std::fs::create_dir_all(&tmp).unwrap();
         let reg_path = tmp.join("registry.json");
@@ -1337,16 +1337,16 @@ json.dump({"ok":True,"data":{"ua":os.environ.get("SECAI_UA","(none)"),
             proxies_file: None,
             net_scope: None,
         };
-        let r = run_scan(&p).expect("scan harus sukses");
-        // env yang dilihat SKILL tercatat di file output per-skill;
-        // merged doc membawa metadata low_profile milik orchestrator.
+        let r = run_scan(&p).expect("the scan must succeed");
+        // the env seen by the SKILL is recorded in the per-skill output file;
+        // the merged doc carries the orchestrator's low_profile metadata.
         let skill_doc: serde_json::Value = serde_json::from_str(
             &std::fs::read_to_string(tmp.join("out").join("s1.json")).unwrap(),
         ).unwrap();
         assert!(skill_doc["data"]["ua"].as_str().unwrap_or("")
                     .starts_with("browser"),
-                "env SECAI_UA (nilai mentah --ua) harus sampai ke skill; \
-                 ekspansi profil browser terjadi di skills/ua.py");
+                "the SECAI_UA env (raw --ua value) must reach the skill; \
+                 browser profile expansion happens in skills/ua.py");
         assert_eq!(skill_doc["data"]["https_proxy"],
                    serde_json::json!("http://127.0.0.1:18080"));
         let doc: serde_json::Value =
@@ -1359,9 +1359,9 @@ json.dump({"ok":True,"data":{"ua":os.environ.get("SECAI_UA","(none)"),
 
     #[test]
     fn proxy_pool_round_robin_reaches_skill_processes() {
-        // F20b: dua skill, dua proxy -> masing-masing skill melihat
-        // HTTPS_PROXY berbeda (round-robin deterministik) + audit
-        // per-skill tercatat di data.sources (kredensial direduksi).
+        // F20b: two skills, two proxies -> each skill sees a different
+        // HTTPS_PROXY (deterministic round-robin) + per-skill audit
+        // recorded in data.sources (credentials redacted).
         let tmp = std::env::temp_dir().join(format!("secai_pxrot_{}", std::process::id()));
         std::fs::create_dir_all(&tmp).unwrap();
         let reg_path = tmp.join("registry.json");
@@ -1397,7 +1397,7 @@ http://10.0.0.2:9002
             proxies_file: Some(px_file.to_string_lossy().to_string()),
             net_scope: None,
         };
-        let r = run_scan(&p).expect("scan harus sukses");
+        let r = run_scan(&p).expect("the scan must succeed");
         let out = tmp.join("out");
         let s1: serde_json::Value = serde_json::from_str(
             &std::fs::read_to_string(out.join("s1.json")).unwrap()).unwrap();
@@ -1411,31 +1411,31 @@ http://10.0.0.2:9002
         assert_eq!(doc["data"]["low_profile"]["strategy"],
                    serde_json::json!("round-robin-per-skill"));
         let sources = doc["data"]["sources"].as_array().unwrap();
-        // kredensial user:secret TIDAK boleh bocor ke merged doc
+        // user:secret credentials must NOT leak into the merged doc
         assert_eq!(sources[0]["proxy"], serde_json::json!("http://***@10.0.0.1:9001"));
         assert_eq!(sources[1]["proxy"], serde_json::json!("http://10.0.0.2:9002"));
         let raw = std::fs::read_to_string(&r.merged_path).unwrap();
-        assert!(!raw.contains("user:secret"), "kredensial proxy tidak boleh masuk merged doc");
+        assert!(!raw.contains("user:secret"), "proxy credentials must not enter the merged doc");
         let _ = std::fs::remove_dir_all(&tmp);
     }
 
     #[test]
     fn proxy_pool_fail_closed_and_conflict() {
-        // file berisi baris tidak valid -> error keras
+        // a file with an invalid line -> hard error
         let tmp = std::env::temp_dir().join(format!("secai_pxfail_{}", std::process::id()));
         std::fs::create_dir_all(&tmp).unwrap();
         let bad = tmp.join("bad.txt");
         std::fs::write(&bad, "http://ok:1
-garbage-tanpa-skema
+garbage-without-scheme
 ").unwrap();
         assert!(load_proxy_pool(bad.to_str().unwrap()).is_err());
-        // file kosong -> error
+        // empty file -> error
         let empty = tmp.join("empty.txt");
-        std::fs::write(&empty, "# hanya komentar
+        std::fs::write(&empty, "# comment only
 
 ").unwrap();
         assert!(load_proxy_pool(empty.to_str().unwrap()).is_err());
-        // --proxy + --proxies bersamaan -> error (konflik egress)
+        // --proxy + --proxies together -> error (egress conflict)
         let p = ScanParams {
             mode: "tier0".into(), target: None, domain: None, evidence: None, source: None,
             out_dir: PathBuf::from("x"), registry: PathBuf::from("x"),
@@ -1463,8 +1463,8 @@ garbage-tanpa-skema
 
     #[test]
     fn budget_skips_skill_with_audit_line() {
-        // dua skill 1-request, cap = 1 -> skill kedua di-skip dengan baris
-        // audit + tercatat di data.budget.skipped
+        // two 1-request skills, cap = 1 -> the second skill is skipped with an
+        // audit line + recorded in data.budget.skipped
         let tmp = std::env::temp_dir().join(format!("secai_budget_{}", std::process::id()));
         std::fs::create_dir_all(&tmp).unwrap();
         let reg_path = tmp.join("registry.json");
@@ -1478,9 +1478,9 @@ json.dump({"ok":True,"data":{"requests":1},"requests":1,"findings":[{"tool":"t",
         std::fs::write(
             &reg_path,
             serde_json::json!({"version": 1, "skills": [
-                {"name": "satu", "cmd": ["python", "-c", script, "@OUT@"],
+                {"name": "one", "cmd": ["python", "-c", script, "@OUT@"],
                  "safety_class": "1-request", "needs": "none"},
-                {"name": "dua", "cmd": ["python", "-c", script, "@OUT@"],
+                {"name": "two", "cmd": ["python", "-c", script, "@OUT@"],
                  "safety_class": "1-request", "needs": "none"},
             ]}).to_string(),
         ).unwrap();
@@ -1490,28 +1490,28 @@ json.dump({"ok":True,"data":{"requests":1},"requests":1,"findings":[{"tool":"t",
             dry_run: false, max_requests: 1, ua: None, proxy: None, proxies_file: None,
             net_scope: None,
         };
-        let r = run_scan(&p).expect("scan harus tetap sukses (satu skill jalan)");
-        assert_eq!(r.skills_run, vec!["satu".to_string()]);
-        assert_eq!(r.skipped_budget, vec!["dua".to_string()]);
+        let r = run_scan(&p).expect("the scan must still succeed (one skill ran)");
+        assert_eq!(r.skills_run, vec!["one".to_string()]);
+        assert_eq!(r.skipped_budget, vec!["two".to_string()]);
         assert_eq!(r.requests, 1);
         let doc: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(&r.merged_path).unwrap()).unwrap();
         assert_eq!(doc["data"]["budget"]["max_requests"], serde_json::json!(1));
-        assert_eq!(doc["data"]["budget"]["skipped"], serde_json::json!(["dua"]));
+        assert_eq!(doc["data"]["budget"]["skipped"], serde_json::json!(["two"]));
         let _ = std::fs::remove_dir_all(&tmp);
     }
 
     #[test]
     fn budget_exhausting_all_skills_fails_closed() {
-        // satu skill bounded-requests (est 5), cap 1 -> di-skip semua ->
-        // run gagal (bukan sukses kosong yang menyesatkan triage)
+        // one bounded-requests skill (est 5), cap 1 -> all skipped ->
+        // the run fails (not an empty success that misleads triage)
         let tmp = std::env::temp_dir().join(format!("secai_budgetall_{}", std::process::id()));
         std::fs::create_dir_all(&tmp).unwrap();
         let reg_path = tmp.join("registry.json");
         std::fs::write(
             &reg_path,
             serde_json::json!({"version": 1, "skills": [
-                {"name": "berat", "cmd": ["python", "-c", "pass"],
+                {"name": "heavy", "cmd": ["python", "-c", "pass"],
                  "safety_class": "bounded-requests", "needs": "none"},
             ]}).to_string(),
         ).unwrap();

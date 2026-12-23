@@ -1,22 +1,22 @@
-"""[SAFETY: read-only] typosquat-watch — pengawas sertifikat domain seed
-via Certificate Transparency (crt.sh), SATU request per run.
+"""[SAFETY: read-only] typosquat-watch: certificate watcher for seed domains
+via Certificate Transparency (crt.sh), ONE request per run.
 
-Eskalasi 2026-10 (keputusan operator: default desain DESIGN-RDAP-RDRS-
-CTI.md — seed dari watchlist, polling mengikuti nightrun, tanpa vendor).
+2026-10 escalation (operator decision: design default DESIGN-RDAP-RDRS-
+CTI.md: seeds from the watchlist, polling follows nightrun, no vendor).
 
-Scope v1 (jujur terhadap batas budget 1 request):
-  - DRIFT: sertifikat baru yang mencakup nama aneh pada domain seed
-    (subdomain tak pernah terlihat di run sebelumnya) -> L1 lead.
-    Penerbitan sertifikat adalah fakta publik CT; fakta baru = temuan.
-  - GENERATOR PERMUTASI: daftar kandidat domain kembar (homoglyph,
-    omission, transposisi, digit-swap) dihasilkan deterministik dan
-    disertakan di meta untuk alur pemantauan lanjutan (pemeriksaan
-    sibling penuh butuh budget query sendiri — tidak di sini).
-Zero-FP: hanya melaporkan NAMA yang belum pernah muncul di state; tanpa
-state = baseline (bukan temuan). Tidak ada klaim phishing.
+v1 scope (honest about the 1-request budget):
+  - DRIFT: new certificates covering odd names on a seed domain
+    (subdomains never seen in an earlier run) -> L1 lead.
+    Certificate issuance is a public CT fact; a new fact = a finding.
+  - PERMUTATION GENERATOR: a list of look-alike domain candidates (homoglyph,
+    omission, transposition, digit-swap) generated deterministically and
+    included in meta for follow-up monitoring (a full sibling check
+    needs its own query budget: not done here).
+Zero-FP: only reports NAMES never seen in the state; no state = a baseline
+(not a finding). No phishing claims.
 
-Pemakaian (via orchestrator: needs=domain):
-  python skills/typosquat_watch.py --domain contoh.id --out f.json
+Usage (via the orchestrator: needs=domain):
+  python skills/typosquat_watch.py --domain example.id --out f.json
 """
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ from ua import user_agent  # noqa: E402
 UA = user_agent()
 CRTSH = "https://crt.sh/?q={domain}&output=json"
 STATE_DIR = ROOT / "findings" / "night-run" / "state" / "typosquat"
-MAX_RESPONSE_BYTES = 1_048_576  # 1 MB cap (JSON crt.sh bisa besar)
+MAX_RESPONSE_BYTES = 1_048_576  # 1 MB cap (crt.sh JSON can be large)
 MAX_NAMES = 500
 MAX_PERMUTATIONS = 500
 
@@ -44,30 +44,30 @@ VOWELS = "aeiou"
 
 
 def permutations(domain: str) -> list[str]:
-    """Kandidat kembar deterministik (urut, tanpa duplikat, tanpa asli)."""
+    """Deterministic look-alike candidates (sorted, no duplicates, no original)."""
     seed = domain.lower().strip()
-    if "." in seed:  # pakai label kiri TLD untuk permutasi
+    if "." in seed:  # permute the label left of the TLD
         parts = seed.split(".")
         base, tld = parts[0], "." + ".".join(parts[1:])
     else:
         base, tld = seed, ""
     out: set[str] = set()
 
-    # 1) omission: hapus satu karakter
+    # 1) omission: drop one character
     for i in range(len(base)):
         out.add(base[:i] + base[i + 1:] + tld)
-    # 2) transposisi: tukar dua karakter bersebelahan
+    # 2) transposition: swap two adjacent characters
     for i in range(len(base) - 1):
         out.add(base[:i] + base[i + 1] + base[i] + base[i + 2:] + tld)
-    # 3) digit-swap karakter mirip
+    # 3) digit-swap of look-alike characters
     for i, ch in enumerate(base):
         if ch in DIGIT_SWAPS:
             out.add(base[:i] + DIGIT_SWAPS[ch] + base[i + 1:] + tld)
-    # 4) penyisipan vokal di tiap posisi
+    # 4) vowel insertion at every position
     for i in range(len(base) + 1):
         for v in VOWELS:
             out.add(base[:i] + v + base[i:] + tld)
-    # 5) hyphenasi sederhana di tiap batas
+    # 5) simple hyphenation at every boundary
     for i in range(1, len(base)):
         out.add(base[:i] + "-" + base[i:] + tld)
 
@@ -84,7 +84,7 @@ def fetch_names(domain: str, timeout: float = 45.0) -> dict:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             raw = r.read(MAX_RESPONSE_BYTES + 1)
             if len(raw) > MAX_RESPONSE_BYTES:
-                return {"__error__": "respons melewati cap 1MB — fail-closed"}
+                return {"__error__": "response exceeds the 1MB cap: fail-closed"}
             entries = json.loads(raw.decode())
     except Exception as exc:  # noqa: BLE001
         return {"__error__": f"{type(exc).__name__}: {exc}"}
@@ -130,16 +130,16 @@ def audit(domain: str) -> tuple[list[dict], dict]:
     for n in new_names[:50]:
         rows.append(make_finding(
             tool="typosquat-watch",
-            title=f"Sertifikat CT baru mencakup {n} (tidak pernah terlihat)",
+            title=f"New CT certificate covers {n} (never seen before)",
             severity="info",
             description=(
-                "Certificate Transparency mencatat penerbitan sertifikat baru "
-                "untuk nama pada domain seed yang belum pernah muncul di run "
-                "sebelumnya. Fakta, bukan klaim phishing — verifikasi manual "
-                "(pemilik, CA, tujuan penyebaran) sebelum ditindaklanjuti."),
+                "Certificate Transparency records the issuance of a new certificate "
+                "for a name on the seed domain that never appeared in an earlier "
+                "run. A fact, not a phishing claim: verify manually "
+                "(owner, CA, deployment purpose) before acting on it."),
             recommendation=(
-                "Cocokkan dengan rencana penerbitan sertifikat yang diketahui; "
-                "nama tak dikenal layak diperiksa (bisa staging, bisa abuse)."),
+                "Match it against known certificate issuance plans; "
+                "an unknown name is worth checking (it may be staging, or abuse)."),
             target_url=f"ct:{domain}",
             request=f"crt.sh?domain={domain}",
             response=json.dumps({"new_name": n})[:300],
@@ -147,7 +147,7 @@ def audit(domain: str) -> tuple[list[dict], dict]:
             finding_class="posture",
             confidence=0.8, status="unconfirmed", verdict=1,
             lab_only=False,
-            extra={"category": "BRAND-ABUSE-KANDIDAT", "safety_class": "read-only",
+            extra={"category": "BRAND-ABUSE-CANDIDATE", "safety_class": "read-only",
                    "requests": 1, "new_name": n}))
     save_state(domain, names)
     meta = {"ok": True, "domain": domain, "requests": 1,
@@ -158,16 +158,16 @@ def audit(domain: str) -> tuple[list[dict], dict]:
 
 
 def error_row(domain: str, meta: dict) -> dict:
-    """Baris unconfirmed utk kegagalan fetch — SATU skill gagal tidak
-    boleh membunuh seluruh scan (pelajaran nightrun 2026-11-01: 502
-    dari crt.sh membuat program abort penuh; fail-closed = baris jujur
-    "tidak dapat dinilai", bukan exit 1)."""
+    """An unconfirmed row for a fetch failure: ONE failing skill must not
+    kill the whole scan (nightrun lesson 2026-11-01: a 502 from crt.sh made
+    the program abort completely; fail-closed = an honest "cannot be judged"
+    row, not exit 1)."""
     return make_finding(
         tool="typosquat-watch",
         title=f"CT fetch failed for {domain} (typosquat-watch)",
         severity="info",
-        description=f"Fetch crt.sh gagal: {str(meta.get('error', ''))[:220]}"
-                    " — tidak dapat dinilai (fail-closed, tanpa klaim).",
+        description=f"crt.sh fetch failed: {str(meta.get('error', ''))[:220]}"
+                    ": cannot be judged (fail-closed, no claim).",
         target_url=f"https://{domain}",
         evidence_kind="request-response", finding_class="posture",
         confidence=1.0, status="unconfirmed", verdict=1,
@@ -181,17 +181,17 @@ def main() -> int:
     args = ap.parse_args()
     rows, meta = audit(args.domain)
     if not meta.get("ok"):
-        # kegagalan sumber eksternal = baris unconfirmed + exit 0
-        # (fail-closed jujur; orchestrator lanjut ke skill berikutnya)
+        # an external source failure = an unconfirmed row + exit 0
+        # (honest fail-closed; the orchestrator moves on to the next skill)
         rows = [error_row(args.domain, meta)]
         write_findings(args.out, rows, meta)
-        print(f"typosquat-watch: {args.domain} — gagal jaringan, baris "
-              f"unconfirmed ({str(meta.get('error', ''))[:80]})",
+        print(f"typosquat-watch: {args.domain}: network failure, "
+              f"unconfirmed row ({str(meta.get('error', ''))[:80]})",
               file=sys.stderr)
         return 0
     write_findings(args.out, rows, meta)
-    print(f"typosquat-watch: {args.domain} — {meta['names_seen']} nama, "
-          f"{meta['new_names']} baru (baseline={meta['baseline']}) "
+    print(f"typosquat-watch: {args.domain}: {meta['names_seen']} names, "
+          f"{meta['new_names']} new (baseline={meta['baseline']}) "
           f"-> {args.out}")
     return 0
 

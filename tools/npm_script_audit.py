@@ -1,26 +1,26 @@
-"""[AUDIT: read-only] npm_script_audit — audit lifecycle-script npm lokal,
-NOL request.
+"""[AUDIT: read-only] npm_script_audit — local npm lifecycle-script audit,
+ZERO requests.
 
-Mekanisme (deterministik, read-only): baca SATU file package.json (mode
---manifest) atau SATU pohon node_modules/ (mode --root, default), ekstrak
-semua lifecycle script npm, tandai yang berbahaya. Setiap script adalah lead
-L0 OBSERVED — keberadaan script = fakta statis, bukan bukti eksploitasi.
+Mechanism (deterministic, read-only): reads ONE package.json file (--manifest
+mode) or ONE node_modules/ tree (--root mode, default), extracts
+all npm lifecycle scripts, flags the dangerous ones. Every script is an
+L0 OBSERVED lead — the script's existence = a static fact, not proof of exploitation.
 
-Skoring (deterministik, regex publik):
-  - pattern eksekusi jaringan/obfuskasi (curl|wget ... | sh, node -e,
+Scoring (deterministic, public regexes):
+  - network execution/obfuscation patterns (curl|wget ... | sh, node -e,
     base64 -d, eval, powershell -enc) -> severity HIGH
-  - lifecycle script lain (termasuk kosong-butuh-cek) -> severity LOW
-  - script lifecycle TIDAK ADA -> tidak diemisikan (meta menghitung)
+  - other lifecycle scripts (including empty-needs-check) -> severity LOW
+  - NO lifecycle script -> not emitted (meta counts it)
 
 Fail-closed:
-  - file/pohon tidak ada ATAU bukan JSON        -> error exit 2
-  - package.json tidak terbaca dalam pohon      -> dihitung meta.unreadable,
-    bukan klaim bersih diam-diam
-  - ancaman dilarang (NEVER-LIST) tidak relevan di sini — alat murni baca
-Exit: 0 findings.json tertulis (meta lengkap); 2 input tidak valid.
+  - missing file/tree OR not JSON               -> error exit 2
+  - unreadable package.json inside the tree     -> counted in meta.unreadable,
+    not a silent clean claim
+  - forbidden threats (NEVER-LIST) are irrelevant here — a pure read tool
+Exit: 0 findings.json written (complete meta); 2 invalid input.
 
-Pemakaian:
-  python tools/npm_script_audit.py --root /path/proyek --out findings/npm/findings.json
+Usage:
+  python tools/npm_script_audit.py --root /path/project --out findings/npm/findings.json
   python tools/npm_script_audit.py --manifest /path/package.json --out f.json
 """
 from __future__ import annotations
@@ -35,17 +35,17 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "core"))
 from findings import make_finding, write_findings  # noqa: E402
 
-# lifecycle scripts yang dieksekusi npm saat `npm install` / `npm ci`
+# lifecycle scripts that npm runs during `npm install` / `npm ci`
 LIFECYCLE_SCRIPTS = ("preinstall", "install", "postinstall", "prepare")
-# pola eksekusi berisiko tinggi pada isi script (deterministik, publik)
+# high-risk execution patterns in script content (deterministic, public)
 HIGH_RISK_PATTERNS = (
-    (r"\bcurl\b[^|;&]*\|\s*(ba)?sh", "curl piped ke shell"),
-    (r"\bwget\b[^|;&]*\|\s*(ba)?sh", "wget piped ke shell"),
+    (r"\bcurl\b[^|;&]*\|\s*(ba)?sh", "curl piped to shell"),
+    (r"\bwget\b[^|;&]*\|\s*(ba)?sh", "wget piped to shell"),
     (r"\bnode\s+(-e|--eval)\b", "node -e (eval inline)"),
-    (r"\beval\s*\(", "eval() eksplisit"),
-    (r"base64\s+-d|frombase64|atob\s*\(", "dekoding base64 saat eksekusi"),
+    (r"\beval\s*\(", "explicit eval()"),
+    (r"base64\s+-d|frombase64|atob\s*\(", "base64 decoding at execution time"),
     (r"powershell(\.exe)?\s+(-enc|-command)", "powershell enc/command"),
-    (r"\birm\b|\biwr\b|\bInvoke-WebRequest\b", "unduhan PowerShell inline"),
+    (r"\birm\b|\biwr\b|\bInvoke-WebRequest\b", "inline PowerShell download"),
     (r"npm\s+config\s+set\s+[^;|&]*(pre|post)_", "overwrite lifecycle npm"),
 )
 
@@ -53,18 +53,18 @@ _RE_HIGH = tuple((re.compile(p, re.I), label) for p, label in HIGH_RISK_PATTERNS
 
 
 def load_manifest(path: Path) -> tuple[dict, list[str]]:
-    """Baca satu package.json -> (dict, daftar error bila gagal)."""
+    """Read one package.json -> (dict, list of errors on failure)."""
     try:
         doc = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         return {}, [f"{path}: {exc}"]
     if not isinstance(doc, dict):
-        return {}, [f"{path}: bukan objek JSON"]
+        return {}, [f"{path}: not a JSON object"]
     return doc, []
 
 
 def classify_script(cmd: str) -> tuple[str, str]:
-    """(severity, alasan) untuk satu isi script — deterministik."""
+    """(severity, reason) for one script body — deterministic."""
     for rx, label in _RE_HIGH:
         if rx.search(cmd):
             return "high", label
@@ -73,7 +73,7 @@ def classify_script(cmd: str) -> tuple[str, str]:
 
 def manifest_findings(manifest_path: Path, doc: dict,
                       pkg_name: str) -> list[dict]:
-    """Lead untuk semua lifecycle script pada satu manifest."""
+    """Leads for all lifecycle scripts in one manifest."""
     scripts = doc.get("scripts")
     if not isinstance(scripts, dict):
         return []
@@ -86,15 +86,15 @@ def manifest_findings(manifest_path: Path, doc: dict,
         severity, reason = classify_script(cmd)
         out.append(make_finding(
             tool="npm_script_audit",
-            title=f"lifecycle {phase} pada {pkg_name}@{version} ({reason})",
+            title=f"lifecycle {phase} in {pkg_name}@{version} ({reason})",
             severity=severity,
-            description=(f"package.json memuat script `{phase}` yang "
-                         f"dijalankan npm otomatis saat instalasi: "
-                         f"`{cmd[:300]}`. Ini eksekusi kode pihak ketiga "
-                         "di mesin pengembang."),
-            recommendation=("Tinjau isi script sebelum install; untuk build "
-                            "terkontrol pertimbangkan `npm ci "
-                            "--ignore-scripts` bila build tak membutuhkan "
+            description=(f"package.json contains a `{phase}` script that "
+                         f"npm runs automatically during installation: "
+                         f"`{cmd[:300]}`. This is third-party code execution "
+                         "on the developer machine."),
+            recommendation=("Review the script content before installing; for controlled "
+                            "builds consider `npm ci "
+                            "--ignore-scripts` when the build does not need "
                             "script native."),
             target_url=f"file:npm:{pkg_name}@{version}",
             file_path=str(manifest_path),
@@ -109,13 +109,13 @@ def manifest_findings(manifest_path: Path, doc: dict,
 
 
 def audit_root(root: Path) -> tuple[list[dict], dict]:
-    """Audit pohon proyek: package.json akar + node_modules/**/package.json.
+    """Audit a project tree: the root package.json + node_modules/**/package.json.
 
-    Fail-closed: akar tidak ada / root manifest tidak valid -> ValueError.
-    Manifest anak yang tidak terbaca dihitung di meta (bukan diam-diam).
+    Fail-closed: missing root / invalid root manifest -> ValueError.
+    Unreadable child manifests are counted in meta (not silently).
     """
     if not root.is_dir():
-        raise ValueError(f"root bukan direktori: {root}")
+        raise ValueError(f"root is not a directory: {root}")
     meta: dict = {
         "requests": 0,
         "root": str(root),
@@ -127,13 +127,13 @@ def audit_root(root: Path) -> tuple[list[dict], dict]:
     manifest_paths: list[Path] = []
     root_manifest = root / "package.json"
     if not root_manifest.is_file():
-        raise ValueError(f"package.json tidak ada di root: {root}")
+        raise ValueError(f"package.json not found in root: {root}")
     manifest_paths.append(root_manifest)
     node_modules = root / "node_modules"
     if node_modules.is_dir():
         manifest_paths.extend(sorted(node_modules.glob("*/package.json")))
         manifest_paths.extend(sorted(node_modules.glob("@*/*/package.json")))
-        # nested node_modules (dependency punya dependency sendiri)
+        # nested node_modules (dependencies with their own dependencies)
         manifest_paths.extend(
             sorted(p for p in node_modules.glob("*/node_modules/*/"
                                                  "package.json")))
@@ -159,18 +159,18 @@ def audit_root(root: Path) -> tuple[list[dict], dict]:
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="npm_script_audit — audit lifecycle-script npm lokal "
-                    "(read-only; NOL request; lead L0 OBSERVED).")
+        description="npm_script_audit — local npm lifecycle-script audit "
+                    "(read-only; ZERO requests; L0 OBSERVED leads).")
     src = ap.add_mutually_exclusive_group(required=True)
-    src.add_argument("--root", help="direktori proyek (package.json + node_modules)")
-    src.add_argument("--manifest", help="satu file package.json saja")
+    src.add_argument("--root", help="project directory (package.json + node_modules)")
+    src.add_argument("--manifest", help="a single package.json file only")
     ap.add_argument("--out", required=True, help="path findings.json output")
     args = ap.parse_args(argv)
     try:
         if args.manifest:
             p = Path(args.manifest)
             if not p.is_file():
-                raise ValueError(f"manifest tidak ada: {p}")
+                raise ValueError(f"manifest not found: {p}")
             doc, errs = load_manifest(p)
             if errs:
                 raise ValueError(errs[0])
@@ -184,14 +184,14 @@ def main(argv: "list[str] | None" = None) -> int:
         else:
             findings, meta = audit_root(Path(args.root))
     except ValueError as exc:
-        print(f"[npm-script-audit] ditolak: {exc}", file=sys.stderr)
+        print(f"[npm-script-audit] denied: {exc}", file=sys.stderr)
         return 2
     write_findings(args.out, findings, meta=meta)
     print(f"[npm-script-audit] manifests={meta['manifests_scanned']} "
           f"-> findings={len(findings)} "
-          f"(high-risk {meta['high_risk']}, tanpa-lifecycle "
+          f"(high-risk {meta['high_risk']}, without-lifecycle "
           f"{meta['packages_without_lifecycle']}, "
-          f"tidak-terbaca {len(meta['manifests_unreadable'])})")
+          f"unreadable {len(meta['manifests_unreadable'])})")
     if meta["manifests_unreadable"]:
         for err in meta["manifests_unreadable"]:
             print(f"[npm-script-audit] unreadable: {err}", file=sys.stderr)

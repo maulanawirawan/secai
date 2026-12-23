@@ -1,6 +1,6 @@
 """Test F48 — agent-tooling safety audit (statis, NOL request).
 
-Yang dikunci:
+Locked in:
   - pola berbahaya spesifik terdeteksi: exec-template-literal, eval,
     shell:true, Math.random dekat token, curl|bash di installer;
   - anti-FP: baris komentar tidak dipindai; file test bukan permukaan;
@@ -66,7 +66,7 @@ class PatternTest(unittest.TestCase):
         self.assertEqual(rows[0]["pattern"], "curl-pipe-shell")
         self.assertFalse(rows[0]["guard_hint"])
 
-    def test_clean_code_single_aman(self):
+    def test_clean_code_single_clear(self):
         with tempfile.TemporaryDirectory() as td:
             td = _mk(Path(td), {"src/ok.ts":
                                 'const p = path.join(root, name);\n'

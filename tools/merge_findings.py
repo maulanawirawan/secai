@@ -1,18 +1,18 @@
-"""Gabung beberapa findings.json menjadi SATU findings.json (satu pintu).
+"""Merges several findings.json files into ONE findings.json (single entry point).
 
-[rapikan] Sejak dedup lintas-mode, SEMANTIK dedup ada DUA implementasi
-setara (tools ini + `secai merge --dedup-id`). Tool ini kini THIN
-WRAPPER: delegasikan merge+dedup ke binary `secai merge` (satu
-implementasi), lalu normalkan meta balik ke bentuk kontrak tool ini
-(run label, sources [{file,findings,meta}], requests jumlahan) agar
-konsumen lama (report_pdf dkk.) tidak berubah.
+[tidy-up] Since cross-mode dedup, the dedup SEMANTICS have TWO equivalent
+implementations (this tool + `secai merge --dedup-id`). This tool is now a THIN
+WRAPPER: it delegates merge+dedup to the `secai merge` binary (one
+implementation), then normalises the meta back into this tool's contract shape
+(run label, sources [{file,findings,meta}], summed requests) so that
+existing consumers (report_pdf etc.) do not change.
 
-Fallback python murni dipertahankan UTUH untuk kondisi binary tidak
-ada (mis. export OSS tanpa build). Bila binary ADA tetapi gagal
-(input kontrak-invalid) → error keras exit 1: fail-closed, TIDAK
-diam-diam turun ke jalur tanpa validasi.
+The pure-python fallback is kept INTACT for when the binary is missing
+(e.g. an OSS export without a build). When the binary EXISTS but fails
+(contract-invalid input) → hard error exit 1: fail-closed, it does NOT
+silently fall back to the path without validation.
 
-Pemakaian (flag lama dipertahankan):
+Usage (old flags kept):
   python tools/merge_findings.py --out findings/t/findings.json \
       findings/t/a.json findings/t/b.json [--run label] [--dedup-id]
 
@@ -45,14 +45,14 @@ def resolve_exe() -> Path | None:
 
 
 def load_sources(inputs: list[str]) -> tuple[list[dict], list[Path]]:
-    """Baca input yang valid (ada + ok=true) — meta sumber dihitung di
-    sini supaya meta output identik di jalur binary maupun python."""
+    """Read valid inputs (present + ok=true) — source meta is computed
+    here so the output meta is identical on the binary and python paths."""
     sources: list[dict] = []
     usable: list[Path] = []
     for inp in inputs:
         p = Path(inp)
         if not p.exists():
-            print(f"SKIP (tidak ada): {p}")
+            print(f"SKIP (missing): {p}")
             continue
         doc = json.loads(p.read_text(encoding="utf-8"))
         if not doc.get("ok"):
@@ -68,9 +68,9 @@ def load_sources(inputs: list[str]) -> tuple[list[dict], list[Path]]:
 
 def merge_via_binary(exe: Path, usable: list[Path], dedup_id: bool
                      ) -> list[dict] | None:
-    """Delegasi ke `secai merge` (validasi kontrak + dedup dedup_by_id).
-    Return daftar findings gabungan, None bila binary gagal (caller
-    memutuskan: fallback hanya bila binary tidak ada)."""
+    """Delegate to `secai merge` (contract validation + dedup_by_id).
+    Returns the merged findings list, None when the binary fails (the caller
+    decides: fallback only when the binary is missing)."""
     with tempfile.TemporaryDirectory(prefix="secai-merge_") as td:
         tmp_out = Path(td) / "merged.json"
         argv = [str(exe), "merge", "--out", str(tmp_out)]
@@ -80,7 +80,7 @@ def merge_via_binary(exe: Path, usable: list[Path], dedup_id: bool
         r = subprocess.run(argv, capture_output=True, text=True,
                            cwd=str(ROOT), timeout=600)
         if r.returncode != 0 or not tmp_out.exists():
-            print(f"ERROR: secai merge gagal (rc={r.returncode}): "
+            print(f"ERROR: secai merge failed (rc={r.returncode}): "
                   f"{(r.stderr or r.stdout)[-400:]}", file=sys.stderr)
             return None
         doc = json.loads(tmp_out.read_text(encoding="utf-8"))
@@ -88,7 +88,7 @@ def merge_via_binary(exe: Path, usable: list[Path], dedup_id: bool
 
 
 def merge_pure_python(usable: list[Path], dedup_id: bool) -> tuple[list[dict], int]:
-    """Jalur fallback tanpa binary: gabung + dedup id (semantik FAO)."""
+    """Fallback path without the binary: merge + id dedup (FAO semantics)."""
     merged: list[dict] = []
     seen: dict[str, int] = {}
     dups = 0
@@ -112,16 +112,16 @@ def main() -> int:
     ap.add_argument("inputs", nargs="+", help="file findings.json input")
     ap.add_argument("--out", required=True)
     ap.add_argument("--run", default="tier0-run",
-                    help="label run tersimpan di meta")
+                    help="run label stored in meta")
     ap.add_argument("--dedup-id", action="store_true",
-                    help="buang temuan ber-id identik (id = sha tool|title|"
-                         "target|file|param) — semantik dedup FAO; baris "
-                         "pertama dipertahankan + dup_count dicatat")
+                    help="drop findings with identical ids (id = sha tool|title|"
+                         "target|file|param) — FAO dedup semantics; the first "
+                         "row is kept + dup_count recorded")
     args = ap.parse_args()
 
     sources, usable = load_sources(args.inputs)
     if not usable:
-        print("tidak ada input valid — tidak ada yang di-merge", file=sys.stderr)
+        print("no valid input — nothing to merge", file=sys.stderr)
         return 2
 
     dedup_dropped: int | None = None
@@ -129,10 +129,10 @@ def main() -> int:
     if exe is not None:
         findings = merge_via_binary(exe, usable, args.dedup_id)
         if findings is None:
-            return 1  # binary ada tapi gagal — fail-closed, bukan fallback senyap
+            return 1  # binary present but failed — fail-closed, no silent fallback
         if args.dedup_id:
-            # meta dedup dihitung ulang dari baris (dup_count) supaya
-            # meta identik dengan jalur python tanpa pass tambahan
+            # dedup meta recomputed from the rows (dup_count) so the
+            # meta is identical to the python path without an extra pass
             dedup_dropped = sum(
                 int(f.get("dup_count", 1)) - 1 for f in findings
                 if f.get("dup_count"))
@@ -154,12 +154,12 @@ def main() -> int:
         "requests": int(sum(s["meta"].get("requests", 0) for s in sources)),
     }
     p = Path(args.out)
-    # atomic write: pembaca tidak pernah melihat setengah file saat
-    # merge besar atau proses mati di tengah tulis
+    # atomic write: readers never see half a file during a
+    # large merge or when the process dies mid-write
     atomic_write_text(p, json.dumps(out_doc, indent=2, ensure_ascii=False))
-    dup_note = (f" (dedup: {dedup_dropped} duplikat dibuang)"
+    dup_note = (f" (dedup: {dedup_dropped} duplicates dropped)"
                 if args.dedup_id else "")
-    engine = "secai merge" if exe is not None else "python murni"
+    engine = "secai merge" if exe is not None else "pure python"
     print(f"merged: {len(findings)} findings{dup_note} -> {p} [{engine}]")
     return 0
 

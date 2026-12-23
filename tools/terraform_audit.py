@@ -1,34 +1,34 @@
-"""[AUDIT: read-only] terraform_audit — audit statis IaC Terraform (.tf)
-untuk kesalahan konfigurasi keamanan yang eksplisit.
+"""[AUDIT: read-only] terraform_audit — static audit of Terraform IaC (.tf)
+for explicit security misconfigurations.
 
-Kelas temuan (zero-FP: hanya bentuk eksplisit di HCL):
-  open-ingress-admin   ingress 0.0.0.0/0 atau ::/0 ke port 22/3389
+Finding classes (zero-FP: explicit HCL forms only):
+  open-ingress-admin   ingress 0.0.0.0/0 or ::/0 to port 22/3389
                        (critical)
-  open-ingress         ingress terbuka ke world utk port lain (high)
+  open-ingress         ingress open to the world for other ports (high)
   s3-public-acl        acl = public-read / public-read-write (critical)
   public-access-block-off  block_public_acls/policies = false (high)
-  publicly-accessible  publicly_accessible = true (RDS dkk., high)
+  publicly-accessible  publicly_accessible = true (RDS etc., high)
   storage-encrypted-off  storage_encrypted = false (high)
-  ebs-unencrypted      ebs volume/block device tanpa encrypted=true
+  ebs-unencrypted      ebs volumes/block devices without encrypted=true
                        (medium)
-  s3-no-encryption     aws_s3_bucket tanpa konfigurasi SSE terkait
-                       (medium — cek silang antar-resource)
-  hardcoded-secret     password/token/api_key literal, atau AKIA...
-                       (high / critical utk pola access key AWS)
+  s3-no-encryption     aws_s3_bucket without a related SSE configuration
+                       (medium — cross-resource check)
+  hardcoded-secret     literal password/token/api_key, or AKIA...
+                       (high / critical for the AWS access key pattern)
 
 Fail-closed:
-  - source tidak ada / tidak ada file .tf            -> exit 2
-  - file tidak terbaca / kurung tidak seimbang       -> tercatat
-    unparsed, tidak pernah dianggap bersih
-  - nilai tak dikenali (var.*, ${...}, data.)        -> tidak diflag
-    (bukan keputusan operator)
-  - komentar (#, //, /* */) dilewati — config yang DIKOMMENT bukan
-    konfigurasi aktif
+  - missing source / no .tf files                 -> exit 2
+  - unreadable file / unbalanced braces            -> recorded as
+    unparsed, never treated as clean
+  - unrecognised values (var.*, ${...}, data.)     -> not flagged
+    (not the operator's decision)
+  - comments (#, //, /* */) are skipped — COMMENTED-OUT config is not
+    active configuration
 
-Pemakaian:
+Usage:
   python tools/terraform_audit.py --source infra/ --out tf.json
   python tools/terraform_audit.py --source main.tf --fail-on high
-Exit: 0 selesai; 1 temuan >= --fail-on; 2 input error.
+Exit: 0 done; 1 findings >= --fail-on; 2 input error.
 """
 from __future__ import annotations
 
@@ -56,7 +56,7 @@ OPEN_CIDRS = {"0.0.0.0/0", "::/0"}
 
 
 def _strip_line_comment(line: str) -> str:
-    """Buang komentar # dan // di luar tanda kutip."""
+    """Remove # and // comments outside quotes."""
     out = []
     quote: "str | None" = None
     i = 0
@@ -85,14 +85,14 @@ def _strip_block_comments(text: str) -> str:
 
 
 def _extract_resource_blocks(text: str) -> "tuple[list[dict], str | None]":
-    """Ekstrak blok resource dgn penyeimbangan kurung (string dilewati).
+    """Extract resource blocks with brace balancing (strings skipped).
 
-    Return (daftar {type, name, body}, error_atau_None). Blok yang
-    kurungnya tidak seimbang membatalkan file (fail-closed).
+    Returns (list of {type, name, body}, error_or_None). A block with
+    unbalanced braces invalidates the file (fail-closed).
     """
     out: list[dict] = []
     for m in RESOURCE_RE.finditer(text):
-        start = m.end() - 1          # posisi '{'
+        start = m.end() - 1          # position of '{'
         depth = 0
         in_string = False
         end = None
@@ -113,15 +113,15 @@ def _extract_resource_blocks(text: str) -> "tuple[list[dict], str | None]":
                     break
             i += 1
         if end is None:
-            return [], (f"blok resource {m.group(1)}.{m.group(2)} "
-                        "tidak seimbang kurungnya")
+            return [], (f"resource block {m.group(1)}.{m.group(2)} "
+                        "has unbalanced braces")
         out.append({"type": m.group(1), "name": m.group(2),
                     "body": text[start + 1:end]})
     return out, None
 
 
 def _attrs(body: str) -> dict:
-    """Pasangan atribut top-level-ish (per baris) dari body blok."""
+    """Top-level-ish attribute pairs (per line) from a block body."""
     attrs: dict[str, str] = {}
     for line in body.splitlines():
         m = ATTR_RE.match(_strip_line_comment(line))
@@ -153,7 +153,7 @@ def _cidr_list(val: str) -> "list[str]":
 
 def _check_ingress(rules_text: str, where: str,
                    findings: list[dict]) -> None:
-    """Satu blok/bagian ingress: world-open cidr + port."""
+    """One ingress block/section: world-open cidr + port."""
     attrs = _attrs(rules_text)
     cidrs = _cidr_list(attrs.get("cidr_blocks",
                                  attrs.get("cidr_ipv4", "")))
@@ -166,21 +166,21 @@ def _check_ingress(rules_text: str, where: str,
         findings.append({
             "severity": "critical", "code": "open-ingress-admin",
             "where": where,
-            "detail": f"ingress terbuka ke world (cidr {sorted(set(cidrs) & OPEN_CIDRS)}) "
-                      f"pada port {sorted(ports & ADMIN_PORTS)} "
-                      "(SSH/RDP ke internet)",
+            "detail": f"ingress open to the world (cidr {sorted(set(cidrs) & OPEN_CIDRS)}) "
+                      f"on port {sorted(ports & ADMIN_PORTS)} "
+                      "(SSH/RDP to the internet)",
         })
     else:
         findings.append({
             "severity": "high", "code": "open-ingress",
             "where": where,
-            "detail": f"ingress terbuka ke world pada port "
+            "detail": f"ingress open to the world on port "
                       f"{sorted(ports) or '?'}",
         })
 
 
 def audit_file(text: str, fname: str) -> "tuple[list[dict], str | None]":
-    """Audit satu file .tf -> (temuan, error_atau_None)."""
+    """Audit one .tf file -> (findings, error_or_None)."""
     text = _strip_block_comments(text)
     blocks, err = _extract_resource_blocks(text)
     if err:
@@ -194,7 +194,7 @@ def audit_file(text: str, fname: str) -> "tuple[list[dict], str | None]":
         where = f"{fname}:resource.{rtype}.{rname}"
         attrs = _attrs(b["body"])
 
-        # --- ingress (blok nested di security group / rule mandiri) ---
+        # --- ingress (nested blocks in security groups / standalone rules) ---
         if rtype in ("aws_security_group", "aws_security_group_rule",
                      "aws_vpc_security_group_ingress_rule"):
             if rtype == "aws_security_group":
@@ -203,7 +203,7 @@ def audit_file(text: str, fname: str) -> "tuple[list[dict], str | None]":
             else:
                 _check_ingress(b["body"], where, findings)
 
-        # --- S3 ACL publik + public access block ---
+        # --- public S3 ACL + public access block ---
         if rtype == "aws_s3_bucket":
             s3_buckets.add(rname)
             acl = _is_literal_string(attrs.get("acl", ""))
@@ -211,7 +211,7 @@ def audit_file(text: str, fname: str) -> "tuple[list[dict], str | None]":
                 findings.append({
                     "severity": "critical", "code": "s3-public-acl",
                     "where": where,
-                    "detail": f"bucket acl = '{acl}' (publik)",
+                    "detail": f"bucket acl = '{acl}' (public)",
                 })
         if rtype == "aws_s3_bucket_public_access_block":
             target = re.search(
@@ -225,11 +225,11 @@ def audit_file(text: str, fname: str) -> "tuple[list[dict], str | None]":
                         "code": "public-access-block-off",
                         "where": where,
                         "detail": f"{k} = false"
-                                  + (f" (untuk bucket {target.group(1)})"
+                                  + (f" (for bucket {target.group(1)})"
                                      if target else ""),
                     })
 
-        # --- enkripsi ---
+        # --- encryption ---
         if rtype == "aws_s3_bucket_server_side_encryption_configuration":
             ref = re.search(
                 r"bucket\s*=\s*aws_s3_bucket\.([\w-]+)\.", b["body"])
@@ -245,7 +245,7 @@ def audit_file(text: str, fname: str) -> "tuple[list[dict], str | None]":
                         "severity": "medium",
                         "code": "ebs-unencrypted",
                         "where": where,
-                        "detail": "ebs_block_device tanpa "
+                        "detail": "ebs_block_device without "
                                   "encrypted = true",
                     })
             if rtype == "aws_ebs_volume" and \
@@ -253,7 +253,7 @@ def audit_file(text: str, fname: str) -> "tuple[list[dict], str | None]":
                 findings.append({
                     "severity": "medium", "code": "ebs-unencrypted",
                     "where": where,
-                    "detail": "aws_ebs_volume tanpa encrypted = true",
+                    "detail": "aws_ebs_volume without encrypted = true",
                 })
         if rtype == "aws_db_instance":
             if attrs.get("storage_encrypted") == "false":
@@ -267,7 +267,7 @@ def audit_file(text: str, fname: str) -> "tuple[list[dict], str | None]":
                     "severity": "high", "code": "publicly-accessible",
                     "where": where,
                     "detail": "publicly_accessible = true (database "
-                              "ke internet)",
+                              "exposed to the internet)",
                 })
 
         # --- secret literal ---
@@ -275,57 +275,57 @@ def audit_file(text: str, fname: str) -> "tuple[list[dict], str | None]":
             if SECRET_ATTR_RE.match(k):
                 lit = _is_literal_string(v)
                 if lit is None:
-                    continue  # var.*/${...}/data.* — bukan literal
+                    continue  # var.*/${...}/data.* — not a literal
                 if not lit.strip():
                     continue
                 findings.append({
                     "severity": "high", "code": "hardcoded-secret",
                     "where": where,
-                    "detail": f"atribut '{k}' berisi nilai literal "
-                              f"(nama atribut menyimpan secret) — nilai "
-                              f"tidak ditampilkan di sini",
+                    "detail": f"attribute '{k}' holds a literal value "
+                              f"(the attribute name stores a secret) — the value "
+                              f"is not shown here",
                 })
 
-    # pola access key AWS dicari di SELURUH file — blok provider/locals
-    # juga permukaan nyata, bukan hanya blok resource
+    # the AWS access key pattern is searched across the WHOLE file — provider/locals
+    # blocks are a real surface too, not only resource blocks
     for m in AWS_KEY_ID_RE.finditer(text):
         line_no = text.count("\n", 0, m.start()) + 1
         findings.append({
             "severity": "critical", "code": "aws-access-key-id",
-            "where": f"{fname}:baris-{line_no}",
-            "detail": "pola AWS access key ID (AKIA...) di file",
+            "where": f"{fname}:line-{line_no}",
+            "detail": "AWS access key ID pattern (AKIA...) in the file",
         })
 
     for rname in sorted(s3_buckets - s3_enc_refs):
         findings.append({
             "severity": "medium", "code": "s3-no-encryption",
             "where": f"{fname}:resource.aws_s3_bucket.{rname}",
-            "detail": "tidak ada aws_s3_bucket_server_side_encryption_"
-                      "configuration yang merujuk bucket ini",
+            "detail": "no aws_s3_bucket_server_side_encryption_"
+                      "configuration references this bucket",
         })
     return findings, None
 
 
 def audit(source: Path) -> "tuple[dict, list[str]]":
-    """Audit dir/file .tf -> (laporan, daftar_unparsed)."""
+    """Audit a .tf dir/file -> (report, unparsed_list)."""
     if source.is_file():
         if source.suffix.lower() not in SCAN_EXT:
             raise ValueError(
-                f"{source} bukan file {sorted(SCAN_EXT)} (fail-closed — "
-                "bukti yang salah tidak boleh jadi 'bersih')")
+                f"{source} is not a {sorted(SCAN_EXT)} file (fail-closed — "
+                "wrong evidence must not become 'clean')")
         files = [source]
     else:
         files = sorted(p for p in source.rglob("*")
                        if p.is_file() and p.suffix.lower() in SCAN_EXT)
     if not files:
-        raise ValueError(f"tidak ada file {sorted(SCAN_EXT)} di {source}")
+        raise ValueError(f"no {sorted(SCAN_EXT)} files in {source}")
     findings: list[dict] = []
     unparsed: list[str] = []
     scanned = 0
     for f in files:
         try:
             if f.stat().st_size > MAX_FILE_BYTES:
-                unparsed.append(f"{f}: terlalu besar")
+                unparsed.append(f"{f}: too large")
                 continue
             text = f.read_text(encoding="utf-8", errors="replace")
         except OSError as exc:
@@ -338,7 +338,7 @@ def audit(source: Path) -> "tuple[dict, list[str]]":
         findings.extend(f_findings)
         scanned += 1
     if scanned == 0 and not unparsed:
-        raise ValueError("tidak ada file .tf yang bisa diaudit "
+        raise ValueError("no auditable .tf files "
                          "(fail-closed)")
     findings.sort(key=lambda f: (SEV_ORDER.get(f["severity"], 9),
                                  f["where"], f["code"]))
@@ -355,37 +355,37 @@ def audit(source: Path) -> "tuple[dict, list[str]]":
                 by_sev, key=lambda s: SEV_ORDER.get(s, 9))},
         },
         "findings": findings,
-        "note": "audit statis HCL eksplisit — bukan pengganti plan-time "
-                "check; nilai var.*/data.* tidak dinilai (fail-closed)",
+        "note": "explicit static HCL audit — not a replacement for plan-time "
+                "checks; var.*/data.* values are not assessed (fail-closed)",
     }, unparsed
 
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="terraform_audit — audit statis file .tf "
-                    "(read-only, nol jaringan, fail-closed).")
+        description="terraform_audit — static audit of .tf files "
+                    "(read-only, zero network, fail-closed).")
     ap.add_argument("--source", required=True, help="file/dir .tf")
     ap.add_argument("--fail-on", choices=("critical", "high", "any"),
                     default=None,
-                    help="exit 1 bila ada temuan pada level itu")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="exit 1 when there are findings at that level")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
     source = Path(args.source)
     if not source.exists():
-        print(f"[tf-audit] source tidak ada: {source}", file=sys.stderr)
+        print(f"[tf-audit] source not found: {source}", file=sys.stderr)
         return 2
     try:
         result, unparsed = audit(source)
     except (OSError, ValueError) as exc:
-        print(f"[tf-audit] gagal: {exc}", file=sys.stderr)
+        print(f"[tf-audit] failed: {exc}", file=sys.stderr)
         return 2
     rendered = json.dumps(result, indent=2, ensure_ascii=False)
     if args.out:
         Path(args.out).write_text(rendered + "\n", encoding="utf-8")
     s = result["summary"]
-    print(f"[tf-audit] {result['files_scanned']} file diaudit "
+    print(f"[tf-audit] {result['files_scanned']} files audited "
           f"({len(unparsed)} unparsed)")
-    print(f"[tf-audit] temuan: {s['findings_total']} "
+    print(f"[tf-audit] findings: {s['findings_total']} "
           f"({', '.join(f'{k}={v}' for k, v in s['by_severity'].items()) or '-'})")
     for f in result["findings"][:10]:
         print(f"  [{f['severity']:8}] {f['code']:24} {f['where']}")

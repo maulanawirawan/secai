@@ -1,15 +1,15 @@
-"""[SCORE] cvss_score — kalkulator CVSS v3.1 base score, fail-closed.
+"""[SCORE] cvss_score — CVSS v3.1 base score calculator, fail-closed.
 
-Kenapa secai butuh ini: findings.json punya severity (high/medium/...)
-dan template nuclei punya cvss-score — tapi tidak ada alat yang
-MENGHITUNG skor dari vektor (laporan harus reproducible: skor
-dihitung dari vektor, bukan diketik manual). Fail-closed:
-  - vektor tidak lengkap (8 metric wajib)  -> error exit 2
-  - metric di luar nilai valid              -> error exit 2
-  - urutan/duplikat metric diharuskan?      -> duplikat ditolak
-Exit: 0 skor tercetak (+ JSON bila --out); 2 vektor tidak valid.
+Why secai needs this: findings.json carries a severity (high/medium/...)
+and nuclei templates carry a cvss-score — but nothing COMPUTED the
+score from a vector (a report must be reproducible: the score is
+derived from the vector, not typed by hand). Fail-closed:
+  - incomplete vector (8 required metrics)  -> error, exit 2
+  - metric outside the valid values         -> error, exit 2
+  - metric order/duplicates required?       -> duplicates are rejected
+Exit: 0 score printed (+ JSON when --out); 2 invalid vector.
 
-Pemakaian:
+Usage:
   python tools/cvss_score.py --vector CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H
   python tools/cvss_score.py --vector "..." --out cvss.json
 """
@@ -23,7 +23,7 @@ from pathlib import Path
 
 SCHEMA = "secai.cvss-score/1"
 
-# metric -> {value: (bobot/singkatan)} — dari spesifikasi CVSS v3.1
+# metric -> {value: weight} — from the CVSS v3.1 specification
 AV = {"N": 0.85, "A": 0.77, "L": 0.55, "P": 0.62}
 AC = {"L": 0.77, "H": 0.44}
 PR_U = {"N": 0.85, "L": 0.62, "H": 0.27}          # scope unchanged
@@ -39,7 +39,7 @@ ALLOWED = {
 
 
 def _roundup(x: float) -> float:
-    """Spec: round UP ke 1 desimal; gunakan toleransi float spesifikasi."""
+    """Spec: round UP to 1 decimal; use the spec float tolerance."""
     int_input = round(x * 100000)
     if int_input % 10000 == 0:
         return int_input / 100000.0
@@ -47,7 +47,7 @@ def _roundup(x: float) -> float:
 
 
 def parse_vector(vector: str) -> dict:
-    """Parse + validasi vektor CVSS v3.1 — error eksplisit (fail-closed)."""
+    """Parse + validate a CVSS v3.1 vector — explicit errors (fail-closed)."""
     v = (vector or "").strip()
     if v.upper().startswith("CVSS:3.1/"):
         v = v[len("CVSS:3.1/"):]
@@ -55,26 +55,26 @@ def parse_vector(vector: str) -> dict:
     metrics: dict[str, str] = {}
     for part in parts:
         if ":" not in part:
-            raise ValueError(f"metric tidak valid (harus KEY:VALUE): {part!r}")
+            raise ValueError(f"invalid metric (must be KEY:VALUE): {part!r}")
         k, val = part.split(":", 1)
         k, val = k.upper(), val.upper()
         if k not in ALLOWED:
-            raise ValueError(f"metric tidak dikenal: {k!r} (allowed: "
+            raise ValueError(f"unknown metric: {k!r} (allowed: "
                              f"{','.join(ALLOWED)})")
         if k in metrics:
-            raise ValueError(f"metric duplikat: {k}")
+            raise ValueError(f"duplicate metric: {k}")
         if val not in ALLOWED[k]:
-            raise ValueError(f"nilai tidak valid untuk {k}: {val!r} "
+            raise ValueError(f"invalid value for {k}: {val!r} "
                              f"(allowed: {','.join(sorted(ALLOWED[k]))})")
         metrics[k] = val
     missing = [k for k in REQUIRED if k not in metrics]
     if missing:
-        raise ValueError(f"metric wajib hilang: {','.join(missing)}")
+        raise ValueError(f"required metric missing: {','.join(missing)}")
     return metrics
 
 
 def score_vector(metrics: dict) -> dict:
-    """Hitung base score sesuai spesifikasi CVSS v3.1."""
+    """Compute the base score per the CVSS v3.1 specification."""
     iss_prod = 1.0
     for m in ("C", "I", "A"):
         iss_prod *= (1.0 - CIA[metrics[m]])
@@ -122,17 +122,17 @@ def score_vector(metrics: dict) -> dict:
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="cvss_score — kalkulator CVSS v3.1 base score "
-                    "(fail-closed; skor reproducible dari vektor).")
+        description="cvss_score — CVSS v3.1 base score calculator "
+                    "(fail-closed; score reproducible from the vector).")
     ap.add_argument("--vector", required=True,
-                    help="vektor CVSS v3.1 (boleh dengan awalan CVSS:3.1/)")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="CVSS v3.1 vector (the CVSS:3.1/ prefix is allowed)")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
     try:
         metrics = parse_vector(args.vector)
         result = score_vector(metrics)
     except ValueError as exc:
-        print(f"[cvss] vektor tidak valid: {exc}", file=sys.stderr)
+        print(f"[cvss] invalid vector: {exc}", file=sys.stderr)
         return 2
     if args.out:
         Path(args.out).write_text(

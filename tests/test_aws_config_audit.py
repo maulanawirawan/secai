@@ -1,8 +1,8 @@
-"""Nol jaringan — test aws_config_audit (configuration-item/snapshot AWS
+"""Zero network — test aws_config_audit (configuration-item/snapshot AWS
 Config). Fixture dibangun inline mengikuti struktur configuration-item
 (resourceType/configuration/supplementaryConfiguration); perilaku rule
 diuji terhadap konsep managed rule CIS + custom required-tags sumber.
-Tidak ada request jaringan.
+No network requests.
 """
 from __future__ import annotations
 
@@ -71,23 +71,23 @@ def _audit(items: list[dict], require_tags=None):
 
 
 class TestFailClosed(unittest.TestCase):
-    def test_bentuk_tak_dikenali_raise(self):
+    def test_unrecognised_shape_raises(self):
         with self.assertRaises(ValueError):
             aca._load_items({"foo": "bar"})
 
-    def test_bentuk_configurationitem_dan_array(self):
+    def test_configurationitem_and_array_shapes(self):
         item = {"resourceType": "AWS::EC2::Volume", "resourceId": "v1"}
         self.assertEqual(aca._load_items({"configurationItem": item}), [item])
         self.assertEqual(aca._load_items([item]), [item])
         self.assertEqual(
             aca._load_items({"configurationItems": [item]}), [item])
 
-    def test_cli_file_hilang_exit_2(self):
+    def test_cli_missing_file_exit_2(self):
         r = subprocess.run([sys.executable, str(TOOL), "--item",
                             "TIDAK-ADA.json"], capture_output=True, text=True)
         self.assertEqual(r.returncode, 2)
 
-    def test_cli_bukan_json_exit_2(self):
+    def test_cli_not_json_exit_2(self):
         with tempfile.TemporaryDirectory() as td:
             p = Path(td) / "x.json"
             p.write_text("{bukan", encoding="utf-8")
@@ -97,7 +97,7 @@ class TestFailClosed(unittest.TestCase):
 
 
 class TestS3Checks(unittest.TestCase):
-    def test_s3_lubang_publik_dan_tanpa_ssl(self):
+    def test_s3_public_hole_and_no_ssl(self):
         findings, _, _ = _audit([_s3_bad()])
         checks = {(f["check"], f["resource_id"]) for f in findings}
         self.assertIn(("s3-public-block", "data-lake"), checks)
@@ -106,7 +106,7 @@ class TestS3Checks(unittest.TestCase):
         high = [f for f in findings if f["severity"] == "high"]
         self.assertEqual([f["check"] for f in high], ["s3-public-block"])
 
-    def test_s3_baik_bersih(self):
+    def test_good_s3_clean(self):
         findings, _, notes = _audit([_s3_good()])
         s3 = [f for f in findings if f["resource_id"] == "ok-bucket"]
         self.assertEqual(s3, [])
@@ -142,7 +142,7 @@ class TestIamChecks(unittest.TestCase):
         self.assertEqual(len(med), 1)
         self.assertIn("svc-x", med[0]["message"])
 
-    def test_password_policy_lemah(self):
+    def test_weak_password_policy(self):
         item = {"resourceType": "AWS::Account", "resourceId": "acct",
                 "configuration": {"passwordPolicy": {
                     "requireUppercaseCharacters": True,
@@ -158,13 +158,13 @@ class TestIamChecks(unittest.TestCase):
 
 
 class TestNetworkChecks(unittest.TestCase):
-    def test_ssh_dan_rdp_terbuka_high(self):
+    def test_ssh_and_rdp_open_high(self):
         findings, _, _ = _audit([_sg(22), _sg(3389)])
         open_ports = [f for f in findings if f["check"] == "sg-open-port"]
         self.assertEqual(len(open_ports), 2)
         self.assertTrue(all(f["severity"] == "high" for f in open_ports))
 
-    def test_port_tidak_terbuka_bersih(self):
+    def test_closed_port_clean(self):
         findings, _, _ = _audit([_sg(8080)])
         self.assertEqual([f for f in findings
                           if f["check"] == "sg-open-port"], [])
@@ -194,7 +194,7 @@ class TestEncryptionAndTags(unittest.TestCase):
         self.assertEqual(len(miss), 1)
         self.assertIn("Owner", miss[0]["message"])
 
-    def test_vpc_tanpa_flowlog(self):
+    def test_vpc_without_flowlog(self):
         items = [{"resourceType": "AWS::EC2::VPC", "resourceId": "vpc-7",
                   "configuration": {"state": "available"}},
                  {"resourceType": "AWS::EC2::FlowLog", "resourceId": "fl-1",
@@ -204,7 +204,7 @@ class TestEncryptionAndTags(unittest.TestCase):
         self.assertEqual(len(hit), 1)
         self.assertEqual(hit[0]["resource_id"], "vpc-7")
 
-    def test_vpc_dengan_flowlog_bersih(self):
+    def test_vpc_with_flowlog_clean(self):
         items = [{"resourceType": "AWS::EC2::VPC", "resourceId": "vpc-9",
                   "configuration": {"state": "available"}},
                  {"resourceType": "AWS::EC2::FlowLog", "resourceId": "fl-9",
@@ -213,7 +213,7 @@ class TestEncryptionAndTags(unittest.TestCase):
         self.assertEqual([f for f in findings
                           if f["check"] == "vpc-flow-logs-off"], [])
 
-    def test_item_tanpa_configuration_dihitung(self):
+    def test_item_without_configuration_counted(self):
         item = {"resourceType": "AWS::EC2::Instance", "resourceId": "i-x"}
         findings, summary, _ = _audit([item])
         self.assertEqual(summary["items_without_configuration"], 1)
@@ -226,7 +226,7 @@ class TestCli(unittest.TestCase):
             p = Path(td) / "snapshot.json"
             p.write_text(json.dumps({"configurationItems": [
                 _s3_bad(), _sg(22)]}), encoding="utf-8")
-            out = Path(td) / "hasil.json"
+            out = Path(td) / "results.json"
             r = subprocess.run([sys.executable, str(TOOL), "--item", str(p),
                                 "--json", str(out)],
                                capture_output=True, text=True)
@@ -237,7 +237,7 @@ class TestCli(unittest.TestCase):
             self.assertIn("s3-public-block", checks)
             self.assertIn("sg-open-port", checks)
 
-    def test_fail_on_high_mengabaikan_medium(self):
+    def test_fail_on_high_ignores_medium(self):
         with tempfile.TemporaryDirectory() as td:
             p = Path(td) / "snapshot.json"
             p.write_text(json.dumps({"configurationItems": [_s3_good()]}),

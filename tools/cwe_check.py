@@ -1,17 +1,17 @@
-"""[F43] CWE check — audit referensi CWE di kode vs katalog MITRE lokal.
+"""[F43] CWE check — audits CWE references in code against the local MITRE catalogue.
 
-Produk reliable = tidak mengutip pengetahuan jaman dulu: setiap
-"CWE-xxx" di skills/tools/core + registry.json diverifikasi terhadap
-katalog katalog MITRE (assets/intel/cwe-1000.csv, di-sync intel_sync):
-  - ID tidak ada di katalog = lead (typo/ID tidak valid);
-  - ID berstatus Deprecated = lead (referensi usang — pindah ke
-    penerusnya di katalog);
-  - semua bersih = satu baris AMAN (inventaris).
-NOL request (katalog lokal); katalog tidak ada = baris audit
-"jalankan intel_sync", bukan crash. Kontrak: (rows, meta).
+A reliable product = does not cite outdated knowledge: every
+"CWE-xxx" in skills/tools/core + registry.json is verified against
+the MITRE catalogue (assets/intel/cwe-1000.csv, synced by intel_sync):
+  - ID missing from the catalogue = lead (typo/invalid ID);
+  - ID with Deprecated status = lead (stale reference — move to
+    its successor in the catalogue);
+  - all clean = a single CLEAR row (inventory).
+ZERO requests (local catalogue); missing catalogue = an audit row
+"run intel_sync", not a crash. Contract: (rows, meta).
 
-Pemakaian:
-  python tools/intel_sync.py --components cwe     # sekali (TTL 7 hari)
+Usage:
+  python tools/intel_sync.py --components cwe     # once (TTL 7 days)
   python tools/cwe_check.py --out findings/cwe-check.json
 """
 from __future__ import annotations
@@ -34,8 +34,8 @@ _RE_CWE = re.compile(r"CWE-\d{1,5}")
 
 
 def collect_cwe_refs(rel_paths: list[str]) -> dict[str, list[str]]:
-    """Kumpulkan referensi CWE dari file/dir allowlist -> {cwe: [file]}.
-    Ber-dir = *.py rekursif; ber-file = satu file (py/json)."""
+    """Collect CWE references from allowlisted files/dirs -> {cwe: [file]}.
+    A dir = recursive *.py; a file = a single file (py/json)."""
     refs: dict[str, list[str]] = {}
     seen_files: set[Path] = set()
     for rel in rel_paths:
@@ -48,7 +48,7 @@ def collect_cwe_refs(rel_paths: list[str]) -> dict[str, list[str]]:
             continue
         for f in files:
             if f in seen_files or f.name == "cwe_check.py":
-                continue  # audit bukan sumber referensi
+                continue  # the audit is not a reference source
             seen_files.add(f)
             try:
                 text = f.read_text(encoding="utf-8", errors="replace")
@@ -62,17 +62,17 @@ def collect_cwe_refs(rel_paths: list[str]) -> dict[str, list[str]]:
 
 def check_cwes(refs: dict[str, list[str]],
                catalog: dict[str, dict] | None) -> tuple[list[dict], dict]:
-    """Murni: referensi x katalog -> (rows, meta). catalog None/{} tanpa
-    file = baris audit fail-closed (bukan klaim bersih)."""
+    """Pure: references x catalogue -> (rows, meta). catalog None/{} without
+    a file = a fail-closed audit row (not a clean claim)."""
     rows: list[dict] = []
     if catalog is None:
         rows.append(make_finding(
             tool="cwe-check",
-            title="Katalog CWE tidak tersedia — audit dilewati",
+            title="CWE catalogue not available — audit skipped",
             severity="medium",
-            description="assets/intel/cwe-1000.csv tidak ada; referensi "
-                        "CWE di kode TIDAK bisa diverifikasi (fail-closed, "
-                        "tidak ada klaim bersih).",
+            description="assets/intel/cwe-1000.csv is missing; CWE references "
+                        "in code can NOT be verified (fail-closed, "
+                        "no clean claim).",
             recommendation="python tools/intel_sync.py --components cwe",
             target_url="intel:cwe",
             evidence_kind="file-manifest", finding_class="posture",
@@ -88,12 +88,12 @@ def check_cwes(refs: dict[str, list[str]],
     for c, fs in sorted(unknown.items()):
         rows.append(make_finding(
             tool="cwe-check",
-            title=f"Referensi {c} tidak dikenal katalog MITRE",
+            title=f"Reference {c} unknown to the MITRE catalogue",
             severity="medium",
-            description=f"{c} tidak ada di katalog CWE ({len(catalog)} "
-                        "entri) — kemungkinan typo atau ID tidak valid. "
-                        f"Dipakai di: {', '.join(sorted(set(fs))[:4])}.",
-            recommendation="Perbaiki ID sesuai katalog MITRE terkini.",
+            description=f"{c} is not in the CWE catalogue ({len(catalog)} "
+                        "entries) — probably a typo or an invalid ID. "
+                        f"Used in: {', '.join(sorted(set(fs))[:4])}.",
+            recommendation="Fix the ID according to the current MITRE catalogue.",
             cwe=None, target_url="intel:cwe",
             evidence_kind="file-manifest", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=1,
@@ -102,13 +102,13 @@ def check_cwes(refs: dict[str, list[str]],
     for c, fs in sorted(deprecated.items()):
         rows.append(make_finding(
             tool="cwe-check",
-            title=f"Referensi {c} usang (Deprecated di katalog MITRE)",
+            title=f"Reference {c} is stale (Deprecated in the MITRE catalogue)",
             severity="low",
-            description=f"{c} ({catalog[c].get('name', '')}) berstatus "
-                        "Deprecated — pengetahuan jaman lalu; katalog "
-                        f"menunjuk penerusnya. Dipakai di: "
+            description=f"{c} ({catalog[c].get('name', '')}) has "
+                        "Deprecated status — outdated knowledge; the catalogue "
+                        f"points to its successor. Used in: "
                         f"{', '.join(sorted(set(fs))[:4])}.",
-            recommendation="Ikuti entri penerus di katalog MITRE.",
+            recommendation="Follow the successor entry in the MITRE catalogue.",
             cwe=c, target_url="intel:cwe",
             evidence_kind="file-manifest", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=1,
@@ -117,16 +117,16 @@ def check_cwes(refs: dict[str, list[str]],
     if not rows:
         rows.append(make_finding(
             tool="cwe-check",
-            title=f"Semua referensi CWE sah ({len(refs)} ID unik, "
-                  "katalog MITRE lokal)",
+            title=f"All CWE references are valid ({len(refs)} unique IDs, "
+                  "local MITRE catalogue)",
             severity="info",
-            description=f"{len(refs)} ID CWE unik di kode semua terdaftar "
-                        "di katalog MITRE dan tidak ada yang Deprecated "
-                        "(AMAN/inventaris).",
+            description=f"All {len(refs)} unique CWE IDs in the code are listed "
+                        "in the MITRE catalogue and none are Deprecated "
+                        "(CLEAR/inventory).",
             target_url="intel:cwe",
             evidence_kind="file-manifest", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN"}))
+            extra={"category": "CLEAR"}))
     meta = {"refs": len(refs), "catalog_missing": False,
             "unknown": len(unknown), "deprecated": len(deprecated),
             "clean": len(refs) - len(unknown) - len(deprecated),
@@ -135,8 +135,8 @@ def check_cwes(refs: dict[str, list[str]],
 
 
 def knowledge_audit() -> tuple[list[dict], dict]:
-    """Audit repo-wide utk orkestrator (nightrun/report_pack): katalog
-    lokal bila ada, None bila tidak (baris audit fail-closed)."""
+    """Repo-wide audit for the orchestrator (nightrun/report_pack): the local
+    catalogue when present, None when not (fail-closed audit row)."""
     cat_path = ROOT / "assets" / "intel" / "cwe-1000.csv"
     catalog = intel_sync.load_cwe_catalog() if cat_path.exists() else None
     refs = collect_cwe_refs(DEFAULT_PATHS)
@@ -147,7 +147,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", default="findings/cwe-check.json")
     ap.add_argument("--paths", nargs="*", default=DEFAULT_PATHS,
-                    help="file/dir yang di-audit (default skills+tools+core)")
+                    help="files/dirs to audit (default skills+tools+core)")
     args = ap.parse_args()
 
     catalog_path = ROOT / "assets" / "intel" / "cwe-1000.csv"

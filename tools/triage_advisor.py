@@ -1,20 +1,20 @@
-"""[F24] Triage advisor — learning loop dari outcomes laporan.
+"""[F24] Triage advisor — learning loop from report outcomes.
 
-Membaca findings/learning/outcomes-learning.json (data triage nyata:
-accept/reject per kelas temuan) -> statistik per finding_class:
-accepted_fixing vs rejected_duplicate vs rejected_impact. Sinyal ini
-dipakai SEBELUM laporan berikutnya dikirim:
-  - kelas yang historinya ditolak DUPLIKAT -> peringatan duplicate-risk
-    (wajib novelty-check / cek known-list);
-  - kelas yang historinya ditolak DAMPAK -> peringatan wajib impact
-    narrative + bukti terukur;
-  - kelas yang historinya diterima -> konfirmasi standar bukti.
+Reads findings/learning/outcomes-learning.json (real triage data:
+accept/reject per finding class) -> statistics per finding_class:
+accepted_fixing vs rejected_duplicate vs rejected_impact. These signals are
+used BEFORE the next report is sent:
+  - classes historically rejected as DUPLICATES -> a duplicate-risk warning
+    (novelty-check / known-list check required);
+  - classes historically rejected for IMPACT -> a warning that an impact
+    narrative + measured evidence are required;
+  - classes historically accepted -> confirms the evidence standard.
 
-READ-ONLY terhadap data learning — modul ini tidak pernah menulis
-outcomes. Integrasi: tools/impact_narrative.py (peringatan + hint) dan
-tools/report_pdf.py (tabel riwayat kelas di laporan).
+READ-ONLY with respect to learning data — this module never writes
+outcomes. Integration: tools/impact_narrative.py (warnings + hints) and
+tools/report_pdf.py (class history table in the report).
 
-Pemakaian:
+Usage:
   python tools/triage_advisor.py [--learning f.json ...] [--class-name X]
       [--out advisory.json]
 """
@@ -31,30 +31,30 @@ from findings import make_finding, write_findings  # noqa: E402
 
 DEFAULT_LEARNING = ROOT / "findings" / "learning" / "outcomes-learning.json"
 
-# nilai outcome yang dikenal (sisanya masuk "other" + dicatat namanya)
+# known outcome values (the rest go into "other" + their names are recorded)
 KNOWN_OUTCOMES = ("ACCEPTED_FIXING", "REJECTED_DUPLICATE", "REJECTED_IMPACT")
 
 TOOL = "triage-advisor"
 
 
 def load_outcomes(paths: list[Path]) -> tuple[list[dict], list[str]]:
-    """Baca satu/lebih dokumen outcomes (read-only). File tidak ada /
-    cacat = dilewati dengan catatan (advisory tetap jalan dengan data
-    yang ada — fail-soft untuk data samping, bukan data inti)."""
+    """Read one/more outcomes documents (read-only). Missing /
+    broken files = skipped with a note (the advisory still runs with the data
+    that exists — fail-soft for side data, not core data)."""
     outcomes: list[dict] = []
     notes: list[str] = []
     for p in paths:
         if not p.exists():
-            notes.append(f"learning tidak ada (dilewati): {p}")
+            notes.append(f"learning missing (skipped): {p}")
             continue
         try:
             doc = json.loads(p.read_text(encoding="utf-8"))
         except Exception as exc:
-            notes.append(f"learning cacat (dilewati): {p}: {exc}")
+            notes.append(f"learning broken (skipped): {p}: {exc}")
             continue
         recs = doc.get("outcomes")
         if not isinstance(recs, list):
-            notes.append(f"learning tanpa 'outcomes' list (dilewati): {p}")
+            notes.append(f"learning without an 'outcomes' list (skipped): {p}")
             continue
         for r in recs:
             if isinstance(r, dict) and r.get("finding_class"):
@@ -63,8 +63,8 @@ def load_outcomes(paths: list[Path]) -> tuple[list[dict], list[str]]:
 
 
 def stats_per_class(outcomes: list[dict]) -> dict[str, dict]:
-    """Statistik per finding_class. Outcome tak dikenal masuk 'other'
-    (dengan nama) — tidak pernah dihitung diterima/ditolak (fail-closed)."""
+    """Statistics per finding_class. Unknown outcomes go into 'other'
+    (with their name) — never counted as accepted/rejected (fail-closed)."""
     out: dict[str, dict] = {}
     for r in outcomes:
         cls = str(r.get("finding_class") or "?")
@@ -91,8 +91,8 @@ def stats_per_class(outcomes: list[dict]) -> dict[str, dict]:
 
 
 def advise(finding_class: str, outcomes: list[dict]) -> dict:
-    """Advisory satu kelas: peringatan berbasis riwayat, tanpa tebakan
-    (kelas tanpa riwayat = 'belum ada sinyal', bukan hijau)."""
+    """Advisory for one class: history-based warnings, no guessing
+    (a class without history = 'no signal yet', not green)."""
     stats = stats_per_class(outcomes)
     s = stats.get(finding_class)
     warnings: list[str] = []
@@ -101,24 +101,24 @@ def advise(finding_class: str, outcomes: list[dict]) -> dict:
         return {"finding_class": finding_class, "seen": 0,
                 "accepted_fixing": 0, "rejected_duplicate": 0,
                 "rejected_impact": 0, "acceptance_rate": None,
-                "warnings": ["belum ada riwayat kelas ini — belum ada "
-                             "sinyal (bukan hijau, cek manual)"],
+                "warnings": ["no history for this class yet — no "
+                             "signal yet (not green, check manually)"],
                 "hint_extra": None}
     n, d, i, a = s["seen"], s["rejected_duplicate"], s["rejected_impact"], \
         s["accepted_fixing"]
     if d:
         warnings.append(
-            f"duplicate-risk: {d}/{n} laporan kelas ini ditolak karena "
-            "DUPLIKAT — wajib novelty-check + cek known-list program "
-            "sebelum submit")
+            f"duplicate-risk: {d}/{n} reports of this class were rejected as "
+            "DUPLICATES — novelty-check + the program's known-list check are required "
+            "before submitting")
     if i:
         warnings.append(
-            f"impact-risk: {i}/{n} laporan kelas ini ditolak karena dampak "
-            "tidak jelas — WAJIB impact narrative + bukti dampak terukur "
-            "sebelum submit")
+            f"impact-risk: {i}/{n} reports of this class were rejected because the impact "
+            "was unclear — an impact narrative + measured impact evidence are REQUIRED "
+            "before submitting")
     if a and not d and not i:
-        hint_extra = (f"kelas historinya diterima triage ({a}/{n}) — "
-                      "pertahankan standar bukti terukur")
+        hint_extra = (f"class historically accepted by triage ({a}/{n}) — "
+                      "keep up the measured evidence standard")
     return {"finding_class": finding_class, **{
                 k: s[k] for k in ("seen", "accepted_fixing",
                                   "rejected_duplicate", "rejected_impact",
@@ -127,8 +127,8 @@ def advise(finding_class: str, outcomes: list[dict]) -> dict:
 
 
 def enrich_narrative(data: dict, learning_paths: list[Path]) -> dict:
-    """Integrasi impact_narrative: sisipkan peringatan learning + hint
-    otomatis ke data narrative. Tanpa data learning = data apa adanya."""
+    """impact_narrative integration: inserts learning warnings + automatic
+    hints into the narrative data. No learning data = data as-is."""
     outcomes, _ = load_outcomes(learning_paths)
     if not outcomes:
         return data
@@ -145,7 +145,7 @@ def enrich_narrative(data: dict, learning_paths: list[Path]) -> dict:
 
 
 def class_history_rows(outcomes: list[dict], limit: int = 8) -> list[dict]:
-    """Baris tabel 'riwayat kelas' untuk laporan PDF (urut terbanyak)."""
+    """'Class history' table rows for the PDF report (most frequent first)."""
     stats = stats_per_class(outcomes)
     rows = sorted(stats.items(), key=lambda kv: (-kv[1]["seen"], kv[0]))[:limit]
     return [{"finding_class": cls,
@@ -162,11 +162,11 @@ def class_history_rows(outcomes: list[dict], limit: int = 8) -> list[dict]:
 def main_with_args(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--learning", action="append", default=None,
-                    help=f"file outcomes (boleh diulang; default: {DEFAULT_LEARNING})")
+                    help=f"outcomes file (repeatable; default: {DEFAULT_LEARNING})")
     ap.add_argument("--class-name", dest="cls", default=None,
-                    help="advisory untuk satu kelas saja")
+                    help="advisory for a single class only")
     ap.add_argument("--out", default=None,
-                    help="simpan advisory sebagai findings.json (kontrak)")
+                    help="save the advisory as findings.json (contract)")
     args = ap.parse_args(argv)
 
     paths = ([Path(p) for p in args.learning] if args.learning
@@ -191,11 +191,11 @@ def main_with_args(argv: list[str] | None = None) -> int:
             row = make_finding(
                 tool=TOOL,
                 title=f"Triage advisory — {args.cls} "
-                      f"({adv['seen']} riwayat)",
+                      f"({adv['seen']} history entries)",
                 severity="info",
-                description="Learning loop: statistik outcome kelas ini "
-                            "dari laporan sebelumnya. Peringatan wajib "
-                            "dipatuhi sebelum laporan berikutnya dikirim.",
+                description="Learning loop: outcome statistics of this class "
+                            "from previous reports. The warnings must be "
+                            "followed before the next report is sent.",
                 target_url=None,
                 evidence_kind="file-manifest", finding_class="posture",
                 confidence=1.0, status="confirmed", verdict=0,
@@ -210,10 +210,10 @@ def main_with_args(argv: list[str] | None = None) -> int:
         else:
             rows = [make_finding(
                 tool=TOOL,
-                title=f"Triage advisory — ringkasan {len(stats)} kelas",
+                title=f"Triage advisory — summary of {len(stats)} classes",
                 severity="info",
-                description="Learning loop: statistik outcome per kelas "
-                            "dari outcomes-learning (read-only).",
+                description="Learning loop: outcome statistics per class "
+                            "from outcomes-learning (read-only).",
                 evidence_kind="file-manifest", finding_class="posture",
                 confidence=1.0, status="confirmed", verdict=0,
                 extra={"category": "REPORTING", "safety_class": "read-only",

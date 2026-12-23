@@ -1,4 +1,4 @@
-"""Nol jaringan — test win_audit_coverage (cakupan kebijakan audit + ukuran
+"""Zero network — test win_audit_coverage (cakupan kebijakan audit + ukuran
 log Windows, dari file). Format mengikuti output nyata auditpol/wevtutil.
 """
 from __future__ import annotations
@@ -55,22 +55,22 @@ logging:
 
 
 class TestAuditPolicy(unittest.TestCase):
-    """Nol jaringan — cek kebijakan audit."""
+    """Zero network — cek kebijakan audit."""
 
-    def test_campuran_temuan(self):
+    def test_mixed_findings(self):
         subcats, leads = wa.parse_auditpol(SAMPLE, "auditpol.csv")
         self.assertEqual(leads, [])
         fnds = wa.audit_policy(subcats, "auditpol.csv")
         checks = {f["check"] for f in fnds}
-        self.assertIn("audit-mati", checks)              # Process Creation
-        self.assertIn("audit-success-saja", checks)      # Kerberos SVC Ticket
-        self.assertIn("audit-tak-terdefinisi", checks)   # Sensitive Priv Use
+        self.assertIn("audit-off", checks)              # Process Creation
+        self.assertIn("audit-success-only", checks)      # Kerberos SVC Ticket
+        self.assertIn("audit-undefined", checks)   # Sensitive Priv Use
         # Credential Validation S+F & Logon S+F tidak di-flag
         items = {f["item"] for f in fnds}
         self.assertNotIn("credential validation", items)
         self.assertNotIn("logon", items)
 
-    def test_lokal_non_inggris_tidak_fp_storm(self):
+    def test_non_english_locale_no_fp_storm(self):
         # nama subkategori lokal (valid GUID tetap ada) -> satu info saja
         rows = [
             ("Audit Validasi Kredensial", "0CCE923F-69AE-11D9-BED3-505054503030",
@@ -81,10 +81,10 @@ class TestAuditPolicy(unittest.TestCase):
         self.assertEqual(leads, [])
         fnds = wa.audit_policy(subcats, "a.csv")
         self.assertEqual(len(fnds), 1)
-        self.assertEqual(fnds[0]["check"], "subkategori-tak-dikenali")
+        self.assertEqual(fnds[0]["check"], "subcategory-unrecognised")
         self.assertEqual(fnds[0]["severity"], "info")
 
-    def test_csv_rusak_fail_closed(self):
+    def test_csv_broken_fail_closed(self):
         subcats, leads = wa.parse_auditpol("baris acak tanpa guid\n", "a.csv")
         self.assertEqual(subcats, {})
         self.assertEqual(leads[0]["check"], "file-unparsed")
@@ -92,35 +92,35 @@ class TestAuditPolicy(unittest.TestCase):
 
 
 class TestWevtutil(unittest.TestCase):
-    """Nol jaringan — cek konfigurasi channel event log."""
+    """Zero network — cek konfigurasi channel event log."""
 
-    def test_ukuran_kecil_dan_autobackup(self):
+    def test_small_size_and_autobackup(self):
         channels, leads = wa.parse_wevtutil(WEVT_SMALL, "wevt.txt")
         self.assertEqual(leads, [])
         self.assertEqual(channels[0]["name"], "Security")
         fnds = wa.audit_channels(channels, "wevt.txt")
         checks = {f["check"] for f in fnds}
-        self.assertIn("ukuran-kecil", checks)        # 20 MB < 1 GB
-        self.assertIn("tanpa-autobackup", checks)
-        self.assertNotIn("channel-mati", checks)
+        self.assertIn("size-small", checks)        # 20 MB < 1 GB
+        self.assertIn("no-autobackup", checks)
+        self.assertNotIn("channel-off", checks)
 
-    def test_channel_mati(self):
+    def test_channel_off(self):
         text = WEVT_OK.replace("enabled: true", "enabled: false")
         channels, _ = wa.parse_wevtutil(text, "wevt.txt")
         fnds = wa.audit_channels(channels, "wevt.txt")
-        self.assertTrue(any(f["check"] == "channel-mati" and f["severity"] == "high"
+        self.assertTrue(any(f["check"] == "channel-off" and f["severity"] == "high"
                             for f in fnds))
 
-    def test_bersih_tanpa_temuan(self):
+    def test_clean_no_findings(self):
         channels, leads = wa.parse_wevtutil(WEVT_OK, "wevt.txt")
         self.assertEqual(leads, [])
         self.assertEqual(wa.audit_channels(channels, "wevt.txt"), [])
 
-    def test_security_absen_info(self):
+    def test_security_absent_info(self):
         text = WEVT_OK.replace("name: Security", "name: System")
         channels, _ = wa.parse_wevtutil(text, "wevt.txt")
         fnds = wa.audit_channels(channels, "wevt.txt")
-        self.assertTrue(any(f["check"] == "channel-tak-ditemukan"
+        self.assertTrue(any(f["check"] == "channel-not-found"
                             and f["severity"] == "info" for f in fnds))
 
     def test_garbage_fail_closed(self):
@@ -130,7 +130,7 @@ class TestWevtutil(unittest.TestCase):
 
 
 class TestCLI(unittest.TestCase):
-    """Nol jaringan — exit codes + JSON."""
+    """Zero network — exit codes + JSON."""
 
     def _tmp(self, text: str, suffix: str) -> Path:
         import tempfile
@@ -140,14 +140,14 @@ class TestCLI(unittest.TestCase):
 
     def test_exit_high(self):
         f = self._tmp(SAMPLE, "auditpol.csv")
-        self.assertEqual(wa.main(["--auditpol", str(f)]), 1)  # audit-mati
+        self.assertEqual(wa.main(["--auditpol", str(f)]), 1)  # audit-off
 
-    def test_exit_bersih_dengan_fail_on_default(self):
+    def test_clean_exit_with_fail_on_default(self):
         rows = SAMPLE.replace("No Auditing", "Success")
         f = self._tmp(rows, "auditpol.csv")
         self.assertEqual(wa.main(["--auditpol", str(f)]), 0)
 
-    def test_exit_bersih_wevt(self):
+    def test_clean_exit_wevt(self):
         f = self._tmp(WEVT_OK, "wevt.txt")
         self.assertEqual(wa.main(["--wevtutil", str(f)]), 0)
 

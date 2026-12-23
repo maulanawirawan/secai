@@ -1,5 +1,5 @@
 """test_win_persist_triage — triase lokasi persistensi Windows
-(#0551 #0554 #0555 #0556 #0559 #0561), nol jaringan.
+(#0551 #0554 #0555 #0556 #0559 #0561), zero network.
 
 Fixture = ekspor XML sintetis: Sysmon EID 1/11/12/13 (Run key,
 Winlogon, IFEO, AppInit, COM InprocServer32, Startup folder) + Security
@@ -251,7 +251,7 @@ def test_service_delete_counted_only(tmp_path):
     assert _findings(out, "service-install-suspicious") == []
 
 
-# ------------------------------------------------------- ranah lain
+# ------------------------------------------------------- other domains
 def test_wmi_subscription_delegated_to_sysmon_triage(tmp_path):
     # EID 19/20/21 = ranah sysmon_triage (B16) — tidak diduplikasi
     ev = _ev(20, EventType="CommandLineEventConsumer",

@@ -1,4 +1,4 @@
-"""Nol jaringan — test insecure_defaults (scanner konfigurasi statis)."""
+"""Zero network — test insecure_defaults (scanner konfigurasi statis)."""
 from __future__ import annotations
 
 import json
@@ -36,7 +36,7 @@ class Base(unittest.TestCase):
 
 
 class TestKategori(Base):
-    """Nol jaringan — empat kategori terdeteksi di config aktif."""
+    """Zero network — empat kategori terdeteksi di config aktif."""
 
     def test_default_credentials(self):
         self._write("app.env", "DB_USERNAME=admin\nDB_PASSWORD=admin\n")
@@ -49,7 +49,7 @@ class TestKategori(Base):
         self.assertIn("***", f_pass["value_masked"])
         self.assertNotIn("admin\n", f_pass["poc"])
 
-    def test_password_bukan_default_tidak_kena(self):
+    def test_non_default_password_not_hit(self):
         self._write("app.env",
                     "DB_PASSWORD=xT9$vQ2#mLp!8zRw\nDB_USERNAME=svc-api-7\n")
         res = self._scan_dir()
@@ -63,7 +63,7 @@ class TestKategori(Base):
         for f in res["findings"]:
             self.assertEqual(f["severity"], "high")
 
-    def test_fail_open_aman_tidak_kena(self):
+    def test_safe_fail_open_not_hit(self):
         self._write("settings.yml",
                     "ssl_verify: true\nrejectUnauthorized: true\n")
         res = self._scan_dir()
@@ -79,12 +79,12 @@ class TestKategori(Base):
         res = self._scan_dir()
         self.assertEqual(self._cats(res).get("weak-crypto"), 2)
 
-    def test_weak_secret_bawaan(self):
+    def test_weak_builtin_secret(self):
         self._write("app.py", "JWT_SECRET = 'changeme'\nsecret_key = 'secret'\n")
         res = self._scan_dir()
         self.assertEqual(self._cats(res).get("weak-crypto"), 2)
 
-    def test_jwt_io_sample_placeholder_tidak_kena(self):
+    def test_jwt_io_sample_placeholder_not_hit(self):
         # sample jwt.io = placeholder (zero-FP): tidak dihitung temuan
         self._write("auth.json", '{"jwt_secret": "your-256-bit-secret"}\n')
         res = self._scan_dir()
@@ -92,9 +92,9 @@ class TestKategori(Base):
 
 
 class TestZeroFP(Base):
-    """Nol jaringan — penekan komentar, placeholder, dan file non-config."""
+    """Zero network — penekan komentar, placeholder, dan file non-config."""
 
-    def test_komentar_tidak_kena(self):
+    def test_comment_not_hit(self):
         self._write("app.env",
                     "# DB_PASSWORD=admin (contoh)\n"
                     "// ssl_verify: false\n"
@@ -102,7 +102,7 @@ class TestZeroFP(Base):
         res = self._scan_dir()
         self.assertEqual(res["findings_total"], 0)
 
-    def test_placeholder_tidak_kena(self):
+    def test_placeholder_not_hit(self):
         self._write("config.yml",
                     "secret_key: YOUR_SECRET_HERE\n"
                     "jwt_secret: <isi-disini>\n"
@@ -110,12 +110,12 @@ class TestZeroFP(Base):
         res = self._scan_dir()
         self.assertEqual(res["findings_total"], 0)
 
-    def test_nilai_kosong_tidak_kena(self):
+    def test_empty_value_not_hit(self):
         self._write("config.yml", "password:\nsecret_key: ''\n")
         res = self._scan_dir()
         self.assertEqual(res["findings_total"], 0)
 
-    def test_dir_skip_dan_biner(self):
+    def test_dir_skip_and_binary(self):
         (self.tmp / "node_modules" / "x").mkdir(parents=True)
         (self.tmp / "node_modules" / "x" / "c.env").write_text(
             "DB_PASSWORD=admin\n", encoding="utf-8")
@@ -130,9 +130,9 @@ class TestZeroFP(Base):
 
 
 class TestKontrak(Base):
-    """Nol jaringan — temuan lulus kontrak findings + masking."""
+    """Zero network — temuan lulus kontrak findings + masking."""
 
-    def test_semua_lulus_validate(self):
+    def test_all_passes_validate(self):
         self._write("mix.env",
                     "DB_PASSWORD=admin\nssl_verify=false\nDEBUG=true\n"
                     "hash_algorithm: sha1\njwt_secret: changeme\n")
@@ -144,7 +144,7 @@ class TestKontrak(Base):
             self.assertEqual(f["verdict"], 2)
             self.assertEqual(f["status"], "confirmed")
 
-    def test_masking_tanpa_nilai_penuh(self):
+    def test_masking_no_full_value(self):
         self._write("app.env", "JWT_SECRET=supersecret\n")
         res = self._scan_dir()
         self.assertEqual(self._cats(res).get("weak-crypto"), 1)
@@ -153,9 +153,9 @@ class TestKontrak(Base):
 
 
 class TestCli(Base):
-    """Nol jaringan — CLI fail-closed."""
+    """Zero network — CLI fail-closed."""
 
-    def test_source_tak_ada_exit2(self):
+    def test_missing_source_exit2(self):
         rc = idf.main(["--source", str(self.tmp / "tidak-ada"), "--out",
                        str(self.tmp / "o.json")])
         self.assertEqual(rc, 2)

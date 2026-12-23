@@ -1,31 +1,31 @@
-"""[F22] Program discovery — temukan kandidat program bounty/VDP BARU.
+"""[F22] Program discovery — finds NEW bounty/VDP program candidates.
 
-Sumber publik tanpa kredensial (opt-in per sumber, >=1 wajib diisi —
-tanpa sumber tool no-op fail-closed dengan 0 request):
-  a. security.txt crawl dari seed list domain (reuse skills/security_txt:
-     maks 2 GET per domain /.well-known/ + /security.txt);
-  b. daftar program publik yang di-host di GitHub (fetch raw, read-only,
-     JSON array / JSONL — URL diisi operator);
-  c. halaman program publik aggregator (read-only, tanpa login — pasangan
-     (nama, domain) diekstrak regex yang diisi operator).
+Public sources without credentials (opt-in per source, >=1 must be filled —
+without a source the tool is a fail-closed no-op with 0 requests):
+  a. security.txt crawl from a seed list of domains (reuses skills/security_txt:
+     max 2 GET per domain /.well-known/ + /security.txt);
+  b. public program lists hosted on GitHub (raw fetch, read-only,
+     JSON array / JSONL — URLs supplied by the operator);
+  c. public aggregator program pages (read-only, no login — (name, domain)
+     pairs extracted with a regex supplied by the operator).
 
-Kriteria kandidat (dari profil target operator): perusahaan didirikan
-<=5 th, pendanaan <=2 th, punya website + domain email. Usia perusahaan/
-pendanaan TIDAK ditebak dari data publik — hanya diisi via --meta CSV
-(domain,founded_year,funded_year); tanpa itu kedua kriteria dicatat
-"unverified" (zero-FP: tidak ada klaim lolos tanpa bukti).
+Candidate criteria (from the operator's target profile): company founded
+<=5 years ago, funding <=2 years ago, has a website + email domain. Company/funding age
+is NOT guessed from public data — only supplied via a --meta CSV
+(domain,founded_year,funded_year); without it both criteria are recorded as
+"unverified" (zero-FP: no criterion passes without evidence).
 
-Verdict ladder: L0 OBSERVED (kandidat teramati di sumber) / L1 SUSPECTED
-LEAD (website + email domain terverifikasi). Tool ini TIDAK pernah
-menghasilkan verdict > 1 — kandidat bukan kerentanan.
+Verdict ladder: L0 OBSERVED (candidate observed in a source) / L1 SUSPECTED
+LEAD (website + email domain verified). This tool NEVER
+produces a verdict > 1 — candidates are not vulnerabilities.
 
 Output:
-  - findings.json (kontrak satu pintu, 1 baris per kandidat domain);
-  - kandidat BARU lintas-run disimpan per-file ke findings/discovery/
-    untuk dibedah manual (state dedup: known-candidates.json, diff:
-    discovery-diff.json — pola diff-since-last by ID dari program_sweep).
+  - findings.json (single-entry contract, 1 row per candidate domain);
+  - NEW candidates across runs are stored per file in findings/discovery/
+    for manual review (dedup state: known-candidates.json, diff:
+    discovery-diff.json — the diff-since-last-by-ID pattern from program_sweep).
 
-Pemakaian:
+Usage:
   python tools/program_discovery.py --seeds seeds.txt \
       [--github-lists URL1,URL2] [--aggregators URL --aggregator-regex RE] \
       [--meta company-meta.csv] [--candidates-dir findings/discovery] \
@@ -48,7 +48,7 @@ sys.path.insert(0, str(ROOT / "skills"))
 sys.path.insert(0, str(ROOT / "tools"))
 from findings import make_finding, validate_finding, write_findings  # noqa: E402
 from ua import user_agent  # noqa: E402
-import security_txt  # noqa: E402  (skills/ — reuse pola 1-request per domain)
+import security_txt  # noqa: E402  (skills/ — reuses the 1-request-per-domain pattern)
 
 UA = user_agent()
 DOMAIN_RE = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$")
@@ -62,7 +62,7 @@ TOOL = "program-discovery"
 
 
 class ConfigError(ValueError):
-    """Config/sumber tidak valid — error keras (fail-closed)."""
+    """Invalid config/source — a hard error (fail-closed)."""
 
 
 def normalize_domain(raw: str) -> str:
@@ -70,45 +70,45 @@ def normalize_domain(raw: str) -> str:
     d = re.sub(r"^https?://", "", d)
     d = d.split("/")[0].split("?")[0].split("#")[0]
     d = d.rstrip(".")
-    if ":" in d:  # buang port
+    if ":" in d:  # drop the port
         d = d.rsplit(":", 1)[0]
     return d
 
 
 def parse_seeds(path: Path) -> list[str]:
-    """Baca seed list (satu domain per baris; # komentar). Domain tidak
-    valid setelah normalisasi = ConfigError (error keras, fail-closed)."""
+    """Read the seed list (one domain per line; # comments). Domains that are invalid
+    after normalisation = ConfigError (a hard error, fail-closed)."""
     if not path.exists():
-        raise ConfigError(f"seeds file tidak ada: {path}")
+        raise ConfigError(f"seeds file not found: {path}")
     out: list[str] = []
     for ln, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         s = normalize_domain(line)
         if not s or line.strip().startswith("#"):
             continue
         if not DOMAIN_RE.match(s):
-            raise ConfigError(f"{path}:{ln}: bukan domain valid: {line.strip()!r}")
+            raise ConfigError(f"{path}:{ln}: not a valid domain: {line.strip()!r}")
         if s not in out:
             out.append(s)
     return out
 
 
 def parse_meta_csv(path: Path) -> dict[str, dict]:
-    """CSV opsional (header wajib: domain,founded_year,funded_year) —
-    satusatunya sumber kriteria usia perusahaan/pendanaan. Kolom kosong
-    boleh. Baris domain duplikat = ConfigError."""
+    """Optional CSV (required header: domain,founded_year,funded_year) —
+    the only source of company/funding age criteria. Empty columns
+    are allowed. Duplicate domain rows = ConfigError."""
     out: dict[str, dict] = {}
     if not path.exists():
-        raise ConfigError(f"meta csv tidak ada: {path}")
+        raise ConfigError(f"meta csv not found: {path}")
     with path.open(encoding="utf-8-sig", newline="") as fh:
         reader = csv.DictReader(fh)
         if not reader.fieldnames or "domain" not in reader.fieldnames:
-            raise ConfigError("meta csv wajib punya kolom 'domain'")
+            raise ConfigError("meta csv must have a 'domain' column")
         for row in reader:
             d = normalize_domain(row.get("domain") or "")
             if not d:
                 continue
             if d in out:
-                raise ConfigError(f"meta csv: domain duplikat: {d}")
+                raise ConfigError(f"meta csv: duplicate domain: {d}")
             out[d] = {
                 "founded_year": (row.get("founded_year") or "").strip(),
                 "funded_year": (row.get("funded_year") or "").strip(),
@@ -129,19 +129,19 @@ def fetch(url: str, timeout: float = 15.0) -> str | None:
 
 
 # --------------------------------------------------------------------------
-# Sumber
+# Sources
 # --------------------------------------------------------------------------
 
 def source_seeds(seeds: list[str], max_domains: int) -> tuple[list[dict], dict]:
     """security.txt crawl per seed domain (reuse skills/security_txt.audit —
-    (rows, meta) kontrak; maks 2 GET per domain). Return (candidates, meta)."""
+    contract (rows, meta); max 2 GET per domain). Returns (candidates, meta)."""
     candidates: list[dict] = []
     gets = 0
     truncated = max(0, len(seeds) - max_domains)
     for d in seeds[:max_domains]:
         try:
             rows, meta = security_txt.audit(d)
-        except Exception as exc:  # fetch() sudah swallow; guard terakhir
+        except Exception as exc:  # fetch() already swallows; a last guard
             candidates.append({"domain": d, "name": d, "source": "seeds",
                                "error": repr(exc)[:120]})
             continue
@@ -166,9 +166,9 @@ def source_seeds(seeds: list[str], max_domains: int) -> tuple[list[dict], dict]:
 
 
 def source_github_lists(urls: list[str], max_items: int) -> tuple[list[dict], dict]:
-    """Fetch raw URL daftar program publik (JSON array / JSONL, read-only).
-    Item tanpa domain dilewati + dihitung (bukan error — daftar pihak
-    lain bisa longgar; yang penting TIDAK ada tebakan)."""
+    """Fetch raw URLs of public program lists (JSON array / JSONL, read-only).
+    Items without a domain are skipped + counted (not an error — other people's
+    lists may be loose; what matters is that NOTHING is guessed)."""
     candidates: list[dict] = []
     gets = 0
     skipped = 0
@@ -176,7 +176,7 @@ def source_github_lists(urls: list[str], max_items: int) -> tuple[list[dict], di
         body = fetch(u)
         gets += 1
         if body is None:
-            candidates.append({"source": "github-list", "error": f"fetch gagal: {u}"})
+            candidates.append({"source": "github-list", "error": f"fetch failed: {u}"})
             continue
         items = _parse_jsonish(body)
         for it in items[:max_items]:
@@ -222,22 +222,22 @@ def _parse_jsonish(body: str) -> list:
 
 def source_aggregators(urls: list[str], regex: str | None,
                        max_items: int) -> tuple[list[dict], dict]:
-    """Halaman aggregator publik (read-only, tanpa login). Tanpa
-    --aggregator-regex sumber ini DILEWATI dengan baris audit (fail-closed:
-    tidak menebak struktur HTML)."""
+    """Public aggregator pages (read-only, no login). Without
+    --aggregator-regex this source is SKIPPED with an audit row (fail-closed:
+    does not guess the HTML structure)."""
     candidates: list[dict] = []
     gets = 0
     if not regex:
         for _ in urls:
             candidates.append({"source": "aggregator",
-                               "error": "tanpa --aggregator-regex — sumber dilewati"})
+                               "error": "no --aggregator-regex — source skipped"})
         return candidates, {"requests": 0, "skipped_items": len(urls)}
     rx = re.compile(regex)
     for u in urls:
         body = fetch(u)
         gets += 1
         if body is None:
-            candidates.append({"source": "aggregator", "error": f"fetch gagal: {u}"})
+            candidates.append({"source": "aggregator", "error": f"fetch failed: {u}"})
             continue
         n = 0
         for m in rx.finditer(body):
@@ -256,13 +256,13 @@ def source_aggregators(urls: list[str], regex: str | None,
 
 
 # --------------------------------------------------------------------------
-# Kriteria + dedup + diff
+# Criteria + dedup + diff
 # --------------------------------------------------------------------------
 
 def evaluate_criteria(candidate: dict, meta: dict | None,
                       now: datetime.datetime | None = None) -> dict:
-    """Kriteria profil target. founded/funding HANYA dari meta CSV —
-    tanpa meta dicatat 'unverified' (tidak pernah dianggap lolos)."""
+    """Target profile criteria. founded/funding ONLY from the meta CSV —
+    without meta it is recorded as 'unverified' (never treated as passing)."""
     now = now or datetime.datetime.now()
     crit = {
         "website": bool(candidate.get("website")),
@@ -281,7 +281,7 @@ def evaluate_criteria(candidate: dict, meta: dict | None,
                           crit["founded_years"] <= FOUNDING_MAX_YEARS)
     crit["funding_ok"] = (crit["funding_age_years"] is None or
                           crit["funding_age_years"] <= FUNDING_MAX_YEARS)
-    # verified = kriteria yang benar-benar terbukti dari data publik/meta
+    # verified = criteria really proven from public data/meta
     crit["verified"] = [k for k in ("website", "email_domain")
                         if crit[k]] + \
                        ([f"founded<={FOUNDING_MAX_YEARS:.0f}th"] if crit["founded_years"] is not None and crit["founded_ok"] else []) + \
@@ -292,14 +292,14 @@ def evaluate_criteria(candidate: dict, meta: dict | None,
 
 
 def merge_candidates(all_raw: list[dict]) -> tuple[list[dict], int]:
-    """Dedup lintas-sumber by domain; sumber digabung; nama deterministik
-    (lexicographic min) supaya id finding stabil lintas-run."""
+    """Cross-source dedup by domain; sources merged; deterministic names
+    (lexicographic min) so finding ids are stable across runs."""
     by_domain: dict[str, dict] = {}
     dropped_non_domain = 0
     for c in all_raw:
         d = c.get("domain")
         if not d:
-            dropped_non_domain += 1  # baris error/audit dari sumber
+            dropped_non_domain += 1  # error/audit rows from sources
             continue
         cur = by_domain.setdefault(d, {"domain": d, "names": [], "sources": []})
         if c.get("name"):
@@ -349,18 +349,18 @@ def candidate_finding(c: dict, crit: dict, is_new: bool,
     title = f"Program candidate: {c['name']} <{c['domain']}>"
     srcs = ", ".join(c.get("sources", [])) or "unknown"
     desc = (
-        "Kandidat program bounty/VDP dari sumber publik: "
-        f"{srcs}. Kriteria terverifikasi: "
-        f"{', '.join(crit['verified']) or 'tidak ada'}. "
-        + ("Kriteria usia perusahaan/pendanaan belum terverifikasi — "
-           "isi via --meta CSV bila tersedia (zero-FP: tidak ditebak). "
+        "Bounty/VDP program candidate from public sources: "
+        f"{srcs}. Verified criteria: "
+        f"{', '.join(crit['verified']) or 'none'}. "
+        + ("Company/funding age criteria are not verified yet — "
+           "supply them via a --meta CSV when available (zero-FP: not guessed). "
            if crit["unverified"] else "")
-        + "Bukan klaim kerentanan — kandidat untuk dibedah manual "
-          "(cek policy sebelum sentuh).")
+        + "Not a vulnerability claim — a candidate for manual review "
+          "(check the policy before touching anything).")
     return make_finding(
         tool=TOOL, title=title, severity="info", description=desc,
-        recommendation="Verifikasi manual: policy program, umur perusahaan, "
-                       "pendanaan, kanal lapor. Baru masukkan ke programs/index.json.",
+        recommendation="Verify manually: program policy, company age, "
+                       "funding, reporting channel. Only then add it to programs/index.json.",
         target_url=f"https://{c['domain']}/",
         evidence_kind="request-response" if crit["website"] else "file-manifest",
         finding_class="posture", confidence=0.9 if lead else 0.6,
@@ -381,15 +381,15 @@ def candidate_finding(c: dict, crit: dict, is_new: bool,
 def main_with_args(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--seeds", default=None,
-                    help="file seed domain (1 per baris, # komentar)")
+                    help="seed domain file (1 per line, # comments)")
     ap.add_argument("--github-lists", default=None,
-                    help="URL raw daftar program publik (JSON/JSONL, koma)")
+                    help="raw URLs of public program lists (JSON/JSONL, comma-separated)")
     ap.add_argument("--aggregators", default=None,
-                    help="URL halaman aggregator publik (koma)")
+                    help="public aggregator page URLs (comma-separated)")
     ap.add_argument("--aggregator-regex", default=None,
-                    help="regex dengan named group (?P<name>...) (?P<domain>...)")
+                    help="regex with named groups (?P<name>...) (?P<domain>...)")
     ap.add_argument("--meta", default=None,
-                    help="CSV (domain,founded_year,funded_year) kriteria usia")
+                    help="CSV (domain,founded_year,funded_year) for age criteria")
     ap.add_argument("--out", required=True)
     ap.add_argument("--candidates-dir", default="findings/discovery")
     ap.add_argument("--max-domains", type=int, default=DEFAULT_MAX_DOMAINS)
@@ -436,15 +436,15 @@ def main_with_args(argv: list[str] | None = None) -> int:
         first_seen = known.get("first_seen_epoch") or now_epoch
         f = candidate_finding(c, crit, is_new, first_seen)
         errs = validate_finding(f)
-        if errs:  # fail-closed: baris kontrak-invalid tidak pernah keluar
-            raise SystemExit(f"discovery: finding tidak valid: {errs}")
+        if errs:  # fail-closed: contract-invalid rows never go out
+            raise SystemExit(f"discovery: invalid finding: {errs}")
         rows.append(f)
         if is_new:
             (candidates_dir / f"{f['id']}.json").write_text(
                 json.dumps({"candidate": c, "criteria": crit,
                             "id": f["id"], "discovered_at_epoch": now_epoch},
                            indent=2, ensure_ascii=False), encoding="utf-8")
-        # state update: first_seen dipertahankan, last_seen diperbarui
+        # state update: first_seen kept, last_seen updated
         state["candidates"][c["domain"]] = {
             **known, "name": c["name"], "first_seen_epoch": first_seen,
             "last_seen_epoch": now_epoch, "id": f["id"]}
@@ -453,7 +453,7 @@ def main_with_args(argv: list[str] | None = None) -> int:
     atomic_write_text(candidates_dir / "known-candidates.json",
                       json.dumps(state, indent=2, ensure_ascii=False))
     (candidates_dir / "discovery-diff.json").write_text(
-        json.dumps({"method": "domain-id-deterministik (pola program_sweep)",
+        json.dumps({"method": "deterministic-domain-id (program_sweep pattern)",
                     "run_at_epoch": now_epoch, "new": diff["new_domains"],
                     "new_count": len(diff["new_domains"]),
                     "known_total": len(state["candidates"]),

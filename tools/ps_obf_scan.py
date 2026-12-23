@@ -1,51 +1,51 @@
-r"""[SAFETY: read-only] ps_obf_scan — pemindai penanda obfuscation skrip
-PowerShell secara STATIS (tanpa eksekusi, stdlib murni, tanpa jaringan).
+r"""[SAFETY: read-only] ps_obf_scan — STATIC scanner for PowerShell script
+obfuscation markers (no execution, pure stdlib, no network).
 
-Batas jujur:
-  - Alat ini TIDAK menjalankan/mengevaluasi skrip apapun (parsing statis
-    + dekode base64 in-memory saja) dan TIDAK bisa membatalkan semua
-    lapis obfuscation — outputnya adalah LEAD penanda utk triase, bukan
-    klaim "malicious" atau "clean".
-  - Penanda bisa FP (admin sah memakai -EncodedCommand untuk deployment)
-    dan bisa FN (obfuscator custom) — keputusan akhir tetap manusia.
+Honest limits:
+  - This tool does NOT run/evaluate any script (static parsing
+    + in-memory base64 decoding only) and can NOT undo every
+    obfuscation layer — its output is marker LEADs for triage, not
+    a "malicious" or "clean" claim.
+  - Markers can be FPs (legitimate admins use -EncodedCommand for deployment)
+    and FNs (custom obfuscators) — the final decision stays with a human.
 
-Input -> mekanisme -> output:
-  - Input : file .ps1/.psm1/.psd1/.txt (teks), atau --text. NOL jaringan.
-  - Mekanisme: taksonomi penanda regex per file + ekstraksi payload
-    -EncodedCommand (base64 -> UTF-16LE/UTF-8) -> pratinjau ter-defang
-    (URL didefus: hxxp + [.]) — dekode gagal tetap dicatat, file tidak
-    pernah dihitung "bersih" karena kegagalan alat.
-  - Output: temuan {check, severity, count/evidence, message} per file
-    + decoded_commands (pratinjau) + meta per file.
+Input -> mechanism -> output:
+  - Input : .ps1/.psm1/.psd1/.txt (text) files, or --text. ZERO network.
+  - Mechanism: a regex marker taxonomy per file + extraction of
+    -EncodedCommand payloads (base64 -> UTF-16LE/UTF-8) -> defanged preview
+    (URLs defused: hxxp + [.]) — failed decodes are still recorded, a file is never
+    counted as "clean" because the tool failed.
+  - Output: findings {check, severity, count/evidence, message} per file
+    + decoded_commands (preview) + per-file meta.
 
-Cek (severity):
+Checks (severity):
   encoded-command     (high)  : -e/-ec/-enc/-EncodedCommand + base64
-                                (payload didekode utk pratinjau).
+                                (payload decoded for preview).
   iex-variant         (high)  : Invoke-Expression / |IEX / .($var) / &($var).
   web-cradle          (high)  : DownloadString/DownloadFile +
                                 iex, Invoke-RestMethod, Net.WebClient.
-  xor-loop            (high)  : -bxor / bxor loop pada byte array.
+  xor-loop            (high)  : -bxor / bxor loops over byte arrays.
   compression         (high)  : IO.Compression / DeflateStream / GZipStream
-                                (payload runtime-dekompresi).
+                                (runtime-decompressed payload).
   stealth-flags       (medium): -w hidden / -nop / -ep bypass / -noni
-                                (gaya eksekusi senyap).
-  tick-mark           (medium): backtick >= --tick-threshold (pecah token).
-  char-code           (medium): [char]0xNN / [char]NNNN beruntun.
+                                (silent execution style).
+  tick-mark           (medium): backticks >= --tick-threshold (token splitting).
+  char-code           (medium): [char]0xNN / [char]NNNN runs.
   format-concat       (medium): -f format string / .Replace( chain /
                                 "'+'" joins >= --concat-threshold.
-  securestring        (medium): ConvertTo-SecureString (kredensial inline).
-  env-abuse           (info)  : $env: refs >= 3 (recon path sederhana).
+  securestring        (medium): ConvertTo-SecureString (inline credentials).
+  env-abuse           (info)  : $env: refs >= 3 (simple path recon).
 
-Fail-closed: file tidak ada -> exit 2; file kosong/tanpa file valid ->
-exit 2; file biner (NUL byte) -> temuan high "file-binary" + file tidak
-dihitung bersih; base64 tak terdekode -> tetap temuan + evidence gagal.
+Fail-closed: missing file -> exit 2; empty file/no valid files ->
+exit 2; binary files (NUL byte) -> a high "file-binary" finding + the file is not
+counted as clean; undecodable base64 -> still a finding + failure evidence.
 
-Exit: 0 tanpa temuan >= --fail-on (default high); 1 ada; 2 error input.
+Exit: 0 no findings >= --fail-on (default high); 1 findings; 2 input error.
 
-Pemakaian:
+Usage:
   python tools/ps_obf_scan.py --file payload.ps1
-  python tools/ps_obf_scan.py --dir skrip/ --json --out hasil.json
-  python tools/ps_obf_scan.py --file a.ps1 --fail-on medium   # gate lebih ketat
+  python tools/ps_obf_scan.py --dir scripts/ --json --out result.json
+  python tools/ps_obf_scan.py --file a.ps1 --fail-on medium   # stricter gate
 """
 from __future__ import annotations
 
@@ -64,7 +64,7 @@ SCRIPT_EXTS = {".ps1", ".psm1", ".psd1"}
 SEV_ORDER = {"info": 0, "medium": 1, "high": 2}
 PREVIEW_MAX = 300
 
-# --- taksonomi penanda (deterministik) ---------------------------------
+# --- marker taxonomy (deterministic) ---------------------------------
 
 RE_ENCODED = re.compile(
     r"(?:^|[\s;|])-{1,2}[Ee](?:c|nc(?:odedcommand)?)?\s+"
@@ -97,36 +97,36 @@ RE_ENV = re.compile(r"\$env:\w+", re.I)
 
 
 def defang(text: str) -> str:
-    """Defang sederhana utk pratinjau: URL/domain/IP tidak bisa diklik."""
+    """Simple defang for previews: URLs/domains/IPs cannot be clicked."""
     t = re.sub(r"(?i)\bh(?:tt)?p\b", "hxxp", text)
     t = re.sub(r"(?<=\w)\.(?=\w)", "[.]", t)
     return t
 
 
 def _decode_payload(b64: str) -> "tuple[str, str]":
-    """Dekode payload EncodedCommand -> (hasil, alasan) — tanpa eksekusi."""
+    """Decode an EncodedCommand payload -> (result, reason) — no execution."""
     pad = b64 + "=" * (-len(b64) % 4)
     try:
         raw = base64.b64decode(pad, validate=True)
     except (binascii.Error, ValueError):
-        return "", "base64-tak-valid"
+        return "", "invalid-base64"
     for enc, name in (("utf-16-le", "utf-16le"), ("utf-8", "utf-8")):
         try:
             txt = raw.decode(enc)
         except (UnicodeDecodeError, ValueError):
             continue
-        # plausibilitas: perintah PS nyata mayoritas ASCII-printable —
-        # sampah UTF-16 (mis. b64 acak) bukan teks yang bisa ditampilkan
+        # plausibility: real PS commands are mostly ASCII-printable —
+        # UTF-16 junk (e.g. random b64) is not displayable text
         ascii_ratio = (sum(1 for c in txt if 32 <= ord(c) < 127)
                        / max(len(txt), 1))
         if ascii_ratio >= 0.6:
             return txt, name
-    return "", "bukan-teks"
+    return "", "not-text"
 
 
 def scan_text(text: str, *, tick_threshold: int = 5,
               concat_threshold: int = 3) -> "tuple[list[dict], list[dict]]":
-    """Pindai satu isi skrip -> (findings, decoded_commands)."""
+    """Scan one script's content -> (findings, decoded_commands)."""
     findings: "list[dict]" = []
 
     encoded = RE_ENCODED.findall(text)
@@ -134,43 +134,43 @@ def scan_text(text: str, *, tick_threshold: int = 5,
         findings.append({
             "check": "encoded-command", "severity": "high",
             "count": len(encoded),
-            "message": f"EncodedCommand ditemukan ({len(encoded)} payload).",
+            "message": f"EncodedCommand found ({len(encoded)} payloads).",
         })
     if RE_IEX.search(text):
         findings.append({
             "check": "iex-variant", "severity": "high", "count": 1,
-            "message": "Eksekusi dinamis Invoke-Expression/IEX/call-operator.",
+            "message": "Dynamic execution via Invoke-Expression/IEX/call operator.",
         })
     if RE_CRADLE_IEX.search(text):
         findings.append({
             "check": "web-cradle", "severity": "high", "count": 1,
-            "message": "Rantai cradle: unduh lalu eksekusi (iex/iwr).",
+            "message": "Cradle chain: download then execute (iex/iwr).",
         })
     elif RE_CRADLE.search(text):
         findings.append({
             "check": "web-download", "severity": "medium", "count": 1,
-            "message": "Unduhan runtime (tanpa iex di baris sama).",
+            "message": "Runtime download (no iex on the same line).",
         })
     if RE_XOR.search(text):
         findings.append({
             "check": "xor-loop", "severity": "high", "count": 1,
-            "message": "Dekode XOR in-script (-bxor).",
+            "message": "In-script XOR decoding (-bxor).",
         })
     if RE_COMPRESS.search(text):
         findings.append({
             "check": "compression", "severity": "high", "count": 1,
-            "message": "Payload terkompresi didekompresi saat runtime.",
+            "message": "Compressed payload decompressed at runtime.",
         })
     if RE_STEALTH.search(text):
         findings.append({
             "check": "stealth-flags", "severity": "medium", "count": 1,
-            "message": "Bendera eksekusi senyap (hidden/-nop/ep bypass).",
+            "message": "Silent execution flags (hidden/-nop/ep bypass).",
         })
     ticks = len(RE_TICKS.findall(text))
     if ticks >= tick_threshold:
         findings.append({
             "check": "tick-mark", "severity": "medium", "count": ticks,
-            "message": f"Tick-mark {ticks}x (pecah token anti-grep).",
+            "message": f"Tick-mark {ticks}x (anti-grep token splitting).",
         })
     chars = RE_CHARCODE.findall(text)
     if len(chars) >= 4:
@@ -185,24 +185,24 @@ def scan_text(text: str, *, tick_threshold: int = 5,
         findings.append({
             "check": "format-concat", "severity": "medium",
             "count": concat + formats + replaces,
-            "message": f"Penyusunan string berlapis "
+            "message": f"Layered string assembly "
                        f"(concat={concat}, -f={formats}, replace={replaces}).",
         })
     if RE_SECURESTR.search(text):
         findings.append({
             "check": "securestring", "severity": "medium", "count": 1,
-            "message": "ConvertTo-SecureString (kredensial terenkode).",
+            "message": "ConvertTo-SecureString (encoded credentials).",
         })
     envs = RE_ENV.findall(text)
     if len(set(e.lower() for e in envs)) >= 3:
         findings.append({
             "check": "env-abuse", "severity": "info",
             "count": len(envs),
-            "message": f"{len(envs)} referensi $env: (recon path sederhana).",
+            "message": f"{len(envs)} $env: references (simple path recon).",
         })
 
     decoded: "list[dict]" = []
-    for payload in encoded[:10]:  # batasi output
+    for payload in encoded[:10]:  # limit the output
         txt, how = _decode_payload(payload)
         decoded.append({
             "payload_chars": len(payload),
@@ -215,13 +215,13 @@ def scan_text(text: str, *, tick_threshold: int = 5,
 
 def scan_source(data: bytes, name: str, *, tick_threshold: int = 5,
                 concat_threshold: int = 3) -> dict:
-    """Pindai satu file (byte) -> hasil per-file. Fail-closed."""
+    """Scan one file (bytes) -> per-file result. Fail-closed."""
     meta: "dict[str, Any]" = {"file": name}
     if b"\x00" in data[:4096]:
         meta["findings"] = [{
             "check": "file-binary", "severity": "high", "count": 1,
-            "message": "File mengandung NUL byte — bukan teks PowerShell "
-                       "sah; tidak dihitung bersih (fail-closed).",
+            "message": "File contains NUL bytes — not valid PowerShell "
+                       "text; not counted as clean (fail-closed).",
         }]
         meta["decoded_commands"] = []
         return meta
@@ -236,17 +236,17 @@ def scan_source(data: bytes, name: str, *, tick_threshold: int = 5,
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="ps_obf_scan — pemindai penanda obfuscation PowerShell "
-                    "statis (read-only, tanpa eksekusi, nol jaringan).")
+        description="ps_obf_scan — static PowerShell obfuscation marker scanner "
+                    "(read-only, no execution, zero network).")
     src = ap.add_mutually_exclusive_group(required=True)
-    src.add_argument("--file", help="file skrip tunggal")
-    src.add_argument("--dir", help="direktori (rekursif .ps1/.psm1/.psd1)")
-    src.add_argument("--text", help="pindai string langsung")
+    src.add_argument("--file", help="a single script file")
+    src.add_argument("--dir", help="directory (recursive .ps1/.psm1/.psd1)")
+    src.add_argument("--text", help="scan a string directly")
     ap.add_argument("--tick-threshold", type=int, default=5)
     ap.add_argument("--concat-threshold", type=int, default=3)
     ap.add_argument("--fail-on", choices=["medium", "high"], default="high")
     ap.add_argument("--json", action="store_true")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     sources: "list[tuple[str, bytes]]" = []
@@ -255,20 +255,20 @@ def main(argv: "list[str] | None" = None) -> int:
     elif args.file:
         p = Path(args.file)
         if not p.is_file():
-            print(f"[ps-obf] file tidak ada: {p}", file=sys.stderr)
+            print(f"[ps-obf] file not found: {p}", file=sys.stderr)
             return 2
         sources.append((str(p), p.read_bytes()))
     else:
         d = Path(args.dir)
         if not d.is_dir():
-            print(f"[ps-obf] direktori tidak ada: {d}", file=sys.stderr)
+            print(f"[ps-obf] directory not found: {d}", file=sys.stderr)
             return 2
         for p in sorted(d.rglob("*")):
             if p.is_file() and p.suffix.lower() in SCRIPT_EXTS:
                 sources.append((str(p), p.read_bytes()))
 
     if not sources:
-        print("[ps-obf] tidak ada sumber yang bisa dipindai (fail-closed)",
+        print("[ps-obf] no scannable sources (fail-closed)",
               file=sys.stderr)
         return 2
 
@@ -286,8 +286,8 @@ def main(argv: "list[str] | None" = None) -> int:
         "results": results,
         "verdict": ("INDICATORS_FOUND" if all_findings
                     else "CLEAN_NO_OBFUSCATION_MARKERS"),
-        "note": "statis, tanpa eksekusi; temuan = LEAD triase (FP/FN "
-                "mungkin); pratinjau dekode DI-DEFANG (hxxp/[.]).",
+        "note": "static, no execution; findings = triage LEADs (FPs/FNs "
+                "possible); decode previews are DEFANGED (hxxp/[.]).",
     }
     text = json.dumps(out, indent=2, ensure_ascii=False)
     if args.out:
@@ -296,14 +296,14 @@ def main(argv: "list[str] | None" = None) -> int:
         print(text)
     else:
         print(f"verdict      : {out['verdict']} "
-              f"({out['files_scanned']} file, {out['findings_total']} temuan)")
+              f"({out['files_scanned']} files, {out['findings_total']} findings)")
         for r in results:
             for f in r["findings"]:
                 print(f"  [{f['severity']:6}] {r['file']} — "
                       f"{f['check']}: {f['message']}")
             for d in r["decoded_commands"]:
                 if d["decoded"]:
-                    print(f"  [dekode :{d['encoding']}] {d['decoded']!r}")
+                    print(f"  [decoded :{d['encoding']}] {d['decoded']!r}")
         print(f"note         : {out['note']}")
 
     return 1 if worst >= SEV_ORDER[args.fail_on] else 0

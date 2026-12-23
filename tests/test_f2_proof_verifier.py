@@ -32,27 +32,27 @@ def l3(**over):
 
 
 class ProofVerifierTest(unittest.TestCase):
-    def test_rv1_refleksi_sah_dengan_marker_terpantul(self):
+    def test_rv1_valid_reflection_with_reflected_marker(self):
         ok, reason = verify(l3())
         self.assertTrue(ok, reason)
 
-    def test_rv1_refleksi_tanpa_marker_ditolak(self):
+    def test_rv1_reflection_without_marker_rejected(self):
         # bukti ADA (response 200) tapi marker TIDAK terpantul = bukan bukti
         f = l3(response='HTTP/1.1 200 OK ... hasil pencarian kosong ...')
         ok, reason = verify(f)
         self.assertFalse(ok)
         self.assertIn("RV-1", reason)
 
-    def test_rv1_echo_identik_ditolak(self):
+    def test_rv1_identical_echo_rejected(self):
         f = l3(response="GET /cari?q=MARKER123abc HTTP/1.1")
         ok, reason = verify(f)
         self.assertFalse(ok)
         self.assertIn("RV-4", reason)
 
-    def test_rv2_versi_klaim_tanpa_versi_di_bukti_ditolak(self):
+    def test_rv2_claimed_version_absent_from_evidence_rejected(self):
         f = make_finding(
             tool="t", title="Server version disclosure: 3.2.1",
-            severity="info", description="Server header membocorkan versi 3.2.1.",
+            severity="info", description="Server header leaks version 3.2.1.",
             target_url="http://x", request="GET / HTTP/1.1",
             response="HTTP/1.1 200 OK Server: GenericServer",
             evidence_kind="request-response", confidence=0.9,
@@ -61,10 +61,10 @@ class ProofVerifierTest(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("RV-2", reason)
 
-    def test_rv2_versi_klaim_dengan_versi_di_bukti_lolos(self):
+    def test_rv2_claimed_version_present_in_evidence_passes(self):
         f = make_finding(
             tool="t", title="Server version disclosure: 3.2.1",
-            severity="info", description="Server header membocorkan versi 3.2.1.",
+            severity="info", description="Server header leaks version 3.2.1.",
             target_url="http://x", request="GET / HTTP/1.1",
             response="HTTP/1.1 200 OK Server: GenericServer/3.2.1",
             evidence_kind="request-response", confidence=0.9,
@@ -72,10 +72,10 @@ class ProofVerifierTest(unittest.TestCase):
         ok, reason = verify(f)
         self.assertTrue(ok, reason)
 
-    def test_rv3_secret_tanpa_format_kuat_ditolak(self):
+    def test_rv3_secret_without_strong_format_rejected(self):
         f = make_finding(
-            tool="t", title="Hardcoded secret ditemukan",
-            severity="high", description="Secret ter-hardcode di source.",
+            tool="t", title="Hardcoded secret found",
+            severity="high", description="Secret hardcoded in the source.",
             target_url="file:x.py#1", request=None, response="nilai ada di file",
             evidence_kind="file-manifest", confidence=0.9,
             status="confirmed", verdict=3,
@@ -84,10 +84,10 @@ class ProofVerifierTest(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("RV-3", reason)
 
-    def test_rv3_secret_dengan_format_kuat_lolos(self):
+    def test_rv3_secret_with_strong_format_passes(self):
         f = make_finding(
-            tool="t", title="Hardcoded secret ditemukan",
-            severity="high", description="Secret ter-hardcode di source.",
+            tool="t", title="Hardcoded secret found",
+            severity="high", description="Secret hardcoded in the source.",
             target_url="file:x.py#1", request=None,
             response='API_KEY = "' + _AK2 + '"',
             evidence_kind="file-manifest", confidence=0.9,
@@ -96,14 +96,14 @@ class ProofVerifierTest(unittest.TestCase):
         ok, reason = verify(f)
         self.assertTrue(ok, reason)
 
-    def test_l1_tidak_diperiksa(self):
+    def test_l1_not_checked(self):
         ok, reason = verify(make_finding(
             tool="t", title="lead", severity="low", description="d",
             evidence_kind="header", status="unconfirmed"))
         self.assertTrue(ok)
-        self.assertIn("tidak berlaku", reason)
+        self.assertIn("does not apply", reason)
 
-    def test_downgrade_menghasilkan_l1_sah(self):
+    def test_downgrade_yields_valid_l1(self):
         f = l3(response="hasil kosong")
         ok, reason = verify(f)
         self.assertFalse(ok)

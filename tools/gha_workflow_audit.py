@@ -1,54 +1,54 @@
-r"""[SAFETY: read-only] gha_workflow_audit — audit OFFLINE file workflow
-GitHub Actions (.github/workflows/*.yml|*.yaml) untuk vektor serangan
-supply chain CI/CD. TANPA jaringan.
+r"""[SAFETY: read-only] gha_workflow_audit — OFFLINE audit of GitHub Actions
+workflow files (.github/workflows/*.yml|*.yaml) for attack vectors in the
+CI/CD supply chain. NO network.
 
-BATASAN TERSADAR (dicatat juga di meta): ini BUKAN parser YAML penuh
-— pemeriksaan baris-basis bisa meleset pada konstruksi tidak lazim
-(flow style, anchor, alias). Semua verdict = LEAD utk diverifikasi
-manusia; baris yang tak terurai tidak pernah dianggap "bersih" —
-file yang tidak terbaca = exit 2.
+KNOWN LIMITATION (also recorded in meta): this is NOT a full YAML parser
+— line-based checks can miss unusual constructs
+(flow style, anchors, aliases). All verdicts = LEADs for human
+verification; unparsed lines are never treated as "clean" —
+unreadable files = exit 2.
 
-Input -> mekanisme -> output:
-  - Input : --dir .github/workflows (atau --file workflow tunggal).
-  - Mekanisme: baris-basis — deteksi `uses:`, blok `run:`, nilai
-            `permissions:`, dan trigger `pull_request_target`.
-  - Output: temuan {check, severity, file, line, detail} + stats.
+Input -> mechanism -> output:
+  - Input : --dir .github/workflows (or --file for a single workflow).
+  - Mechanism: line-based — detects `uses:`, `run:` blocks, `permissions:`
+            values, and the `pull_request_target` trigger.
+  - Output: findings {check, severity, file, line, detail} + stats.
 
-Cek:
-  unpinned-action    (medium) : uses: owner/repo@REF dengan REF bukan
+Checks:
+  unpinned-action    (medium) : uses: owner/repo@REF where REF is not a
                                 SHA 40-hex (tag = medium).
-  unpinned-action-branch (high): REF bentuk cabang (main/master/
-                                refs/heads) — bisa berubah tiap push.
-  script-injection   (high)   : blok run: memakai ${{ github.event.* }}
-                                atau github.head_ref (kontrol penyerang
-                                pada pull_request/push event).
+  unpinned-action-branch (high): REF is a branch (main/master/
+                                refs/heads) — can change on every push.
+  script-injection   (high)   : a run: block uses ${{ github.event.* }}
+                                or github.head_ref (attacker-controlled
+                                on pull_request/push events).
   permissions-write-all (high) : `permissions: write-all` — token CI
-                                dapat menulis repo penuh.
-  pr-target-trigger  (medium) : workflow memicu pull_request_target DAN
-                                punya run: — pola pwn-request; perlu
-                                verifikasi manual apakah checkout PR
-                                head dieksekusi.
-  pr-target-checkout-head (high): workflow pull_request_target yang
-                                men-checkout kode PR (ref/repository
-                                dari pull_request.head, head_ref, atau
-                                refs/pull/) — kode penyerang jalan dgn
+                                can write to the whole repo.
+  pr-target-trigger  (medium) : the workflow triggers on pull_request_target AND
+                                has run: — the pwn-request pattern; needs
+                                manual verification of whether the PR head
+                                checkout is executed.
+  pr-target-checkout-head (high): a pull_request_target workflow that
+                                checks out PR code (ref/repository
+                                from pull_request.head, head_ref, or
+                                refs/pull/) — attacker code runs with the
                                 token & secret repo target.
-  secret-in-run      (medium) : ${{ secrets.* }} diinterpolasi langsung
-                                ke shell (risiko bocor via echo/ps/
-                                error message); pola aman = mapping
-                                env:.
+  secret-in-run      (medium) : ${{ secrets.* }} interpolated directly
+                                into the shell (leak risk via echo/ps/
+                                error messages); the safe pattern = an env:
+                                mapping.
 
-Fail-closed: --dir/--file tidak ada, atau NOL file .yml/.yaml ditemukan
+Fail-closed: --dir/--file missing, or ZERO .yml/.yaml files found
 -> exit 2.
 
-Exit: 0 bersih; 1 ada temuan >= --fail-on (default medium); 2 error.
+Exit: 0 clean; 1 findings >= --fail-on (default medium); 2 error.
 
-GitHub Actions: --annotate mencetak workflow command (::error/::warning
-per temuan, tampil di tab PR "Files changed"); --summary FILE menulis
-tabel Markdown (mis. $GITHUB_STEP_SUMMARY). Dipakai oleh action.yml di
+GitHub Actions: --annotate prints workflow commands (::error/::warning
+per finding, shown in the PR "Files changed" tab); --summary FILE writes a
+Markdown table (e.g. $GITHUB_STEP_SUMMARY). Used by action.yml in the
 root repo.
 
-Pemakaian:
+Usage:
   python tools/gha_workflow_audit.py --dir .github/workflows
   python tools/gha_workflow_audit.py --file wf.yml --fail-on high
   python tools/gha_workflow_audit.py --dir .github/workflows --annotate
@@ -70,7 +70,7 @@ _PERM_RE = re.compile(r"^\s*permissions:\s*(\S.*)?$")
 _SHA_RE = re.compile(r"^[0-9a-f]{40}$", re.I)
 _INJECT_RE = re.compile(r"\$\{\{\s*github\.(event|head_ref)", re.I)
 _SECRET_RE = re.compile(r"\$\{\{\s*secrets\.", re.I)
-# ref:/repository: yang menunjuk ke kode PR (bukan base repo)
+# ref:/repository: pointing to PR code (not the base repo)
 _PR_HEAD_RE = re.compile(
     r"^\s*(?:-\s+)?(?:ref|repository):\s*.*("
     r"github\.event\.pull_request\.head\.|github\.head_ref|"
@@ -82,7 +82,7 @@ _LOCAL_ACT = (".", "docker://")
 
 def audit_workflow(text: str, rel: str) -> tuple[list[dict],
                                                  list[str]]:
-    """Satu file workflow -> (temuan, catatan batasan)."""
+    """One workflow file -> (findings, limitation notes)."""
     findings: list[dict] = []
     notes: list[str] = []
     lines = text.splitlines()
@@ -97,18 +97,18 @@ def audit_workflow(text: str, rel: str) -> tuple[list[dict],
     for idx, line in enumerate(lines, 1):
         stripped = line.strip()
 
-        # ---- blok run: | / > dan run: inline ----
+        # ---- run: | / > blocks and inline run: ----
         if in_run_block:
             indent = len(line) - len(line.lstrip())
             if not stripped:
                 continue
             if run_content_indent is None:
-                run_content_indent = indent  # YAML: baris konten pertama
+                run_content_indent = indent  # YAML: first content line
             if indent >= run_content_indent:
                 content = line
             else:
                 in_run_block = False
-                continue  # dedent = akhir blok; proses ulang normal
+                continue  # dedent = end of block; process normally again
             if _INJECT_RE.search(content):
                 findings.append({
                     "check": "script-injection", "severity": "high",
@@ -155,7 +155,7 @@ def audit_workflow(text: str, rel: str) -> tuple[list[dict],
                 })
             continue
 
-        # ---- checkout of PR code (dinilai di akhir, butuh trigger) ----
+        # ---- checkout of PR code (assessed at the end, needs the trigger) ----
         if _PR_HEAD_RE.match(line):
             head_lines.append(idx)
 
@@ -166,7 +166,7 @@ def audit_workflow(text: str, rel: str) -> tuple[list[dict],
             if ref.startswith("docker://"):
                 continue
             if ref.startswith(_LOCAL_ACT) and "@" not in ref:
-                continue  # action lokal repo
+                continue  # local repo action
             if "@" in ref:
                 _, ver = ref.rsplit("@", 1)
                 if not _SHA_RE.match(ver):
@@ -216,7 +216,7 @@ def audit_workflow(text: str, rel: str) -> tuple[list[dict],
 
 
 def _gh_escape(value: str, prop: bool = False) -> str:
-    """Escape untuk GitHub workflow command (data / properti)."""
+    """Escape for GitHub workflow commands (data / property)."""
     value = (value.replace("%", "%25").replace("\r", "%0D")
              .replace("\n", "%0A"))
     if prop:
@@ -225,7 +225,7 @@ def _gh_escape(value: str, prop: bool = False) -> str:
 
 
 def annotations(findings: list[dict]) -> list[str]:
-    """Temuan -> baris ::error/::warning (high = error, medium = warning)."""
+    """Findings -> ::error/::warning lines (high = error, medium = warning)."""
     out = []
     for f in findings:
         level = "error" if f["severity"] == "high" else "warning"
@@ -239,7 +239,7 @@ def annotations(findings: list[dict]) -> list[str]:
 
 
 def summary_markdown(findings: list[dict], scanned: int) -> str:
-    """Tabel Markdown utk $GITHUB_STEP_SUMMARY."""
+    """Markdown table for $GITHUB_STEP_SUMMARY."""
     lines = ["### secai workflow audit", "",
              f"{scanned} workflow file(s) scanned, "
              f"{len(findings)} finding(s). Every finding is a lead to "
@@ -275,25 +275,25 @@ def _iter_files(args: argparse.Namespace) -> list[Path]:
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Audit OFFLINE workflow GitHub Actions utk risiko "
-                    "supply chain CI/CD — nol jaringan, read-only")
-    ap.add_argument("--dir", help="direktori workflow "
-                                  "(mis. .github/workflows)")
-    ap.add_argument("--file", help="satu file workflow")
+        description="OFFLINE GitHub Actions workflow audit for CI/CD "
+                    "supply chain risks — zero network, read-only")
+    ap.add_argument("--dir", help="workflow directory "
+                                  "(e.g. .github/workflows)")
+    ap.add_argument("--file", help="a single workflow file")
     ap.add_argument("--fail-on", choices=["medium", "high"],
                     default="medium")
-    ap.add_argument("--out", help="tulis hasil JSON ke file ini")
+    ap.add_argument("--out", help="write the JSON result to this file")
     ap.add_argument("--annotate", action="store_true",
-                    help="cetak anotasi GitHub Actions (::error / "
-                         "::warning) alih-alih JSON di stdout")
-    ap.add_argument("--summary", help="tulis ringkasan Markdown ke file "
-                                      "ini (di-append), mis. "
+                    help="print GitHub Actions annotations (::error / "
+                         "::warning) instead of JSON on stdout")
+    ap.add_argument("--summary", help="write a Markdown summary to this "
+                                      "file (appended), e.g. "
                                       "$GITHUB_STEP_SUMMARY")
     args = ap.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="backslashreplace")
     if not args.dir and not args.file:
-        print("ERROR: wajib --dir atau --file", file=sys.stderr)
+        print("ERROR: --dir or --file is required", file=sys.stderr)
         return 2
 
     try:

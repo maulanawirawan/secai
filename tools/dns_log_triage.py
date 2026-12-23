@@ -1,43 +1,43 @@
-"""[SAFETY: read-only] dns_log_triage — triase OFFLINE log kueri DNS utk
-indikasi eksfiltrasi (DNS tunneling), DGA, dan penyalahgunaan TXT.
+"""[SAFETY: read-only] dns_log_triage — OFFLINE triage of DNS query logs for
+signs of exfiltration (DNS tunneling), DGA, and TXT abuse.
 
-Format input yang dikenali (deteksi otomatis per baris, ketat):
-  - Zeek dns.log   : file berawalan direktif '#' (#separator/#fields);
-                     butuh field ts, id.orig_h, query, qtype_name
+Recognised input formats (strict auto-detection per line):
+  - Zeek dns.log   : files starting with '#' directives (#separator/#fields);
+                     needs the ts, id.orig_h, query, qtype_name fields
   - BIND query log : 'DD-Mon-YYYY HH:MM:SS[.f] ... client IP#port:
-                     ... query: NAMA IN TYPE ...' (bulan diurai manual,
-                     bebas locale)
-  - sederhana      : 'IP query [QTYPE]' (token pertama WAJIB IP valid;
-                     mencegah token tanggal terbaca sbg sumber)
-Baris yang tak cocok format mana pun TIDAK dibuang: dihitung +
-disampel (unparsed_sample).
+                     ... query: NAME IN TYPE ...' (months parsed manually,
+                     locale-independent)
+  - simple         : 'IP query [QTYPE]' (the first token MUST be a valid IP;
+                     prevents date tokens from being read as the source)
+Lines that match no format are NOT dropped: they are counted +
+sampled (unparsed_sample).
 
-Mekanisme deteksi (semua lead berbasis bukti, ambang bisa diatur):
-  - tunnel-candidate : per (sumber, domain) >= --tunnel-queries kueri
-                       DAN panjang subdomain rata-rata >= --subdomain-
-                       len; estimasi byte terenkode (faktor base64 0.75)
-                       disertakan
-  - txt-abuse        : per sumber, jumlah kueri TXT >= --txt-min
-                       (>=1000 critical / >=500 high / lainnya medium)
-  - dga-candidate    : per sumber, >= --dga-unique domain kedua unik
-                       yang memicu aturan kelas karakter (len > --dga-len
-                       DAN rasio vokal < 0.2 ATAU rasio digit > 0.3)
-                       ATAU entropi Shannon >= 3.5 (label >= 8 char)
-  - beacon-candidate : per (sumber, domain) >= --beacon-min kueri
-                       berstempel waktu dengan interval antar-kueri
-                       relatif teratur (stdev <= 2s)
-  - null-queries     : qtype NULL/PRIVATE (hampir tidak pernah sah)
-  - tool-signature   : label zona alat tunneling publik (.dnscat.,
+Detection mechanisms (all evidence-based leads, configurable thresholds):
+  - tunnel-candidate : per (source, domain) >= --tunnel-queries queries
+                       AND an average subdomain length >= --subdomain-
+                       len; the estimated encoded bytes (base64 factor 0.75)
+                       are included
+  - txt-abuse        : per source, TXT query count >= --txt-min
+                       (>=1000 critical / >=500 high / otherwise medium)
+  - dga-candidate    : per source, >= --dga-unique unique second-level domains
+                       that trigger the character-class rule (len > --dga-len
+                       AND vowel ratio < 0.2 OR digit ratio > 0.3)
+                       OR Shannon entropy >= 3.5 (labels >= 8 chars)
+  - beacon-candidate : per (source, domain) >= --beacon-min timestamped
+                       queries with relatively regular inter-query
+                       intervals (stdev <= 2s)
+  - null-queries     : qtype NULL/PRIVATE (almost never legitimate)
+  - tool-signature   : zone labels of public tunneling tools (.dnscat.,
                        .dns2tcp., .iodine., .dnscapy.)
 
-Fail-closed: file kosong / nol baris ter-parse -> exit 2. Semua
-temuan = LEAD "teramati di log" untuk investigasi, bukan klaim
-kompromi terkonfirmasi.
+Fail-closed: empty file / zero parsed lines -> exit 2. All
+findings = LEADs "observed in the log" for investigation, not confirmed
+compromise claims.
 
-Pemakaian:
-  python tools/dns_log_triage.py --log dns.log --out triase.json
+Usage:
+  python tools/dns_log_triage.py --log dns.log --out triage.json
   python tools/dns_log_triage.py --log dns.log --txt-min 50
-Exit: 0 sukses (temuan tetap exit 0); 2 input error.
+Exit: 0 success (findings still exit 0); 2 input error.
 """
 from __future__ import annotations
 
@@ -53,7 +53,7 @@ from pathlib import Path
 
 SCHEMA = "secai.dns-log-triage/1"
 
-# Akhiran publik dua-tingkat umum (subset deterministik, bukan PSL penuh)
+# Common two-level public suffixes (a deterministic subset, not the full PSL)
 _MULTI_SUFFIX = {
     "co.uk", "org.uk", "ac.uk", "gov.uk", "co.id", "or.id", "web.id",
     "ac.id", "com.au", "net.au", "org.au", "co.nz", "co.jp", "ne.jp",
@@ -81,7 +81,7 @@ _UNPARSED_SAMPLE_MAX = 20
 
 
 def _entropy(text: str) -> float:
-    """Entropi Shannon karakter (bit/char), 0 utk string kosong."""
+    """Shannon character entropy (bits/char), 0 for an empty string."""
     if not text:
         return 0.0
     counts = Counter(text.lower())
@@ -90,10 +90,10 @@ def _entropy(text: str) -> float:
 
 
 def _split_query(query: str) -> tuple[str, str, str]:
-    """Kembalikan (registrable, subdomain, sld) dari nama kueri.
+    """Return (registrable, subdomain, sld) from a query name.
 
-    subdomain = gabungan label di depan registrable (bisa kosong).
-    sld = label kedua-terakhir (label pertama registrable).
+    subdomain = the labels before the registrable part joined (may be empty).
+    sld = the second-to-last label (the first label of the registrable part).
     """
     labels = query.rstrip(".").split(".")
     if len(labels) < 2 or not all(labels):
@@ -123,7 +123,7 @@ def _parse_bind_ts(date_s: str, time_s: str, frac: str | None) -> float | None:
 
 
 def _parse_line(line: str) -> tuple[str, str, str, float | None, str] | None:
-    """Satu baris -> (src, query, qtype, ts_epoch|None, format)."""
+    """One line -> (src, query, qtype, ts_epoch|None, format)."""
     m = _RE_BIND.match(line)
     if m:
         src = m.group("src")
@@ -150,7 +150,7 @@ def _parse_line(line: str) -> tuple[str, str, str, float | None, str] | None:
 
 
 def _parse_zeek(text: str) -> tuple[list[tuple], list[str]]:
-    """Parse file Zeek dns.log (direktif '#' + TSV)."""
+    """Parse a Zeek dns.log file ('#' directives + TSV)."""
     fields: list[str] | None = None
     rows: list[tuple] = []
     unparsed: list[str] = []
@@ -172,7 +172,7 @@ def _parse_zeek(text: str) -> tuple[list[tuple], list[str]]:
             ipaddress.ip_address(src)
             query = row["query"].rstrip(".").lower()
             if not query:
-                raise KeyError("query kosong")
+                raise KeyError("empty query")
         except (KeyError, ValueError):
             unparsed.append(line)
             continue
@@ -180,13 +180,13 @@ def _parse_zeek(text: str) -> tuple[list[tuple], list[str]]:
         rows.append((src, query, qtype, ts, "zeek"))
     if fields is None or not any(
             f in (fields or []) for f in ("ts", "id.orig_h", "query")):
-        raise ValueError("direktif #fields Zeek tidak memuat field "
+        raise ValueError("the Zeek #fields directive does not contain the "
                          "ts/id.orig_h/query")
     return rows, unparsed
 
 
 def parse_log(text: str) -> tuple[list[tuple], list[str]]:
-    """Deteksi format & urai seluruh file."""
+    """Detect the format & parse the whole file."""
     if "#separator" in text or "#fields" in text:
         return _parse_zeek(text)
     rows: list[tuple] = []
@@ -205,7 +205,7 @@ def parse_log(text: str) -> tuple[list[tuple], list[str]]:
 def analyze(rows: list[tuple], subdomain_len: int, tunnel_queries: int,
             txt_min: int, dga_unique: int, dga_len: int,
             beacon_min: int) -> list[dict]:
-    """Heuristik eksfiltrasi DNS — setiap temuan disertai bukti."""
+    """DNS exfiltration heuristics — every finding comes with evidence."""
     findings: list[dict] = []
 
     per_dom: dict[tuple[str, str], list[tuple]] = {}
@@ -226,21 +226,21 @@ def analyze(rows: list[tuple], subdomain_len: int, tunnel_queries: int,
         low = query.lower()
         if _TOOL_SIGNS.search(low):
             sig_hits.setdefault(src, []).append(query)
-        # DGA pada label kedua-terakhir domain (SLD)
+        # DGA on the second-to-last domain label (SLD)
         reason = ""
         if len(sld) > dga_len and sld.isascii() and sld.isalnum():
             vowels = sum(1 for c in sld.lower() if c in "aeiou")
             digits = sum(1 for c in sld if c.isdigit())
             vr, dr = vowels / len(sld), digits / len(sld)
             if vr < 0.2 or dr > 0.3:
-                reason = (f"kelas-karakter (vokal {vr:.2f}, "
-                          f"digit {dr:.2f})")
+                reason = (f"character-class (vowels {vr:.2f}, "
+                          f"digits {dr:.2f})")
         if not reason and len(sld) >= 8 and _entropy(sld) >= 3.5:
-            reason = f"entropi {_entropy(sld):.2f} >= 3.5"
+            reason = f"entropy {_entropy(sld):.2f} >= 3.5"
         if reason:
             dga_hits.setdefault(src, {})[registrable] = reason
 
-    # 1. tunnel-candidate per (sumber, domain)
+    # 1. tunnel-candidate per (source, domain)
     for (src, dom), items in sorted(per_dom.items()):
         subs = [s for _q, s in items if s]
         if len(items) < tunnel_queries or not subs:
@@ -254,8 +254,8 @@ def analyze(rows: list[tuple], subdomain_len: int, tunnel_queries: int,
         findings.append({
             "type": "tunnel-candidate", "severity": "high",
             "src": src, "domain": dom,
-            "detail": f"{len(items)} kueri ke {dom} dengan subdomain "
-                      f"rata-rata {avg_len:.0f} char (>= {subdomain_len})",
+            "detail": f"{len(items)} queries to {dom} with an average subdomain "
+                      f"of {avg_len:.0f} chars (>= {subdomain_len})",
             "evidence": {
                 "queries": len(items),
                 "unique_subdomains": len(set(subs)),
@@ -266,7 +266,7 @@ def analyze(rows: list[tuple], subdomain_len: int, tunnel_queries: int,
             },
         })
 
-    # 2. txt-abuse per sumber
+    # 2. txt-abuse per source
     for src, n in per_src_txt.most_common():
         if n < txt_min:
             continue
@@ -274,8 +274,8 @@ def analyze(rows: list[tuple], subdomain_len: int, tunnel_queries: int,
                                             else "medium")
         findings.append({
             "type": "txt-abuse", "severity": sev, "src": src,
-            "detail": f"{n} kueri TXT dari {src} "
-                      f"(>= ambang {txt_min})",
+            "detail": f"{n} TXT queries from {src} "
+                      f"(>= threshold {txt_min})",
             "evidence": {
                 "txt_queries": n,
                 "unique_txt_domains": len(txt_domains.get(src, ())),
@@ -284,14 +284,14 @@ def analyze(rows: list[tuple], subdomain_len: int, tunnel_queries: int,
             },
         })
 
-    # 3. dga-candidate per sumber
+    # 3. dga-candidate per source
     for src, doms in sorted(dga_hits.items()):
         if len(doms) < dga_unique:
             continue
         sample = sorted(doms)[:5]
         findings.append({
             "type": "dga-candidate", "severity": "high", "src": src,
-            "detail": f"{len(doms)} domain unik men-trigger aturan DGA "
+            "detail": f"{len(doms)} unique domains trigger the DGA rule "
                       f"(>= {dga_unique})",
             "evidence": {
                 "unique_domains": len(doms),
@@ -299,26 +299,26 @@ def analyze(rows: list[tuple], subdomain_len: int, tunnel_queries: int,
             },
         })
 
-    # 4. null-queries per sumber
+    # 4. null-queries per source
     for src, n in per_src_null.most_common():
         findings.append({
             "type": "null-queries", "severity": "medium", "src": src,
-            "detail": f"{n} kueri qtype NULL/PRIVATE dari {src}",
+            "detail": f"{n} NULL/PRIVATE qtype queries from {src}",
             "evidence": {"null_queries": n},
         })
 
-    # 5. tool-signature per sumber
+    # 5. tool-signature per source
     for src, queries in sorted(sig_hits.items()):
         findings.append({
             "type": "tool-signature", "severity": "high", "src": src,
-            "detail": "kueri memuat label zona alat tunneling publik",
+            "detail": "queries contain zone labels of public tunneling tools",
             "evidence": {
                 "queries": len(queries),
                 "sample": sorted(set(queries))[:5],
             },
         })
 
-    # 6. beacon-candidate: butuh stempel waktu
+    # 6. beacon-candidate: needs timestamps
     timed: dict[tuple[str, str], list[float]] = {}
     for src, query, _q, ts, _fmt in rows:
         if ts is None:
@@ -341,8 +341,8 @@ def analyze(rows: list[tuple], subdomain_len: int, tunnel_queries: int,
         findings.append({
             "type": "beacon-candidate", "severity": "medium",
             "src": src, "domain": dom,
-            "detail": f"{len(tss)} kueri berkala ke {dom} "
-                      f"(interval rata-rata {mean:.1f}s, "
+            "detail": f"{len(tss)} periodic queries to {dom} "
+                      f"(mean interval {mean:.1f}s, "
                       f"stdev {std:.2f}s <= 2s)",
             "evidence": {
                 "queries": len(tss),
@@ -360,10 +360,10 @@ def triage_file(path: Path, subdomain_len: int = 50,
                 beacon_min: int = 5) -> dict:
     text = path.read_text(encoding="utf-8", errors="replace")
     if not text.strip():
-        raise ValueError("file kosong")
+        raise ValueError("empty file")
     rows, unparsed = parse_log(text)
     if not rows:
-        raise ValueError("tidak ada baris log DNS yang ter-parse")
+        raise ValueError("no DNS log lines parsed")
 
     by_format = Counter(r[4] for r in rows)
     qtype_hist = Counter(r[2] for r in rows)
@@ -393,8 +393,8 @@ def triage_file(path: Path, subdomain_len: int = 50,
             "dga_len": dga_len,
             "beacon_min": beacon_min,
         },
-        "note": "semua temuan = LEAD teramati di log, bukan klaim "
-                "kompromi terkonfirmasi",
+        "note": "all findings = LEADs observed in the log, not confirmed "
+                "compromise claims",
         "read_only": True,
     }
     return out
@@ -402,33 +402,33 @@ def triage_file(path: Path, subdomain_len: int = 50,
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Triase log kueri DNS utk tunneling/DGA/TXT-abuse "
-                    "(read-only, NOL jaringan)")
+        description="DNS query log triage for tunneling/DGA/TXT abuse "
+                    "(read-only, ZERO network)")
     ap.add_argument("--log", required=True,
-                    help="file log kueri DNS (Zeek dns.log / BIND "
+                    help="DNS query log file (Zeek dns.log / BIND "
                          "query log / 'IP query [QTYPE]')")
     ap.add_argument("--subdomain-len", type=int, default=50,
-                    help="ambang panjang subdomain rata-rata (default 50)")
+                    help="average subdomain length threshold (default 50)")
     ap.add_argument("--tunnel-queries", type=int, default=20,
-                    help="minimum kueri per domain utk tunnel "
+                    help="minimum queries per domain for tunnel "
                          "(default 20)")
     ap.add_argument("--txt-min", type=int, default=100,
-                    help="ambang jumlah kueri TXT per sumber (default 100)")
+                    help="TXT query count threshold per source (default 100)")
     ap.add_argument("--dga-unique", type=int, default=10,
-                    help="minimum domain unik pemicu DGA per sumber "
+                    help="minimum unique DGA-triggering domains per source "
                          "(default 10)")
     ap.add_argument("--dga-len", type=int, default=12,
-                    help="panjang minimum SLD utk aturan kelas-karakter "
+                    help="minimum SLD length for the character-class rule "
                          "(default 12)")
     ap.add_argument("--beacon-min", type=int, default=5,
-                    help="minimum kueri berstempel waktu utk beacon "
+                    help="minimum timestamped queries for beacon "
                          "(default 5)")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     path = Path(args.log)
     if not path.is_file():
-        print(f"ERROR: file tidak ada: {path}", file=sys.stderr)
+        print(f"ERROR: file not found: {path}", file=sys.stderr)
         return 2
     try:
         result = triage_file(path, args.subdomain_len,

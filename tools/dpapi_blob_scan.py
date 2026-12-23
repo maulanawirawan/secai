@@ -1,21 +1,21 @@
-"""[SAFETY: read-only] dpapi_blob_scan — inventarisasi blob DPAPI di
-file/direktori untuk triase DFIR Windows (CWE-922/insiden credential
-access), nol jaringan, TANPA dekripsi.
+"""[SAFETY: read-only] dpapi_blob_scan — inventory of DPAPI blobs in
+files/directories for Windows DFIR triage (CWE-922/credential access
+incidents), zero network, WITHOUT decryption.
 
-Struktur blob (MS-DPAPI, public):
+Blob structure (MS-DPAPI, public):
   dwVersion u32 (=1) | guidProvider 16B (df9d8cd0-1501-11d1-8c7a-
   00c04fc297eb) | dwMasterKeyVersion u32 | guidMasterKey 16B |
   dwFlags u32 | szDescription (u32 len + UTF-16LE) | algCrypt u32 |
   algCryptLen u32 | dwSaltLen u32 + salt | dwStrongKeyLen u32 (+data) |
-  dwOpaqueLen u32 + opaque (payload terenkripsi)
-Lead yang dilaporkan (dari data, tanpa spekulasi):
-  - algoritma lemah (RC4/DES/3DES-112) -> weak-alg
-  - flag CRYPTPROTECT_LOCAL_MACHINE -> konteks mesin (bisa dipakai
-    account lain di mesin yang sama -> perlu masuk inventaris)
-  - flag CRYPTPROTECT_NO_RECOVERY -> tanpa jalur recovery
-Fail-closed: path tidak ada -> exit 2; blob terpotong -> dihitung
-"malformed", tidak crash; tanpa blob -> ringkasan kosong jujur.
-Exit: 0 hasil (+ JSON bila --out); 2 input invalid.
+  dwOpaqueLen u32 + opaque (encrypted payload)
+Leads reported (from the data, without speculation):
+  - weak algorithms (RC4/DES/3DES-112) -> weak-alg
+  - CRYPTPROTECT_LOCAL_MACHINE flag -> machine context (usable by
+    other accounts on the same machine -> should go into the inventory)
+  - CRYPTPROTECT_NO_RECOVERY flag -> no recovery path
+Fail-closed: missing path -> exit 2; truncated blobs -> counted as
+"malformed", no crash; no blobs -> an honest empty summary.
+Exit: 0 result (+ JSON with --out); 2 invalid input.
 """
 from __future__ import annotations
 
@@ -43,7 +43,7 @@ FLAG_NAMES: dict[int, str] = {
 
 
 def guid_str(raw: bytes) -> str:
-    """Format 16-byte Windows GUID (3 field pertama little-endian)."""
+    """Format a 16-byte Windows GUID (first 3 fields little-endian)."""
     d1 = struct.unpack("<I", raw[0:4])[0]
     d2 = struct.unpack("<H", raw[4:6])[0]
     d3 = struct.unpack("<H", raw[6:8])[0]
@@ -51,10 +51,10 @@ def guid_str(raw: bytes) -> str:
 
 
 def parse_blob(buf: bytes, off: int) -> "dict | None":
-    """Parse satu blob DPAPI di offset. None bila struktur tidak sah.
+    """Parse one DPAPI blob at an offset. None when the structure is invalid.
 
-    Melempar tidak apa pun — malformed -> dict dengan flag malformed
-    (fail-open terkendali utk triase, TANPA mengarang field).
+    Raises nothing — malformed -> a dict with a malformed flag
+    (controlled fail-open for triage, WITHOUT inventing fields).
     """
     if off + 20 > len(buf) or buf[off:off + 20] != MAGIC:
         return None
@@ -62,7 +62,7 @@ def parse_blob(buf: bytes, off: int) -> "dict | None":
     p = off + 20
     need = lambda n: p + n <= len(buf)  # noqa: E731
     if not need(4 + 16 + 4):
-        blob["malformed"] = "truncated-setelah-provider"
+        blob["malformed"] = "truncated-after-provider"
         return blob
     mkver, = struct.unpack_from("<I", buf, p); p += 4
     mk_guid = guid_str(buf[p:p + 16]); p += 16
@@ -73,39 +73,39 @@ def parse_blob(buf: bytes, off: int) -> "dict | None":
     blob["flag_names"] = [n for bit, n in sorted(FLAG_NAMES.items())
                           if flags & bit]
     if not need(4):
-        blob["malformed"] = "truncated-sebelum-description"
+        blob["malformed"] = "truncated-before-description"
         return blob
     dlen, = struct.unpack_from("<I", buf, p); p += 4
     if dlen > 512 or not need(dlen):
-        blob["malformed"] = "description-tak-wajar"
+        blob["malformed"] = "unreasonable-description"
         return blob
     blob["description"] = buf[p:p + dlen].decode("utf-16-le",
                                                  errors="replace")
     p += dlen
     if not need(8):
-        blob["malformed"] = "truncated-sebelum-alg"
+        blob["malformed"] = "truncated-before-alg"
         return blob
     alg, alglen = struct.unpack_from("<II", buf, p); p += 8
     blob["alg_crypt"] = f"0x{alg:04x}"
     blob["alg_name"] = ALG_NAMES.get(alg, "UNKNOWN")
     blob["alg_len_bits"] = alglen
     if not need(4):
-        blob["malformed"] = "truncated-sebelum-salt"
+        blob["malformed"] = "truncated-before-salt"
         return blob
     slen, = struct.unpack_from("<I", buf, p); p += 4
     if slen > 256 or not need(slen + 4):
-        blob["malformed"] = "salt-tak-wajar"
+        blob["malformed"] = "unreasonable-salt"
         return blob
     blob["salt_len"] = slen
     p += slen
     stronglen, = struct.unpack_from("<I", buf, p); p += 4
     if stronglen > 4096 or not need(stronglen + 4):
-        blob["malformed"] = "strongkey-tak-wajar"
+        blob["malformed"] = "unreasonable-strongkey"
         return blob
     p += stronglen
     oplen, = struct.unpack_from("<I", buf, p); p += 4
     if oplen > len(buf) or not need(oplen):
-        blob["malformed"] = "opaque-tak-wajar"
+        blob["malformed"] = "unreasonable-opaque"
         return blob
     blob["opaque_len"] = oplen
     blob["lead"] = _leads(blob)
@@ -113,7 +113,7 @@ def parse_blob(buf: bytes, off: int) -> "dict | None":
 
 
 def _leads(blob: dict) -> "list[str]":
-    """Lead defensif murni dari field yang terbaca."""
+    """Purely defensive leads from the fields that were read."""
     leads: "list[str]" = []
     if blob.get("alg_name") in ("CALG_RC4", "CALG_DES", "CALG_3DES_112"):
         leads.append("weak-alg")
@@ -125,15 +125,15 @@ def _leads(blob: dict) -> "list[str]":
 
 
 def scan_buffer(buf: bytes, limit: int = MAX_BLOBS) -> "list[dict]":
-    """Cari semua magic blob di buffer, parse masing-masing."""
+    """Find every blob magic in the buffer, parse each one."""
     out: "list[dict]" = []
     start = 0
     while len(out) < limit:
         idx = buf.find(MAGIC, start)
         if idx < 0:
             break
-        # hindari blob tumpang tindih (magic di dalam opaque) — maju
-        # melewati blob yang berhasil diparse
+        # avoid overlapping blobs (magic inside opaque) — advance
+        # past blobs that parsed successfully
         blob = parse_blob(buf, idx)
         if blob is None:
             start = idx + 1
@@ -145,14 +145,14 @@ def scan_buffer(buf: bytes, limit: int = MAX_BLOBS) -> "list[dict]":
 
 def scan_path(path: Path, max_files: int = 2000,
               max_file_mb: int = 64) -> dict:
-    """Scan file atau direktori (bounded). Tanpa jaringan, read-only."""
+    """Scan a file or directory (bounded). No network, read-only."""
     if path.is_file():
         files = [path]
     elif path.is_dir():
         files = sorted(f for f in path.rglob("*")
                        if f.is_file() and not f.is_symlink())[:max_files]
     else:
-        raise ValueError(f"path tidak ada: {path}")
+        raise ValueError(f"path not found: {path}")
     scanned = skipped = 0
     blobs: "list[dict]" = []
     for f in files:
@@ -179,31 +179,31 @@ def scan_path(path: Path, max_files: int = 2000,
                                    if "masterkey_guid" in b}),
         "leads": leads,
         "blobs": blobs[:200],
-        "note": "read-only inventaris DFIR; TIDAK mendekripsi — dekripsi "
-                "butuh masterkey (akses kredensial) dan di luar kontrak.",
+        "note": "read-only DFIR inventory; does NOT decrypt — decryption "
+                "needs the masterkey (credential access) and is out of contract.",
     }
 
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="dpapi_blob_scan — inventarisasi blob DPAPI untuk "
-                    "triase DFIR (read-only, tanpa dekripsi, nol jaringan).")
-    ap.add_argument("--path", required=True, help="file atau direktori")
+        description="dpapi_blob_scan — DPAPI blob inventory for "
+                    "DFIR triage (read-only, no decryption, zero network).")
+    ap.add_argument("--path", required=True, help="file or directory")
     ap.add_argument("--max-files", type=int, default=2000,
-                    help="batas file utk scan direktori (default 2000)")
+                    help="file limit for directory scans (default 2000)")
     ap.add_argument("--max-file-mb", type=int, default=64,
-                    help="lewati file lebih besar dari ini MB (default 64)")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="skip files larger than this many MB (default 64)")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     path = Path(args.path)
     if not path.exists():
-        print(f"[dpapi] path tidak ada: {path}", file=sys.stderr)
+        print(f"[dpapi] path not found: {path}", file=sys.stderr)
         return 2
     try:
         result = scan_path(path, args.max_files, args.max_file_mb)
     except OSError as exc:
-        print(f"[dpapi] gagal membaca (fail-closed): {exc}", file=sys.stderr)
+        print(f"[dpapi] failed to read (fail-closed): {exc}", file=sys.stderr)
         return 2
 
     if args.out:

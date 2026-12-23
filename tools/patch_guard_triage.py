@@ -1,42 +1,42 @@
-r"""[SAFETY: read-only] patch_guard_triage — wave-10 triase OFFLINE diff
-patch vendor (unified diff `diff -u`/git) untuk memulihkan KELAS BUG
-N-day dari perubahan perbaikan: guard yang ditambahkan di versi patched
-mengungkap kelas bug di versi lama (bounds check = OOB, lock = race,
-zeroing = info leak, access check = missing authz, dst — tabel
-guard->kelas standar patch-diffing). Parser dari nol, stdlib murni,
-tanpa jaringan. Beda ranah dari diff_risk_scan (audit risiko diff repo
-sendiri) — ini arah N-day: patch vendor -> infer versi rentan.
+r"""[SAFETY: read-only] patch_guard_triage — wave-10 OFFLINE triage of vendor
+patch diffs (unified diff `diff -u`/git) to recover N-day BUG CLASSES
+from fix changes: guards added in the patched version
+reveal the bug class in the old version (bounds check = OOB, lock = race,
+zeroing = info leak, access check = missing authz, etc. — the standard
+patch-diffing guard->class table). Parser from scratch, pure stdlib,
+no network. A different scope from diff_risk_scan (risk audit of your own
+repo diffs) — this is the N-day direction: vendor patch -> infer the vulnerable version.
 
-Sinyal per artefak (semua deterministik dari baris ADDED '+'):
-  - pg-guard-bounds   : pengecekan batas baru (idx >= MAX, len > buf,
+Signals per artefact (all deterministic from ADDED '+' lines):
+  - pg-guard-bounds   : new bounds checks (idx >= MAX, len > buf,
                         MIN/clamp/arraybounds) -> OOB.
-  - pg-guard-overflow : aritmetika ter-check (__builtin_*_overflow,
+  - pg-guard-overflow : checked arithmetic (__builtin_*_overflow,
                         checked/saturating add, a + b < a) -> int
                         overflow.
-  - pg-guard-lock     : mutex/spinlock/lock_guard baru -> race/TOCTOU/
+  - pg-guard-lock     : new mutex/spinlock/lock_guard -> race/TOCTOU/
                         double-free.
-  - pg-guard-zeroing  : memset-0/zeroize/SecureZeroMemory baru ->
+  - pg-guard-zeroing  : new memset-0/zeroize/SecureZeroMemory ->
                         uninitialized info leak.
   - pg-guard-refcount : refcount dec + check (kref/InterlockedDecrement)
                         -> UAF.
-  - pg-guard-authz    : access/permission/capability check baru ->
+  - pg-guard-authz    : new access/permission/capability checks ->
                         missing authorization.
-  - pg-dangerous-removed : pemanggilan berbahaya DIHAPUS (strcpy/
-                        sprintf/gets/system/eval) -> kelas
-                        overflow/injection di versi lama.
-  - pg-cve-ref        : pesan commit/header diff menyebut CVE-/GHSA —
-                        fakta identitas patch.
-Skor = jumlah sinyal kelas; >= 3 high, == 2 medium, == 1 low, 0 info
-(diff tanpa guard keamanan — refactor biasa -> clean, zero-FP).
+  - pg-dangerous-removed : dangerous calls REMOVED (strcpy/
+                        sprintf/gets/system/eval) -> overflow/injection
+                        class in the old version.
+  - pg-cve-ref        : commit message/diff header mentions CVE-/GHSA —
+                        patch identity fact.
+Score = number of class signals; >= 3 high, == 2 medium, == 1 low, 0 info
+(diff without security guards — an ordinary refactor -> clean, zero-FP).
 
-Fail-closed: teks bukan unified diff (tanpa marker ---/+++ /@@ /diff
---git) -> exit 2; file tidak ada -> exit 2. Temuan = LEAD — kelas bug
-di-infer dari guard, bukan dibuktikan; konfirmasi PoC di versi lama
-berizin sebelum klaim.
+Fail-closed: text is not a unified diff (no ---/+++ /@@ /diff
+--git markers) -> exit 2; missing file -> exit 2. Findings = LEAD — the bug class
+is inferred from guards, not proven; confirm with a PoC on the old version
+(authorised) before claiming.
 
-Pemakaian:
+Usage:
   python tools/patch_guard_triage.py --file fix.patch --out o.json
-Exit: 0 sukses; 2 input error.
+Exit: 0 success; 2 input error.
 """
 from __future__ import annotations
 
@@ -85,10 +85,10 @@ _RE_CVE = re.compile(r"CVE-\d{4}-\d{4,7}|GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4
 
 
 def triage_text(text: str) -> dict:
-    """Triase diff patch -> dict hasil. Raise ValueError bila bukan
+    """Triage a patch diff -> result dict. Raises ValueError when it is not
     unified diff."""
     if not _RE_CTX.search(text):
-        raise ValueError("teks bukan unified diff (tidak ada marker "
+        raise ValueError("text is not a unified diff (no "
                          "diff --git / --- a/ / @@)")
 
     added = "\n".join(_RE_ADDED.findall(text))
@@ -138,10 +138,10 @@ def triage_text(text: str) -> dict:
                        "signals": signals,
                        "evidence": evidence}] if score > 0 else []),
         "clean_count": 0 if score > 0 else 1,
-        "note": "kelas bug DI-INFER dari guard patched (tabel "
-                "guard->kelas standar patch-diffing) — bukan bukti; "
-                "PoC di versi lama berizin wajib sebelum klaim; diff "
-                "tanpa guard keamanan = refactor biasa",
+        "note": "bug class INFERRED from patched guards (the standard "
+                "patch-diffing guard->class table) — not proof; "
+                "a PoC on the authorised old version is required before claiming; a diff "
+                "without security guards = ordinary refactor",
         "read_only": True,
     }
 
@@ -150,12 +150,12 @@ def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--file", required=True,
                     help="unified diff patch vendor (git/diff -u)")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     path = Path(args.file)
     if not path.is_file():
-        print(f"ERROR: file tidak ada: {path}", file=sys.stderr)
+        print(f"ERROR: file not found: {path}", file=sys.stderr)
         return 2
     text = path.read_text(encoding="utf-8", errors="replace")
     try:

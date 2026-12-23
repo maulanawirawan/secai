@@ -1,4 +1,4 @@
-"""Test ntlm_exposure_check — NOL jaringan, probe di-mock.
+"""Test ntlm_exposure_check — ZERO network, probe mocked.
 
 Kontrak: WWW-Authenticate NTLM pada http:// -> high lead; NTLM pada
 https -> inventori verdict 0; Negotiate saja -> postur baik; tanpa
@@ -68,7 +68,7 @@ class NtlmExposureCheckTest(unittest.TestCase):
             res("/rpc", None, {}, error="Err"),
             res("/autodiscover/autodiscover.xml", None, {}, error="Err"),
         ])
-        self.assertTrue(any("tanpa klaim AMAN" in r["title"] for r in rows))
+        self.assertTrue(any("no CLEAR claim" in r["title"] for r in rows))
 
 
 if __name__ == "__main__":

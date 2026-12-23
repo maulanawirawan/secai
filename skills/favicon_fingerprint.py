@@ -1,14 +1,14 @@
-"""[SAFETY: 1-request] favicon-fingerprint — fingerprint favicon
-(inventaris postur / padanan favicon_hash legacy, digabung jalur
-tech-fingerprint): SATU GET /favicon.ico, hash MurmurHash3 x86_32 atas
-body base64 (konvensi kompatibel layanan favicon-hash eksternal —
-operator bisa mencari hash itu manual di layanan pilihan).
-Implementasi hash = clean-room stdlib murni (algoritma publik RFC/
-reference MurmurHash3 — TANPA dependensi; vektor uji terverifikasi).
-Verdict: L1 inventaris faktual (hash + ukuran + content-type) — bukan
-klaim kerentanan; 404/kosong = AMAN; gagal jaringan = unconfirmed.
-Tabel fingerprint default TIDAK disertakan (tidak ada data primer —
-tanpa fabrikasi data).
+"""[SAFETY: 1-request] favicon-fingerprint: favicon fingerprint
+(posture inventory / equivalent of the legacy favicon_hash, merged with the
+tech-fingerprint path): ONE GET /favicon.ico, MurmurHash3 x86_32 hash of the
+base64 body (the convention used by external favicon-hash services, so the
+operator can look the hash up manually in a service of their choice).
+The hash is a clean-room pure-stdlib implementation (public RFC/reference
+MurmurHash3 algorithm, NO dependencies; test vectors verified).
+Verdict: L1 factual inventory (hash + size + content-type), not a
+vulnerability claim; 404/empty = CLEAR; network failure = unconfirmed.
+No default fingerprint table is shipped (there is no primary data, and we
+do not fabricate data).
 """
 from __future__ import annotations
 
@@ -29,8 +29,8 @@ UA = user_agent()
 
 
 def mmh3_x86_32(data: bytes, seed: int = 0) -> int:
-    """MurmurHash3 x86_32 (algoritma publik, clean-room stdlib).
-    Return signed 32-bit (konvensi mmh3.hash)."""
+    """MurmurHash3 x86_32 (public algorithm, clean-room stdlib).
+    Returns signed 32-bit (the mmh3.hash convention)."""
     c1, c2 = 0xCC9E2D51, 0x1B873593
 
     def rotl(x: int, r: int) -> int:
@@ -68,13 +68,13 @@ def mmh3_x86_32(data: bytes, seed: int = 0) -> int:
         h ^= k
     h ^= len(data)
     h = fmix(h)
-    # konversi ke signed 32-bit (konvensi mmh3.hash)
+    # convert to signed 32-bit (the mmh3.hash convention)
     return ctypes.c_int32(h).value
 
 
 def favicon_hash(body: bytes) -> int:
-    """Hash atas body base64 (konvensi layanan favicon-hash eksternal:
-    mmh3 atas representasi utf-8 dari string base64)."""
+    """Hash of the base64 body (the external favicon-hash service convention:
+    mmh3 over the utf-8 representation of the base64 string)."""
     return mmh3_x86_32(base64.b64encode(body).decode("ascii")
                        .encode("utf-8"))
 
@@ -100,10 +100,10 @@ def audit(base_url: str, result: dict) -> tuple[list[dict], dict]:
     if result.get("error") or status is None:
         rows = [make_finding(
             tool="favicon-fingerprint",
-            title=f"Favicon fingerprint on {base_url} — gagal",
+            title=f"Favicon fingerprint on {base_url}: failed",
             severity="info",
-            description=(f"Fetch gagal ({result.get('error')}) — favicon "
-                         "tidak dinilai (tanpa klaim, fail-closed)."),
+            description=(f"Fetch failed ({result.get('error')}): favicon "
+                         "not assessed (no claim, fail-closed)."),
             target_url=base_url,
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="unconfirmed", verdict=1,
@@ -112,15 +112,15 @@ def audit(base_url: str, result: dict) -> tuple[list[dict], dict]:
     if status != 200 or not body:
         rows = [make_finding(
             tool="favicon-fingerprint",
-            title=f"Favicon fingerprint on {base_url}: tidak ada favicon",
+            title=f"Favicon fingerprint on {base_url}: no favicon",
             severity="info",
-            description="Tidak ada favicon.ico yang terhidang (status "
-                        f"{status}) — tidak ada yang bisa di-fingerprint "
-                        "(AMAN/inventaris).",
+            description="No favicon.ico is served (status "
+                        f"{status}): nothing to fingerprint "
+                        "(CLEAR/inventory).",
             target_url=base_url,
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN", "safety_class": "1-request",
+            extra={"category": "CLEAR", "safety_class": "1-request",
                    "status": status})]
         return rows, {"url": base_url, "hash": None}
     h = favicon_hash(body)
@@ -129,12 +129,12 @@ def audit(base_url: str, result: dict) -> tuple[list[dict], dict]:
         title=f"Favicon fingerprint on {base_url}: {h}",
         severity="info",
         description=f"Favicon ({len(body)} byte, "
-                    f"{result.get('content_type') or 'tanpa content-type'}) "
-                    f"hash = {h} (MurmurHash3 x86_32 atas body base64 — "
-                    "konvensi layanan favicon-hash eksternal). Inventaris "
-                    "faktual: hash identik lintas host = aplikasi/panel "
-                    "sama; cari hash manual di layanan pilihan untuk "
-                    "korelasi. BUKAN klaim kerentanan.",
+                    f"{result.get('content_type') or 'no content-type'}) "
+                    f"hash = {h} (MurmurHash3 x86_32 of the base64 body, the "
+                    "external favicon-hash service convention). Factual "
+                    "inventory: an identical hash across hosts = the same "
+                    "app/panel; look the hash up manually in a service of "
+                    "your choice to correlate. NOT a vulnerability claim.",
         target_url=base_url,
         response=f"len={len(body)} ct={result.get('content_type')}",
         evidence_kind="request-response", finding_class="posture",

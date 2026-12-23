@@ -1,16 +1,16 @@
-"""[F41] CVE-Matcher — pemetaan product/version -> CVE dari intel_sync.
+"""[F41] CVE-Matcher — product/version -> CVE mapping from intel_sync.
 
-Konsumen KEV (CISA) + KB operator + watchlist breaking-CVE [F61b] +
-indeks template nuclei; NOL request (read-only). Desain fail-closed:
-docs/CVE-MATCHER.md — KEV TIDAK membawa version-range, maka match KEV
-= SELALU lead L1 product-level "verifikasi manual paparan versi"; klaim
-terikat versi hanya dari KB operator (assets/intel/cve-kb.json, entri
-tanpa source_url ditolak). Watchlist (assets/intel/watchlist.json,
-seed kurasi) menutup celah CVE kritis yang BELUM terkonfirmasi KEV —
-lead product-level maks L1, tanpa klaim versi. Verdict maksimum L1 di
-semua jalur — ladder tidak dilonggar.
+Consumes KEV (CISA) + operator KB + breaking-CVE watchlist [F61b] +
+nuclei template index; ZERO requests (read-only). Fail-closed design:
+docs/CVE-MATCHER.md — KEV does NOT carry version ranges, so a KEV match
+= ALWAYS a product-level L1 lead "manually verify version exposure"; version-bound
+claims only come from the operator KB (assets/intel/cve-kb.json, entries
+without source_url are rejected). The watchlist (assets/intel/watchlist.json,
+curated seeds) closes the gap of critical CVEs NOT YET confirmed in KEV —
+product-level lead max L1, no version claims. Maximum verdict L1 on
+every path — the ladder is not loosened.
 
-Pemakaian:
+Usage:
   python tools/cve_matcher.py --findings f.json --out cve.json
   python tools/cve_matcher.py --findings f.json --kb kb.json \\
       --with-templates --out cve.json
@@ -30,14 +30,14 @@ from findings import make_finding, write_findings  # noqa: E402
 
 KEV_PATH = ROOT / "assets" / "intel" / "kev.json"
 KB_PATH = ROOT / "assets" / "intel" / "cve-kb.json"
-# [F61b] Watchlist breaking-CVE (seed kurasi operator): CVE kritis di
-# LUAR KEV — celah konfirmasi KEV adalah masa paling berbahaya.
+# [F61b] Breaking-CVE watchlist (operator-curated seeds): critical CVEs
+# OUTSIDE KEV — the KEV confirmation gap is the most dangerous period.
 WATCHLIST_PATH = ROOT / "assets" / "intel" / "watchlist.json"
 TPL_INDEX_PATH = ROOT / "assets" / "intel" / "cve-template-index.json"
 TPL_CORPUS_DIR = ROOT / "assets" / "intel" / "nuclei-templates"
 
-# Tool yang barisnya boleh jadi sumber fakta product/version (anti-noise;
-# baris dari tool lain tidak pernah dipakai — docs/CVE-MATCHER.md §2).
+# Tools whose rows may be product/version fact sources (anti-noise;
+# rows from other tools are never used — docs/CVE-MATCHER.md §2).
 ALLOWED_SOURCE_TOOLS = frozenset({
     "server-version-disclosure", "banner-posture",
     "banner-posture-evidence", "js-library-version-checker",
@@ -49,15 +49,15 @@ ALLOWED_SOURCE_TOOLS = frozenset({
     "ollama-posture",
     "vllm-posture",
     "openwebui-posture",
-    # [F66] batch agresif pasca-Black October: runtime PHP, stack
+    # [F66] aggressive post-Black October batch: PHP runtime, stack
     # Brotli/Node, plugin WordPress, Adobe Commerce/Magento.
     "php-posture", "brotli-stack-surface", "wp-plugin-surface",
     "magento-surface",
 })
 
-# Token produk generik yang TIDAK PERNAH boleh jadi direct-match
-# sendirian (entri KEV semacam "TrueConf :: Server" mencemari teks apa
-# pun berisi "server"). Keluarga ini hanya boleh lewat alias kurasi
+# Generic product tokens that may NEVER be a direct match
+# on their own (KEV entries like "TrueConf :: Server" pollute any text
+# containing "server"). This family may only pass via curated
 # vendor+product (docs/CVE-MATCHER.md §3).
 GENERIC_PRODUCT_TOKENS = frozenset({
     "server", "service", "manager", "client", "portal", "gateway",
@@ -66,9 +66,9 @@ GENERIC_PRODUCT_TOKENS = frozenset({
     "office", "exchange", "webmail", "web", "api", "cloud", "edge",
 })
 
-# Alias kurasi: token banner pendek -> identitas KEV (vendor, product),
-# keduanya wajib cocok pada entri (docs/CVE-MATCHER.md §3). Hanya
-# pasangan TIDAK ambigu; yang ambigu sengaja tidak ada (miss > FP).
+# Curated aliases: short banner token -> KEV identity (vendor, product),
+# both must match on the entry (docs/CVE-MATCHER.md §3). Only
+# UNambiguous pairs; ambiguous ones are deliberately absent (miss > FP).
 ALIASES = {
     "apache": [("apache", "http server"), ("apache", "apache")],
     "apache-coyote": [("apache", "tomcat")],
@@ -105,7 +105,7 @@ ALIASES = {
     "phpmailer": [("php", "phpmailer")],
     "thinkphp": [("thinkphp", "thinkphp")],
     # [F61] Black October 2026: GitLab self-managed, BeyondTrust
-    # (Remote Support / PRA — dulu Bomgar), Node.js.
+    # (Remote Support / PRA — formerly Bomgar), Node.js.
     "gitlab": [("gitlab", "gitlab")],
     "beyondtrust": [("beyondtrust", "remote support"),
                     ("beyondtrust", "privileged remote access")],
@@ -122,15 +122,15 @@ _RE_VERSION = re.compile(r"(\d+(?:\.\d+)+)")
 
 
 def norm_text(s: str) -> str:
-    """Lowercase + non-alnum/dot -> spasi + rapatkan (dipakai utk semua
-    sisi pencocokan, alias kunci ikut dinormalisasi)."""
+    """Lowercase + non-alnum/dot -> space + collapse (used on every
+    matching side, alias keys are normalised too)."""
     s = (s or "").lower().replace("_", " ")
     return _RE_NONALNUM.sub(" ", s).strip()
 
 
 def parse_version(v: str) -> tuple[int, ...] | None:
-    """Versi -> tuple segmen numerik; gagalurai = None (dilewati,
-    bukan dianggap rentan)."""
+    """Version -> tuple of numeric segments; unparsable = None (skipped,
+    not treated as vulnerable)."""
     if not v:
         return None
     parts = v.strip().split(".")
@@ -141,17 +141,17 @@ def parse_version(v: str) -> tuple[int, ...] | None:
 
 def version_in_range(v: tuple[int, ...], introduced: tuple[int, ...] | None,
                      fixed: tuple[int, ...]) -> bool:
-    """introduced <= v < fixed (bila introduced kosong: v < fixed)."""
+    """introduced <= v < fixed (when introduced is empty: v < fixed)."""
     if introduced is not None and v < introduced:
         return False
     return v < fixed
 
 
 def extract_facts(rows: list[dict]) -> list[dict]:
-    """Baris findings (tool allowlist) -> fakta produk/versi kandidat.
+    """Findings rows (allowlisted tools) -> candidate product/version facts.
 
-    Return daftar {text, target_url, source_tool}; ekstraksi versi
-    dilakukan per-token saat match (regex di sekitar token)."""
+    Returns a list of {text, target_url, source_tool}; version extraction
+    happens per token at match time (regex around the token)."""
     facts: list[dict] = []
     for r in rows or []:
         if r.get("tool") not in ALLOWED_SOURCE_TOOLS:
@@ -172,17 +172,17 @@ def extract_facts(rows: list[dict]) -> list[dict]:
 
 
 def version_near_token(token: str, text: str) -> str | None:
-    """Versi terurai di sekitar token produk (apache/2.4.49,
-    jquery 3.5.1). Lookahead menolak versi setengah-jadi: '2.4.x'
-    TIDAK terbaca '2.4'. Tanpa versi terurai = None."""
+    """Parsed version around a product token (apache/2.4.49,
+    jquery 3.5.1). The lookahead rejects half-baked versions: '2.4.x'
+    is NOT read as '2.4'. No parsed version = None."""
     pat = re.compile(re.escape(token) + r"[ /]*(\d+(?:\.\d+)+)(?![.\w])")
     m = pat.search(text)
     return m.group(1) if m else None
 
 
 def _kev_index(kev_entries: list[dict]) -> dict:
-    """Indeks KEV: (vendor_norm, product_norm) -> entri + indeks
-    product-norm >=5 char utk direct match."""
+    """KEV index: (vendor_norm, product_norm) -> entry + a
+    product-norm index of >=5 chars for direct matches."""
     return {"entries": [
         {**e,
          "_vendor": norm_text(e.get("vendorProject", "")),
@@ -192,8 +192,8 @@ def _kev_index(kev_entries: list[dict]) -> dict:
 
 
 def match_kev(fact: dict, idx: dict) -> list[dict]:
-    """Semua entri KEV yang cocok dgn satu fakta (direct + alias).
-    Match = kehadiran produk di teks fakta — BUKAN klaim versi rentan."""
+    """Every KEV entry matching one fact (direct + alias).
+    Match = product presence in the fact text — NOT a vulnerable-version claim."""
     text = fact["text"]
     hits: dict[str, dict] = {}
     for e in idx["entries"]:
@@ -201,8 +201,8 @@ def match_kev(fact: dict, idx: dict) -> list[dict]:
         if len(prod) < 5 or prod in GENERIC_PRODUCT_TOKENS:
             continue
         if prod == e["_vendor"]:
-            continue  # entri payung (mis. "Microsoft :: Microsoft") —
-        # tanpa kualifikasi produk = kebisingan; yang sah lewat alias.
+            continue  # umbrella entries (e.g. "Microsoft :: Microsoft") —
+        # without product qualification = noise; legitimate ones go via aliases.
         if prod in text:
             ver = version_near_token(prod, text)
             hits.setdefault(e["cveID"], {**e, "_via": "direct",
@@ -226,9 +226,9 @@ def match_kev(fact: dict, idx: dict) -> list[dict]:
 
 
 def load_watchlist(path: Path) -> tuple[list[dict], list[dict]]:
-    """Watchlist breaking-CVE (seed kurasi) -> (entri_valid, ditolak).
-    Entri tanpa cve/product/tokens/source_url ditolak fail-closed —
-    matcher tidak menebak token dari nama produk."""
+    """Breaking-CVE watchlist (curated seeds) -> (valid_entries, rejected).
+    Entries without cve/product/tokens/source_url are rejected fail-closed —
+    the matcher does not guess tokens from product names."""
     valid: list[dict] = []
     rejected: list[dict] = []
     if not path.exists():
@@ -236,7 +236,7 @@ def load_watchlist(path: Path) -> tuple[list[dict], list[dict]]:
     try:
         doc = json.loads(path.read_text(encoding="utf-8"))
     except Exception:  # noqa: BLE001
-        return valid, [{"error": "watchlist tidak terurai"}]
+        return valid, [{"error": "watchlist unparsable"}]
     for s in doc.get("seeds", []) or []:
         if not (s.get("cve") and s.get("product") and s.get("tokens")
                 and s.get("source_url")):
@@ -253,9 +253,9 @@ def load_watchlist(path: Path) -> tuple[list[dict], list[dict]]:
 
 def match_watchlist(fact: dict,
                     wl_entries: list[dict]) -> list[dict]:
-    """Seed watchlist utk satu fakta: token eksplisit di teks fakta =
-    lead product-level (TANPA klaim versi — watchlist tidak membawa
-    rentang; versi bersebelahan dicatat sbg fakta saja)."""
+    """Watchlist seeds for one fact: an explicit token in the fact text =
+    a product-level lead (NO version claim — the watchlist carries no
+    ranges; an adjacent version is recorded as a fact only)."""
     text = fact["text"]
     out: list[dict] = []
     for s in wl_entries:
@@ -268,8 +268,8 @@ def match_watchlist(fact: dict,
 
 
 def load_kb(path: Path) -> tuple[list[dict], list[dict]]:
-    """KB operator -> (entri_valid, entri_ditolak). Entri tanpa
-    source_url/fixed ditolak fail-closed (tercatat, bukan dipakai)."""
+    """Operator KB -> (valid_entries, rejected_entries). Entries without
+    source_url/fixed are rejected fail-closed (recorded, not used)."""
     valid: list[dict] = []
     rejected: list[dict] = []
     if not path.exists():
@@ -277,7 +277,7 @@ def load_kb(path: Path) -> tuple[list[dict], list[dict]]:
     try:
         doc = json.loads(path.read_text(encoding="utf-8"))
     except Exception:  # noqa: BLE001
-        return valid, [{"error": "kb tidak terurai"}]
+        return valid, [{"error": "kb unparsable"}]
     for e in doc.get("entries", []) or []:
         if not (e.get("cve") and e.get("product") and e.get("fixed")
                 and e.get("source_url")):
@@ -295,10 +295,10 @@ def load_kb(path: Path) -> tuple[list[dict], list[dict]]:
 
 
 def match_kb(fact: dict, kb_entries: list[dict]) -> tuple[list[dict], int, int]:
-    """Entri KB operator utk satu fakta: versi fakta terurai DAN di
-    dalam rentang operator (introduced <= v < fixed). Return
-    (claims, evaluated, skipped) — evaluated = entri KB dgn produk
-    cocok; skipped = produk cocok tapi versi tak terurai."""
+    """Operator KB entries for one fact: the fact version parsed AND
+    inside the operator range (introduced <= v < fixed). Returns
+    (claims, evaluated, skipped) — evaluated = KB entries with a matching
+    product; skipped = product matches but the version is unparsable."""
     text = fact["text"]
     out: list[dict] = []
     evaluated = skipped = 0
@@ -322,9 +322,9 @@ def match_kb(fact: dict, kb_entries: list[dict]) -> tuple[list[dict], int, int]:
 
 def build_template_index(corpus_dir: Path, corpus_version: str,
                          cache_path: Path) -> dict | None:
-    """Indeks cve-id -> path template (regex YAML, tanpa dependensi).
-    Cache dikunci versi korpus (manifest) — versi beda = rebuild; korpus
-    tidak ada = None (pengayaan dilewati, fail-closed)."""
+    """Index cve-id -> template path (YAML regex, no dependencies).
+    The cache is keyed on the corpus version (manifest) — a different version = rebuild;
+    missing corpus = None (enrichment skipped, fail-closed)."""
     if not corpus_dir.is_dir():
         return None
     if cache_path.exists():
@@ -351,13 +351,13 @@ def build_template_index(corpus_dir: Path, corpus_version: str,
         tmp.write_text(json.dumps(doc), encoding="utf-8")
         tmp.replace(cache_path)
     except OSError:
-        pass  # cache bersifat optimasi — tanpa cache tetap benar
+        pass  # the cache is an optimisation — still correct without it
     return doc
 
 
 def load_kev_entries() -> list[dict] | None:
-    """KEV lokal -> daftar entri; file tidak ada = None (fail-closed —
-    pemanggil melaporkan 'skipped', bukan mengklaim bersih)."""
+    """Local KEV -> list of entries; missing file = None (fail-closed —
+    the caller reports 'skipped', it does not claim clean)."""
     if not KEV_PATH.exists():
         return None
     doc = json.loads(KEV_PATH.read_text(encoding="utf-8"))
@@ -366,11 +366,11 @@ def load_kev_entries() -> list[dict] | None:
 
 def enrich_findings_doc(doc: dict,
                         kev_entries: list[dict]) -> tuple[dict, dict]:
-    """Salinan doc findings + HANYA baris pengetahuan (category
-    CVE-MATCH — tanpa baris ringkasan AMAN/audit yang membanjiri
-    laporan per program); doc ASLI tidak diubah (state scan & drift
-    tetap stabil). Watchlist di-load otomatis (fail-closed: file tidak
-    ada = tanpa watchlist, bukan klaim bersih)."""
+    """Copy of the findings doc + ONLY knowledge rows (category
+    CVE-MATCH — without the CLEAR/audit summary rows that flood
+    per-program reports); the ORIGINAL doc is not changed (scan state & drift
+    stay stable). The watchlist is loaded automatically (fail-closed: missing
+    file = no watchlist, not a clean claim)."""
     wl_entries, _ = load_watchlist(WATCHLIST_PATH)
     rows, meta = match_cves(doc.get("findings", []), kev_entries,
                             wl_entries=wl_entries)
@@ -383,8 +383,8 @@ def match_cves(rows: list[dict], kev_entries: list[dict] | None,
                rejected_kb: list[dict] | None = None,
                tpl_index: dict | None = None,
                wl_entries: list[dict] | None = None) -> tuple[list[dict], dict]:
-    """Murni: fakta x (KEV + KB operator + watchlist) -> (rows, meta)
-    kontrak. Verdict maksimum L1 di semua jalur (docs/CVE-MATCHER.md)."""
+    """Pure: facts x (KEV + operator KB + watchlist) -> contract (rows, meta).
+    Maximum verdict L1 on every path (docs/CVE-MATCHER.md)."""
     kb_entries = kb_entries or []
     rejected_kb = rejected_kb or []
     wl_entries = wl_entries or []
@@ -392,10 +392,10 @@ def match_cves(rows: list[dict], kev_entries: list[dict] | None,
     if kev_entries is None:
         out.append(make_finding(
             tool="cve-matcher",
-            title="KEV tidak tersedia — pemetaan CVE dilewati",
+            title="KEV unavailable — CVE mapping skipped",
             severity="medium",
-            description="assets/intel/kev.json tidak ada; cve-matcher "
-                        "berjalan fail-closed tanpa memaksakan klaim.",
+            description="assets/intel/kev.json missing; cve-matcher "
+                        "runs fail-closed without forcing claims.",
             recommendation="python tools/intel_sync.py --components kev",
             target_url="intel:kev",
             evidence_kind="file-manifest", finding_class="posture",
@@ -412,11 +412,11 @@ def match_cves(rows: list[dict], kev_entries: list[dict] | None,
     idx = _kev_index(kev_entries)
     facts = extract_facts(rows)
     seen: set[tuple] = set()
-    kb_claimed: set[tuple] = set()  # (cve, target_url) — KEV tak mendobel
+    kb_claimed: set[tuple] = set()  # (cve, target_url) — KEV does not duplicate
     n_range = n_skip = 0
     for fact in facts:
-        # KB operator dulu (bukti terikat versi = lebih kuat); entri KEV
-        # untuk CVE yang sama lalu ter-dedup — tidak ada baris ganda.
+        # Operator KB first (version-bound evidence = stronger); KEV entries
+        # for the same CVE are then dedup'd — no double rows.
         kb_claims, evaluated, skipped = match_kb(fact, kb_entries)
         n_skip += skipped
         n_range += evaluated
@@ -429,17 +429,17 @@ def match_cves(rows: list[dict], kev_entries: list[dict] | None,
             kb_claimed.add((kb["cve"], fact["target_url"]))
             out.append(make_finding(
                 tool="cve-matcher",
-                title=f"KB operator: {kb['cve']} rentang versi cocok "
+                title=f"Operator KB: {kb['cve']} version range matches "
                       f"({kb.get('_version')})",
                 severity="high",
-                description=f"Versi {kb.get('_version')} berada dalam "
-                            f"rentang entri KB operator "
+                description=f"Version {kb.get('_version')} is inside "
+                            f"the operator KB entry range "
                             f"({kb.get('introduced') or '0'} <= v < "
-                            f"{kb.get('fixed')}) — sumber: "
-                            f"{kb.get('source_url', '')[:160]}. Masih "
-                            "lead L1: banner dapat dipalsukan/diprosxy; "
-                            "verifikasi manual tetap wajib.",
-                recommendation=f"Verifikasi manual + cek advisory: "
+                            f"{kb.get('fixed')}) — source: "
+                            f"{kb.get('source_url', '')[:160]}. Still "
+                            "an L1 lead: banners can be spoofed/proxied; "
+                            "manual verification is still required.",
+                recommendation=f"Manual verification + check the advisory: "
                                f"{kb.get('source_url', '')[:160]}",
                 cwe=None, target_url=fact["target_url"],
                 evidence_kind="file-manifest", finding_class="posture",
@@ -456,8 +456,8 @@ def match_cves(rows: list[dict], kev_entries: list[dict] | None,
             if key in seen:
                 continue
             seen.add(key)
-            # CVE dari KEV juga menandai emitted — watchlist tidak
-            # mendobelkan entri yang sudah match lewat KEV.
+            # CVEs from KEV also mark emitted — the watchlist does not
+            # duplicate entries already matched via KEV.
             kb_claimed.add((hit["cveID"], fact["target_url"]))
             ransomware = (hit.get("knownRansomwareCampaignUse") == "Known")
             tpl = None
@@ -466,23 +466,23 @@ def match_cves(rows: list[dict], kev_entries: list[dict] | None,
                 if tpls:
                     tpl = tpls[0]
             ver = hit.get("_version")
-            ver_s = f", banner/versi terdeteksi: {ver}" if ver else ""
+            ver_s = f", banner/version detected: {ver}" if ver else ""
             out.append(make_finding(
                 tool="cve-matcher",
                 title=f"KEV: {hit.get('vendorProject', '?')} "
                       f"{hit.get('product', '?')} — {hit['cveID']} "
-                      f"dieksploitasi-in-the-wild{ver_s}",
+                      f"exploited-in-the-wild{ver_s}",
                 severity="high" if ransomware else "medium",
-                description=f"Produk keluarga ini ada di CISA KEV "
+                description=f"This product family is in CISA KEV "
                             f"({hit.get('vulnerabilityName', '')[:160]}). "
-                            "KEV tidak membawa version-range — ini lead "
-                            "product-level, BUKAN klaim versi rentan. "
-                            "VERIFIKASI MANUAL paparan versi wajib.",
-                recommendation=("Verifikasi versi produk secara manual; "
-                                + (f"template nuclei tersedia: {tpl} "
+                            "KEV carries no version range — this is a "
+                            "product-level lead, NOT a vulnerable-version claim. "
+                            "MANUAL VERIFICATION of version exposure is required.",
+                recommendation=("Verify the product version manually; "
+                                + (f"nuclei template available: {tpl} "
                                    "(nuclei-templates-scan)"
                                    if tpl else
-                                   "pertimbangkan nuclei-templates-scan")),
+                                   "consider nuclei-templates-scan")),
                 cwe=(hit.get("cwes") or [None])[0],
                 target_url=fact["target_url"],
                 evidence_kind="file-manifest", finding_class="posture",
@@ -493,8 +493,8 @@ def match_cves(rows: list[dict], kev_entries: list[dict] | None,
                        "version_claim": False,
                        "nuclei_template": tpl,
                        "ransomware_use": ransomware}))
-        # [F61b] Watchlist breaking-CVE (di luar KEV) — paling akhir,
-        # tidak mendobel KB/KEV untuk CVE yang sama.
+        # [F61b] Breaking-CVE watchlist (outside KEV) — last,
+        # does not duplicate KB/KEV for the same CVE.
         for w in match_watchlist(fact, wl_entries):
             if (w["cve"], fact["target_url"]) in kb_claimed:
                 continue
@@ -503,23 +503,23 @@ def match_cves(rows: list[dict], kev_entries: list[dict] | None,
             if key in seen:
                 continue
             seen.add(key)
-            ver_s = (f", versi terdeteksi: {w['_version']}"
+            ver_s = (f", version detected: {w['_version']}"
                      if w.get("_version") else "")
             out.append(make_finding(
                 tool="cve-matcher",
                 title=f"WATCHLIST: {w.get('vendor', '?')} "
-                      f"{w['product']} — {w['cve']} (di luar KEV)"
+                      f"{w['product']} — {w['cve']} (outside KEV)"
                       f"{ver_s}",
                 severity="high",
-                description=f"Token eksplisit '{w['_hit']}' pada fakta "
-                            f"versi; entri watchlist kurasi operator "
-                            "(CVE kritis BELUM terkonfirmasi KEV — "
-                            "celah konfirmasi = masa paling berbahaya). "
-                            f"{str(w.get('note', ''))[:200]} Sumber: "
+                description=f"Explicit token '{w['_hit']}' in a version "
+                            f"fact; operator-curated watchlist entry "
+                            "(critical CVE NOT YET confirmed in KEV — "
+                            "the confirmation gap = the most dangerous period). "
+                            f"{str(w.get('note', ''))[:200]} Source: "
                             f"{str(w.get('source_url', ''))[:160]}. "
-                            "Lead product-level maks L1 — VERIFIKASI "
-                            "MANUAL paparan versi wajib.",
-                recommendation=f"Pantau advisory + verifikasi versi: "
+                            "Product-level lead max L1 — MANUAL "
+                            "VERIFICATION of version exposure is required.",
+                recommendation=f"Monitor the advisory + verify the version: "
                                f"{str(w.get('source_url', ''))[:160]}",
                 cwe=None, target_url=fact["target_url"],
                 evidence_kind="file-manifest", finding_class="posture",
@@ -532,25 +532,25 @@ def match_cves(rows: list[dict], kev_entries: list[dict] | None,
     if not any(r.get("category") == "CVE-MATCH" for r in out):
         out.append(make_finding(
             tool="cve-matcher",
-            title="Tidak ada match KEV/KB dari fakta versi yang ada",
+            title="No KEV/KB match from the available version facts",
             severity="info",
-            description=f"{len(facts)} fakta product/version dari tool "
-                        "allowlist tidak memunculkan entri KEV/KB yang "
-                        "cocok (AMAN/inventaris).",
+            description=f"{len(facts)} product/version facts from allowlisted "
+                        "tools produced no matching KEV/KB "
+                        "entries (CLEAR/inventory).",
             target_url=None,
             evidence_kind="file-manifest", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN"}))
+            extra={"category": "CLEAR"}))
     if rejected_kb:
         out.append(make_finding(
             tool="cve-matcher",
-            title=f"KB operator: {len(rejected_kb)} entri ditolak "
+            title=f"Operator KB: {len(rejected_kb)} entries rejected "
                   "fail-closed",
             severity="medium",
-            description="Entri KB tanpa cve/product/fixed/source_url "
-                        "atau dengan versi tak terurai TIDAK dipakai "
-                        "(anti-fabrikasi range).",
-            recommendation="Lengkapi field wajib entri KB.",
+            description="KB entries without cve/product/fixed/source_url "
+                        "or with an unparsable version are NOT used "
+                        "(anti range fabrication).",
+            recommendation="Complete the required KB entry fields.",
             target_url="intel:cve-kb",
             evidence_kind="file-manifest", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=1,
@@ -571,29 +571,29 @@ def match_cves(rows: list[dict], kev_entries: list[dict] | None,
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--findings", nargs="+", required=True,
-                    help="file findings.json hasil scan (bisa >1)")
+                    help="findings.json scan result files (can be >1)")
     ap.add_argument("--out", default="findings/cve-matcher.json")
     ap.add_argument("--kb", default=str(KB_PATH),
                     help="KB operator (default assets/intel/cve-kb.json)")
     ap.add_argument("--with-templates", action="store_true",
-                    help="indeks template nuclei utk pengayaan saran")
+                    help="nuclei template index for suggestion enrichment")
     args = ap.parse_args()
 
     in_rows: list[dict] = []
     for fp in args.findings:
         p = Path(fp)
         if not p.exists():
-            print(f"cve-matcher: input findings tidak ada: {fp}",
+            print(f"cve-matcher: input findings does not exist: {fp}",
                   file=sys.stderr)
             return 2
         try:
             doc = json.loads(p.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
-            print(f"cve-matcher: input findings tidak valid: {fp}: {exc}",
+            print(f"cve-matcher: input findings invalid: {fp}: {exc}",
                   file=sys.stderr)
             return 2
         if not isinstance(doc, dict):
-            print(f"cve-matcher: input findings harus object JSON: {fp}",
+            print(f"cve-matcher: input findings must be a JSON object: {fp}",
                   file=sys.stderr)
             return 2
         in_rows.extend(doc.get("findings", []))
@@ -628,7 +628,7 @@ def main() -> int:
                     "safety_class": "read-only", "requests": 0,
                     "watchlist_rejected": len(wl_rejected),
                     "inputs": [str(p) for p in args.findings]})
-    print(f"cve-matcher: fakta={meta['facts']} match={meta['matches']} "
+    print(f"cve-matcher: facts={meta['facts']} match={meta['matches']} "
           f"(kev={meta['kev_entries']}, kb={meta['kb_entries']}, "
           f"watchlist={meta['watchlist_entries']}) -> {args.out}")
     return 0

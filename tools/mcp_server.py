@@ -1,20 +1,20 @@
-"""MCP server untuk skills secai — pakai skills dari Claude Code/Cursor.
+"""MCP server for secai skills — use the skills from Claude Code/Cursor.
 
-Registry (skills/registry.json) adalah ALLOWLIST: hanya skill yang
-terdaftar yang bisa dijalankan, dan hanya kelas mode tier0 (read-only /
-1-request / bounded-requests) yang diekspos. Kelas lab (active-probe,
-credential-bearing, state-changing) TIDAK diekspos — fail-closed, sama
-sepati gerbang mode di orchestrator.
+The registry (skills/registry.json) is an ALLOWLIST: only registered
+skills can be run, and only tier0 mode classes (read-only /
+1-request / bounded-requests) are exposed. Lab classes (active-probe,
+credential-bearing, state-changing) are NOT exposed — fail-closed, the same
+as the mode gate in the orchestrator.
 
-Eksekusi: subprocess tanpa shell, timeout keras, output ke findings/mcp/,
-hasil divalidasi terhadap kontrak (core/findings.py) SEBELUM dikembalikan
-— dokumen yang melanggar kontrak tidak pernah sampai ke klien.
+Execution: subprocess without a shell, hard timeout, output to findings/mcp/,
+results are validated against the contract (core/findings.py) BEFORE being returned
+— documents that violate the contract never reach the client.
 
-Pemakaian (dikonfigurasi di Claude Code / Cursor):
+Usage (configured in Claude Code / Cursor):
   command: python
   args:    [tools/mcp_server.py]
 
-Dependensi: pip install "mcp[cli]"
+Dependencies: pip install "mcp[cli]"
 """
 from __future__ import annotations
 
@@ -33,8 +33,8 @@ from findings import validate_finding  # noqa: E402
 REGISTRY_PATH = ROOT / "skills" / "registry.json"
 OUT_DIR = ROOT / "findings" / "mcp"
 
-# Kelas yang boleh diekspos via MCP = gerbang tier0 (satu sumber kebenaran
-# dengan orchestrator.rs allowed_safety_classes).
+# Classes that may be exposed via MCP = the tier0 gate (single source of truth
+# with orchestrator.rs allowed_safety_classes).
 TIER0_CLASSES = ("read-only", "1-request", "bounded-requests")
 LAB_CLASSES = ("active-probe", "credential-bearing", "state-changing")
 
@@ -50,7 +50,7 @@ def load_registry(path: Path | None = None) -> dict:
 
 
 def selectable_skills(reg: dict) -> list[dict]:
-    """Skill yang BOLEH diekspos via MCP: kelas tier0 saja (fail-closed)."""
+    """Skills that MAY be exposed via MCP: tier0 classes only (fail-closed)."""
     out = []
     for s in reg.get("skills", []):
         if s.get("safety_class") not in TIER0_CLASSES:
@@ -68,42 +68,42 @@ def selectable_skills(reg: dict) -> list[dict]:
 
 
 def resolve_skill(reg: dict, name: str) -> dict:
-    """Ambil satu skill dari allowlist. Tidak ada di registry = error
-    (tidak ada eksekusi perintah arbitrer)."""
+    """Fetch one skill from the allowlist. Not in the registry = error
+    (no arbitrary command execution)."""
     for s in reg.get("skills", []):
         if s.get("name") == name:
             return s
     raise LookupError(
-        f"skill '{name}' tidak ada di registry — allowlist, fail-closed")
+        f"skill '{name}' is not in the registry — allowlist, fail-closed")
 
 
 def gate_skill(s: dict, target: str | None, domain: str | None,
                evidence: str | None) -> None:
-    """Gerbang fail-closed sebelum eksekusi. Raise ValueError dengan
-    alasan spesifik."""
+    """Fail-closed gate before execution. Raises ValueError with a
+    specific reason."""
     cls = s.get("safety_class")
     if cls in LAB_CLASSES or s.get("lab_only"):
-        raise ValueError(f"kelas '{cls}' hanya lab — tidak diekspos via MCP")
+        raise ValueError(f"class '{cls}' is lab-only — not exposed via MCP")
     if cls not in TIER0_CLASSES:
-        raise ValueError(f"kelas '{cls}' di luar gerbang tier0 — fail-closed")
+        raise ValueError(f"class '{cls}' is outside the tier0 gate — fail-closed")
     if s.get("requires_evidence") and not evidence:
-        raise ValueError(f"skill '{s['name']}' butuh bukti (--evidence) — "
-                         "mode nol-request tidak berlaku di sini")
+        raise ValueError(f"skill '{s['name']}' needs evidence (--evidence) — "
+                         "zero-request mode does not apply here")
     if evidence and cls == "1-request":
-        raise ValueError("kebijakan nol-request saat mode bukti: skill "
-                         "1-request tidak dijalankan dengan --evidence")
+        raise ValueError("zero-request policy in evidence mode: "
+                         "1-request skills are not run with --evidence")
     need = s.get("needs")
     if need == "target" and not target:
-        raise ValueError(f"skill '{s['name']}' butuh parameter target")
+        raise ValueError(f"skill '{s['name']}' needs a target parameter")
     if need == "domain" and not domain:
-        raise ValueError(f"skill '{s['name']}' butuh parameter domain")
+        raise ValueError(f"skill '{s['name']}' needs a domain parameter")
 
 
 def build_argv(s: dict, target: str | None, domain: str | None,
                evidence: str | None, out_path: Path,
                python_exe: str | None = None) -> list[str]:
-    """Ekspansi placeholder @TARGET@/@DOMAIN@/@EVIDENCE@/@OUT@ — identik
-    orchestrator.rs. python -> interpreter yang sedang jalan."""
+    """Expand the @TARGET@/@DOMAIN@/@EVIDENCE@/@OUT@ placeholders — identical
+    to orchestrator.rs. python -> the running interpreter."""
     py = python_exe or sys.executable
     argv = []
     for a in s["cmd"]:
@@ -121,8 +121,8 @@ def run_skill(name: str, target: str | None = None,
               domain: str | None = None, evidence: str | None = None,
               timeout_s: int = DEFAULT_TIMEOUT_S,
               registry_path: Path | None = None) -> str:
-    """Jalankan satu skill dari allowlist + validasi kontrak. Return JSON
-    (str). Dokumen yang gagal kontrak TIDAK dikembalikan (fail-closed)."""
+    """Run one skill from the allowlist + contract validation. Returns JSON
+    (str). Documents that fail the contract are NOT returned (fail-closed)."""
     reg = load_registry(registry_path)
     try:
         s = resolve_skill(reg, name)
@@ -148,14 +148,14 @@ def run_skill(name: str, target: str | None = None,
     doc = json.loads(out_path.read_text(encoding="utf-8"))
     if not doc.get("ok"):
         return json.dumps({"ok": False,
-                           "error": "skill melaporkan ok=false — fail-closed"})
-    # Validasi kontrak per baris — baris invalid = error keras, bukan diam.
+                           "error": "skill reported ok=false — fail-closed"})
+    # Per-row contract validation — an invalid row = a hard error, not silence.
     errs: list[str] = []
     for i, f in enumerate(doc.get("findings", [])):
         errs.extend(f"findings[{i}]: {e}" for e in validate_finding(f))
     if errs:
         return json.dumps({"ok": False,
-                           "error": "hasil melanggar kontrak — fail-closed",
+                           "error": "result violates the contract — fail-closed",
                            "details": errs[:10]})
     rows = doc.get("findings", [])
     return json.dumps({
@@ -174,14 +174,14 @@ def main() -> None:
     try:
         from mcp.server.fastmcp import FastMCP
     except ImportError:
-        print("paket 'mcp' belum terpasang: pip install 'mcp[cli]' — "
+        print("package 'mcp' is not installed: pip install 'mcp[cli]' — "
               "fail-closed", file=sys.stderr)
         raise SystemExit(2)
     mcp = FastMCP("secai")
 
     @mcp.tool()
     def secai_list_skills() -> str:
-        """Daftar skill secai yang boleh dijalankan (allowlist tier0)."""
+        """List of secai skills that may be run (tier0 allowlist)."""
         reg = load_registry()
         return json.dumps({
             "ok": True,
@@ -196,9 +196,9 @@ def main() -> None:
     @mcp.tool()
     def secai_run_skill(name: str, target: str = "", domain: str = "",
                           evidence: str = "") -> str:
-        """Jalankan satu skill secai terhadap target/domain. Skill
-        read-only/1-request/bounded-requests saja (kelas lab tidak
-        diekspos). Hasil divalidasi kontrak sebelum dikembalikan."""
+        """Run one secai skill against a target/domain. Only
+        read-only/1-request/bounded-requests skills (lab classes are not
+        exposed). Results are contract-validated before being returned."""
         return run_skill(
             name,
             target=target or None,

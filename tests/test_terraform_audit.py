@@ -1,4 +1,4 @@
-"""Nol jaringan — test terraform_audit (audit statis .tf, fail-closed)."""
+"""Zero network — test terraform_audit (audit statis .tf, fail-closed)."""
 from __future__ import annotations
 
 import json
@@ -164,10 +164,10 @@ class TestIngress(unittest.TestCase):
         f = self._run(SG_STANDALONE_RULE_RDP)
         self.assertEqual(f[0]["code"], "open-ingress-admin")
 
-    def test_internal_cidr_bersih(self):
+    def test_internal_cidr_clean(self):
         self.assertEqual(self._run(SG_CLEAN), [])
 
-    def test_komentar_tidak_diflag(self):
+    def test_comment_not_flagged(self):
         self.assertEqual(self._run(COMMENTED_OUT), [])
 
 
@@ -185,7 +185,7 @@ class TestS3(unittest.TestCase):
         self.assertIn("s3-public-acl", codes)
         self.assertIn("s3-no-encryption", codes)
 
-    def test_encrypted_bucket_tidak_diflag(self):
+    def test_encrypted_bucket_not_flagged(self):
         f = self._run(S3_ENCRYPTED)
         self.assertNotIn("s3-no-encryption", [x["code"] for x in f])
 
@@ -201,11 +201,11 @@ class TestDbEbs(unittest.TestCase):
         self.assertIn("storage-encrypted-off", codes)
         self.assertIn("publicly-accessible", codes)
 
-    def test_ebs_tanpa_encrypted(self):
+    def test_ebs_without_encrypted(self):
         self.assertIn("ebs-unencrypted",
                       [x["code"] for x in self._run(EBS_PLAIN)])
 
-    def test_ebs_encrypted_bersih(self):
+    def test_ebs_encrypted_clean(self):
         self.assertEqual(self._run(EBS_OK), [])
 
 
@@ -219,7 +219,7 @@ class TestSecrets(unittest.TestCase):
         codes = {x["code"] for x in self._run(HARDCODED)}
         self.assertIn("hardcoded-secret", codes)
 
-    def test_var_reference_tidak_diflag(self):
+    def test_var_reference_not_flagged(self):
         self.assertEqual(self._run(VAR_REF_OK), [])
 
     def test_aws_access_key_critical(self):
@@ -238,25 +238,25 @@ class TestFailClosed(unittest.TestCase):
     def _path(self, name: str) -> Path:
         return Path(self.dirp) / name
 
-    def test_tanpa_tf_exit_2(self):
+    def test_without_tf_exit_2(self):
         p = self._path("readme.md")
         p.write_text("bukan tf", encoding="utf-8")
         self.assertEqual(tfa.main(["--source", str(p)]), 2)
 
-    def test_source_tidak_ada_exit_2(self):
+    def test_missing_source_exit_2(self):
         self.assertEqual(tfa.main(["--source",
                                    str(self._path("missing"))]), 2)
 
-    def test_kurung_tidak_seimbang_unparsed(self):
+    def test_unbalanced_braces_unparsed(self):
         p = self._path("bad.tf")
         p.write_text('resource "aws_s3_bucket" "x" {\n  acl = "private"\n',
                      encoding="utf-8")
         findings, err = tfa.audit_file(p.read_text(encoding="utf-8"),
                                        "bad.tf")
         self.assertEqual(findings, [])
-        self.assertIn("tidak seimbang", err)
+        self.assertIn("unbalanced", err)
 
-    def test_dir_campuran(self):
+    def test_dir_mixed(self):
         (self._path("good.tf")).write_text(SG_OPEN_22, encoding="utf-8")
         (self._path("also.tf")).write_text(S3_ENCRYPTED,
                                            encoding="utf-8")
@@ -265,7 +265,7 @@ class TestFailClosed(unittest.TestCase):
         self.assertIn("open-ingress-admin",
                       [x["code"] for x in result["findings"]])
 
-    def test_out_json_dan_fail_on(self):
+    def test_out_json_and_fail_on(self):
         p = self._path("main.tf")
         p.write_text(SG_OPEN_22, encoding="utf-8")
         out = self._path("out.json")

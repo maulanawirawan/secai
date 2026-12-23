@@ -1,8 +1,8 @@
-"""Test host_header_abuse_check — NOL jaringan, hasil fetch di-mock.
+"""Test host_header_abuse_check — ZERO network, fetch results mocked.
 
-Kontrak: refleksi canary di forwarded TIDAK di baseline -> lead;
-canary di baseline juga -> zero-FP (bukan refleksi); semua fetch gagal
--> fail-closed tanpa klaim AMAN.
+Contract: a canary reflected in the forwarded response but NOT in the
+baseline -> lead; the canary in the baseline too -> zero-FP (not
+reflection); every fetch failing -> fail-closed with no CLEAR claim.
 """
 from __future__ import annotations
 
@@ -58,7 +58,7 @@ class HostHeaderAbuseCheckTest(unittest.TestCase):
         rows, meta = hh.audit(
             "https://t.example", res(None, "", error="ConnError"),
             res(None, "", error="ConnError"))
-        self.assertTrue(any("tanpa klaim AMAN" in r["title"] for r in rows))
+        self.assertTrue(any("no CLEAR claim" in r["title"] for r in rows))
 
 
 if __name__ == "__main__":

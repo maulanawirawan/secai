@@ -1,30 +1,30 @@
-"""[DEFEND] diff_risk_scan — pindai git diff utk perubahan berisiko
-keamanan.
+"""[DEFEND] diff_risk_scan — scans a git diff for security-risky
+changes.
 
-Input: git diff (unified) dari file ATAU dari git repo via --git-range
-(mis. HEAD~3..HEAD). Read-only, NOL jaringan (subprocess git lokal saja
-untuk --git-range; fail-closed bila bukan repo).
+Input: a git diff (unified) from a file OR from a git repo via --git-range
+(e.g. HEAD~3..HEAD). Read-only, ZERO network (local git subprocess only
+for --git-range; fail-closed when not a repo).
 
-Yang diflag (baris TAMBAHAN saja, +/- konteks tidak dihitung):
-  - secret masuk kode    : assignment key/token/password/secret beralue,
-    pola berformat kuat (AWS AKIA, private key PEM, jwt base64 panjang)
-  - proteksi dimatikan   : ssl_verify=false, verify=False,
-    rejectUnauthorized=false, check=False, sanitize/filter dihapus
-  - eksekusi berbahaya   : eval/exec/subprocess shell=True, curl|sh,
+What is flagged (ADDED lines only, +/- context is not counted):
+  - secrets in code      : key/token/password/secret assignments with values,
+    strongly formatted patterns (AWS AKIA, PEM private keys, long base64 jwt)
+  - protection disabled  : ssl_verify=false, verify=False,
+    rejectUnauthorized=false, check=False, sanitize/filter removed
+  - dangerous execution  : eval/exec/subprocess shell=True, curl|sh,
     os.system
-  - auth/authz diubah    : file path menyentuh auth, permission, session,
-    token, crypto (file-level, severity medium — butuh review manusia)
-  - debug ke produksi    : print/log statement baru di file non-test
+  - auth/authz changed   : file paths touching auth, permission, session,
+    token, crypto (file-level, severity medium — needs human review)
+  - debug to production  : new print/log statements in non-test files
 
-Zero-FP pragmatis: baris komentar dinonaktifkan (# // /* *), fixture test
-diberi flag melalui jalur file test/ (temuan di file test = low), dan
-semua temuan = LEAD L0-L1 (belum konfirmasi — konfirmasi oleh review
-manusia, kontrak no proof no report).
+Pragmatic zero-FP: comment lines are excluded (# // /* *), test fixtures
+are flagged through the test/ file path (findings in test files = low), and
+all findings = L0-L1 LEAD (not confirmed yet — confirmed by human
+review, no-proof-no-report contract).
 
-Pemakaian:
+Usage:
   python tools/diff_risk_scan.py --git-range HEAD~3..HEAD --out d.json
-  python tools/diff_risk_scan.py --file perubahan.diff
-Exit: 0 = tidak ada temuan; 1 = ada temuan; 2 = input error.
+  python tools/diff_risk_scan.py --file changes.diff
+Exit: 0 = no findings; 1 = findings; 2 = input error.
 """
 from __future__ import annotations
 
@@ -65,7 +65,7 @@ def _is_comment(line: str) -> bool:
 
 
 def parse_unified_diff(text: str) -> list[dict]:
-    """Parse unified diff -> daftar {file, added_lines:[(no, text)]}."""
+    """Parse a unified diff -> list of {file, added_lines:[(no, text)]}."""
     files = []
     cur: dict | None = None
     new_no = 0
@@ -89,7 +89,7 @@ def parse_unified_diff(text: str) -> list[dict]:
             cur["added"].append((new_no, raw[1:]))
             new_no += 1
         elif raw.startswith("-"):
-            pass  # baris dihapus tidak dinilai sebagai kode baru
+            pass  # removed lines are not scored as new code
         elif raw.startswith((" ", "")):
             new_no += 1
     return files
@@ -125,7 +125,7 @@ def scan_diff_files(files: list[dict]) -> list[dict]:
                     "category": cat, "severity": sev, "file": path,
                     "line": lineno, "snippet": line.strip()[:160],
                     "in_test_file": is_test})
-    # dedup identik
+    # identical dedup
     seen, out = set(), []
     for f in findings:
         key = (f["file"], f["line"], f["category"])
@@ -140,7 +140,7 @@ def load_diff(file: str | None, git_range: str | None,
     if file:
         p = Path(file)
         if not p.is_file():
-            raise FileNotFoundError(f"file diff tidak ada: {file}")
+            raise FileNotFoundError(f"diff file not found: {file}")
         return p.read_text(encoding="utf-8", errors="replace")
     if git_range:
         cwd = repo or os.getcwd()
@@ -148,10 +148,10 @@ def load_diff(file: str | None, git_range: str | None,
                               capture_output=True, text=True, shell=False,
                               timeout=120, check=False)
         if proc.returncode != 0:
-            raise ValueError(f"git diff gagal (pastikan di repo git): "
+            raise ValueError(f"git diff failed (make sure you are in a git repo): "
                              f"{proc.stderr.strip()[:200]}")
         return proc.stdout
-    raise ValueError("butuh --file ATAU --git-range")
+    raise ValueError("need --file OR --git-range")
 
 
 def scan_source(file: str | None, git_range: str | None,
@@ -168,34 +168,34 @@ def scan_source(file: str | None, git_range: str | None,
         "findings_total": len(findings),
         "by_category": by_cat,
         "findings": findings[:300],
-        "rule": "temuan = LEAD (L0-L1); konfirmasi akhir oleh review manusia "
-                "(no proof, no report); baris komentar & konteks tak dinilai",
-        "disclaimer": "heuristik statis pada diff — false positive wajar; "
-                      "bukan vonis.",
+        "rule": "findings = LEAD (L0-L1); final confirmation by human review "
+                "(no proof, no report); comment lines & context are not scored",
+        "disclaimer": "static heuristics on a diff — false positives are expected; "
+                      "not a verdict.",
     }
 
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="diff_risk_scan — pindai git diff utk perubahan "
-                    "berisiko keamanan (read-only, nol jaringan).")
+        description="diff_risk_scan — scans a git diff for security-risky "
+                    "changes (read-only, zero network).")
     src = ap.add_mutually_exclusive_group(required=True)
     src.add_argument("--file", help="file unified diff")
-    src.add_argument("--git-range", help="rentang git, mis. HEAD~3..HEAD")
-    ap.add_argument("--repo", help="direktori repo utk --git-range (default cwd)")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+    src.add_argument("--git-range", help="git range, e.g. HEAD~3..HEAD")
+    ap.add_argument("--repo", help="repo directory for --git-range (default cwd)")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
     try:
         result = scan_source(args.file, args.git_range, args.repo)
     except (FileNotFoundError, ValueError) as exc:
-        print(f"[diff-risk] input tidak valid: {exc}", file=sys.stderr)
+        print(f"[diff-risk] invalid input: {exc}", file=sys.stderr)
         return 2
     if args.out:
         Path(args.out).write_text(
             json.dumps(result, indent=2, ensure_ascii=False) + "\n",
             encoding="utf-8")
-    print(f"[diff-risk] {result['files_in_diff']} file dalam diff, "
-          f"{result['findings_total']} temuan (lead)")
+    print(f"[diff-risk] {result['files_in_diff']} files in the diff, "
+          f"{result['findings_total']} findings (lead)")
     for cat, n in sorted(result["by_category"].items()):
         print(f"  - {cat}: {n}")
     return 1 if result["findings_total"] else 0

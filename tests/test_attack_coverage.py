@@ -1,4 +1,4 @@
-"""Nol jaringan — test attack_coverage (matriks cakupan ATT&CK)."""
+"""Zero network — test attack_coverage (matriks cakupan ATT&CK)."""
 from __future__ import annotations
 
 import json
@@ -231,7 +231,7 @@ class AttackCoverageTest(unittest.TestCase):
             p = _w(Path(td), "r.json", json.dumps(rules))
             parsed, notes = ac.parse_rules_file(p)
             self.assertEqual(len(parsed), 1)
-            self.assertTrue(any("tanpa nama" in n for n in notes))
+            self.assertTrue(any("has no name" in n for n in notes))
             self.assertTrue(parsed[0]["name"].startswith("(unnamed"))
 
 

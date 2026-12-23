@@ -1,27 +1,27 @@
-"""[SAFETY: read-only] kerberos_log_triage — triase OFFLINE log keamanan
-Windows (XML) untuk indikasi Golden Ticket / anomali Kerberos.
+"""[SAFETY: read-only] kerberos_log_triage — OFFLINE triage of Windows security
+logs (XML) for signs of Golden Tickets / Kerberos anomalies.
 
-Input: file XML ekspor Windows Security (Event Viewer "Export XML"
-atau `wevtutil /x`), satu file berisi banyak elemen <Event>. Parser
-stdlib xml.etree; namespace MS di-strip. TANPA jaringan.
+Input: a Windows Security XML export (Event Viewer "Export XML"
+or `wevtutil /x`), one file containing many <Event> elements. Parser
+stdlib xml.etree; the MS namespace is stripped. NO network.
 
-Temuan (semua = LEAD "teramati di log", bukan klaim kompromi):
-  rc4-downgrade     etype RC4 (0x17/0x18) pada 4768/4769 — severity
-                    high bila --enforce-aes, medium bila tidak
-  legacy-encryption etype DES (0x1/0x3) — lead rendah
-  tgs-tanpa-tgt     4769 tanpa 4768 sebelumnya utk (user, ip) yang
-                    sama dalam file; CATATAN eksplisit bila file sama
-                    sekali tidak berisi 4768 (telemetri tidak lengkap)
-  lifetime-anomali  durasi tiket (TicketStartTime->TicketEndTime bila
-                    ada) > --max-lifetime-h (default 10)
+Findings (all = LEADs "observed in the log", not compromise claims):
+  rc4-downgrade     RC4 etype (0x17/0x18) on 4768/4769 — severity
+                    high with --enforce-aes, medium otherwise
+  legacy-encryption DES etype (0x1/0x3) — low lead
+  tgs-without-tgt   4769 without a preceding 4768 for the same (user, ip)
+                    in the file; an explicit NOTE when the file contains
+                    no 4768 at all (incomplete telemetry)
+  lifetime-anomaly  ticket duration (TicketStartTime->TicketEndTime when
+                    present) > --max-lifetime-h (default 10)
 
-Fail-closed: nol event ter-parse / XML tidak valid -> exit 2. Output
-JSON deterministik terurut.
+Fail-closed: zero parsed events / invalid XML -> exit 2. Output
+is deterministic, sorted JSON.
 
-Pemakaian:
+Usage:
   python tools/kerberos_log_triage.py --log security-events.xml
-  python tools/kerberos_log_triage.py --log ev.xml --enforce-aes --out triase.json
-Exit: 0 selesai (temuan tetap exit 0); 2 input error.
+  python tools/kerberos_log_triage.py --log ev.xml --enforce-aes --out triage.json
+Exit: 0 done (findings still exit 0); 2 input error.
 """
 from __future__ import annotations
 
@@ -58,7 +58,7 @@ def _parse_time(val: str) -> datetime | None:
 
 
 def parse_events(xml_text: str, src: str) -> list[dict]:
-    """Parse XML -> daftar event Kerberos terurut waktu (stabil)."""
+    """Parse XML -> list of Kerberos events sorted by time (stable)."""
     wrapped = xml_text
     if not wrapped.lstrip().startswith("<?xml") and "<Event" in wrapped \
             and "<Events" not in wrapped and "<root" not in wrapped:
@@ -66,7 +66,7 @@ def parse_events(xml_text: str, src: str) -> list[dict]:
     try:
         root = ET.fromstring(wrapped)
     except ET.ParseError as exc:
-        raise ValueError(f"{src}: XML tidak valid ({exc})") from None
+        raise ValueError(f"{src}: invalid XML ({exc})") from None
 
     events: list[dict] = []
     for ev in root.iter():
@@ -95,8 +95,8 @@ def parse_events(xml_text: str, src: str) -> list[dict]:
             "etype": data.get("TicketEncryptionType", "").lower(),
         })
     if not events:
-        raise ValueError(f"{src}: nol event Kerberos (4768/4769/4771) "
-                         "ter-parse")
+        raise ValueError(f"{src}: zero Kerberos events (4768/4769/4771) "
+                         "parsed")
     events.sort(key=lambda e: (e["time"] is None,
                                e["time"] or datetime.min.replace(
                                    tzinfo=timezone.utc)))
@@ -109,7 +109,7 @@ def triage(events: list[dict], enforce_aes: bool,
     rc4_by_user: dict[str, int] = {}
     has_tgt = False
 
-    # indeks (user, ip) -> urutan TGT
+    # index (user, ip) -> TGT order
     tgt_seen: set[tuple[str, str]] = set()
     for ev in events:
         if ev["eid"] == 4768:
@@ -117,7 +117,7 @@ def triage(events: list[dict], enforce_aes: bool,
 
     for idx, ev in enumerate(events):
         etype = ev["etype"]
-        label = ETYPE_MAP.get(etype, etype or "tidak-diketahui")
+        label = ETYPE_MAP.get(etype, etype or "unknown")
         if etype in RC4_ETYPOS and ev["eid"] in (4768, 4769):
             rc4_by_user[ev["user"]] = rc4_by_user.get(ev["user"], 0) + 1
             findings.append({
@@ -125,8 +125,8 @@ def triage(events: list[dict], enforce_aes: bool,
                 "severity": "high" if enforce_aes else "medium",
                 "event": ev["eid"], "user": ev["user"],
                 "ip": ev["ip"], "etype": etype, "etype_name": label,
-                "detail": "etype RC4 pada permintaan tiket"
-                          + (" padahal kebijakan menegakkan AES"
+                "detail": "RC4 etype on a ticket request"
+                          + (" although policy enforces AES"
                              if enforce_aes else ""),
             })
         elif etype in DES_ETYPOS:
@@ -134,10 +134,10 @@ def triage(events: list[dict], enforce_aes: bool,
                 "type": "legacy-encryption", "severity": "low",
                 "event": ev["eid"], "user": ev["user"], "ip": ev["ip"],
                 "etype": etype, "etype_name": label,
-                "detail": "etype DES warisan pada permintaan tiket",
+                "detail": "legacy DES etype on a ticket request",
             })
 
-        # lifetime (bila field waktu tiket tersedia)
+        # lifetime (when ticket time fields are available)
         try:
             st = _parse_time(ev["data"].get("TicketStartTime", ""))
             et = _parse_time(ev["data"].get("TicketEndTime", ""))
@@ -147,23 +147,23 @@ def triage(events: list[dict], enforce_aes: bool,
             hours = (et - st).total_seconds() / 3600.0
             if hours > max_lifetime_h:
                 findings.append({
-                    "type": "lifetime-anomali",
+                    "type": "lifetime-anomaly",
                     "severity": "high",
                     "event": ev["eid"], "user": ev["user"],
                     "ip": ev["ip"], "etime": round(hours, 2),
-                    "detail": f"durasi tiket {hours:.1f} jam > "
-                              f"kebijakan {max_lifetime_h} jam",
+                    "detail": f"ticket duration {hours:.1f} hours > "
+                              f"policy {max_lifetime_h} hours",
                 })
 
-        # TGS tanpa TGT sebelumnya utk (user, ip)
+        # TGS without a preceding TGT for (user, ip)
         if ev["eid"] == 4769 and (ev["user"], ev["ip"]) not in tgt_seen:
             findings.append({
-                "type": "tgs-tanpa-tgt", "severity": "high",
+                "type": "tgs-without-tgt", "severity": "high",
                 "event": 4769, "user": ev["user"], "ip": ev["ip"],
-                "detail": "TGS tanpa TGT (4768) sebelumnya dari "
-                          "kombinasi user+IP yang sama — indikator "
-                          "golden ticket (perlu log DC utuh utk "
-                          "konfirmasi)",
+                "detail": "TGS without a preceding TGT (4768) from "
+                          "the same user+IP combination — golden ticket "
+                          "indicator (needs complete DC logs to "
+                          "confirm)",
             })
 
     findings.sort(key=lambda f: (f["type"], f["user"], f["ip"],
@@ -177,12 +177,12 @@ def triage(events: list[dict], enforce_aes: bool,
     }
     notes: list[str] = []
     if stats["tgt_4768"] == 0:
-        notes.append("tidak ada Event 4768 di log — deteksi "
-                     "tgs-tanpa-tgt tidak dapat disimpulkan dari "
-                     "telemetri ini (cek apakah log DC utuh)")
+        notes.append("no Event 4768 in the log — "
+                     "tgs-without-tgt detection cannot be concluded from "
+                     "this telemetry (check whether the DC log is complete)")
     if not any("TicketStartTime" in e["data"] for e in events):
-        notes.append("field TicketStartTime/TicketEndTime tidak "
-                     "tersedia — deteksi lifetime-anomali dilewati")
+        notes.append("TicketStartTime/TicketEndTime fields are not "
+                     "available — lifetime-anomaly detection skipped")
     return {
         "schema": SCHEMA, "stats": stats,
         "rc4_by_user": dict(sorted(rc4_by_user.items())),
@@ -194,23 +194,23 @@ def triage(events: list[dict], enforce_aes: bool,
 # ------------------------------------------------------------- cli
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Triase offline log Windows XML utk indikasi "
-                    "Golden Ticket / anomali Kerberos (LEAD).")
+        description="Offline triage of Windows XML logs for signs of "
+                    "Golden Tickets / Kerberos anomalies (LEAD).")
     ap.add_argument("--log", required=True, help="file XML Windows "
                     "Security events (4768/4769/4771)")
     ap.add_argument("--enforce-aes", action="store_true",
-                    help="kebijakan domain AES-only (RC4 = high)")
+                    help="AES-only domain policy (RC4 = high)")
     ap.add_argument("--max-lifetime-h", type=float, default=10.0,
-                    help="kebijakan lifetime maksimum tiket (jam)")
-    ap.add_argument("--out", help="tulis JSON ke file (selain stdout)")
+                    help="maximum ticket lifetime policy (hours)")
+    ap.add_argument("--out", help="write JSON to a file (in addition to stdout)")
     args = ap.parse_args(argv)
 
     p = Path(args.log)
     try:
         if not p.is_file():
-            raise ValueError(f"file tidak ada: {p}")
+            raise ValueError(f"file not found: {p}")
         if p.stat().st_size > MAX_FILE_BYTES:
-            raise ValueError(f"file melebihi {MAX_FILE_BYTES} byte")
+            raise ValueError(f"file exceeds {MAX_FILE_BYTES} bytes")
         text = p.read_text(encoding="utf-8", errors="replace")
         events = parse_events(text, p.name)
     except ValueError as exc:

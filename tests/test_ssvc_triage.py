@@ -1,4 +1,4 @@
-"""Nol jaringan — test ssvc_triage (tabel deployer SSVC v2.0 resmi +
+"""Zero network — test ssvc_triage (tabel deployer SSVC v2.0 resmi +
 sub-tabel human impact + derivasi titik keputusan; fail-closed).
 """
 from __future__ import annotations
@@ -76,7 +76,7 @@ class Tables(unittest.TestCase):
                                         f"{name} {lower}->{up} di "
                                         f"{(e, x, a, h)}")
 
-    def test_human_table_complete_and_resmi(self) -> None:
+    def test_human_table_complete_and_official(self) -> None:
         self.assertEqual(len(st.HUMAN_TABLE), 16)
         # sampel baris resmi (human_impact_1_0_0.csv, CMU SEI)
         self.assertEqual(st.human_impact("negligible", "degraded"),
@@ -93,7 +93,7 @@ class Tables(unittest.TestCase):
 
 
 class KnownRows(unittest.TestCase):
-    def test_resmi_baris_kunci(self) -> None:
+    def test_official_key_rows(self) -> None:
         # nilai resmi dari CSV deployer (CMU SEI) — dipakai apa adanya
         self.assertEqual(st.ssvc_outcome("active", "open", "yes",
                                          "very high"), "immediate")
@@ -113,8 +113,8 @@ class KnownRows(unittest.TestCase):
         self.assertEqual(st.cisa_decision("out-of-cycle")[0], "attend")
         self.assertEqual(st.cisa_decision("scheduled")[0], "track*")
         self.assertEqual(st.cisa_decision("defer")[0], "track")
-        self.assertEqual(st.cisa_decision("immediate")[2], "48 jam")
-        self.assertEqual(st.cisa_decision("defer")[2], "90 hari")
+        self.assertEqual(st.cisa_decision("immediate")[2], "48 hours")
+        self.assertEqual(st.cisa_decision("defer")[2], "90 days")
 
 
 class CvssDerivation(unittest.TestCase):
@@ -157,7 +157,7 @@ class ResolvePoints(unittest.TestCase):
         self.assertEqual(dp["system_exposure"]["source"], "explicit")
         self.assertEqual(dp["safety_impact"]["value"], "critical")
 
-    def test_kev_aktivasi(self) -> None:
+    def test_kev_activation(self) -> None:
         row = st.resolve_points({"id": "V-2",
                                  "cve": "CVE-2024-3400"},
                                 DEFAULTS, {"CVE-2024-3400"}, None, 0.5)
@@ -180,13 +180,13 @@ class ResolvePoints(unittest.TestCase):
         self.assertEqual(row["decision_points"]["exploitation"]["value"],
                          "none")
 
-    def test_none_tanpa_cve_ditolak(self) -> None:
+    def test_none_without_cve_rejected(self) -> None:
         # fail-closed: tanpa cve & tanpa flag = tidak boleh dinilai
         with self.assertRaises(ValueError):
             st.resolve_points({"id": "V-5", "epss": 0.1}, DEFAULTS,
                               None, None, 0.5)
 
-    def test_automatable_dari_cvss(self) -> None:
+    def test_automatable_from_cvss(self) -> None:
         row = st.resolve_points({"id": "V-6", "cve": "CVE-A6",
                                  "cvss_vector": "CVSS:3.1/AV:N/AC:L/"
                                                 "PR:N/UI:N/S:U/C:H/I:H/"
@@ -203,7 +203,7 @@ class ResolvePoints(unittest.TestCase):
         self.assertEqual(row["decision_points"]["automatable"]["value"],
                          "no")
 
-    def test_defaults_tercatat(self) -> None:
+    def test_defaults_recorded(self) -> None:
         row = st.resolve_points({"id": "V-8", "cve": "CVE-Z"}, DEFAULTS,
                                 set(), None, 0.5)
         dp = row["decision_points"]
@@ -212,13 +212,13 @@ class ResolvePoints(unittest.TestCase):
         self.assertEqual(dp["mission_impact"]["source"], "default")
         self.assertEqual(dp["automatable"]["source"], "default")
 
-    def test_tanpa_default_ditolak(self) -> None:
+    def test_without_default_rejected(self) -> None:
         for field in ("exposure", "safety", "mission", "automatable"):
             with self.assertRaises(ValueError, msg=field):
                 st.resolve_points({"id": "V-9", "cve": "CVE-Z"}, {},
                                   set(), None, 0.5)
 
-    def test_kosakata_salah_ditolak(self) -> None:
+    def test_wrong_vocabulary_rejected(self) -> None:
         with self.assertRaises(ValueError):
             st.resolve_points({"id": "V-10", "exploitation": "wild"},
                               DEFAULTS, None, None, 0.5)
@@ -235,7 +235,7 @@ class ResolvePoints(unittest.TestCase):
             st.resolve_points({"id": "V-14", "automatable": "mungkin"},
                               DEFAULTS, None, None, 0.5)
 
-    def test_tanpa_id_ditolak(self) -> None:
+    def test_without_id_rejected(self) -> None:
         with self.assertRaises(ValueError):
             st.resolve_points({"cve": "CVE-Z"}, DEFAULTS, set(), None,
                               0.5)
@@ -298,11 +298,11 @@ class Loaders(unittest.TestCase):
             p.write_text('{"vulnerabilities": [{}]}', encoding="utf-8")
             with self.assertRaises(ValueError):
                 st.load_kev_set(p)
-            p.write_text('bukan json', encoding="utf-8")
+            p.write_text('not json', encoding="utf-8")
             with self.assertRaises(ValueError):
                 st.load_kev_set(p)
 
-    def test_epss_valid_dgn_skip(self) -> None:
+    def test_epss_valid_with_skip(self) -> None:
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "epss.json"
             p.write_text(json.dumps({"data": [
@@ -364,7 +364,7 @@ class Cli(unittest.TestCase):
                          + CLI_DEFAULTS)
             self.assertEqual(rc, 1)
 
-    def test_track_tidak_memicu_fail_on_act(self) -> None:
+    def test_track_does_not_trigger_fail_on_act(self) -> None:
         with tempfile.TemporaryDirectory() as d:
             src = Path(d) / "v.json"
             self._write(src, [{"id": "Y", "cve": "CVE-1",
@@ -377,7 +377,7 @@ class Cli(unittest.TestCase):
                          + CLI_DEFAULTS)
             self.assertEqual(rc, 0)
 
-    def test_tanpa_default_exposure_exit2(self) -> None:
+    def test_without_default_exposure_exit2(self) -> None:
         with tempfile.TemporaryDirectory() as d:
             src = Path(d) / "v.json"
             self._write(src, [{"id": "Z", "cve": "CVE-1",
@@ -386,7 +386,7 @@ class Cli(unittest.TestCase):
             rc = st.main(["--source", str(src)])
             self.assertEqual(rc, 2)
 
-    def test_source_rusak_exit2(self) -> None:
+    def test_broken_source_exit2(self) -> None:
         with tempfile.TemporaryDirectory() as d:
             src = Path(d) / "v.json"
             src.write_text("{{{bukan", encoding="utf-8")
@@ -396,7 +396,7 @@ class Cli(unittest.TestCase):
                           "--default-mission", "degraded"])
             self.assertEqual(rc, 2)  # --default-automatable kurang
 
-    def test_ambang_epss_luar_skala_exit2(self) -> None:
+    def test_epss_threshold_out_of_scale_exit2(self) -> None:
         with tempfile.TemporaryDirectory() as d:
             src = Path(d) / "v.json"
             self._write(src, [])

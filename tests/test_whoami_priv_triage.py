@@ -1,6 +1,6 @@
-"""Test whoami_priv_triage — NOL jaringan, output whoami di-mock.
+"""Test whoami_priv_triage — ZERO network, output whoami mocked.
 
-Kontrak yang dikunci:
+Contracts locked in:
   - tabel /priv dengan SeImpersonate+SeDebug Enabled + SeBackup
     Disabled -> priv-dangerous-enabled + priv-dangerous-disabled;
   - /groups dengan BUILTIN\\Administrators "Enabled group" ->
@@ -8,7 +8,7 @@ Kontrak yang dikunci:
   - zero-FP: user standar (SeChangeNotify/SeUndock/SeShutdown disabled)
     -> 0 sinyal clean; daftar privilege tetap ter-inventaris;
   - format csv (/fo csv) ter-parse;
-  - fail-closed: teks tanpa konteks whoami -> exit 2; file hilang -> 2.
+  - fail-closed: teks tanpa konteks whoami -> exit 2; missing file -> 2.
 """
 from __future__ import annotations
 

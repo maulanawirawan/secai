@@ -1,4 +1,4 @@
-"""Nol jaringan — test k8s_podsec_audit (audit offline spec pod vs PSS)."""
+"""Zero network — test k8s_podsec_audit (audit offline spec pod vs PSS)."""
 from __future__ import annotations
 
 import json

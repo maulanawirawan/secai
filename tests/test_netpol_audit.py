@@ -1,4 +1,4 @@
-"""Nol jaringan — test netpol_audit (audit offline manifest NetworkPolicy)."""
+"""Zero network — test netpol_audit (audit offline manifest NetworkPolicy)."""
 from __future__ import annotations
 
 import json
@@ -60,7 +60,7 @@ spec:
         self.assertEqual(rc, 1)
         high = [f for f in rep["findings"] if f["severity"] == "high"]
         self.assertEqual({f["check"] for f in high}, {"deny-all-noop"})
-        self.assertIn("TIDAK mengenforce", high[0]["message"])
+        self.assertIn("does NOT enforce", high[0]["message"])
 
     def test_scoped_policy_only_flags_baseline_missing(self):
         text = """\

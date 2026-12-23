@@ -1,41 +1,41 @@
-r"""[AUDIT: read-only] attack_coverage — matriks cakupan deteksi MITRE
-ATT&CK dari ekspor rule deteksi: rule mana memetakan teknik mana, teknik
-mana yang hanya punya rule MATI/tanpa-sumber-data, dan gap terhadap
-universe teknik prioritas. Offline, nol jaringan.
+r"""[AUDIT: read-only] attack_coverage — MITRE ATT&CK detection coverage
+matrix from detection rule exports: which rules map to which techniques, which techniques
+only have DISABLED/no-data-source rules, and gaps against a
+universe of priority techniques. Offline, zero network.
 
-Premis sumber yang diekstrak (statistik CardinalOps yang dikutip skill):
-rule yang ADA bukan berarti cakupan — rule nonaktif/draft atau
-dengan sumber data yang tidak siap = NON-FUNCTIONAL (dihitung
-eksplisit, tidak dianggap cakupan). Karena itu state per teknik:
+Source premise extracted (the CardinalOps statistic cited by the skill):
+an EXISTING rule does not mean coverage — disabled/draft rules or
+rules whose data source is not ready = NON-FUNCTIONAL (counted
+explicitly, not treated as coverage). Hence the state per technique:
 
-  covered : >=1 rule ACTIVE dengan data_ready=true
-  partial : ada rule tapi tidak satu pun active+data_ready (rule
-            disabled/draft, data_ready=false, atau field data_ready
-            tidak ada di ekspor — ketidakpastian TIDAK dianggap aman)
-  gap     : ada di universe, tidak ada rule sama sekali
+  covered : >=1 ACTIVE rule with data_ready=true
+  partial : rules exist but none is active+data_ready (rules
+            disabled/draft, data_ready=false, or the data_ready field
+            missing from the export — uncertainty is NOT treated as clear)
+  gap     : in the universe, no rules at all
 
-Input -> mekanisme -> output:
-  - Input : --rules FILE[,FILE...] — JSON (array rule, atau objek
-            dgn kunci "rules") ATAU CSV ber-header (kolom fleksibel:
+Input -> mechanism -> output:
+  - Input : --rules FILE[,FILE...] — JSON (an array of rules, or an object
+            with a "rules" key) OR a CSV with headers (flexible columns:
             name/title, techniques/technique_ids/mitre_attack
-            [pemisah ; atau ,], status/enabled, data_ready).
-            --universe FILE (opsional) — JSON {id: {name, tactic}},
-            JSON array id, atau teks satu id per baris (techniques
-            prioritas; tanpa ini gap dinilai terhadap gabungan teknik
-            yang terlihat di rule dan dicatat eksplisit di notes).
-  - Mekanisme: normalisasi field (alias + ekstraksi regex
-            T\\d{4}(\\.\\d{3})? dari nilai string) -> state per
-            teknik -> ringkasan + breakdown per tactic (bila universe
-            membawa field tactic).
-  - Output: {summary, techniques, notes}. Rule tanpa teknik ATT&CK
-            dihitung "unmapped" (rule tak terlihat oleh matriks =
-            temuan tersendiri).
+            [; or , separators], status/enabled, data_ready).
+            --universe FILE (optional) — JSON {id: {name, tactic}},
+            a JSON array of ids, or text with one id per line (priority
+            techniques; without it, gaps are assessed against the union of techniques
+            seen in the rules and recorded explicitly in notes).
+  - Mechanism: field normalisation (aliases + regex extraction of
+            T\\d{4}(\\.\\d{3})? from string values) -> state per
+            technique -> summary + per-tactic breakdown (when the universe
+            carries a tactic field).
+  - Output: {summary, techniques, notes}. Rules without ATT&CK techniques
+            are counted as "unmapped" (rules invisible to the matrix =
+            a finding of their own).
 
-Fail-closed: file tidak ada / tidak valid / tidak ada rule ter-parse
--> exit 2; rule rusak/tanpa nama tercatat, tidak dibuang diam-diam.
+Fail-closed: missing / invalid file / no parsed rules
+-> exit 2; broken/unnamed rules are recorded, not silently dropped.
 
-Exit: 0 cakupan penuh (atau tanpa universe — informatif); 1 ada gap
-(atau partial bila --fail-on partial); 2 error input.
+Exit: 0 full coverage (or no universe — informative); 1 gaps present
+(or partial with --fail-on partial); 2 input error.
 """
 from __future__ import annotations
 
@@ -56,14 +56,14 @@ STATE_ORDER = {"gap": 0, "partial": 1, "covered": 2}
 
 def _read_text(path: Path) -> str:
     if not path.is_file():
-        raise ValueError(f"file tidak ada: {path}")
+        raise ValueError(f"file not found: {path}")
     if path.stat().st_size > MAX_FILE_BYTES:
-        raise ValueError(f"melebihi batas ukuran: {path}")
+        raise ValueError(f"exceeds size limit: {path}")
     return path.read_text(encoding="utf-8", errors="replace")
 
 
 def _norm_techs(value: object) -> "list[str]":
-    """Ekstrak ID ATT&CK dari string/list/string-bebas."""
+    """Extract ATT&CK IDs from strings/lists/free text."""
     if value is None:
         return []
     items = value if isinstance(value, list) else [value]
@@ -104,7 +104,7 @@ def _rule_status(rule: dict) -> str:
             return "active"
         if b is False:
             return "disabled"
-    return "active"  # ekspor tanpa field status diasumsikan aktif
+    return "active"  # exports without a status field are assumed active
 
 
 def _rule_name(rule: dict) -> "str | None":
@@ -123,7 +123,7 @@ def _rule_data_ready(rule: dict) -> "bool | None":
 
 
 def parse_rules_file(path: Path) -> "tuple[list[dict], list[str]]":
-    """Kembalikan (rules ternormalisasi, catatan parse)."""
+    """Returns (normalised rules, parse notes)."""
     text = _read_text(path)
     notes: "list[str]" = []
     rules: "list[dict]" = []
@@ -136,13 +136,13 @@ def parse_rules_file(path: Path) -> "tuple[list[dict], list[str]]":
                     data = data[key]
                     break
         if not isinstance(data, list):
-            raise ValueError(f"{path}: JSON bukan daftar rule")
+            raise ValueError(f"{path}: JSON is not a list of rules")
         raw_rules = [r for r in data if isinstance(r, dict)]
     else:
         reader = csv.DictReader(io.StringIO(text))
         raw_rules = [dict(r) for r in reader if r]
         if not raw_rules:
-            raise ValueError(f"{path}: CSV tanpa baris data")
+            raise ValueError(f"{path}: CSV without data rows")
 
     for idx, r in enumerate(raw_rules, 1):
         name = _rule_name(r)
@@ -151,21 +151,21 @@ def parse_rules_file(path: Path) -> "tuple[list[dict], list[str]]":
                     "attack", "mitre_attack", "mitre", "attack_techniques"):
             techs.extend(_norm_techs(r.get(key)))
         if name is None:
-            notes.append(f"{path}: rule #{idx} tanpa nama — dicatat, "
-                         "tidak dibuang diam-diam")
+            notes.append(f"{path}: rule #{idx} has no name — recorded, "
+                         "not silently dropped")
             name = f"(unnamed #{idx})"
         rules.append({"name": name, "techniques": sorted(set(techs)),
                       "status": _rule_status(r),
                       "data_ready": _rule_data_ready(r),
                       "unmapped": not techs})
     if not rules:
-        raise ValueError(f"{path}: tidak ada rule ter-parse "
+        raise ValueError(f"{path}: no rules parsed "
                          "(fail-closed)")
     return rules, notes
 
 
 def load_universe(path: Path) -> "dict[str, dict]":
-    """Universe teknik: JSON {id: {name, tactic}} / array / teks."""
+    """Technique universe: JSON {id: {name, tactic}} / array / text."""
     text = _read_text(path).strip()
     techs: "dict[str, dict]" = {}
     if text.startswith("{") or text.startswith("["):
@@ -184,20 +184,20 @@ def load_universe(path: Path) -> "dict[str, dict]":
                     techs[m.group(0).upper()] = {"name": None,
                                                  "tactic": None}
         else:
-            raise ValueError(f"{path}: universe JSON tak dikenali")
+            raise ValueError(f"{path}: unrecognised universe JSON")
     else:
         for line in text.splitlines():
             for m in RE_TECH.finditer(line):
                 techs[m.group(0).upper()] = {"name": None, "tactic": None}
     if not techs:
-        raise ValueError(f"{path}: universe tidak memuat ID ATT&CK "
+        raise ValueError(f"{path}: universe contains no ATT&CK IDs "
                          "(fail-closed)")
     return techs
 
 
 def compute_coverage(rules: "list[dict]",
                      universe: "dict[str, dict] | None") -> dict:
-    """State per teknik + ringkasan (murni, untuk test)."""
+    """State per technique + summary (pure, for tests)."""
     by_tech: "dict[str, dict]" = {}
     for r in rules:
         techs = sorted(set(_norm_techs(r.get("techniques"))))
@@ -231,7 +231,7 @@ def compute_coverage(rules: "list[dict]",
                            "name": meta.get("name"),
                            "tactic": meta.get("tactic"),
                            "rules": slot.get("rules", [])})
-    # teknik yang muncul di rule tapi di luar universe tetap dilaporkan
+    # techniques that appear in rules but outside the universe are still reported
     for t in sorted(set(by_tech) - universe_ids):
         slot = by_tech[t]
         state = ("covered" if slot.get("has_good") else "partial")
@@ -274,7 +274,7 @@ def compute_coverage(rules: "list[dict]",
         for t in techniques:
             if t.get("outside_universe"):
                 continue
-            tac = t["tactic"] or "(tanpa-tactic)"
+            tac = t["tactic"] or "(no-tactic)"
             slot = by_tactic.setdefault(tac, {"covered": 0, "partial": 0,
                                               "gap": 0, "total": 0})
             slot[t["state"]] += 1
@@ -285,16 +285,16 @@ def compute_coverage(rules: "list[dict]",
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Matriks cakupan deteksi MITRE ATT&CK dari ekspor "
-                    "rule (offline, nol jaringan).")
+        description="MITRE ATT&CK detection coverage matrix from rule "
+                    "exports (offline, zero network).")
     ap.add_argument("--rules", required=True,
-                    help="file rule dipisah koma (JSON/CSV)")
+                    help="comma-separated rule files (JSON/CSV)")
     ap.add_argument("--universe", default=None,
-                    help="teknik prioritas (JSON/teks); tanpa ini "
-                         "universe = gabungan teknik di rule")
+                    help="priority techniques (JSON/text); without it "
+                         "the universe = the union of techniques in the rules")
     ap.add_argument("--fail-on", default="gap",
                     choices=["gap", "partial", "none"],
-                    help="state minimum yang memicu exit 1")
+                    help="minimum state that triggers exit 1")
     ap.add_argument("--out", default=None)
     args = ap.parse_args(argv)
 
@@ -317,14 +317,14 @@ def main(argv: "list[str] | None" = None) -> int:
     result = compute_coverage(rules, universe)
     summary = result["summary"]
     notes = list(parse_notes) + [
-        "rule nonaktif/draft dan rule tanpa data_ready=true dihitung "
-        "NON-FUNCTIONAL — tidak dianggap cakupan (premis skill: rule "
-        "ada ≠ deteksi jalan).",
-        "tanpa --universe, gap dinilai terhadap gabungan teknik yang "
-        "terlihat di rule sendiri — gap SESUNGGUHNYA butuh daftar "
-        "technique prioritas (ekspor ATT&CK Navigator / kurasi SOC).",
-        "field data_ready yang hilang pada ekspor = partial (bukan "
-        "covered) — ketidakpastian tidak dianggap aman (fail-closed).",
+        "disabled/draft rules and rules without data_ready=true are counted as "
+        "NON-FUNCTIONAL — not treated as coverage (skill premise: a rule "
+        "existing ≠ detection working).",
+        "without --universe, gaps are assessed against the union of techniques "
+        "seen in the rules themselves — REAL gaps need a list of "
+        "priority techniques (ATT&CK Navigator export / SOC curation).",
+        "a missing data_ready field in the export = partial (not "
+        "covered) — uncertainty is not treated as clear (fail-closed).",
     ]
     threshold = STATE_ORDER[args.fail_on] if args.fail_on != "none" \
         else -1

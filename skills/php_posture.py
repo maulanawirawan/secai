@@ -1,24 +1,23 @@
-"""[SAFETY: bounded-requests] php-posture — postur runtime PHP dari
-target URL (F66a; latar Black October 2026: php2shell — RCE
-unauthenticated CVE-2026-109618/109619, KB operator multi-branch sudah
-ada, tetapi belum ada skill yang mengumpulkan marker PHP + versi
-secara khusus).
+"""[SAFETY: bounded-requests] php-posture: PHP runtime posture from the
+target URL (F66a; Black October 2026 background: php2shell, unauthenticated
+RCE CVE-2026-109618/109619; the operator multi-branch KB already existed,
+but no skill collected PHP markers + versions specifically).
 
-Bounded MAKS 4 GET, read-only, tanpa payload dan tanpa brute-force:
+Bounded to MAX 4 GETs, read-only, no payloads and no brute force:
   1. /                        -> X-Powered-By / Server / Set-Cookie,
-                                 marker PHPSESSID + jejak error PHP;
-  2. /?=PHPE9568F34-...       -> easter-egg expose_php (signature
-                                 ketat: content-type image/gif DAN body
-                                 berawalan GIF89a);
-  3. /phpinfo.php             -> signature "phpinfo()" + "PHP Version"
-                                 + ("php.ini" | "System") = L2 (CWE-538);
-  4. /info.php                -> path kandidat kedua, signature sama.
+                                 a PHPSESSID marker + PHP error traces;
+  2. /?=PHPE9568F34-...       -> the expose_php easter egg (strict
+                                 signature: content-type image/gif AND a body
+                                 starting with GIF89a);
+  3. /phpinfo.php             -> the "phpinfo()" + "PHP Version"
+                                 + ("php.ini" | "System") signature = L2 (CWE-538);
+  4. /info.php                -> a second candidate path, same signature.
 
-Zero-FP: easter-egg hanya dihitung bila content-type image/gif DAN body
-berawalan GIF89a (halaman HTML 200 tidak dihitung); phpinfo butuh tiga
-signature sekaligus. Versi eksplisit X.Y.Z dicatat sebagai fakta
-cve-matcher (KB php2shell rentang 4.0.0..8.5.12). Tanpa marker = AMAN.
-Semua probe gagal jaringan = TANPA klaim AMAN (fail-closed).
+Zero-FP: the easter egg only counts when the content-type is image/gif AND the
+body starts with GIF89a (an HTML 200 page does not count); phpinfo needs all
+three signatures. An explicit X.Y.Z version is recorded as a cve-matcher fact
+(php2shell KB range 4.0.0..8.5.12). No marker = CLEAR.
+Every probe failing at the network level = NO CLEAR claim (fail-closed).
 """
 from __future__ import annotations
 
@@ -39,13 +38,13 @@ INFO_PATHS = ("/phpinfo.php", "/info.php")
 _RE_PHP_VER = re.compile(r"PHP/(\d+\.\d+(?:\.\d+)?)", re.I)
 _RE_PHP_ERR = re.compile(r"PHP (?:Warning|Notice|Fatal error|Parse error)")
 _CVE_NOTE = ("Black October 2026: php2shell CVE-2026-109618/109619 "
-             "(RCE unauthenticated, CVSS 9.2); KB operator memuat "
-             "rentang 4.0.0..8.5.12 — versi eksplisit diteruskan ke "
-             "cve-matcher, verifikasi manual tetap wajib.")
+             "(unauthenticated RCE, CVSS 9.2); the operator KB holds "
+             "the range 4.0.0..8.5.12: explicit versions go to "
+             "cve-matcher, manual verification is still required.")
 
 
 def _get(base: str, path: str):
-    """Satu GET bounded (helper level modul — guard return-shape)."""
+    """One bounded GET (module-level helper: return-shape guard)."""
     try:
         req = urllib.request.Request(
             base + path, method="GET",
@@ -70,14 +69,14 @@ def _hget(headers: dict, name: str) -> str:
 
 
 def _phpinfo_sig(body: str) -> bool:
-    """Tiga signature sekaligus — halaman login/error generik ditolak."""
+    """All three signatures together: generic login/error pages are rejected."""
     low = body.lower()
     return ("phpinfo()" in low and "php version" in low
             and ("php.ini" in low or "system" in low))
 
 
 def audit(url: str) -> tuple[list[dict], dict]:
-    """Murni(ish): maks 4 GET -> (rows, meta) kontrak."""
+    """Pure(ish): max 4 GETs -> (rows, meta) contract."""
     base = url.rstrip("/")
     if base and not base.startswith(("http://", "https://")):
         base = "https://" + base
@@ -115,7 +114,7 @@ def audit(url: str) -> tuple[list[dict], dict]:
         expose_php = True
         is_php = True
 
-    # 3-4) phpinfo exposure (tiga signature sekaligus)
+    # 3-4) phpinfo exposure (all three signatures together)
     phpinfo_paths: list[str] = []
     for pth in INFO_PATHS:
         if n_get >= MAX_GETS:
@@ -131,13 +130,13 @@ def audit(url: str) -> tuple[list[dict], dict]:
         if version:
             rows.append(make_finding(
                 tool="php-posture",
-                title=f"Versi PHP ter-expose di {base} ({version})",
+                title=f"PHP version exposed on {base} ({version})",
                 severity="low",
-                description=f"Marker PHP/{version} terlihat pada "
+                description=f"A PHP/{version} marker is visible in the "
                             f"header/body target. {_CVE_NOTE}",
-                recommendation="Set expose_php=Off (sembunyikan "
-                               "X-Powered-By), patched ke rilis fix "
-                               "php2shell, verifikasi cabang versi di "
+                recommendation="Set expose_php=Off (hide "
+                               "X-Powered-By), patch to the php2shell fix "
+                               "release, verify the version branch in the "
                                "cve-kb operator.",
                 cwe="CWE-200", target_url=base + "/",
                 request="GET / -> marker PHP",
@@ -152,15 +151,15 @@ def audit(url: str) -> tuple[list[dict], dict]:
         else:
             rows.append(make_finding(
                 tool="php-posture",
-                title=f"Runtime PHP terdeteksi di {base} "
-                      f"(versi tidak eksplisit)",
+                title=f"PHP runtime detected on {base} "
+                      f"(version not explicit)",
                 severity="info",
-                description="Marker PHP terlihat (X-Powered-By/"
-                            "PHPSESSID/error body) tetapi versi tidak "
-                            "diekspos — inventaris; verifikasi versi "
-                            "manual bila perlu cek php2shell.",
+                description="A PHP marker is visible (X-Powered-By/"
+                            "PHPSESSID/error body) but the version is not "
+                            "exposed: inventory; verify the version "
+                            "manually if a php2shell check is needed.",
                 target_url=base + "/",
-                request="GET / -> marker PHP tanpa versi",
+                request="GET / -> PHP marker without a version",
                 evidence_kind="request-response",
                 finding_class="posture", confidence=1.0,
                 status="confirmed", verdict=0,
@@ -170,13 +169,13 @@ def audit(url: str) -> tuple[list[dict], dict]:
         if expose_php:
             rows.append(make_finding(
                 tool="php-posture",
-                title=f"expose_php aktif — easter-egg logo PHP "
-                      f"tersaji di {base}",
+                title=f"expose_php active: the PHP logo easter egg "
+                      f"is served on {base}",
                 severity="low",
-                description="GET easter-egg expose_php mengembalikan "
-                            "image/gif berawalan GIF89a — expose_php=On; "
-                            "perilaku ini dapat mempersempit versi PHP.",
-                recommendation="Set expose_php=Off di php.ini.",
+                description="The expose_php easter-egg GET returns an "
+                            "image/gif starting with GIF89a: expose_php=On; "
+                            "this behaviour can narrow down the PHP version.",
+                recommendation="Set expose_php=Off in php.ini.",
                 cwe="CWE-200", target_url=base + EASTER_EGG,
                 request=f"GET {EASTER_EGG} -> 200 image/gif GIF89a",
                 evidence_kind="request-response",
@@ -187,14 +186,14 @@ def audit(url: str) -> tuple[list[dict], dict]:
         for pth in phpinfo_paths:
             rows.append(make_finding(
                 tool="php-posture",
-                title=f"phpinfo() ter-expose: {pth}",
+                title=f"phpinfo() exposed: {pth}",
                 severity="high",
-                description="Halaman phpinfo terbuka (signature "
-                            "phpinfo()+PHP Version+php.ini/System) — "
-                            "kebocoran konfigurasi/path/env (CWE-538).",
-                recommendation="Hapus file phpinfo dari webroot atau "
-                               "batasi akses; rotasi secret yang "
-                               "terlihat.",
+                description="An open phpinfo page (signature "
+                            "phpinfo()+PHP Version+php.ini/System): "
+                            "a configuration/path/env leak (CWE-538).",
+                recommendation="Remove the phpinfo file from the webroot or "
+                               "restrict access; rotate any secrets "
+                               "shown.",
                 cwe="CWE-538", target_url=base + pth,
                 request=f"GET {pth} -> 200 signature phpinfo",
                 response="signature phpinfo()/PHP Version/php.ini",
@@ -206,29 +205,29 @@ def audit(url: str) -> tuple[list[dict], dict]:
     elif responded == 0:
         rows.append(make_finding(
             tool="php-posture",
-            title=f"Gagal jaringan pada {base} — tanpa klaim AMAN",
+            title=f"Network failure on {base}: no CLEAR claim",
             severity="info",
-            description=f"{n_get} GET semua gagal jaringan; kegagalan "
-                        "koneksi BUKAN bukti tidak-ada-marker "
+            description=f"All {n_get} GETs failed at the network level; a connection "
+                        "failure is NOT evidence that there is no marker "
                         "(fail-closed).",
             target_url=base,
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN", "safety_class":
+            extra={"category": "CLEAR", "safety_class":
                    "bounded-requests", "network_error": True}))
     else:
         rows.append(make_finding(
             tool="php-posture",
-            title=f"Tidak ada marker yang dicari pada {base} "
+            title=f"None of the searched markers on {base} "
                   f"({n_get} GET)",
             severity="info",
-            description="Tidak ada marker PHP (X-Powered-By/PHPSESSID/"
-                        "error body/easter-egg/phpinfo) dengan "
-                        "signature ketat — AMAN/inventaris.",
+            description="No PHP marker (X-Powered-By/PHPSESSID/"
+                        "error body/easter-egg/phpinfo) with a "
+                        "strict signature: CLEAR/inventory.",
             target_url=base,
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN", "safety_class":
+            extra={"category": "CLEAR", "safety_class":
                    "bounded-requests"}))
 
     meta = {"url": base, "requests": n_get, "is_php": is_php,

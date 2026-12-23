@@ -1,11 +1,11 @@
-"""Test nessus_report_triage — NOL jaringan, laporan .nessus di-mock.
+"""Test nessus_report_triage — ZERO network, laporan .nessus mocked.
 
-Kontrak yang dikunci:
+Contracts locked in:
   - report dgn critical (sev 4) + high dense + uncredentialed + 50 host
     -> 4 sinyal (high); agregasi per severity akurat;
   - zero-FP: report bersih credentialed -> 0 sinyal clean;
   - --min-high threshold arg; fail-closed: bukan XML Nessus -> exit 2;
-    file hilang -> 2.
+    missing file -> 2.
 """
 from __future__ import annotations
 

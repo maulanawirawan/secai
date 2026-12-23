@@ -1,18 +1,18 @@
-"""[F37] Preflight egress — cek kesehatan jalur keluar SEBELUM scan.
+"""[F37] Egress preflight — checks the health of outbound paths BEFORE a scan.
 
-Masalah yang diselesaikan (dari demo live-target 2026-10-19): 4 dari 17
-skill gagal murni karena lingkungan (UDP 53 diblokir VPN, CDX timeout),
-dan pembaca laporan tidak punya cara membedakan "target bermasalah" dari
-"jaringan lokal bermasalah". Preflight menjawabnya SEKALI di awal run:
-  - DoH 443  : HTTPS ke resolver publik (jalur yang hampir selalu lolos)
-  - UDP 53   : DNS klasik (sering diblokir VPN/korporat)
-  - TCP 53   : jalur AXFR (dibutuhkan dns-axfr-check)
-Hasil: JSON status + daftar dampak per kemampuan. NOL request ke target
-— hanya ke infrastruktur resolver publik (2-3 request, bounded).
+Problem solved (from the 2026-10-19 live-target demo): 4 of 17
+skills failed purely because of the environment (UDP 53 blocked by a VPN, CDX timeout),
+and report readers had no way to tell "target problem" apart from
+"local network problem". The preflight answers this ONCE at the start of a run:
+  - DoH 443  : HTTPS to a public resolver (the path that almost always gets through)
+  - UDP 53   : classic DNS (often blocked by VPNs/corporate networks)
+  - TCP 53   : AXFR path (needed by dns-axfr-check)
+Result: JSON status + a list of impacts per capability. ZERO requests to the target
+— only to public resolver infrastructure (2-3 requests, bounded).
 
-Pemakaian:
+Usage:
   python tools/egress_preflight.py --out findings/egress-state.json
-  python tools/egress_preflight.py --text   # cetak ringkas
+  python tools/egress_preflight.py --text   # print a summary
 """
 from __future__ import annotations
 
@@ -28,17 +28,17 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
-from findings import write_findings  # noqa: E402  (untuk --findings mode)
+from findings import write_findings  # noqa: E402  (for --findings mode)
 from ua import user_agent  # noqa: E402
 import dns_light  # noqa: E402
 
 UA = user_agent()
 TIMEOUT = 5.0
-PROBE_DOMAIN = "example.com"  # domain uji netral (RFC 2606)
+PROBE_DOMAIN = "example.com"  # neutral test domain (RFC 2606)
 
 
 def check_doh(timeout: float = TIMEOUT) -> dict:
-    """DoH JSON (Cloudflare) lewat HTTPS 443."""
+    """DoH JSON (Cloudflare) over HTTPS 443."""
     url = ("https://cloudflare-dns.com/dns-query?name="
            f"{PROBE_DOMAIN}&type=A")
     req = urllib.request.Request(url, headers={
@@ -57,17 +57,17 @@ def check_doh(timeout: float = TIMEOUT) -> dict:
 
 
 def check_udp53(timeout: float = TIMEOUT) -> dict:
-    """DNS klasik via UDP 53 (yang sering diblokir VPN/korporat)."""
+    """Classic DNS over UDP 53 (often blocked by VPNs/corporate networks)."""
     t0 = time.monotonic()
     res = dns_light.udp_query("1.1.1.1", PROBE_DOMAIN, dns_light.QTYPE_A,
                               timeout=timeout)
     return {"check": "udp-53", "ok": res is not None,
-            "detail": ("rcode=%d" % res["rcode"]) if res else "timeout/blok",
+            "detail": ("rcode=%d" % res["rcode"]) if res else "timeout/blocked",
             "elapsed_s": round(time.monotonic() - t0, 2)}
 
 
 def check_tcp53(timeout: float = TIMEOUT) -> dict:
-    """TCP 53 (jalur AXFR) — connect + query ringan, hanya ke 1.1.1.1."""
+    """TCP 53 (AXFR path) — connect + a light query, only to 1.1.1.1."""
     t0 = time.monotonic()
     try:
         query = dns_light.build_query(PROBE_DOMAIN, dns_light.QTYPE_A)
@@ -77,18 +77,18 @@ def check_tcp53(timeout: float = TIMEOUT) -> dict:
             hdr = s.recv(2)
             ok = len(hdr) == 2
         return {"check": "tcp-53", "ok": ok,
-                "detail": "jawaban diterima" if ok else "koneksi terputus",
+                "detail": "answer received" if ok else "connection dropped",
                 "elapsed_s": round(time.monotonic() - t0, 2)}
     except (OSError, ValueError):
         return {"check": "tcp-53", "ok": False,
-                "detail": "timeout/blok", "elapsed_s": 0.0}
+                "detail": "timeout/blocked", "elapsed_s": 0.0}
 
 
-# kemampuan produk yang terdampak bila jalur tertentu mati
+# product capabilities affected when a given path is down
 IMPACT = {
-    "udp-53": ["baca record DNS klasik (spf-dmarc-posture)"],
+    "udp-53": ["classic DNS record reads (spf-dmarc-posture)"],
     "tcp-53": ["zone transfer AXFR (dns-axfr-check)"],
-    "doh-443": ["fallback DNS + sumber DoH"],
+    "doh-443": ["DNS fallback + DoH sources"],
 }
 
 
@@ -105,29 +105,29 @@ def run_preflight() -> dict:
         "all_ok": not blocked,
         "blocked": blocked,
         "impact": sorted(set(impact)),
-        "note": ("semua jalur egress sehat" if not blocked else
-                 f"{len(blocked)} jalur terblokir — skill yang terdampak "
-                 "akan masuk section fail-closed laporan (bukan masalah "
-                 "target); ulangi saat jaringan sehat"),
+        "note": ("all egress paths healthy" if not blocked else
+                 f"{len(blocked)} paths blocked — affected skills "
+                 "will go into the fail-closed section of the report (not a "
+                 "target problem); retry when the network is healthy"),
     }
 
 
 def render_text(state: dict) -> str:
     lines = ["Preflight egress:"]
     for c in state["checks"]:
-        mark = "OK " if c["ok"] else "BLOK"
+        mark = "OK  " if c["ok"] else "FAIL"
         lines.append(f"  [{mark}] {c['check']:8} {c['detail']} "
                      f"({c['elapsed_s']}s)")
     if state["impact"]:
-        lines.append("  dampak: " + "; ".join(state["impact"]))
+        lines.append("  impact: " + "; ".join(state["impact"]))
     return "\n".join(lines)
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", default=None,
-                    help="tulis state JSON ke file (untuk report_pdf --egress)")
-    ap.add_argument("--text", action="store_true", help="cetak ringkas")
+                    help="write the state JSON to a file (for report_pdf --egress)")
+    ap.add_argument("--text", action="store_true", help="print a summary")
     args = ap.parse_args()
     state = run_preflight()
     if args.text or not args.out:

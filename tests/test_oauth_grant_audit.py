@@ -1,5 +1,5 @@
 """test_oauth_grant_audit — audit inventaris OAuth grant offline
-(#0860), nol jaringan.
+(#0860), zero network.
 
 Fixture = JSON inventaris sintetis mengikuti bentuk publik Graph API
 oauth2PermissionGrants/servicePrincipals + array generik; bukan salinan
@@ -74,20 +74,20 @@ def test_no_args_error():
 
 def test_missing_file_exit2(tmp_path):
     rc, out, err = _run("--grants", str(tmp_path / "no.json"))
-    assert rc == 2 and "tidak ada" in err
+    assert rc == 2 and "not found" in err
 
 
 def test_bad_json_exit2(tmp_path):
     p = tmp_path / "bad.json"
-    p.write_text("{bukan json", encoding="utf-8")
+    p.write_text("{not json", encoding="utf-8")
     rc, out, err = _run("--grants", str(p))
-    assert rc == 2 and "rusak" in err
+    assert rc == 2 and "corrupt" in err
 
 
 def test_unrecognized_shape_exit2(tmp_path):
     p = _write(tmp_path, "odd.json", {"foo": [{"bar": 1}]})
     rc, out, err = _run("--grants", str(p))
-    assert rc == 2 and "nol grant" in err
+    assert rc == 2 and "zero recognised grants" in err
 
 
 def test_flat_generic_shape(tmp_path):
@@ -101,7 +101,7 @@ def test_flat_generic_shape(tmp_path):
     assert out["apps"][0]["app"] == "SyncTool"
 
 
-# ------------------------------------------------------- klasifikasi
+# ------------------------------------------------------- classification
 def test_scope_risk_classification():
     assert oga.classify_scope("Directory.ReadWrite.All")[0] == "critical"
     assert oga.classify_scope("Mail.Send")[0] == "critical"
@@ -204,7 +204,7 @@ def test_app_aggregate_critical(tmp_path):
     assert out["apps"][0]["score"] >= 100
 
 
-# ------------------------------------------------------- kontrak
+# ------------------------------------------------------- contract
 def test_stats_and_notes(tmp_path):
     p = _write(tmp_path, "g.json", GRAPH_GRANTS)
     _, out, _ = _run("--grants", str(p))

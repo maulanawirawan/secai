@@ -51,7 +51,7 @@ python tools/lab_target.py          # terminal 1: objetivo de práctica en 127.0
 <!-- example:readme-quickstart -->
 ```bash
 python skills/banner_posture.py --url http://127.0.0.1:8777/ --save-raw evidence.html --out banner.json
-python skills/http_security_headers.py --url http://127.0.0.1:8777/ --from-raw evidence.html --out headers.json   # expect: 8 temuan (2 AMAN) (0 request)
+python skills/http_security_headers.py --url http://127.0.0.1:8777/ --from-raw evidence.html --out headers.json   # expect: 8 findings (2 CLEAR) (0 request)
 python secai.py validate headers.json   # expect: 8 findings valid
 ```
 <!-- /example -->
@@ -116,18 +116,18 @@ del nivel de prueba son parte del diseño, no un obstáculo.
 
 Apunta una skill al objetivo de laboratorio incluido y fíjate en los
 veredictos, no en un montón de "hallazgos". Esta es salida real, copiada
-tal cual (las herramientas imprimen en indonesio: `temuan` = hallazgos,
-`AMAN` = limpio, `request` = peticiones):
+tal cual (`findings` = hallazgos, `CLEAR` = limpio, `request` =
+peticiones):
 
 ```console
 $ python tools/lab_target.py
-lab target aktif: http://127.0.0.1:8777
+lab target active: http://127.0.0.1:8777
 
 $ python skills/banner_posture.py --url http://127.0.0.1:8777/ --save-raw evidence.html --out banner.json
-banner-posture: 1 temuan (0 AMAN) (1 request) -> banner.json
+banner-posture: 1 findings (0 CLEAR) (1 request) -> banner.json
 
 $ python skills/http_security_headers.py --url http://127.0.0.1:8777/ --from-raw evidence.html --out headers.json
-http-security-headers: 8 temuan (2 AMAN) (0 request) -> headers.json
+http-security-headers: 8 findings (2 CLEAR) (0 request) -> headers.json
 
 $ python secai.py validate headers.json
 [OK      ] headers.json: 8 findings valid against the contract

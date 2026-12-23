@@ -1,9 +1,10 @@
-"""[SAFETY: bounded-requests] console-exposure-checker — konsol
-framework/panel terbuka tanpa auth (postur/200), 5 path kandidat
-dengan SIGNATURE isi (zero-FP: halaman login generik tidak dihitung):
+"""[SAFETY: bounded-requests] console-exposure-checker — framework
+consoles/panels open without auth (posture/200), 5 candidate paths
+matched on body SIGNATURE (zero-FP: a generic login page does not
+count):
   /actuator          -> JSON "_links" (Spring Boot Actuator)
-  /actuator/env      -> "propertySources" (env terbuka — lebih berat)
-  /laravel/telescope -> halaman "Telescope" (Laravel debug console)
+  /actuator/env      -> "propertySources" (env exposed — more serious)
+  /laravel/telescope -> "Telescope" page (Laravel debug console)
   /_profiler         -> "Symfony Profiler" / "symfony-profiler"
   /solr/admin        -> "Solr Admin"
 """
@@ -67,13 +68,14 @@ def audit(base_url: str, results: dict) -> tuple[list[dict], dict]:
                 title=f"Framework console exposed on {base_url}{path} "
                       f"({name})",
                 severity="high",
-                description=f"Konsol '{name}' terbuka tanpa otentikasi di "
-                            f"{path} (isi cocok signature — bukan halaman "
-                            "login generik). Konsol debug/actuator "
-                            "membocorkan konfigurasi, env var, dan bisa "
-                            "menjadi pintu eskalasi.",
-                recommendation="Matikan/nonaktifkan di produksi; kalau "
-                               "wajib, kunci di belakang auth + network "
+                description=f"Console '{name}' open without "
+                            f"authentication at {path} (body matches the "
+                            "signature — not a generic login page). A "
+                            "debug/actuator console leaks configuration "
+                            "and env vars and can become an escalation "
+                            "entry point.",
+                recommendation="Turn it off in production; if it is "
+                               "required, lock it behind auth + a network "
                                "allowlist.",
                 cwe=None,
                 target_url=base_url.rstrip("/") + path,
@@ -87,17 +89,17 @@ def audit(base_url: str, results: dict) -> tuple[list[dict], dict]:
     rows.append(make_finding(
         tool="console-exposure-checker",
         title=f"Console exposure posture on {base_url}", severity="info",
-        description=(f"{len(open_consoles)} konsol terbuka: "
+        description=(f"{len(open_consoles)} open console(s): "
                      f"{open_consoles}" if open_consoles else
-                     "Tidak ada konsol framework terbuka pada 5 path "
-                     "kandidat (AMAN/inventaris)."),
+                     "No framework console open on the 5 candidate paths "
+                     "(CLEAR/inventory)."),
         target_url=base_url,
         response=json.dumps({p: r.get("status")
                              for p, r in results.items()})[:300],
         evidence_kind="request-response", finding_class="posture",
         confidence=1.0, status="confirmed",
         verdict=1 if open_consoles else 0,
-        extra={"category": "EXPOSURE" if open_consoles else "AMAN",
+        extra={"category": "EXPOSURE" if open_consoles else "CLEAR",
                "safety_class": "bounded-requests",
                "open": open_consoles, "checked": len(results)}))
     return rows, {"url": base_url, "requests": len(results),
@@ -113,8 +115,8 @@ def main() -> int:
     rows, meta = audit(args.url, results)
     write_findings(args.out, rows, {**meta,
                                     "safety_class": "bounded-requests"})
-    print(f"console-exposure-checker: {len(rows)} temuan "
-          f"({len(meta.get('open', []))} terbuka) -> {args.out}")
+    print(f"console-exposure-checker: {len(rows)} findings "
+          f"({len(meta.get('open', []))} open) -> {args.out}")
     return 0
 
 

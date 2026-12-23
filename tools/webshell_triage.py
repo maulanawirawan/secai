@@ -1,50 +1,50 @@
-r"""[SAFETY: read-only] webshell_triage — triase OFFLINE access log web
-(CLF/combined) untuk aktivitas webshell (T1505.003). TANPA jaringan.
+r"""[SAFETY: read-only] webshell_triage — OFFLINE triage of web access logs
+(CLF/combined) for webshell activity (T1505.003). NO network.
 
-Input -> mekanisme -> output:
-  - Input : file access log CLF/combined (Apache/Nginx/IIS ekspor CLF)
-            atau --dir.
-  - Mekanisme: parse baris -> percent-decode URI -> cek deterministik
-            per request + agregasi POST berulang ke path script sama.
-  - Output: temuan {check, severity, ip, uri, status, message} + stats
+Input -> mechanism -> output:
+  - Input : a CLF/combined access log file (Apache/Nginx/IIS CLF export)
+            or --dir.
+  - Mechanism: parse lines -> percent-decode the URI -> deterministic
+            per-request checks + aggregation of repeated POSTs to the same script path.
+  - Output: findings {check, severity, ip, uri, status, message} + stats
             + notes.
 
-Cek (verdict = LEAD; konten shell sah bisa cocok pola — pakai
---allow-uri/--allow-ip utk allowlist lab):
-  webshell-cmd-param    (high)   : parameter query eksekusi perintah
+Checks (verdict = LEAD; legitimate shell content can match the patterns — use
+--allow-uri/--allow-ip to allowlist a lab):
+  webshell-cmd-param    (high)   : command execution query parameters
                                    (cmd=/exec=/passthru=/run=/eval=/
-                                   system=/command=) atau token output
-                                   shell di query (whoami, ipconfig,
+                                   system=/command=) or shell output tokens
+                                   in the query (whoami, ipconfig,
                                    net user, /bin/sh, cat /etc/).
-  webshell-name         (high)   : nama file shell terkenal (cmd/shell/
+  webshell-name         (high)   : well-known shell file names (cmd/shell/
                                    aspxspy/ant/bomber/chopper/wso/
                                    b374k/c99/r57/webshell ...).
   script-in-upload-dir  (high)   : file script (.php/.asp/.aspx/.ashx/
-                                   .jsp/.jspx/.cgi/.pl) di direktori
-                                   upload/media/data — shell yang baru
-                                   ter-upload; termasuk trik double
-                                   extension (.php;.jpg).
-  post-to-static-ext    (medium) : POST dgn status 2xx ke file non-
+                                   .jsp/.jspx/.cgi/.pl) in an
+                                   upload/media/data directory — a freshly
+                                   uploaded shell; includes the double
+                                   extension trick (.php;.jpg).
+  post-to-static-ext    (medium) : POST with a 2xx status to a non-
                                    script (.jpg/.png/.txt ...) —
-                                   interaksi dgn file ter-upload.
-  tomcat-manager-deploy (high/med): POST ke /manager/html atau
+                                   interaction with an uploaded file.
+  tomcat-manager-deploy (high/med): POST to /manager/html or
                                    /host-manager — deploy war shell
                                    (200 = high, 401/403 = medium).
-  webshell-post-burst   (medium) : >= --burst N POST ke path script
-                                   SAMA oleh IP sama dalam window
-                                   --window-detik (default 5 / 600s) —
-                                   pola interaksi shell berulang.
+  webshell-post-burst   (medium) : >= --burst N POSTs to the SAME script
+                                   path by the same IP within the
+                                   --window seconds window (default 5 / 600s) —
+                                   a repeated shell interaction pattern.
 
 Fail-closed:
-  - Tidak ada baris ter-parse di semua input -> exit 2 (bukan log CLF
-    = tidak bisa disimpulkan bersih).
-  - Baris malformasi dihitung stats.lines_skipped, tidak dipendam.
-  - Timestamp tidak ter-parse = baris tetap dievaluasi utk cek
-    per-request, tapi dikecualikan dr agregasi window (dicatat stats).
+  - No parsed lines across all inputs -> exit 2 (not a CLF log
+    = cannot be concluded as clean).
+  - Malformed lines are counted in stats.lines_skipped, not hidden.
+  - Unparseable timestamp = the line is still evaluated for per-request
+    checks, but excluded from window aggregation (recorded in stats).
 
-Exit: 0 bersih; 1 ada temuan >= --fail-on (default high); 2 error input.
+Exit: 0 clean; 1 findings >= --fail-on (default high); 2 input error.
 
-Pemakaian:
+Usage:
   python tools/webshell_triage.py --log access.log
   python tools/webshell_triage.py --dir logs/ --fail-on medium
   python tools/webshell_triage.py --log access.log \
@@ -151,30 +151,30 @@ def analyze(entries: list[dict], allow_uris: frozenset[str],
         if CMD_PARAM_RE.search(decoded) or CMD_TOKEN_RE.search(decoded):
             checks.append((
                 "webshell-cmd-param", "high",
-                "Parameter/token eksekusi perintah di query "
+                "Command execution parameter/token in the query "
                 "(T1505.003)"))
         if WEBSHELL_NAME_RE.search(path):
             checks.append((
                 "webshell-name", "high",
-                "Nama file webshell terkenal (T1505.003)"))
+                "Well-known webshell file name (T1505.003)"))
         if ((SCRIPT_EXT_RE.search(path) and UPLOAD_DIR_RE.search(path))
                 or DOUBLE_EXT_RE.search(path)):
             checks.append((
                 "script-in-upload-dir", "high",
-                "Script di direktori upload/double-extension "
-                "(kandidat shell ter-upload, T1505.003)"))
+                "Script in an upload directory/double extension "
+                "(uploaded shell candidate, T1505.003)"))
         if e["method"] == "POST" and STATIC_EXT_RE.search(path) and \
                 200 <= e["status"] < 300:
             checks.append((
                 "post-to-static-ext", "medium",
-                "POST sukses ke file statis — interaksi file "
-                "ter-upload (lead)"))
+                "Successful POST to a static file — interaction with an "
+                "uploaded file (lead)"))
         if e["method"] == "POST" and MANAGER_RE.search(path):
             sev = "high" if 200 <= e["status"] < 300 else "medium"
             checks.append((
                 "tomcat-manager-deploy", sev,
-                f"POST ke Tomcat manager (status {e['status']}) — "
-                "deploy aplikasi/war shell (T1505.003)"))
+                f"POST to the Tomcat manager (status {e['status']}) — "
+                "application/war shell deployment (T1505.003)"))
         for check, sev, msg in checks:
             findings.append({
                 "check": check, "severity": sev, **base,
@@ -186,7 +186,7 @@ def analyze(entries: list[dict], allow_uris: frozenset[str],
             key = (e["ip"], path.lower(), e["ts"])
             posts[key] = posts.get(key, 0) + 1
 
-    # agregasi burst POST per ip+path dalam window
+    # aggregate POST bursts per ip+path within the window
     by_key: dict[tuple[str, str], list[datetime]] = {}
     for (ip, path, ts) in posts:
         by_key.setdefault((ip, path), []).append(ts)
@@ -199,16 +199,16 @@ def analyze(entries: list[dict], allow_uris: frozenset[str],
                 findings.append({
                     "check": "webshell-post-burst", "severity": "medium",
                     "ip": ip, "uri": path, "status": 0,
-                    "message": f"{ip} mengirim {len(window)} POST ke "
-                               f"{path} dalam {window_s:.0f}s — pola "
-                               "interaksi shell berulang (T1505.003)",
+                    "message": f"{ip} sent {len(window)} POSTs to "
+                               f"{path} within {window_s:.0f}s — repeated "
+                               "shell interaction pattern (T1505.003)",
                 })
                 break
     if stats["no_timestamp"]:
         notes.append(
-            f"{stats['no_timestamp']} baris tanpa timestamp ter-parse — "
-            "dievaluasi utk cek per-request, dikecualikan dr agregasi "
-            "window (tidak dipendam).")
+            f"{stats['no_timestamp']} lines without a parsed timestamp — "
+            "evaluated for per-request checks, excluded from window "
+            "aggregation (not hidden).")
     return findings, stats, notes
 
 
@@ -217,26 +217,26 @@ def _gather_files(args: argparse.Namespace) -> list[Path]:
         return [args.log]
     if args.dir:
         return sorted(p for p in args.dir.iterdir() if p.is_file())
-    raise ValueError("butuh --log atau --dir")
+    raise ValueError("need --log or --dir")
 
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Triase OFFLINE webshell (T1505.003) dari access "
-                    "log CLF/combined — read-only, nol jaringan.")
+        description="OFFLINE webshell triage (T1505.003) from CLF/combined "
+                    "access logs — read-only, zero network.")
     ap.add_argument("--log", type=Path, help="file access log")
-    ap.add_argument("--dir", type=Path, help="direktori berisi log")
-    ap.add_argument("--out", type=Path, help="simpan laporan JSON")
+    ap.add_argument("--dir", type=Path, help="directory containing logs")
+    ap.add_argument("--out", type=Path, help="save the JSON report")
     ap.add_argument("--fail-on", choices=["low", "medium", "high"],
                     default="high")
     ap.add_argument("--allow-uri", default="",
-                    help="CSV substring URI/IP sah (anti-FP)")
+                    help="CSV of legitimate URI/IP substrings (anti-FP)")
     ap.add_argument("--allow-ip", default="",
-                    help="CSV IP sumber sah (anti-FP)")
+                    help="CSV of legitimate source IPs (anti-FP)")
     ap.add_argument("--burst", type=int, default=5,
-                    help="ambang POST berulang ke path sama")
+                    help="threshold of repeated POSTs to the same path")
     ap.add_argument("--window", type=float, default=600.0,
-                    help="window agregasi burst (detik)")
+                    help="burst aggregation window (seconds)")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args(argv)
 
@@ -246,10 +246,10 @@ def main(argv: "list[str] | None" = None) -> int:
     skipped = 0
     for p in files:
         if not p.is_file():
-            print(f"error: file tidak ada: {p}", file=sys.stderr)
+            print(f"error: file not found: {p}", file=sys.stderr)
             return 2
         if p.stat().st_size > MAX_FILE_BYTES:
-            print(f"error: file terlalu besar (> {MAX_FILE_BYTES} B): {p}",
+            print(f"error: file too large (> {MAX_FILE_BYTES} B): {p}",
                   file=sys.stderr)
             return 2
         text = p.read_text(encoding="utf-8", errors="replace")
@@ -262,8 +262,8 @@ def main(argv: "list[str] | None" = None) -> int:
             else:
                 entries.append(e)
     if not entries:
-        print("error: tidak ada baris CLF/combined ter-parse "
-              "(bukan access log?)", file=sys.stderr)
+        print("error: no CLF/combined lines parsed "
+              "(not an access log?)", file=sys.stderr)
         return 2
 
     allow_uris = frozenset(
@@ -284,8 +284,8 @@ def main(argv: "list[str] | None" = None) -> int:
         for f in findings:
             print(f"[{f['severity'].upper():6}] {f['check']}: "
                   f"{f['message']}")
-        print(f"-- {len(findings)} temuan, {stats['lines_total']} "
-              f"request, {stats['lines_skipped']} baris dilewati")
+        print(f"-- {len(findings)} findings, {stats['lines_total']} "
+              f"requests, {stats['lines_skipped']} lines skipped")
         for n in notes:
             print(f"note: {n}")
     return 1 if any(rank[f["severity"]] >= rank[args.fail_on]

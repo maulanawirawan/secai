@@ -1,4 +1,4 @@
-"""Nol jaringan — test owasp_risk_rating (OWASP Risk Rating
+"""Zero network — test owasp_risk_rating (OWASP Risk Rating
 Methodology: 16 faktor -> L x I -> matriks band; fail-closed)."""
 from __future__ import annotations
 
@@ -239,7 +239,7 @@ class MainExitCodes(unittest.TestCase):
 
     def test_exit2_broken_json(self) -> None:
         p = Path(tempfile.gettempdir()) / "rusak.json"
-        p.write_text("{bukan json", encoding="utf-8")
+        p.write_text("{not json", encoding="utf-8")
         self.assertEqual(orr.main(["--source", str(p)]), 2)
 
     def test_exit2_unknown_context_flag(self) -> None:

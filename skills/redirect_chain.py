@@ -1,10 +1,10 @@
-"""[SAFETY: bounded-requests] Redirect chain analyzer — maksimal 5 hop.
+"""[SAFETY: bounded-requests] Redirect chain analyzer, at most 5 hops.
 
-Mengikuti rantai redirect secara manual (tanpa auto-follow) dan
-menganalisis: penurunan https->http, hop lintas domain, jumlah hop
-berlebihan, dan loop. Setiap hop = 1 GET, dibatasi keras MAX_HOPS.
+Follows the redirect chain manually (no auto-follow) and analyses:
+https->http downgrades, cross-domain hops, an excessive hop count,
+and loops. Each hop = 1 GET, hard-capped by MAX_HOPS.
 
-Pemakaian:
+Usage:
   python skills/redirect_chain.py --url https://host/ --out f.json
 """
 from __future__ import annotations
@@ -26,13 +26,13 @@ MAX_HOPS = 5
 
 
 def follow(url: str, max_hops: int = MAX_HOPS) -> dict:
-    """Ikuti redirect SATU per satu (bukan auto-follow) — tiap hop tercatat."""
+    """Follow redirects ONE at a time (not auto-follow): every hop is recorded."""
     hops: list[dict] = []
     current = url
     for i in range(max_hops + 1):
         req = urllib.request.Request(current, headers={"User-Agent": UA})
         try:
-            # no auto-follow: tangkap 3xx manual
+            # no auto-follow: catch 3xx manually
             opener = urllib.request.build_opener(NoFollow)
             with opener.open(req, timeout=15) as r:
                 hops.append({"hop": i, "url": current, "status": r.status,
@@ -63,7 +63,7 @@ def follow(url: str, max_hops: int = MAX_HOPS) -> dict:
 
 class NoFollow(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None  # jangan ikuti otomatis; kita catat manual
+        return None  # do not follow automatically; we record it manually
 
 
 def audit(url: str, result: dict) -> tuple[list[dict], dict]:
@@ -89,38 +89,38 @@ def audit(url: str, result: dict) -> tuple[list[dict], dict]:
 
     if result.get("loop"):
         finding(f"Redirect LOOP detected on {url}", "medium",
-                f"Rantai redirect kembali ke URL yang sudah dikunjungi "
-                f"({result['final']}) — indikasi misconfig.",
-                rec="Perbaiki aturan redirect agar berhingga.",
+                f"The redirect chain returns to an already visited URL "
+                f"({result['final']}): a sign of misconfiguration.",
+                rec="Fix the redirect rules so the chain terminates.",
                 cwe="CWE-601", category="MISC", verdict=1)
     if https_downgrade:
         finding(f"HTTPS to HTTP downgrade in redirect chain on {url}",
                 "medium",
-                "Ada hop yang menurunkan https:// ke http:// — trafik "
-                "pengguna bisa disadap pada hop tersebut.",
-                rec="Jaga skema https di semua hop redirect.",
+                "A hop downgrades https:// to http://: user traffic "
+                "can be intercepted on that hop.",
+                rec="Keep the https scheme on every redirect hop.",
                 cwe="CWE-319", category="MISC", verdict=1)
     if cross_domain:
         finding(f"Cross-domain redirect chain on {url} "
                 f"({len(domains)} domains)", "info",
-                "Rantai melewati domain lain — wajar untuk SSO/analytics, "
-                "dicatat sebagai permukaan (bukan klaim).",
+                "The chain passes through other domains: normal for SSO/analytics, "
+                "recorded as surface (not a claim).",
                 category="SURFACE", verdict=0)
     if n_hops > 3:
         finding(f"Long redirect chain on {url} ({n_hops} hops)", "low",
-                "Rantai redirect panjang menambah latensi dan memperlebar "
-                "permukaan open-redirect.",
-                rec="Sederhanakan rantai redirect.",
+                "A long redirect chain adds latency and widens "
+                "the open-redirect surface.",
+                rec="Simplify the redirect chain.",
                 cwe="CWE-601", category="MISC", verdict=1)
     if n_hops <= 1 and not result.get("loop"):
         finding(f"No redirects on {url}", "info",
-                "URL langsung menjawab final tanpa redirect.",
-                category="AMAN", verdict=0)
+                "The URL answers directly with no redirect.",
+                category="CLEAR", verdict=0)
     if result.get("truncated"):
         finding(f"Redirect chain truncated at {MAX_HOPS} hops on {url}",
                 "low",
-                "Rantai melebihi batas aman analyzer — dihentikan "
-                "(fail-closed, bukan diikuti tanpa batas).",
+                "The chain exceeds the analyzer's safe limit: stopped "
+                "(fail-closed, not followed without limit).",
                 category="MISC", verdict=1)
 
     return rows, {"url": url, "hops": hops, "domains": sorted(domains),
@@ -135,7 +135,7 @@ def main() -> int:
     result = follow(args.url)
     rows, meta = audit(args.url, result)
     write_findings(args.out, rows, {**meta, "safety_class": "bounded-requests"})
-    print(f"redirect-chain: {len(rows)} temuan ({len(result['hops'])} hop) "
+    print(f"redirect-chain: {len(rows)} findings ({len(result['hops'])} hop) "
           f"-> {args.out}")
     return 0
 

@@ -1,74 +1,74 @@
-r"""[AUDIT: read-only] netpol_audit — audit OFFLINE manifest Kubernetes
-NetworkPolicy (networking.k8s.io/v1, upstream/CNI-portable): linter
-statis yang menjawab "postur segmentasi east-west mana yang BERONGGA"
-sebelum apply / dari repo GitOps.
+r"""[AUDIT: read-only] netpol_audit — OFFLINE audit of Kubernetes
+NetworkPolicy manifests (networking.k8s.io/v1, upstream/CNI-portable): a
+static linter that answers "which east-west segmentation posture is HOLLOW"
+before apply / from a GitOps repo.
 
-Input -> mekanisme -> output:
-  - Input   : --source FILE/DIR (YAML subset atau JSON, pola loader
+Input -> mechanism -> output:
+  - Input   : --source FILE/DIR (YAML subset or JSON, loader pattern of
               k8s_rbac_audit.parse_documents) + --expect-ns (namespace
-              yang WAJIB punya policy; kosong = infer dari policy
-              yang terlihat) + --fail-on.
-  - Mekanisme: ekstrak NetworkPolicy (objek tunggal / List.items /
-              array), normalisasi artefak parser YAML-subset (inline
-              '{}' -> peta kosong), kelompokkan per namespace, cek
-              deterministik per-policy dan per-namespace.
-  - Output  : temuan {check, severity, namespace, policy, direction,
+              that MUST have a policy; empty = inferred from the policies
+              seen) + --fail-on.
+  - Mechanism: extract NetworkPolicies (single object / List.items /
+              array), normalise YAML-subset parser artifacts (inline
+              '{}' -> empty map), group per namespace, deterministic
+              per-policy and per-namespace checks.
+  - Output  : findings {check, severity, namespace, policy, direction,
               message} + summary + notes.
 
-Cek (semantik k8s yang dienkode eksplisit):
-  deny-all-noop          (high)   : podSelector kosong TANPA policyTypes
-                                     DAN tanpa rule — policy tidak
-                                     mengenforce apa pun (inference
-                                     spec: tanpa key ingress/egress,
-                                     policyTypes tidak diinfer) —
-                                     "deny-all" yang diam-diam mati
-  allow-all-rule         (high)   : rule ingress tanpa/from-kosong atau
-                                     egress tanpa/to-kosong = allow
-                                     semua sumber/tujuan
-  allow-all-peer         (high)   : peer namespaceSelector {} (semua
-                                     namespace) atau peer {} kosong
-  select-all-on-select-  (high)   : peer podSelector {} pada policy
-  all                               ber-podSelector kosong = policy
-                                     meliputi SEMUA pod + rule allow
-                                     semua pod namespace = deny baseline
-                                     kalah total untuk arah itu
-  allow-all-pods         (medium) : peer podSelector {} pada policy
-                                     ber-podSelector spesifik (lebar,
-                                     tapi terbatas pod terpilih)
-  policytypes-mismatch   (high)   : rule egress/ingress ada tapi tidak
-                                     di policyTypes eksplisit — rule
-                                     MATI (tidak dienforce)
-  policytypes-missing    (medium) : policyTypes tidak eksplisit
-                                     (inference spec; drift lintas CNI)
-  no-policy-namespace    (high)   : namespace di --expect-ns tanpa
-                                     policy sama sekali
-  deny-ingress-missing   (medium) : namespace terlihat punya policy
-                                     tapi tidak ada baseline deny
-                                     ingress (podSelector kosong +
+Checks (k8s semantics encoded explicitly):
+  deny-all-noop          (high)   : empty podSelector WITHOUT policyTypes
+                                     AND without rules — the policy
+                                     enforces nothing (spec
+                                     inference: no ingress/egress key,
+                                     policyTypes are not inferred) —
+                                     a "deny-all" that is silently dead
+  allow-all-rule         (high)   : an ingress rule without/with empty from, or
+                                     egress without/with empty to = allows
+                                     every source/destination
+  allow-all-peer         (high)   : peer namespaceSelector {} (all
+                                     namespaces) or an empty peer {}
+  select-all-on-select-  (high)   : peer podSelector {} on a policy
+  all                               with an empty podSelector = the policy
+                                     covers ALL pods + a rule allowing
+                                     all namespace pods = the deny baseline
+                                     loses completely for that direction
+  allow-all-pods         (medium) : peer podSelector {} on a policy
+                                     with a specific podSelector (wide,
+                                     but limited to the selected pods)
+  policytypes-mismatch   (high)   : egress/ingress rules exist but are not
+                                     in the explicit policyTypes — the rules
+                                     are DEAD (not enforced)
+  policytypes-missing    (medium) : policyTypes not explicit
+                                     (spec inference; drift across CNIs)
+  no-policy-namespace    (high)   : a namespace in --expect-ns without
+                                     any policy at all
+  deny-ingress-missing   (medium) : a namespace seen with policies
+                                     but no ingress deny
+                                     baseline (empty podSelector +
                                      policyTypes Ingress)
-  deny-egress-missing    (medium) : idem arah egress
-  dns-egress-missing     (medium) : namespace punya policy Egress tapi
-                                     tidak ada satu pun rule yang
-                                     mengizinkan port 53 UDP/TCP
-                                     (discovery pecah; tim biasanya
-                                     "memperbaiki" dgn allow-all = batal)
-  wide-open-ipblock      (medium) : ipBlock 0.0.0.0/0 atau ::/0 tanpa
-                                     except (egress ke internet semua /
-                                     ingress dari semua IP)
-  metadata-egress-       (medium) : ipBlock wide-open tanpa except
-  exposed                           169.254.169.254/32 dan
-                                     100.100.100.200/32 — jalur SSRF ke
-                                     cloud metadata (cf. seksi 109
+  deny-egress-missing    (medium) : same for the egress direction
+  dns-egress-missing     (medium) : a namespace has Egress policies but
+                                     not a single rule
+                                     allows port 53 UDP/TCP
+                                     (discovery breaks; teams usually
+                                     "fix" it with allow-all = undone)
+  wide-open-ipblock      (medium) : ipBlock 0.0.0.0/0 or ::/0 without
+                                     except (egress to the whole internet /
+                                     ingress from every IP)
+  metadata-egress-       (medium) : wide-open ipBlock without except
+  exposed                           169.254.169.254/32 and
+                                     100.100.100.200/32 — SSRF path to
+                                     cloud metadata (cf. section 109
                                      docs/PORT-AGENT-METHODS.md)
-  ipblock-cidr-invalid   (medium) : cidr tidak valid (fail-closed, bukan
-                                     diabaikan)
+  ipblock-cidr-invalid   (medium) : invalid cidr (fail-closed, not
+                                     ignored)
 
-Fail-closed: source tidak ada / tidak ada NetworkPolicy terkenali ->
-exit 2; file tidak ter-parse tercatat di unparsed dan TIDAK diam-diam
-dianggap bersih. Verifikasi enforcement sesungguhnya (CNI benar-benar
-menolak) = kubectl run test-pod di lab berizin — di luar tool.
+Fail-closed: source missing / no recognised NetworkPolicy ->
+exit 2; unparsable files are recorded in unparsed and NOT silently
+treated as clean. Verifying real enforcement (the CNI actually
+rejects) = kubectl run test-pod in an authorised lab — outside the tool.
 
-Exit: 0 bersih; 1 ada temuan >= --fail-on (default high); 2 error input.
+Exit: 0 clean; 1 findings >= --fail-on (default high); 2 input error.
 """
 from __future__ import annotations
 
@@ -85,9 +85,9 @@ SCHEMA = "secai.netpol-audit/1"
 MAX_FILE_BYTES = 4 * 1024 * 1024
 SCAN_EXT = {".yaml", ".yml", ".json"}
 
-# CIDR "semua" yang menandai rule allow-world.
+# "Everything" CIDRs that mark an allow-world rule.
 WIDE_CIDRS = {"0.0.0.0/0", "::/0"}
-# endpoint cloud metadata yang wajib di-except pada egress wide-open
+# cloud metadata endpoints that must be excepted on wide-open egress
 # (AWS/GCP 169.254.169.254, Azure 100.100.100.200).
 METADATA_EXCEPTS = {"169.254.169.254/32", "100.100.100.200/32"}
 
@@ -95,10 +95,10 @@ SEVERITY_ORDER = {"info": 0, "low": 1, "medium": 2, "high": 3}
 
 
 def _empty_map(v: object) -> bool:
-    """Peta kosong — termasuk artefak parser YAML-subset: inline
-    ``{}`` tiba sebagai string '{}', key tanpa nilai tiba sebagai
-    {} (None tidak: parser null -> {}). Semantik k8s: selector
-    kosong = cocok SEMUA."""
+    """Empty map — including YAML-subset parser artifacts: inline
+    ``{}`` arrives as the string '{}', a key without a value arrives as
+    {} (not None: parser null -> {}). k8s semantics: an empty selector
+    = matches ALL."""
     if v is None:
         return True
     if isinstance(v, dict):
@@ -109,18 +109,18 @@ def _empty_map(v: object) -> bool:
 
 
 def _targets_all_pods(spec: dict) -> bool:
-    """podSelector kosong/absen = policy berlaku utk SEMUA pod di
-    namespace-nya."""
+    """An empty/absent podSelector = the policy applies to ALL pods in
+    its namespace."""
     return _empty_map(spec.get("podSelector"))
 
 
 def _peer_class(peer: object) -> str:
-    """Klasifikasi satu peer from/to:
-    'all'     = semua sumber/tujuan (peer kosong, nsSelector {},
+    """Classify one from/to peer:
+    'all'     = every source/destination (empty peer, nsSelector {},
                 nsSelector {} + podSelector {})
-    'ns-all'  = semua pod namespace ini (podSelector {} tanpa nsSelector)
+    'ns-all'  = all pods of this namespace (podSelector {} without nsSelector)
     'ip'      = ipBlock
-    'scoped'  = selector spesifik / tidak dikenal"""
+    'scoped'  = specific / unrecognised selector"""
     if _empty_map(peer):
         return "all"
     if not isinstance(peer, dict):
@@ -135,16 +135,16 @@ def _peer_class(peer: object) -> str:
     if ns_present and ns_all and (ps is None or ps_all):
         return "all"
     if ns_all and ps is not None and not ps_all:
-        return "scoped"  # nsSelector {} + podSelector spesifik
+        return "scoped"  # nsSelector {} + a specific podSelector
     if not ns_present and ps_all:
         return "ns-all"
     return "scoped"
 
 
 def _effective_types(spec: dict) -> "set[str]":
-    """Jenis policy efektif: eksplisit policyTypes, atau inference
-    spec publik (Ingress jika spec.ingress ada, Egress jika
-    spec.egress ada). key kosong/absen TIDAK diinfer."""
+    """Effective policy types: explicit policyTypes, or the public spec
+    inference (Ingress if spec.ingress exists, Egress if
+    spec.egress exists). Empty/absent keys are NOT inferred."""
     pt = spec.get("policyTypes")
     if isinstance(pt, list) and pt:
         return {str(t).strip() for t in pt if str(t).strip()}
@@ -157,9 +157,9 @@ def _effective_types(spec: dict) -> "set[str]":
 
 
 def _ports_allow(rule: dict, port_num: int, port_name: str) -> bool:
-    """Apakah satu rule mengizinkan port tertentu: ports absen = semua
-    port; entry port cocok bila nomor sama ATAU nama sama (named port,
-    mis. 'dns'), protocol abai (absen = TCP+UDP)."""
+    """Whether one rule allows a given port: absent ports = all
+    ports; a port entry matches when the number OR the name matches (named port,
+    e.g. 'dns'), protocol ignored (absent = TCP+UDP)."""
     ports = rule.get("ports")
     if ports is None:
         return True
@@ -170,8 +170,8 @@ def _ports_allow(rule: dict, port_num: int, port_name: str) -> bool:
             continue
         raw = p.get("port")
         if raw is None:
-            return True  # entry tanpa port = semua
-        # parser YAML-subset mengembalikan skalar sbg string ('53')
+            return True  # entry without a port = all
+        # the YAML-subset parser returns scalars as strings ('53')
         try:
             if int(str(raw).strip().strip("'\"")) == port_num:
                 return True
@@ -183,24 +183,24 @@ def _ports_allow(rule: dict, port_num: int, port_name: str) -> bool:
 
 
 def _load_docs(source: Path) -> "tuple[list[dict], list[str]]":
-    """Muat manifest dari file/dir (pola loader k8s_podsec_audit)."""
+    """Load manifests from a file/dir (k8s_podsec_audit loader pattern)."""
     if source.is_file():
         files = [source]
     elif source.is_dir():
         files = sorted(p for p in source.rglob("*")
                        if p.is_file() and p.suffix.lower() in SCAN_EXT)
         if not files:
-            raise ValueError(f"tidak ada file {sorted(SCAN_EXT)} "
-                             f"di {source}")
+            raise ValueError(f"no {sorted(SCAN_EXT)} files "
+                             f"in {source}")
     else:
-        raise ValueError(f"source tidak ada: {source}")
+        raise ValueError(f"source does not exist: {source}")
 
     docs: "list[dict]" = []
     unparsed: "list[str]" = []
     for f in files:
         try:
             if f.stat().st_size > MAX_FILE_BYTES:
-                unparsed.append(f"{f}: terlalu besar")
+                unparsed.append(f"{f}: too large")
                 continue
             docs.extend(parse_documents(
                 f.read_text(encoding="utf-8", errors="replace")))
@@ -210,7 +210,7 @@ def _load_docs(source: Path) -> "tuple[list[dict], list[str]]":
 
 
 def _extract_policies(docs: "list[dict]") -> "list[dict]":
-    """Ambil NetworkPolicy dari objek tunggal / List.items / array."""
+    """Get NetworkPolicies from a single object / List.items / array."""
     out: "list[dict]" = []
     for d in docs:
         if not isinstance(d, dict):
@@ -239,7 +239,7 @@ def _cidr_valid(cidr: str) -> bool:
 
 
 def audit_policy(pol: dict) -> "list[dict]":
-    """Cek deterministik satu NetworkPolicy (per-policy)."""
+    """Deterministic checks for one NetworkPolicy (per policy)."""
     findings: "list[dict]" = []
     spec = pol.get("spec") if isinstance(pol.get("spec"), dict) else {}
     meta = pol.get("metadata", {}) if isinstance(pol.get("metadata"),
@@ -262,17 +262,17 @@ def audit_policy(pol: dict) -> "list[dict]":
             or not spec.get("policyTypes"):
         if "ingress" not in spec and "egress" not in spec:
             add("deny-all-noop", "high", "-",
-                "podSelector kosong TANPA policyTypes DAN tanpa rule "
-                "ingress/egress — inference spec tidak memasukkan "
-                "policyTypes apa pun sehingga policy TIDAK mengenforce "
-                "apa pun; 'default-deny' yang diam-diam mati. Tulis "
-                "eksplisit policyTypes: [Ingress, Egress] (tanpa rule = "
-                "deny semuanya).")
+                "empty podSelector WITHOUT policyTypes AND without "
+                "ingress/egress rules — spec inference adds no "
+                "policyTypes at all so the policy does NOT enforce "
+                "anything; a 'default-deny' that is silently dead. Write "
+                "explicit policyTypes: [Ingress, Egress] (no rules = "
+                "deny everything).")
         else:
             add("policytypes-missing", "medium", "-",
-                "policyTypes tidak eksplisit — spec diinfer dari key "
-                "ingress/egress; eksplisit = anti-drift lintas CNI "
-                "(dan menandai niat deny eksplisit).")
+                "policyTypes not explicit — the spec is inferred from the "
+                "ingress/egress keys; explicit = anti-drift across CNIs "
+                "(and marks an explicit deny intent).")
 
     for direction, rules_key in (("ingress", "ingress"),
                                  ("egress", "egress")):
@@ -281,9 +281,9 @@ def audit_policy(pol: dict) -> "list[dict]":
         rules_list = rules if isinstance(rules, list) else None
         if rules_list and cap not in etypes:
             add("policytypes-mismatch", "high", direction,
-                f"{len(rules_list)} rule {direction} ada di spec tapi "
-                f"'{cap}' tidak ada di policyTypes — rule MATI (tidak "
-                "dienforce; traffic arah ini tidak dikontrol).")
+                f"{len(rules_list)} {direction} rules exist in the spec but "
+                f"'{cap}' is not in policyTypes — the rules are DEAD (not "
+                "enforced; traffic in this direction is not controlled).")
         if not rules_list:
             continue
         for ri, rule in enumerate(rules_list):
@@ -295,30 +295,30 @@ def audit_policy(pol: dict) -> "list[dict]":
                                  and not peers):
                 add("allow-all-rule", "high", direction,
                     f"rule #{ri}: '{peer_key}' "
-                    f"{'tidak ada' if peers is None else 'kosong'} — "
-                    f"per spec cocok SEMUA sumber/tujuan (allow-world).")
+                    f"{'absent' if peers is None else 'empty'} — "
+                    f"per spec it matches ALL sources/destinations (allow-world).")
                 continue
             for pi, peer in enumerate(peers):
                 klass = _peer_class(peer)
                 if klass == "all":
                     add("allow-all-peer", "high", direction,
-                        f"rule #{ri} peer #{pi}: selector kosong / "
-                        "namespaceSelector {} = sumber/tujuan tidak "
-                        "dibatasi.")
+                        f"rule #{ri} peer #{pi}: empty selector / "
+                        "namespaceSelector {} = source/destination not "
+                        "restricted.")
                 elif klass == "ns-all":
                     if targets_all:
                         add("select-all-on-select-all", "high",
                             direction,
-                            f"rule #{ri} peer #{pi}: podSelector {{}} pada "
-                            "policy ber-podSelector kosong — policy "
-                            "meliputi SEMUA pod namespace dan rule "
-                            "mengizinkan SEMUA pod = deny baseline arah "
-                            f"{direction} kalah total.")
+                            f"rule #{ri} peer #{pi}: podSelector {{}} on a "
+                            "policy with an empty podSelector — the policy "
+                            "covers ALL namespace pods and the rule "
+                            "allows ALL pods = the deny baseline for "
+                            f"{direction} loses completely.")
                     else:
                         add("allow-all-pods", "medium", direction,
                             f"rule #{ri} peer #{pi}: podSelector {{}} — "
-                            "semua pod namespace diizinkan pada pod "
-                            "terpilih (lebar; review niat).")
+                            "all namespace pods are allowed to the selected "
+                            "pods (wide; review the intent).")
                 elif klass == "ip":
                     block = peer.get("ipBlock")
                     if not isinstance(block, dict):
@@ -327,39 +327,39 @@ def audit_policy(pol: dict) -> "list[dict]":
                     if not cidr or not _cidr_valid(cidr):
                         add("ipblock-cidr-invalid", "medium", direction,
                             f"rule #{ri} peer #{pi}: ipBlock cidr "
-                            f"'{cidr}' tidak valid (traffic tidak akan "
-                            "dicocokkan; fail-closed).")
+                            f"'{cidr}' is invalid (traffic will not be "
+                            "matched; fail-closed).")
                         continue
                     excepts = _norm_excepts(block)
                     if cidr in WIDE_CIDRS:
                         if not excepts:
                             add("wide-open-ipblock", "medium", direction,
                                 f"rule #{ri} peer #{pi}: ipBlock {cidr} "
-                                "tanpa except — arah "
-                                f"{direction} ke/dari semua IP.")
+                                "without except — "
+                                f"{direction} to/from every IP.")
                             if direction == "egress" and not (
                                 METADATA_EXCEPTS & set(excepts)):
                                 add("metadata-egress-exposed", "medium",
                                     direction,
                                     f"rule #{ri} peer #{pi}: egress "
-                                    f"{cidr} tanpa except "
+                                    f"{cidr} without except "
                                     f"{sorted(METADATA_EXCEPTS)} — pod "
-                                    "bisa mencapai cloud metadata "
-                                    "(SSRF -> kredensial).")
+                                    "can reach cloud metadata "
+                                    "(SSRF -> credentials).")
                         elif direction == "egress" and not (
                                 METADATA_EXCEPTS & set(excepts)):
                             add("metadata-egress-exposed", "medium",
                                 direction,
                                 f"rule #{ri} peer #{pi}: egress {cidr} "
-                                "punya except tapi TIDAK menutup "
-                                f"{sorted(METADATA_EXCEPTS)} — jalur "
-                                "cloud metadata tetap terbuka.")
+                                "has except but does NOT close "
+                                f"{sorted(METADATA_EXCEPTS)} — the "
+                                "cloud metadata path stays open.")
     return findings
 
 
 def audit_namespaces(policies: "list[dict]",
                      expect_ns: "list[str]") -> "list[dict]":
-    """Cek per-namespace: baseline deny, DNS egress, expect coverage."""
+    """Per-namespace checks: baseline deny, DNS egress, expected coverage."""
     findings: "list[dict]" = []
     by_ns: "dict[str, list[dict]]" = {}
     for pol in policies:
@@ -378,8 +378,8 @@ def audit_namespaces(policies: "list[dict]",
     for ns in sorted(expect_ns):
         if ns not in by_ns:
             add("no-policy-namespace", "high", ns,
-                "namespace di --expect-ns tanpa NetworkPolicy sama "
-                "sekali — east-west tidak dikontrol.")
+                "namespace in --expect-ns without any NetworkPolicy "
+                "at all — east-west is not controlled.")
 
     for ns, pols in sorted(by_ns.items()):
         has_deny_in = any(
@@ -398,19 +398,19 @@ def audit_namespaces(policies: "list[dict]",
             for p in pols)
         if not has_deny_in:
             add("deny-ingress-missing", "medium", ns,
-                f"{len(pols)} policy di namespace ini tapi tidak ada "
-                "baseline deny ingress (podSelector kosong + "
-                "policyTypes Ingress) — pod tanpa policy khusus "
-                "menerima traffic dari mana saja.")
+                f"{len(pols)} policies in this namespace but no "
+                "ingress deny baseline (empty podSelector + "
+                "policyTypes Ingress) — pods without a specific policy "
+                "accept traffic from anywhere.")
         if not has_deny_eg:
             add("deny-egress-missing", "medium", ns,
-                f"{len(pols)} policy di namespace ini tapi tidak ada "
-                "baseline deny egress (podSelector kosong + "
-                "policyTypes Egress) — pod tanpa policy khusus bisa "
-                "keluar ke mana saja.")
+                f"{len(pols)} policies in this namespace but no "
+                "egress deny baseline (empty podSelector + "
+                "policyTypes Egress) — pods without a specific policy can "
+                "go out anywhere.")
 
-        # DNS: namespace yang mulai membatasi egress wajib punya jalur
-        # port 53 (acuan internal Step 2; discovery pecah tanpa itu).
+        # DNS: a namespace that starts restricting egress must have a
+        # port 53 path (internal reference Step 2; discovery breaks without it).
         egress_restricted = any(
             "Egress" in _effective_types(
                 p.get("spec", {}) if isinstance(p.get("spec"), dict)
@@ -433,24 +433,24 @@ def audit_namespaces(policies: "list[dict]",
                     break
             if not dns_ok:
                 add("dns-egress-missing", "medium", ns,
-                    "namespace punya policy Egress tapi tidak ada satu "
-                    "pun rule yang mengizinkan port 53 (UDP/TCP atau "
-                    "named 'dns' atau rule tanpa ports) — service "
-                    "discovery pecah; workaround 'allow-all' biasanya "
-                    "mengikuti dan membatalkan postur egress.")
+                    "namespace has Egress policies but not a single "
+                    "rule allows port 53 (UDP/TCP or "
+                    "named 'dns' or a rule without ports) — service "
+                    "discovery breaks; an 'allow-all' workaround usually "
+                    "follows and undoes the egress posture.")
     return findings
 
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
         description="Audit offline manifest Kubernetes NetworkPolicy "
-                    "(upstream v1) — postur default-deny/egress, nol "
-                    "jaringan.")
+                    "(upstream v1) — default-deny/egress posture, zero "
+                    "network.")
     ap.add_argument("--source", required=True,
-                    help="file atau direktori manifest (YAML subset/JSON)")
+                    help="manifest file or directory (YAML subset/JSON)")
     ap.add_argument("--expect-ns", default="",
-                    help="namespace yang WAJIB punya policy, pisah "
-                         "koma (kosong = infer dari policy terlihat)")
+                    help="namespaces that MUST have a policy, comma-"
+                         "separated (empty = inferred from the policies seen)")
     ap.add_argument("--fail-on", default="high",
                     choices=["low", "medium", "high"])
     ap.add_argument("--out", default=None)
@@ -468,8 +468,8 @@ def main(argv: "list[str] | None" = None) -> int:
     policies = _extract_policies(docs)
     if not policies:
         print(json.dumps({"schema": SCHEMA, "error":
-                          "tidak ada NetworkPolicy terkenali "
-                          "(fail-closed — bukti kosong bukan 'bersih')"}),
+                          "no recognised NetworkPolicy "
+                          "(fail-closed — empty evidence is not 'clean')"}),
               file=sys.stderr)
         return 2
 
@@ -496,26 +496,26 @@ def main(argv: "list[str] | None" = None) -> int:
         "unparsed": unparsed,
     }
     notes = [
-        "audit statis NetworkPolicy upstream networking.k8s.io/v1 — "
+        "static audit of upstream networking.k8s.io/v1 NetworkPolicies — "
         "CRD vendor (Calico GlobalNetworkPolicy/Tier, Cilium "
-        "CiliumNetworkPolicy) di luar scope; ranah tetangga: RBAC = "
+        "CiliumNetworkPolicy) out of scope; neighbouring domains: RBAC = "
         "k8s_rbac_audit, spec pod PSS = k8s_podsec_audit, log API "
-        "server jalan = k8s_audit_triage.",
-        "semantik k8s yang dienkode: rule tanpa/kosong from|to, peer "
-        "kosong, namespaceSelector {} = allow semua; ports absen = "
-        "semua port; policyTypes kosong TIDAK diinfer (policy noop); "
-        "podSelector kosong = SEMUA pod namespace.",
-        "podSelector matchExpressions dianggap scoped — kecocokan "
-        "selector vs label workload nyata butuh data cluster (verifikasi "
-        "enforcement = kubectl test-pod di lab berizin, ops).",
-        "ipBlock except dicocokkan string CIDR persis (169.254.169.254"
-        "/32, 100.100.100.200/32) — subset/superset CIDR tidak "
-        "dihitung.",
+        "running server = k8s_audit_triage.",
+        "k8s semantics encoded: rules without/with empty from|to, empty "
+        "peers, namespaceSelector {} = allow all; absent ports = "
+        "all ports; empty policyTypes are NOT inferred (noop policy); "
+        "empty podSelector = ALL namespace pods.",
+        "podSelector matchExpressions are treated as scoped — matching "
+        "selectors vs real workload labels needs cluster data (enforcement "
+        "verification = kubectl test-pod in an authorised lab, ops).",
+        "ipBlock except is matched on the exact CIDR string (169.254.169.254"
+        "/32, 100.100.100.200/32) — CIDR subsets/supersets are not "
+        "counted.",
     ]
     if unparsed:
-        notes.append("ada file/objek tidak ter-parse — hasil TIDAK "
-                     "menyatakan 'bersih' atas berkas yang gagal "
-                     "dibaca (fail-closed).")
+        notes.append("some files/objects could not be parsed — the result does NOT "
+                     "claim 'clean' for files that failed "
+                     "to be read (fail-closed).")
     report = {
         "schema": SCHEMA,
         "summary": summary,

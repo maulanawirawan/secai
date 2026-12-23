@@ -1,8 +1,8 @@
-"""[SAFETY: 1-request] xmlrpc-surface — antarmuka XML-RPC terbuka
-(CWE-200/916): SATU POST system.listMethods dengan body minimal;
-signature respons XML (<methodResponse> + nama method) = antarmuka
-hidup -> L2 lead (pingback SSRF / credential probing / user enum
-klasik dari sini). 404/bukan-XML = AMAN. Satu endpoint per run
+"""[SAFETY: 1-request] xmlrpc-surface — open XML-RPC interface
+(CWE-200/916): ONE system.listMethods POST with a minimal body;
+an XML response signature (<methodResponse> + method name) = live
+interface -> L2 lead (classic pingback SSRF / credential probing /
+user enum from here). 404/non-XML = CLEAR. One endpoint per run
 (--path, default /xmlrpc.php).
 """
 from __future__ import annotations
@@ -59,15 +59,15 @@ def audit(url: str, result: dict) -> tuple[list[dict], dict]:
             tool="xmlrpc-surface",
             title=f"XML-RPC interface open on {url}",
             severity="medium",
-            description="Antarmuka XML-RPC merespons system.listMethods "
-                        "dengan daftar method — permukaan klasik untuk "
+            description="The XML-RPC interface answers system.listMethods "
+                        "with a method list — a classic surface for "
                         "pingback SSRF, credential probing (wp."
-                        "getUsersBlogs), dan enumerasi. L2 lead: kelas "
-                        "serangan turunannya butuh uji manual dalam "
-                        "scope.",
-            recommendation="Matikan XML-RPC bila tidak dipakai; bila "
-                           "dipakai, batasi method + rate-limit + "
-                           "matikan pingback.",
+                        "getUsersBlogs), and enumeration. L2 lead: the "
+                        "derived attack classes need manual testing "
+                        "within scope.",
+            recommendation="Disable XML-RPC when unused; when used, "
+                           "restrict methods + rate-limit + disable "
+                           "pingback.",
             cwe="CWE-200",
             target_url=url, response=body[:300],
             evidence_kind="request-response", finding_class="weakness",
@@ -77,13 +77,13 @@ def audit(url: str, result: dict) -> tuple[list[dict], dict]:
         rows.append(make_finding(
             tool="xmlrpc-surface",
             title=f"No XML-RPC interface on {url}", severity="info",
-            description=f"Respons {result.get('status')} tanpa signature "
-                        "XML-RPC — antarmuka tidak hidup (AMAN/"
-                        "inventaris).",
+            description=f"Response {result.get('status')} without an "
+                        "XML-RPC signature — interface not live "
+                        "(CLEAR/inventory).",
             target_url=url, response=body[:200],
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN", "safety_class": "1-request"}))
+            extra={"category": "CLEAR", "safety_class": "1-request"}))
     return rows, {"url": url, "requests": 1, "open": is_xmlrpc}
 
 
@@ -97,7 +97,7 @@ def main() -> int:
     result = probe(url)
     rows, meta = audit(url, result)
     write_findings(args.out, rows, {**meta, "safety_class": "1-request"})
-    print(f"xmlrpc-surface: {len(rows)} temuan "
+    print(f"xmlrpc-surface: {len(rows)} findings "
           f"(open={meta.get('open', [])}) -> {args.out}")
     return 0
 

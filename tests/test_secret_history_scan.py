@@ -1,6 +1,6 @@
 """Test secret_history_scan — kandidat rahasia di riwayat git.
 
-NOL jaringan: semua skenario memakai repositori git lokal sementara
+ZERO network: semua skenario memakai repositori git lokal sementara
 (tmp_path) dengan commit yang menanam/menghapus rahasia sintetis.
 """
 from __future__ import annotations
@@ -178,12 +178,12 @@ def test_max_commits_cap_limits_scope(tmp_path):
 def test_input_error_not_a_repo(tmp_path):
     plain = tmp_path / "plain"
     plain.mkdir()
-    with pytest.raises(shs.InputError, match="bukan repositori git"):
+    with pytest.raises(shs.InputError, match="not a git repository"):
         shs.audit_history(plain)
 
 
 def test_input_error_missing_path(tmp_path):
-    with pytest.raises(shs.InputError, match="repo tidak ada"):
+    with pytest.raises(shs.InputError, match="repo not found"):
         shs.audit_history(tmp_path / "hilang")
 
 

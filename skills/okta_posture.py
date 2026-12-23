@@ -1,12 +1,12 @@
-"""[SAFETY: bounded-requests] okta-posture — inventori/paparan identity
-provider Okta dari target URL (POSTURE identity; kelas identity-provider
-enterprise). Read-only, maks 3 GET ke /.well-known/openid-configuration,
-/admin, /.
+"""[SAFETY: bounded-requests] okta-posture: inventory/exposure of an Okta
+identity provider from the target URL (identity POSTURE; the enterprise
+identity-provider class). Read-only, max 3 GETs to
+/.well-known/openid-configuration, /admin, /.
 
-Signature ketat (zero-FP): token "okta" di issuer/audience/body OKTA
-(via discovery JSON) — frasa generik "identity" TIDAK dihitung. Admin
-console /admin yang merespons 200 tanpa auth = lead paparan; 401/302 ke
-login = terlindungi. Versi tak berlaku utk SaaS — tidak ada klaim CVE.
+Strict signature (zero-FP): an "okta" token in the OKTA issuer/audience/body
+(via the discovery JSON); the generic phrase "identity" is NOT counted. An
+/admin console answering 200 without auth = an exposure lead; 401/302 to a
+login = protected. Versions do not apply to SaaS, so there are no CVE claims.
 """
 from __future__ import annotations
 
@@ -47,7 +47,7 @@ def _fetch(base: str, path: str) -> dict:
 
 
 def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
-    """Murni: hasil probe -> (rows, meta) kontrak."""
+    """Pure: probe results -> (rows, meta) contract."""
     base = url.rstrip("/")
     by = {r.get("path"): r for r in results}
     oconf = by.get("/.well-known/openid-configuration") or {}
@@ -71,11 +71,11 @@ def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
     if okta_detected:
         rows.append(make_finding(
             tool="okta-posture",
-            title="Okta identity provider terdeteksi di %s" % base,
+            title="Okta identity provider detected on %s" % base,
             severity="info",
-            description="Token okta eksplisit pada discovery/badge "
-                        "(issuer=%s) — inventori identity surface; cek "
-                        "kebijakan MFA/session + health-check tenant."
+            description="Explicit okta token in the discovery/badge "
+                        "(issuer=%s): identity surface inventory; check "
+                        "the MFA/session policy + the tenant health check."
                         % (issuer or "?"),
             target_url=base, evidence_kind="request-response",
             finding_class="posture", confidence=1.0, status="confirmed",
@@ -85,13 +85,13 @@ def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
     if admin_open:
         rows.append(make_finding(
             tool="okta-posture",
-            title="/admin merespons 200 tanpa redirect login di %s" % base,
+            title="/admin answers 200 without a login redirect on %s" % base,
             severity="medium",
-            description="Path /admin merespons 200 tanpa indikasi halaman "
-                        "login (lead paparan konsol admin; bisa aplikasi "
-                        "lain di path itu — verifikasi konten manual).",
-            recommendation="Pastikan /admin hanya terakses via auth+"
-                           "allowlist; cek konten respons.",
+            description="The /admin path answers 200 with no sign of a "
+                        "login page (admin console exposure lead; it may be "
+                        "another app on that path: verify the content manually).",
+            recommendation="Make sure /admin is reachable only via auth+"
+                           "allowlist; check the response content.",
             target_url=base + "/admin", evidence_kind="request-response",
             finding_class="posture", confidence=0.6, status="confirmed",
             verdict=1,
@@ -100,17 +100,17 @@ def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
         net_fail = all(r.get("status") is None for r in results)
         rows.append(make_finding(
             tool="okta-posture",
-            title=("Gagal jaringan pada %s — tanpa klaim AMAN" if net_fail
-                   else "Tidak ada marker Okta di %s") % base,
+            title=("Network failure on %s: no CLEAR claim" if net_fail
+                   else "No Okta marker on %s") % base,
             severity="info",
-            description=("Semua GET gagal jaringan (fail-closed)."
+            description=("Every GET failed at the network level (fail-closed)."
                          if net_fail else
-                         "Discovery/marker Okta tidak teramati "
-                         "(AMAN/inventaris — signature ketat)."),
+                         "Okta discovery/marker not observed "
+                         "(CLEAR/inventory, strict signature)."),
             target_url=base, evidence_kind="request-response",
             finding_class="posture", confidence=1.0, status="confirmed",
             verdict=0,
-            extra={"category": "AMAN", "safety_class": "bounded-requests",
+            extra={"category": "CLEAR", "safety_class": "bounded-requests",
                    "network_error": net_fail,
                    "error": (results[0].get("error") if results else "") or ""}))
 

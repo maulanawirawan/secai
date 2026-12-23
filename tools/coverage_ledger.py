@@ -1,31 +1,31 @@
-r"""[SAFETY: read-only] coverage_ledger — wave-9 akuntansi cakupan OFFLINE:
-cocokkan target yang BENAR-BENAR disentuh (dari findings.json kontrak
-atau daftar URL) terhadap DAFTAR SCOPE yang diizinkan. Nilai utama:
-menemukan temuan di LUAR scope (pelanggaran lingkup — konsep scope-gate
-penilaian berizin) dan scope yang belum tersentuh. Dibangun dari nol,
-stdlib murni, tanpa jaringan. Beda domain dari attack_coverage (MITRE)
-dan scope_gate (gate runtime).
+r"""[SAFETY: read-only] coverage_ledger — wave-9 OFFLINE coverage accounting:
+matches the targets that were REALLY touched (from a contract findings.json
+or a URL list) against the allowed SCOPE LIST. Main value:
+finding findings OUTSIDE the scope (scope violations — the scope-gate concept
+of authorised assessments) and scope that has not been touched yet. Built from scratch,
+pure stdlib, no network. A different domain from attack_coverage (MITRE)
+and scope_gate (runtime gate).
 
 Input:
-  --scope   : file scope, satu entri per baris (domain, *.domain, atau
-              URL penuh — host-nya yang dipakai; komentar # diabaikan).
-  --targets : findings.json kontrak ATAU file URL satu-per-baris (opsi
-              boleh berulang).
+  --scope   : scope file, one entry per line (domain, *.domain, or a
+              full URL — its host is used; # comments are ignored).
+  --targets : contract findings.json OR a one-URL-per-line file (option
+              may be repeated).
 
-Sinyal (semua deterministik dari data):
-  - oos-target-hit    : host target di findings TIDAK match scope
-                        manapun (exact / suffix ".entry" / wildcard
-                        "*.entry") — temuan di luar lingkup (high,
-                        masalah kepatuhan, bukan klaim kerentanan).
-  - coverage-thin     : rasio host in-scope yang tercover < --min-ratio
-                        (default 0.5) — penilaian belum lengkap (low).
-Inventori (bukan sinyal): daftar in-scope tercover, scope tak tersentuh.
-Zero-FP: semua target in-scope + coverage >= ambang -> clean.
+Signals (all deterministic from the data):
+  - oos-target-hit    : a target host in the findings does NOT match any
+                        scope (exact / suffix ".entry" / wildcard
+                        "*.entry") — finding outside the scope (high,
+                        a compliance problem, not a vulnerability claim).
+  - coverage-thin     : ratio of covered in-scope hosts < --min-ratio
+                        (default 0.5) — assessment not complete yet (low).
+Inventory (not signals): list of covered in-scope hosts, untouched scope.
+Zero-FP: all targets in scope + coverage >= threshold -> clean.
 
-Fail-closed: scope kosong / targets kosong / file tak ada -> exit 2.
-Pemakaian:
+Fail-closed: empty scope / empty targets / missing file -> exit 2.
+Usage:
   python tools/coverage_ledger.py --scope scope.txt --targets f.json --out o.json
-Exit: 0 sukses; 2 input error.
+Exit: 0 success; 2 input error.
 """
 from __future__ import annotations
 
@@ -43,7 +43,7 @@ _RE_HOST = re.compile(r"^[a-z0-9]([a-z0-9\-_.]*[a-z0-9])?$", re.I)
 def _read_lines(path: str) -> "list[str]":
     p = Path(path)
     if not p.is_file():
-        raise ValueError(f"file tidak ada: {path}")
+        raise ValueError(f"file not found: {path}")
     out = []
     for ln in p.read_text(encoding="utf-8", errors="replace").splitlines():
         ln = ln.strip()
@@ -68,7 +68,7 @@ def _host_of(entry: str) -> str:
 def _hosts_from_targets(path: str) -> "list[str]":
     p = Path(path)
     if not p.is_file():
-        raise ValueError(f"file tidak ada: {path}")
+        raise ValueError(f"file not found: {path}")
     text = p.read_text(encoding="utf-8", errors="replace")
     hosts: "list[str]" = []
     try:
@@ -110,10 +110,10 @@ def triage(scope_file: str, targets_files: "list[str]", *,
            min_ratio: float = 0.5) -> dict:
     scope_lines = _read_lines(scope_file)
     if not scope_lines:
-        raise ValueError("scope kosong — tidak ada lingkup utk diakui")
+        raise ValueError("empty scope — no scope to acknowledge")
     scope_hosts = sorted({h for h in (_host_of(x) for x in scope_lines) if h})
     if not scope_hosts:
-        raise ValueError("scope tidak memuat host valid")
+        raise ValueError("scope contains no valid host")
 
     target_hosts: "list[str]" = []
     for tf in targets_files:
@@ -121,7 +121,7 @@ def triage(scope_file: str, targets_files: "list[str]", *,
             if h not in target_hosts:
                 target_hosts.append(h)
     if not target_hosts:
-        raise ValueError("targets kosong — tidak ada bukti penyentuhan")
+        raise ValueError("empty targets — no evidence of anything touched")
 
     oos = [h for h in target_hosts if not _in_scope(h, scope_hosts)]
     covered = [h for h in target_hosts if _in_scope(h, scope_hosts)]
@@ -166,21 +166,21 @@ def triage(scope_file: str, targets_files: "list[str]", *,
                        "signals": signals,
                        "evidence": evidence}] if score > 0 else []),
         "clean_count": 0 if score > 0 else 1,
-        "note": "oos-target-hit = masalah KEPATUHAN lingkup (bukan "
-                "temuan kerentanan); coverage-thin = status pekerjaan; "
-                "granularitas host-level (path tidak dihitung)",
+        "note": "oos-target-hit = a scope COMPLIANCE problem (not a "
+                "vulnerability finding); coverage-thin = work status; "
+                "host-level granularity (paths are not counted)",
         "read_only": True,
     }
 
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--scope", required=True, help="file scope (1/baris)")
+    ap.add_argument("--scope", required=True, help="scope file (1/line)")
     ap.add_argument("--targets", required=True, action="append",
-                    help="findings.json / file URL (boleh berulang)")
+                    help="findings.json / URL file (repeatable)")
     ap.add_argument("--min-ratio", type=float, default=0.5,
-                    help="ambang coverage-thin (default 0.5)")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="coverage-thin threshold (default 0.5)")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
     try:
         result = triage(args.scope, args.targets, min_ratio=args.min_ratio)

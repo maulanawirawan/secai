@@ -1,13 +1,14 @@
-"""[SAFETY: bounded-requests] header-reflection-matrix — uji apakah
-server memercayai header proxy-standar (CWE-348/444-adjacent), port
-dari header_reflection legacy: SATU GET baseline + SATU GET per header
-kandidat (maks 4) dengan nilai canary unik:
+"""[SAFETY: bounded-requests] header-reflection-matrix — test whether
+the server trusts standard proxy headers (CWE-348/444-adjacent), a port
+of the legacy header_reflection: ONE baseline GET + ONE GET per
+candidate header (at most 4) carrying a unique canary value:
   X-Forwarded-For, X-Forwarded-Host, X-Original-URL, X-Rewrite-URL
 
-Zero-FP: lead hanya bila respons berubah BERMAKNA vs baseline DAN
-canary muncul di respons (body/headers) ATAU status berubah —
-differensial ganda. Akses-acuan yang menghormati header ini = pintu
-bypass ACL/IP-allowlist -> L2 lead (verifikasi manual dalam scope).
+Zero-FP: a lead only when the response changes MEANINGFULLY vs the
+baseline AND the canary shows up in the response (body/headers) OR the
+status changes — a double differential. A reference access path that
+honors these headers is the classic door to an ACL/IP-allowlist bypass
+-> L2 lead (manual verification, in scope).
 """
 from __future__ import annotations
 
@@ -86,17 +87,18 @@ def audit(url: str, results: dict, canary: str) \
                 tool="header-reflection-matrix",
                 title=f"Proxy header honored on {url}: {h}",
                 severity="medium",
-                description=f"Respons BERUBAH saat header {h}: "
-                            f"{canary} dikirim (canary terlihat/"
-                            f"status berubah: {base.get('status')} -> "
-                            f"{res.get('status')}) — server memercayai "
-                            "header proxy tanpa validasi; kombinasi ini "
-                            "adalah pintu klasik bypass IP-allowlist/ACL "
-                            "atau cache-key manipulation (L2 lead, "
-                            "verifikasi manual dalam scope).",
-                recommendation="Strip/override header proxy di edge; "
-                               "jangan percaya X-Forwarded-* dari "
-                               "klien langsung.",
+                description=f"Response CHANGED when header {h}: "
+                            f"{canary} was sent (canary visible/"
+                            f"status changed: {base.get('status')} -> "
+                            f"{res.get('status')}) — the server trusts a "
+                            "proxy header without validating it; this "
+                            "combination is the classic door to an "
+                            "IP-allowlist/ACL bypass or cache-key "
+                            "manipulation (L2 lead, manual verification "
+                            "in scope).",
+                recommendation="Strip/override proxy headers at the edge; "
+                               "never trust X-Forwarded-* straight from "
+                               "the client.",
                 cwe="CWE-348",
                 target_url=url,
                 response=f"{h}: {canary[:24]}... -> status "
@@ -110,17 +112,17 @@ def audit(url: str, results: dict, canary: str) \
     rows.append(make_finding(
         tool="header-reflection-matrix",
         title=f"Proxy header posture on {url}", severity="info",
-        description=(f"{len(honored)} header dihormati: {honored}"
+        description=(f"{len(honored)} header(s) honored: {honored}"
                      if honored else
-                     "Tidak ada header proxy yang mengubah respons "
-                     "(AMAN/inventaris)."),
+                     "No proxy header changed the response "
+                     "(CLEAR/inventory)."),
         target_url=url,
         response=json.dumps({h: results[h].get("status")
                              for h in HEADERS if h in results})[:300],
         evidence_kind="request-response", finding_class="posture",
         confidence=1.0, status="confirmed",
         verdict=1 if honored else 0,
-        extra={"category": "ACCESS-CONTROL" if honored else "AMAN",
+        extra={"category": "ACCESS-CONTROL" if honored else "CLEAR",
                "safety_class": "bounded-requests", "honored": honored,
                "requests": 1 + len(HEADERS)}))
     return rows, {"url": url, "requests": 1 + len(HEADERS),
@@ -137,7 +139,7 @@ def main() -> int:
     rows, meta = audit(args.url, results, canary)
     write_findings(args.out, rows, {**meta,
                                     "safety_class": "bounded-requests"})
-    print(f"header-reflection-matrix: {len(rows)} temuan "
+    print(f"header-reflection-matrix: {len(rows)} findings "
           f"({len(meta.get('honored', []))} honored) -> {args.out}")
     return 0
 

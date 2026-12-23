@@ -1,23 +1,23 @@
-"""Triase OFFLINE (stdlib-only, NOL jaringan).
+"""OFFLINE triage (stdlib-only, ZERO network).
 
-Sinyal per capture (semua deterministik dari data):
-  - redirect-chain    : >= 3 hop redirect dari halaman pertama
-                        (malvertising/jebakan klasik)
-  - cross-domain-post : POST ke host selain host halaman pertama
-                        (risiko kredensial dikirim keluar)
-  - credentials-in-url: kueri memuat password/token/apikey/secret/email=
-  - ip-literal / punycode / shortener / http-not-https pada entry
-  - third-party-script: >= 5 skrip dari host selain host pertama
-                        (kepadatan tracker)
-  - tracking-pixel    : >= 3 gambar <500 byte dari host sama
-Skor capture = jumlah sinyal; >= 3 high, 2 medium, 1 low, 0 info.
+Signals per capture (all deterministic from the data):
+  - redirect-chain    : >= 3 redirect hops from the first page
+                        (classic malvertising/trap)
+  - cross-domain-post : POST to a host other than the first page's host
+                        (risk of credentials being sent out)
+  - credentials-in-url: query contains password/token/apikey/secret/email=
+  - ip-literal / punycode / shortener / http-not-https on the entry
+  - third-party-script: >= 5 scripts from hosts other than the first host
+                        (tracker density)
+  - tracking-pixel    : >= 3 images <500 bytes from the same host
+Capture score = number of signals; >= 3 high, 2 medium, 1 low, 0 info.
 
-Fail-closed: bukan HAR ({log:{entries:[...]}}) -> exit 2. Entry tanpa
-url valid diabaikan; capture kosong -> exit 2.
+Fail-closed: not a HAR ({log:{entries:[...]}}) -> exit 2. Entries without
+a valid url are ignored; empty capture -> exit 2.
 
-Pemakaian:
-  python tools/capture_triage.py --file capture.har --out hasil.json
-Exit: 0 sukses; 2 input error.
+Usage:
+  python tools/capture_triage.py --file capture.har --out result.json
+Exit: 0 success; 2 input error.
 """
 from __future__ import annotations
 
@@ -73,7 +73,7 @@ def triage_har(doc: dict, source: str) -> dict:
     log = doc.get("log") if isinstance(doc, dict) else None
     entries = (log or {}).get("entries") if isinstance(log, dict) else None
     if not isinstance(entries, list) or not entries:
-        raise ValueError("bukan HAR valid (log.entries kosong/tidak ada)")
+        raise ValueError("not a valid HAR (log.entries empty/missing)")
 
     urls: list[str] = []
     hosts: Counter = Counter()
@@ -87,7 +87,7 @@ def triage_har(doc: dict, source: str) -> dict:
         if (e.get("response") or {}).get("redirectURL"):
             redirects += 1
     if not urls:
-        raise ValueError("HAR tanpa entry URL valid")
+        raise ValueError("HAR without a valid entry URL")
 
     first_party = _host(urls[0]) or _host(urls[0])
     signals: list[str] = []
@@ -116,7 +116,7 @@ def triage_har(doc: dict, source: str) -> dict:
             })
         signals.extend(sigs)
 
-    # hitung skrip pihak ketiga dari mimeType respons
+    # count third-party scripts from the response mimeType
     tp_scripts = 0
     tp_hosts: set[str] = set()
     for e in entries:
@@ -135,8 +135,8 @@ def triage_har(doc: dict, source: str) -> dict:
         findings.append({
             "type": "third-party-script",
             "severity": "low",
-            "detail": f"{tp_scripts} skrip pihak ketiga dari "
-                      f"{len(tp_hosts)} host",
+            "detail": f"{tp_scripts} third-party scripts from "
+                      f"{len(tp_hosts)} hosts",
             "evidence": f"hosts={sorted(tp_hosts)[:6]}",
         })
 
@@ -157,11 +157,11 @@ def triage_har(doc: dict, source: str) -> dict:
         findings.append({
             "type": "tracking-pixel",
             "severity": "low",
-            "detail": ">= 3 gambar mungil dari host sama (pixel tracking)",
+            "detail": ">= 3 tiny images from the same host (pixel tracking)",
             "evidence": f"hosts={dict(pixel_hosts.most_common(3))}",
         })
 
-    # dedupe sinyal utk skor
+    # dedupe signals for the score
     unique = sorted(set(signals))
     score = len(unique)
     sev = ("high" if score >= 3 else
@@ -182,8 +182,8 @@ def triage_har(doc: dict, source: str) -> dict:
         "finding_count": len(findings),
         "findings": findings,
         "clean": len(findings) == 0,
-        "note": "triase pasif capture HAR — bukan keputusan final; "
-                "verifikasi manual tetap diperlukan",
+        "note": "passive HAR capture triage — not a final decision; "
+                "manual verification still required",
         "read_only": True,
     }
 
@@ -191,12 +191,12 @@ def triage_har(doc: dict, source: str) -> dict:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--file", required=True, help="capture HAR (.har)")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     path = Path(args.file)
     if not path.is_file():
-        print(f"ERROR: file tidak ada: {path}", file=sys.stderr)
+        print(f"ERROR: file not found: {path}", file=sys.stderr)
         return 2
     try:
         doc = json.loads(path.read_text(encoding="utf-8", errors="replace"))

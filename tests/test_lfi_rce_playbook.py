@@ -1,4 +1,4 @@
-"""test_lfi_rce_playbook — nol jaringan. php/linux ladder->L1 lab_only tanpa
+"""test_lfi_rce_playbook — zero network. php/linux ladder->L1 lab_only tanpa
 token destruktif, generic->L1, stack tak dikenal->fail-closed, validasi, CLI.
 """
 from __future__ import annotations

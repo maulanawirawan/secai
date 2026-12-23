@@ -1,7 +1,7 @@
 """Test F37 — tooling operasional: egress preflight + report pack.
 
-NOL jaringan: probe difungsi lewat mock; program difilter dari config
-dummy. Yang dikunci:
+ZERO network: probe difungsi lewat mock; program difilter dari config
+dummy. Locked in:
   - preflight: semua OK -> all_ok + impact kosong; satu jalur blok ->
     dampak capability tercantum;
   - report_pack.load_programs: hanya accepted=true yang lolos, filter
@@ -51,7 +51,7 @@ class PreflightTest(unittest.TestCase):
             {"check": "udp-53", "ok": False, "detail": "blok",
              "elapsed_s": 0.0}],
             "all_ok": False, "blocked": ["udp-53"], "impact": []})
-        self.assertIn("BLOK", txt)
+        self.assertIn("FAIL", txt)
 
 
 def unittest_mock_patch_all_ok():

@@ -1,8 +1,8 @@
-"""Nol jaringan — test carve_scan (signature + entropi + carve blob mentah).
+"""Zero network — test carve_scan (signature + entropi + carve blob mentah).
 
 Fixture dibangun inline: PNG minimal (signature + IEND), PDF minimal,
 ZIP EOCD, blob entropi acak (seed tetap), superblock ext pada 0x438.
-Tidak ada request jaringan.
+No network requests.
 """
 from __future__ import annotations
 

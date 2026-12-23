@@ -1,6 +1,6 @@
-"""Test capture_triage — NOL jaringan, HAR di-mock in-memory.
+"""Test capture_triage — ZERO network, HAR mocked in-memory.
 
-Kontrak yang dikunci:
+Contracts locked in:
   - rantai redirect >= 3 hop = sinyal;
   - POST lintas domain + kredensial di URL = high;
   - zero-FP: capture satu halaman same-host https = clean;

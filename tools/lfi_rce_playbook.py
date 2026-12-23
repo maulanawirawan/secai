@@ -1,24 +1,24 @@
-"""[SAFETY: read-only, NOL jaringan] lfi_rce_playbook — generator tangga
-LFI/path-traversal -> RCE (CWE-98/CWE-22), berpenanda JINAK. TIDAK mengirim
-apa pun; menghasilkan rencana uji untuk LFI yang SUDAH terkonfirmasi (lab).
+"""[SAFETY: read-only, ZERO network] lfi_rce_playbook — LFI/path-traversal
+-> RCE ladder generator (CWE-98/CWE-22), with BENIGN markers. Sends
+nothing; it produces a test plan for an ALREADY confirmed LFI (lab).
 
-Konsep LFI->RCE (php wrapper/filter, log/session poisoning, /proc/self/environ,
-padanan Windows) — dibangun FROM SCRATCH, stdlib murni, offline.
+LFI->RCE concepts (php wrapper/filter, log/session poisoning, /proc/self/environ,
+Windows counterparts) — built FROM SCRATCH, pure stdlib, offline.
 
-Ceruk vs modul lain (anti-duplikasi):
-  - exploit_playbooks `LfiTraversal` = LIVE (baca file sungguhan). `skills/
-    file_exposure_checker.py` = deteksi paparan. Tool ini OFFLINE: generator
-    tangga per os/stack dengan marker jinak; eksekusi = next-step LIVE.
+Niche vs other modules (anti-duplication):
+  - exploit_playbooks `LfiTraversal` = LIVE (reads real files). `skills/
+    file_exposure_checker.py` = exposure detection. This tool is OFFLINE: a
+    per-os/stack ladder generator with benign markers; execution = LIVE next step.
 
-Semua keluaran = L1 LEAD `lab_only` (rencana, bukan bukti). Penanda uji JINAK
-saja (baca /etc/hostname, `echo 7*7`, marker 'secai-lfi-poc') — TIDAK PERNAH
-token destruktif. Stack tak dikenal => exit 2 (fail-closed).
+All output = L1 LEAD `lab_only` (a plan, not proof). BENIGN test markers
+only (read /etc/hostname, `echo 7*7`, marker 'secai-lfi-poc') — NEVER
+destructive tokens. Unknown stack => exit 2 (fail-closed).
 
-Input -> mekanisme -> output:
-  - Input : --param <nama parameter rentan>; --os linux|windows;
-            --stack php|java|python|node|generic; --evidence <catatan LFI
-            terkonfirmasi, opsional>.
-  - Output: JSON kontrak; --out; --fail-on. Exit 0/1/2.
+Input -> mechanism -> output:
+  - Input : --param <vulnerable parameter name>; --os linux|windows;
+            --stack php|java|python|node|generic; --evidence <note on the
+            confirmed LFI, optional>.
+  - Output: contract JSON; --out; --fail-on. Exit 0/1/2.
 """
 from __future__ import annotations
 
@@ -38,9 +38,9 @@ STACKS = ("php", "java", "python", "node", "generic")
 
 
 def _rungs(os_: str, stack: str) -> list[tuple[str, str, str]]:
-    """-> [(rung, payload_jinak, catatan)]."""
+    """-> [(rung, benign_payload, note)]."""
     r: list[tuple[str, str, str]] = []
-    # 1) baca (traversal) — berlaku semua
+    # 1) read (traversal) — applies to all
     if os_ == "linux":
         r.append(("read-traversal", "../../../../../../etc/hostname",
                   "benign read to prove traversal depth"))
@@ -49,7 +49,7 @@ def _rungs(os_: str, stack: str) -> list[tuple[str, str, str]]:
     else:
         r.append(("read-traversal", r"..\..\..\..\..\..\windows\win.ini",
                   "benign read to prove traversal depth"))
-    # 2) rung spesifik stack
+    # 2) stack-specific rung
     if stack == "php":
         r.append(("php-filter-source",
                   "php://filter/convert.base64-encode/resource=index.php",
@@ -72,7 +72,7 @@ def _rungs(os_: str, stack: str) -> list[tuple[str, str, str]]:
                   "'%s' (stack=%s) — exec path depends on how the include is "
                   "evaluated" % (MARK, stack),
                   "RCE path is stack-specific; confirm the sink evaluates code"))
-    # generic: hanya read rung
+    # generic: read rung only
     return r
 
 
@@ -80,12 +80,12 @@ def analyze(param: str, os_: str, stack: str, evidence: str = "") -> dict:
     os_ = (os_ or "linux").strip().lower()
     stack = (stack or "generic").strip().lower()
     if os_ not in OSES:
-        raise ValueError("os harus linux|windows")
+        raise ValueError("os must be linux|windows")
     if stack not in STACKS:
-        raise ValueError("stack harus salah satu: %s" % ", ".join(STACKS))
+        raise ValueError("stack must be one of: %s" % ", ".join(STACKS))
     param = (param or "page").strip()
     rungs = _rungs(os_, stack)
-    # jaga anti-destruktif: tak boleh ada token berbahaya
+    # anti-destructive guard: no dangerous tokens allowed
     blob = " ".join(p for _, p, _ in rungs).lower()
     for bad in ("rm -", "mkfs", "dd if=", ":(){", "format c:", "del /f"):
         if bad in blob:

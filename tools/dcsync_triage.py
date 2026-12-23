@@ -1,46 +1,46 @@
-r"""[SAFETY: read-only] dcsync_triage — triase OFFLINE log Windows Security
-(XML) untuk DCSync / abuse replikasi AD (T1003.006): Event 4662 dengan
-hak replikasi directory service (DS-Replication-Get-Changes / -All /
--In-Filtered-Set) yang dipicu akun BUKAN akun mesin/domain controller.
-TANPA jaringan.
+r"""[SAFETY: read-only] dcsync_triage — OFFLINE triage of Windows Security logs
+(XML) for DCSync / AD replication abuse (T1003.006): Event 4662 with
+directory service replication rights (DS-Replication-Get-Changes / -All /
+-In-Filtered-Set) triggered by an account that is NOT a machine/domain controller account.
+NO network.
 
-Input -> mekanisme -> output:
-  - Input : file XML ekspor Windows Security (Event Viewer "Export
-            XML" / wevtutil /x) berisi elemen <Event>, atau --dir.
-  - Mekanisme: parse 4662 -> cocokkan GUID replikasi di ObjectType/
-            ObjectName -> bedakan access mask Control Access (0x100)
-            -> saring akun mesin ('$') + allowlist -> korelasi IP
-            sumber dgn daftar IP DC bila diberikan.
-  - Output: temuan {check, severity, eid, host, subject, ip, message}
-            + stats + notes telemetri (4662 absen = audit DS Access
-            kemungkinan tidak menyala — kegelapan TIDAK dilaporkan
-            "bersih"; fail-closed).
+Input -> mechanism -> output:
+  - Input : a Windows Security XML export file (Event Viewer "Export
+            XML" / wevtutil /x) containing <Event> elements, or --dir.
+  - Mechanism: parse 4662 -> match replication GUIDs in ObjectType/
+            ObjectName -> distinguish access mask Control Access (0x100)
+            -> filter machine accounts ('$') + allowlist -> correlate the source
+            IP with the DC IP list when given.
+  - Output: findings {check, severity, eid, host, subject, ip, message}
+            + stats + telemetry notes (missing 4662 = DS Access auditing
+            is probably off — darkness is NOT reported as
+            "clean"; fail-closed).
 
-Cek (verdict = LEAD; konteks replikasi sah bisa menghasilkan temuan —
-pakai --allow-account untuk principal replikasi sah milik lab seperti
+Checks (verdict = LEAD; legitimate replication context can produce findings —
+use --allow-account for the lab's legitimate replication principals such as
 MSOL_*/AADConnect/SCCM):
-  dcsync-replication  (high)   : 4662 GUID replikasi + AccessMask
-                                 0x100 dari akun non-mesin (T1003.006;
+  dcsync-replication  (high)   : 4662 replication GUID + AccessMask
+                                 0x100 from a non-machine account (T1003.006;
                                  Mimikatz lsadump::dcsync /
                                  secretsdump.py).
-  replication-access  (medium) : GUID replikasi teramati TANPA bit
-                                 Control Access 0x100 — lead konteks
-                                 (enumerasi replikasi, bukan dump).
-  dcsync-ip-non-dc    (info)   : catatan tambahan pada temuan di atas
-                                 bila IP sumber TIDAK ada di --dc-ip
-                                 (tanpa --dc-ip cek ini dilewati
-                                 eksplisit, tidak pernah ditebak).
+  replication-access  (medium) : replication GUID observed WITHOUT the
+                                 Control Access 0x100 bit — a context lead
+                                 (replication enumeration, not a dump).
+  dcsync-ip-non-dc    (info)   : an extra note on the findings above
+                                 when the source IP is NOT in --dc-ip
+                                 (without --dc-ip this check is explicitly
+                                 skipped, never guessed).
 
 Fail-closed:
-  - XML tidak valid / nol event Security ter-parse -> exit 2.
-  - EID wajib (4662) absen dari log dicatat di notes — coverage tidak
-    disimpulkan dari kegelapan.
-  - AccessMask tidak ter-parse tidak pernah dianggap "bukan 0x100"
-    secara diam-diam: dibandingkan normalisasi hex/decimal.
+  - invalid XML / zero parsed Security events -> exit 2.
+  - a missing required EID (4662) is recorded in notes — coverage is not
+    inferred from darkness.
+  - An unparseable AccessMask is never silently treated as "not 0x100":
+    it is compared after hex/decimal normalisation.
 
-Exit: 0 bersih; 1 ada temuan >= --fail-on (default high); 2 error input.
+Exit: 0 clean; 1 findings >= --fail-on (default high); 2 input error.
 
-Pemakaian:
+Usage:
   python tools/dcsync_triage.py --log security.xml
   python tools/dcsync_triage.py --dir exports/ --dc-ip 10.0.0.1,10.0.0.2
   python tools/dcsync_triage.py --log security.xml \
@@ -60,8 +60,8 @@ MAX_FILE_BYTES = 256 * 1024 * 1024
 
 WATCHED_EIDS = frozenset({4662})
 
-# GUID extended-right replikasi AD (terdaftar publik di schema AD):
-# trio yang dipakai DCSync utk menarik hash password (T1003.006).
+# AD replication extended-right GUIDs (publicly listed in the AD schema):
+# the trio DCSync uses to pull password hashes (T1003.006).
 REPLICATION_GUIDS = frozenset({
     "1131f6aa-9c07-11d1-f79f-00c04fc2dcd2",  # DS-Replication-Get-Changes
     "1131f6ad-9c07-11d1-f79f-00c04fc2dcd2",  # DS-Replication-Get-Changes-All
@@ -71,7 +71,7 @@ REPLICATION_GUIDS = frozenset({
 GUID_RE = re.compile(
     r"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-"
     r"[0-9a-fA-F]{12})")
-# extended-right bisa tampil sbg nama tegas di beberapa konfigurasi audit
+# extended rights may appear as plain names in some audit configurations
 REPLICATION_NAMES_RE = re.compile(
     r"DS-Replication-Get-Changes(?:-All|-In-Filtered-Set)?", re.I)
 
@@ -81,18 +81,18 @@ EVENT_NS = ".//{http://schemas.microsoft.com/win/2004/windows/events/log}"
 
 
 def _strip_ipv6_prefix(ip: str) -> str:
-    """Hilangkan prefix ::ffff: dari representasi IPv4-mapped."""
+    """Strip the ::ffff: prefix from IPv4-mapped representations."""
     return ip[7:] if ip.lower().startswith("::ffff:") else ip
 
 
 def parse_event_file(path: Path) -> tuple[list[dict], int]:
-    """Parse satu file XML Security -> (event 4662 tervalidasi, total
-    elemen <Event>). Event tanpa EventID/EventData dilewati (dihitung)."""
+    """Parse one Security XML file -> (validated 4662 events, total
+    <Event> elements). Events without EventID/EventData are skipped (counted)."""
     raw = path.read_text(encoding="utf-8", errors="replace")
     try:
         root = ET.fromstring(raw)
     except ET.ParseError as exc:
-        raise ValueError(f"XML tidak valid: {path.name}: {exc}") from exc
+        raise ValueError(f"invalid XML: {path.name}: {exc}") from exc
     events: list[dict] = []
     total = 0
     for ev in root.iter():
@@ -142,13 +142,13 @@ def analyze(events: list[dict], allow_accounts: frozenset[str],
     eids = {e["eid"] for e in events}
     if 4662 not in eids:
         notes.append(
-            "EID 4662 tidak ada di log — audit 'Directory Service "
-            "Access' kemungkinan tidak menyala di DC; ketiadaan temuan "
-            "bukan bukti bersih (fail-closed).")
+            "EID 4662 is missing from the log — 'Directory Service "
+            "Access' auditing is probably off on the DC; the absence of findings "
+            "is not proof of clean (fail-closed).")
     if not dc_ips:
         notes.append(
-            "--dc-ip tidak diberikan: cek dcsync-ip-non-dc dilewati "
-            "eksplisit (tanpa baseline IP DC, diverifikasi manual).")
+            "--dc-ip not given: the dcsync-ip-non-dc check is explicitly "
+            "skipped (without a DC IP baseline, verify manually).")
     seen_accounts: set[str] = set()
     for ev in events:
         d = ev["data"]
@@ -168,18 +168,18 @@ def analyze(events: list[dict], allow_accounts: frozenset[str],
             seen_accounts.add(subj_full)
             continue
         if subject.endswith("$"):
-            # replikasi DC-to-DC memakai akun mesin; bukan DCSync user
+            # DC-to-DC replication uses machine accounts; not a user DCSync
             continue
         control = _access_mask_is_control(d.get("AccessMask", ""))
         check = "dcsync-replication" if control else "replication-access"
         sev = "high" if control else "medium"
         ip = _strip_ipv6_prefix(d.get("IpAddress", "").strip())
-        msg = (f"Akun {subj_full} meminta hak replikasi DS ({guid}) "
-               f"di {ev['host'] or '(host tak diketahui)'}")
+        msg = (f"Account {subj_full} requested DS replication rights ({guid}) "
+               f"on {ev['host'] or '(unknown host)'}")
         if control:
-            msg += (" — pola DCSync (T1003.006); verifikasi apakah "
-                    "principal ini principal replikasi sah (Azure AD "
-                    "Connect/SCCM) sebelum eskalasi")
+            msg += (" — DCSync pattern (T1003.006); verify whether "
+                    "this principal is a legitimate replication principal (Azure AD "
+                    "Connect/SCCM) before escalating")
         findings.append({
             "check": check, "severity": sev, "eid": ev["eid"],
             "host": ev["host"], "time": ev["time"],
@@ -191,14 +191,14 @@ def analyze(events: list[dict], allow_accounts: frozenset[str],
                 "check": "dcsync-ip-non-dc", "severity": "info",
                 "eid": ev["eid"], "host": ev["host"], "time": ev["time"],
                 "subject": subj_full, "guid": guid, "ip": ip,
-                "message": f"IP sumber {ip} TIDAK ada di daftar IP DC "
-                           "(--dc-ip) — permintaan replikasi dari luar "
-                           "kontroler domain, indikator kuat DCSync "
-                           "(konfirmasi NAT/proxy sebelum disimpulkan)",
+                "message": f"source IP {ip} is NOT in the DC IP list "
+                           "(--dc-ip) — a replication request from outside the "
+                           "domain controllers, a strong DCSync indicator "
+                           "(rule out NAT/proxy before concluding)",
             })
     if seen_accounts:
         notes.append(
-            "Principal replikasi sah (allowlist): "
+            "Legitimate replication principals (allowlist): "
             + ", ".join(sorted(seen_accounts)))
     return findings, notes
 
@@ -210,24 +210,24 @@ def _gather_files(args: argparse.Namespace) -> list[Path]:
         return sorted(
             p for p in args.dir.iterdir()
             if p.is_file() and p.suffix.lower() in {".xml", ".evtx.xml"})
-    raise ValueError("butuh --log atau --dir")
+    raise ValueError("need --log or --dir")
 
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Triase OFFLINE Security XML utk DCSync (4662, "
-                    "T1003.006) — read-only, nol jaringan.")
+        description="OFFLINE Security XML triage for DCSync (4662, "
+                    "T1003.006) — read-only, zero network.")
     ap.add_argument("--log", type=Path, help="file XML Security")
-    ap.add_argument("--dir", type=Path, help="direktori berisi XML")
-    ap.add_argument("--out", type=Path, help="simpan laporan JSON")
+    ap.add_argument("--dir", type=Path, help="directory containing XML")
+    ap.add_argument("--out", type=Path, help="save the JSON report")
     ap.add_argument("--fail-on", choices=["low", "medium", "high"],
                     default="high")
     ap.add_argument("--allow-account", default="",
-                    help="CSV principal replikasi sah (subject)")
+                    help="CSV of legitimate replication principals (subject)")
     ap.add_argument("--dc-ip", default="",
-                    help="CSV IP domain controller utk korelasi")
+                    help="CSV of domain controller IPs for correlation")
     ap.add_argument("--json", action="store_true",
-                    help="cetak JSON penuh ke stdout")
+                    help="print the full JSON to stdout")
     args = ap.parse_args(argv)
 
     rank = {"info": 0, "low": 1, "medium": 2, "high": 3}
@@ -236,10 +236,10 @@ def main(argv: "list[str] | None" = None) -> int:
     total_events = 0
     for p in files:
         if not p.is_file():
-            print(f"error: file tidak ada: {p}", file=sys.stderr)
+            print(f"error: file not found: {p}", file=sys.stderr)
             return 2
         if p.stat().st_size > MAX_FILE_BYTES:
-            print(f"error: file terlalu besar (> {MAX_FILE_BYTES} B): {p}",
+            print(f"error: file too large (> {MAX_FILE_BYTES} B): {p}",
                   file=sys.stderr)
             return 2
         try:
@@ -249,9 +249,9 @@ def main(argv: "list[str] | None" = None) -> int:
         except ValueError as exc:
             print(f"error: {exc}", file=sys.stderr)
     if total_events == 0:
-        # nol elemen <Event> = bukan ekspor Windows Security
-        print("error: tidak ada event Security ter-parse (XML kosong/"
-              "bukan ekspor Windows Security?)", file=sys.stderr)
+        # zero <Event> elements = not a Windows Security export
+        print("error: no Security events parsed (empty XML/"
+              "not a Windows Security export?)", file=sys.stderr)
         return 2
 
     allow_accounts = frozenset(
@@ -271,12 +271,12 @@ def main(argv: "list[str] | None" = None) -> int:
     if args.json or args.out:
         print(text)
     else:
-        # mode singkat: satu baris per temuan + ringkasan
+        # short mode: one line per finding + a summary
         for f in findings:
             print(f"[{f['severity'].upper():6}] {f['check']}: "
                   f"{f['message']}")
-        print(f"-- {stats['findings']} temuan, {stats['events_total']} "
-              f"event dari {stats['files']} file")
+        print(f"-- {stats['findings']} findings, {stats['events_total']} "
+              f"events from {stats['files']} files")
         for n in notes:
             print(f"note: {n}")
     fail = rank[args.fail_on]

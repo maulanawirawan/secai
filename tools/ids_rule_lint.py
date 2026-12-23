@@ -1,50 +1,50 @@
-r"""[SAFETY: read-only] ids_rule_lint — linter kualitas aturan IDS Snort 3 /
-Suricata (file .rules, parsing teks, tanpa eksekusi engine, nol
-jaringan).
+r"""[SAFETY: read-only] ids_rule_lint — quality linter for Snort 3 /
+Suricata IDS rules (.rules files, text parsing, no engine execution, zero
+network).
 
-Input -> mekanisme -> output:
-  - Input : file .rules/.conf/.txt atau direktori (read-only, NOL
-            jaringan — TIDAK menjalankan snort/suricata, hanya parsing).
-  - Mekanisme: gabung baris continuation '\\', buang komentar '#' dan
-            konfigurasi non-rule, parse header (action proto src sport
-            dir dst dport) + opsi (key[: value];) -> model per-rule ->
-            cek deterministik.
-  - Output: daftar lead {rule, line, check, severity, message} + meta.
+Input -> mechanism -> output:
+  - Input : .rules/.conf/.txt files or directories (read-only, ZERO
+            network — does NOT run snort/suricata, parsing only).
+  - Mechanism: join '\\' continuation lines, drop '#' comments and
+            non-rule configuration, parse the header (action proto src sport
+            dir dst dport) + options (key[: value];) -> a per-rule model ->
+            deterministic checks.
+  - Output: a list of leads {rule, line, check, severity, message} + meta.
 
-Cek (semua verdict = LEAD):
-  rule-unparsed      (high) : kurung/quote tak tertutup pada satu rule —
-                              rule TIDAK dihitung bersih.
-  file-unparsed      (high) : kurung tetap terbuka sampai EOF / continuation
-                              tak selesai — file tidak dianggap bersih.
-  sid-hilang         (high) : tanpa sid -> engine menolak rule.
-  sid-duplikat       (high) : sid sama muncul dua kali (di file yang sama).
-  action-tak-kenal   (high) : action di luar alert/log/pass/drop/reject/
+Checks (all verdicts = LEAD):
+  rule-unparsed      (high) : unclosed parentheses/quotes in a rule —
+                              the rule is NOT counted as clean.
+  file-unparsed      (high) : parentheses still open at EOF / unfinished
+                              continuation — the file is not treated as clean.
+  sid-missing        (high) : no sid -> the engine rejects the rule.
+  sid-duplicate      (high) : the same sid appears twice (in the same file).
+  action-unknown     (high) : action outside alert/log/pass/drop/reject/
                               block/sblock/sdrop.
-  msg-hilang         (high) : tanpa msg — alert tanpa konteks operator.
-  msg-kosong         (medium): msg: "" / whitespace.
-  rev-hilang         (medium): tanpa rev — tuning tak terlacak.
-  tanpa-match        (info) : tidak ada keyword konten (content/pcre/
-                              byte_*/http.*/tls.*/dns.*/ja3*/ssh.*) — sah
-                              utk rule decode/metadata vendor, rawan noise
-                              utk rule lokal.
-  buffer-proto-mismatch (medium): sticky-buffer http.*/tls.*/ssh.* pada
-                              proto != tcp/http, dns.* bukan udp/tcp/dns,
-                              dst. (protokol layanan Snort 3 diakui).
-  priority-janggal   (medium): priority bukan 1-4.
-  threshold-rusak    (high) : threshold/detection_filter tanpa count; atau
-                              type both/threshold tanpa seconds.
-  any-any-terbuka    (info) : header any any -> any any (bidang luas).
-  content-tanpa-nocase (info): content campuran huruf besar-kecil tanpa
-                              nocase (payload hex/tanpa huruf diabaikan).
-  sid-reserved       (info) : sid 1-99 = rentang reserved, jangan dipakai.
+  msg-missing        (high) : no msg — an alert without operator context.
+  msg-empty          (medium): msg: "" / whitespace.
+  rev-missing        (medium): no rev — tuning is not traceable.
+  no-match           (info) : no content keywords (content/pcre/
+                              byte_*/http.*/tls.*/dns.*/ja3*/ssh.*) — legitimate
+                              for vendor decode/metadata rules, noise-prone
+                              for local rules.
+  buffer-proto-mismatch (medium): http.*/tls.*/ssh.* sticky buffers on
+                              proto != tcp/http, dns.* not udp/tcp/dns,
+                              etc. (Snort 3 service protocols are recognised).
+  priority-odd       (medium): priority not 1-4.
+  threshold-broken   (high) : threshold/detection_filter without count; or
+                              type both/threshold without seconds.
+  any-any-open       (info) : header any any -> any any (the widest scope).
+  content-without-nocase (info): mixed-case content without
+                              nocase (hex/letterless payloads ignored).
+  sid-reserved       (info) : sid 1-99 = the reserved range, do not use it.
 
-Fail-closed: satu rule rusak = lead high dan file TIDAK dihitung bersih;
-exit 0 hanya jika semua file seluruhnya bersih. Exit: 0 bersih; 1 ada
-lead >= --fail-on (default info, mengikuti yara_rule_lint); 2 error input.
+Fail-closed: one broken rule = a high lead and the file is NOT counted as clean;
+exit 0 only when every file is fully clean. Exit: 0 clean; 1
+lead >= --fail-on (default info, following yara_rule_lint); 2 input error.
 
-Pemakaian:
+Usage:
   python tools/ids_rule_lint.py --source local.rules
-  python tools/ids_rule_lint.py --source rules/ --json hasil.json --fail-on medium
+  python tools/ids_rule_lint.py --source rules/ --json result.json --fail-on medium
 """
 from __future__ import annotations
 
@@ -66,19 +66,19 @@ SEV_INFO = "info"
 KNOWN_ACTIONS = {"alert", "log", "pass", "drop", "reject", "block",
                  "sblock", "sdrop"}
 
-# protokol layanan Snort 3 — header sah berbentuk `action proto ( ... )`
+# Snort 3 service protocols — a valid header has the form `action proto ( ... )`
 SERVICE_PROTOS = {"http", "tls", "ssl", "dns", "ssh", "smtp", "smb", "imap",
                   "pop3", "ftp", "ftp-data", "sip", "rfb", "modbus", "dnp3",
                   "enip", "s7comm", "gtp", "dhcp", "ike", "ntp", "msn", "nbss"}
 
-# keyword konten/deteksi — rule tanpa satu pun = header-only
+# content/detection keywords — a rule without any = header-only
 CONTENT_KEYWORDS = {"content", "pcre", "byte_test", "byte_jump", "byte_extract",
                     "isdataat", "bsize", "datasize", "dsize", "base64_decode",
                     "ja3.hash", "ja3s.hash", "ja4.hash"}
 CONTENT_PREFIXES = ("http.", "http_", "tls.", "dns.", "ssh.", "ja3.", "ja3s.",
                     "ja4.", "smtp.", "sip.", "mqtt.", "krb5.", "rfb.", "dns_")
 
-# sticky-buffer -> proto yang sah (proto klasik + protokol layanan Snort 3)
+# sticky buffer -> valid protos (classic protos + Snort 3 service protocols)
 BUFFER_PROTO: dict[str, set[str]] = {
     "http.": {"tcp", "http"}, "http_": {"tcp", "http"},
     "tls.": {"tcp", "tls", "ssl"}, "ssh.": {"tcp", "ssh"},
@@ -92,11 +92,11 @@ THR_TYPES_NEEDING_SECONDS = {"both", "threshold", "limit"}
 
 
 class RuleUnparsed(ValueError):
-    """Satu rule tidak bisa diparse — jadi lead high, file tak bersih."""
+    """One rule cannot be parsed — becomes a high lead, the file is not clean."""
 
 
 def iter_rule_text(text: str) -> list[tuple[int, str]]:
-    """Gabung continuation '\\', buang komentar & baris kosong ->
+    """Join '\\' continuations, drop comments & empty lines ->
     [(line_no, rule_text)]."""
     out: list[tuple[int, str]] = []
     buf = ""
@@ -117,13 +117,13 @@ def iter_rule_text(text: str) -> list[tuple[int, str]]:
         out.append((buf_line, buf))
         buf = ""
     if buf:
-        # continuation tidak pernah selesai -> jadi rule tak tertutup
+        # the continuation never finished -> becomes an unclosed rule
         out.append((buf_line, buf))
     return out
 
 
 def split_options(body: str) -> list[tuple[str, str]]:
-    """Isi '(...)' -> daftar (key, value) dengan escape ';' sadar."""
+    """The '(...)' content -> a list of (key, value), aware of ';' escapes."""
     opts: list[tuple[str, str]] = []
     cur = []
     escaped = False
@@ -153,25 +153,25 @@ def split_options(body: str) -> list[tuple[str, str]]:
             continue
         cur.append(ch)
     if in_quote:
-        raise RuleUnparsed("quote tidak tertutup")
+        raise RuleUnparsed("unclosed quote")
     tail = "".join(cur).strip()
     if tail:
-        raise RuleUnparsed(f"opsi tidak diakhiri ';': {tail[:40]!r}")
+        raise RuleUnparsed(f"option not terminated with ';': {tail[:40]!r}")
     return opts
 
 
 def parse_rule(text: str) -> tuple[dict[str, Any], list[tuple[str, str]]]:
-    """Satu rule -> (header dict, opsi). Raise RuleUnparsed.
+    """One rule -> (header dict, options). Raises RuleUnparsed.
 
-    Header sah: 7 kolom klasik (action proto src sport dir dst dport) ATAU
-    2 kolom protokol layanan Snort 3 (action http/tls/dns/...).
+    Valid header: 7 classic columns (action proto src sport dir dst dport) OR
+    2 Snort 3 service protocol columns (action http/tls/dns/...).
     """
     text = text.strip()
     if not text.endswith(")"):
-        raise RuleUnparsed("rule tidak diakhiri ')'")
+        raise RuleUnparsed("rule not terminated with ')'")
     open_idx = text.find("(")
     if open_idx < 0:
-        raise RuleUnparsed("tidak ada blok opsi '('")
+        raise RuleUnparsed("no '(' option block")
     header_part = text[:open_idx].strip()
     body = text[open_idx + 1:-1]
     header = header_part.split()
@@ -179,15 +179,15 @@ def parse_rule(text: str) -> tuple[dict[str, Any], list[tuple[str, str]]]:
     if len(header) == 7:
         hdr = dict(zip(keys, header))
         if hdr["dir"] not in ("->", "<>", "<->"):
-            raise RuleUnparsed(f"arah tidak valid: {hdr['dir']!r}")
+            raise RuleUnparsed(f"invalid direction: {hdr['dir']!r}")
     elif len(header) == 2 and header[1].lower() in SERVICE_PROTOS:
         hdr = {k: "" for k in keys}
         hdr["action"] = header[0]
         hdr["proto"] = header[1]
     else:
         raise RuleUnparsed(
-            f"header harus 7 kolom (action proto src sport dir dst dport) "
-            f"atau 2 kolom protokol layanan Snort 3, dapat {len(header)}: "
+            f"the header must have 7 columns (action proto src sport dir dst dport) "
+            f"or 2 Snort 3 service protocol columns, got {len(header)}: "
             f"{header_part[:60]!r}")
     opts = split_options(body)
     return hdr, opts
@@ -195,7 +195,7 @@ def parse_rule(text: str) -> tuple[dict[str, Any], list[tuple[str, str]]]:
 
 def lint_rule(hdr: dict[str, Any], opts: list[tuple[str, str]],
               rule_no: int, sids_seen: dict[int, int]) -> list[dict[str, Any]]:
-    """Cek deterministik satu rule (dipanggil setelah parse sukses)."""
+    """Deterministic checks of one rule (called after a successful parse)."""
     out: list[dict[str, Any]] = []
 
     def lead(check: str, sev: str, msg: str) -> None:
@@ -204,7 +204,7 @@ def lint_rule(hdr: dict[str, Any], opts: list[tuple[str, str]],
 
     action = hdr["action"].lower()
     if action not in KNOWN_ACTIONS:
-        lead("action-tak-kenal", SEV_HIGH, f"action {hdr['action']!r} tidak dikenal")
+        lead("action-unknown", SEV_HIGH, f"unknown action {hdr['action']!r}")
 
     kv = {}
     for k, v in opts:
@@ -212,37 +212,37 @@ def lint_rule(hdr: dict[str, Any], opts: list[tuple[str, str]],
 
     sid_vals = kv.get("sid")
     if not sid_vals or not sid_vals[0].strip():
-        lead("sid-hilang", SEV_HIGH, "tanpa sid")
+        lead("sid-missing", SEV_HIGH, "no sid")
     else:
         try:
             sid = int(sid_vals[0].strip())
             if sid in sids_seen:
-                lead("sid-duplikat", SEV_HIGH,
-                     f"sid {sid} sudah dipakai di rule #{sids_seen[sid]}")
+                lead("sid-duplicate", SEV_HIGH,
+                     f"sid {sid} already used in rule #{sids_seen[sid]}")
             else:
                 sids_seen[sid] = rule_no
             if sid < 100:
                 lead("sid-reserved", SEV_INFO,
-                     f"sid {sid} di rentang reserved 1-99 — ganti")
+                     f"sid {sid} is in the reserved range 1-99 — change it")
         except ValueError:
-            lead("sid-hilang", SEV_HIGH, f"sid bukan angka: {sid_vals[0]!r}")
+            lead("sid-missing", SEV_HIGH, f"sid is not a number: {sid_vals[0]!r}")
 
     msgs = kv.get("msg")
     if not msgs:
-        lead("msg-hilang", SEV_HIGH, "tanpa msg")
+        lead("msg-missing", SEV_HIGH, "no msg")
     elif not msgs[0].strip().strip('"'):
-        lead("msg-kosong", SEV_MED, "msg kosong")
+        lead("msg-empty", SEV_MED, "empty msg")
 
     if "rev" not in kv or not kv["rev"][0].strip():
-        lead("rev-hilang", SEV_MED, "tanpa rev — revisi rule tak terlacak")
+        lead("rev-missing", SEV_MED, "no rev — rule revisions are not traceable")
 
     has_content = any(
         k.lower() in CONTENT_KEYWORDS or k.lower().startswith(CONTENT_PREFIXES)
         for k, _ in opts)
     if not has_content:
-        lead("tanpa-match", SEV_INFO,
-             "tidak ada keyword konten/deteksi — rule header-only; sah utk "
-             "rule decode/metadata, rawan noise utk rule lokal")
+        lead("no-match", SEV_INFO,
+             "no content/detection keywords — a header-only rule; legitimate for "
+             "decode/metadata rules, noise-prone for local rules")
 
     proto = hdr["proto"].lower()
     for k, _ in opts:
@@ -250,19 +250,19 @@ def lint_rule(hdr: dict[str, Any], opts: list[tuple[str, str]],
         for buf, ok in BUFFER_PROTO.items():
             if kl.startswith(buf) and proto not in ok:
                 lead("buffer-proto-mismatch", SEV_MED,
-                     f"buffer {buf}* dipakai pada proto {proto!r} "
-                     f"(sah: {sorted(ok)})")
+                     f"buffer {buf}* used on proto {proto!r} "
+                     f"(valid: {sorted(ok)})")
 
     prio = kv.get("priority")
     if prio:
         try:
             p = int(prio[0].strip())
             if not 1 <= p <= 4:
-                lead("priority-janggal", SEV_MED,
-                     f"priority {p} di luar 1-4")
+                lead("priority-odd", SEV_MED,
+                     f"priority {p} outside 1-4")
         except ValueError:
-            lead("priority-janggal", SEV_MED,
-                 f"priority bukan angka: {prio[0]!r}")
+            lead("priority-odd", SEV_MED,
+                 f"priority is not a number: {prio[0]!r}")
 
     for tk in ("threshold", "detection_filter"):
         vals = kv.get(tk)
@@ -270,27 +270,27 @@ def lint_rule(hdr: dict[str, Any], opts: list[tuple[str, str]],
             continue
         v = vals[0].lower()
         if "count" not in v:
-            lead("threshold-rusak", SEV_HIGH,
-                 f"{tk} tanpa count — tidak akan compile")
+            lead("threshold-broken", SEV_HIGH,
+                 f"{tk} without count — will not compile")
         mtype = re.search(r"type\s+([a-z_]+)", v)
         if mtype and mtype.group(1) in THR_TYPES_NEEDING_SECONDS and "seconds" not in v:
-            lead("threshold-rusak", SEV_MED,
-                 f"{tk} type {mtype.group(1)} tanpa seconds")
+            lead("threshold-broken", SEV_MED,
+                 f"{tk} type {mtype.group(1)} without seconds")
 
     header_open = {hdr["src"], hdr["sport"], hdr["dst"], hdr["dport"]}
     if header_open == {"any"} and all(header_open):
-        lead("any-any-terbuka", SEV_INFO,
-             "header any any -> any any — bidang paling luas")
+        lead("any-any-open", SEV_INFO,
+             "header any any -> any any — the widest scope")
 
-    # content vs nocase: nocase berlaku sampai content berikutnya; payload
-    # hex (ada '|') / tanpa huruf diabaikan — case tak relevan
+    # content vs nocase: nocase applies until the next content; hex payloads
+    # (containing '|') / letterless ones are ignored — case is irrelevant
     pending = None
     for k, v in opts:
         kl = k.lower()
         if kl == "content":
             if pending is not None:
-                lead("content-tanpa-nocase", SEV_INFO,
-                     f"content {pending!r} campuran huruf besar-kecil tanpa nocase")
+                lead("content-without-nocase", SEV_INFO,
+                     f"content {pending!r} mixed case without nocase")
             raw = _quoted_payload(v)
             pending = raw if (raw and "|" not in raw
                               and any(c.isupper() for c in raw)
@@ -298,14 +298,14 @@ def lint_rule(hdr: dict[str, Any], opts: list[tuple[str, str]],
         elif kl == "nocase":
             pending = None
     if pending is not None:
-        lead("content-tanpa-nocase", SEV_INFO,
-             f"content {pending!r} campuran huruf besar-kecil tanpa nocase")
+        lead("content-without-nocase", SEV_INFO,
+             f"content {pending!r} mixed case without nocase")
     return out
 
 
 def _quoted_payload(value: str) -> str:
-    """Ambil payload dalam quote pertama dari value opsi content
-    (Snort 3 boleh menyambung modifier: content:"x", depth 16)."""
+    """Take the payload inside the first quote of a content option value
+    (Snort 3 may chain modifiers: content:"x", depth 16)."""
     v = value.strip()
     if not v.startswith('"'):
         return v
@@ -327,7 +327,7 @@ def _quoted_payload(value: str) -> str:
 
 
 def lint_source(text: str, label: str) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """Lint satu file .rules -> (findings, meta file)."""
+    """Lint one .rules file -> (findings, file meta)."""
     findings: list[dict[str, Any]] = []
     sids_seen: dict[int, int] = {}
     entries = iter_rule_text(text)
@@ -337,8 +337,8 @@ def lint_source(text: str, label: str) -> tuple[list[dict[str, Any]], dict[str, 
         if "(" not in rule_text:
             findings.append({"rule": line_no, "check": "file-unparsed",
                              "severity": SEV_HIGH,
-                             "message": f"baris {line_no}: bukan rule "
-                                        f"(tanpa blok opsi): {rule_text[:50]!r}"})
+                             "message": f"line {line_no}: not a rule "
+                                        f"(no option block): {rule_text[:50]!r}"})
             unparsed += 1
             continue
         rules += 1
@@ -347,7 +347,7 @@ def lint_source(text: str, label: str) -> tuple[list[dict[str, Any]], dict[str, 
         except RuleUnparsed as exc:
             findings.append({"rule": line_no, "check": "rule-unparsed",
                              "severity": SEV_HIGH,
-                             "message": f"parse gagal: {exc}"})
+                             "message": f"parse failed: {exc}"})
             unparsed += 1
             continue
         findings.extend(lint_rule(hdr, opts, line_no, sids_seen))
@@ -361,20 +361,20 @@ def _iter_sources(src: Path) -> list[Path]:
         files = sorted(p for p in src.rglob("*")
                        if p.is_file() and p.suffix.lower() in RULE_EXTS)
         if not files:
-            raise FileNotFoundError(f"tidak ada file {sorted(RULE_EXTS)} di {src}")
+            raise FileNotFoundError(f"no {sorted(RULE_EXTS)} files in {src}")
         return files
     if not src.is_file():
-        raise FileNotFoundError(f"sumber tidak ada: {src}")
+        raise FileNotFoundError(f"source not found: {src}")
     return [src]
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
-        description="ids_rule_lint — linter kualitas aturan Snort/Suricata "
-                    "(read-only, nol jaringan; #0351 #0352)")
+        description="ids_rule_lint — Snort/Suricata rule quality linter "
+                    "(read-only, zero network; #0351 #0352)")
     ap.add_argument("--source", required=True,
-                    help="file .rules atau direktori")
-    ap.add_argument("--json", dest="json_out", help="tulis hasil JSON ke file")
+                    help=".rules file or directory")
+    ap.add_argument("--json", dest="json_out", help="write the JSON result to a file")
     ap.add_argument("--fail-on", choices=sorted(SEV_ORDER), default="info",
                     help="threshold exit 1 (default info)")
     args = ap.parse_args(argv)

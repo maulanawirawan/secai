@@ -1,11 +1,11 @@
-"""[SAFETY: read-only] evtx_hunt — HUNT cepat level-carve di file Windows
-Event Log (.evtx) BINARY: ekstrak string UTF-16LE dari tiap chunk (64
-KiB, magic `ElfChnk\\x00`) dan cari indikator aktivitas (tooling, recon,
+"""[SAFETY: read-only] evtx_hunt — fast carve-level HUNT in BINARY Windows
+Event Log (.evtx) files: extract UTF-16LE strings from each chunk (64
+KiB, magic `ElfChnk\\x00`) and look for activity indicators (tooling, recon,
 persistence, lateral movement, defense evasion).
 
-Pemakaian:
-  python tools/evtx_hunt.py --file Security.evtx --out hasil.json
-Exit: 0 sukses; 2 input error.
+Usage:
+  python tools/evtx_hunt.py --file Security.evtx --out result.json
+Exit: 0 success; 2 input error.
 """
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ CATEGORIES: dict[str, list[str]] = {
 
 
 def _carve_utf16(blob: bytes) -> list[str]:
-    """Ekstrak run UTF-16LE printable (>=4 char) sebagai teks ASCII."""
+    """Extract printable UTF-16LE runs (>=4 chars) as ASCII text."""
     out = []
     for m in UTF16_RUN.finditer(blob):
         try:
@@ -51,7 +51,7 @@ def _carve_utf16(blob: bytes) -> list[str]:
 def hunt_file(path: Path) -> dict:
     data_head = path.read_bytes()[:8]
     if data_head != MAGIC_FILE:
-        raise ValueError(f"bukan file EVTX (magic tidak cocok): {path}")
+        raise ValueError(f"not an EVTX file (magic mismatch): {path}")
 
     cat_hits: dict[str, list[str]] = {k: [] for k in CATEGORIES}
     chunk_count = 0
@@ -70,11 +70,11 @@ def hunt_file(path: Path) -> dict:
             for cat, needles in CATEGORIES.items():
                 for needle in needles:
                     if needle in joined:
-                        # simpan SATU sampel string yang memuat needle
+                        # keep ONE sample string containing the needle
                         sample = next((s for s in low if needle in s), "")
                         if sample not in cat_hits[cat]:
                             cat_hits[cat].append(sample)
-            overlap = blob[-64:]  # sambung run antar window
+            overlap = blob[-64:]  # join runs across windows
 
     findings = []
     for cat, samples in sorted(cat_hits.items()):
@@ -85,8 +85,8 @@ def hunt_file(path: Path) -> dict:
             "category": cat,
             "severity": ("high" if cat in ("tooling", "defense")
                          else "medium"),
-            "detail": f"indikator '{cat}' ditemukan di chunk EVTX "
-                      f"({len(samples)} sampel unik)",
+            "detail": f"indicator '{cat}' found in EVTX chunk "
+                      f"({len(samples)} unique samples)",
             "evidence": f"samples={[s[:60] for s in samples[:3]]}",
         })
     return {
@@ -98,9 +98,9 @@ def hunt_file(path: Path) -> dict:
         "category_histogram": {k: len(v) for k, v in
                                sorted(cat_hits.items()) if v},
         "clean": len(findings) == 0,
-        "note": "carve-level hunt (BUKAN parser EVTX penuh) — string "
-                "UTF-16LE literal saja; bisa miss dan tidak memetakan "
-                "event ID; gunakan parser penuh untuk konfirmasi",
+        "note": "carve-level hunt (NOT a full EVTX parser) — literal "
+                "UTF-16LE strings only; can miss and does not map "
+                "event IDs; use a full parser to confirm",
         "read_only": True,
     }
 
@@ -108,12 +108,12 @@ def hunt_file(path: Path) -> dict:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--file", required=True, help="file .evtx binary")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     path = Path(args.file)
     if not path.is_file():
-        print(f"ERROR: file tidak ada: {path}", file=sys.stderr)
+        print(f"ERROR: file not found: {path}", file=sys.stderr)
         return 2
     try:
         result = hunt_file(path)

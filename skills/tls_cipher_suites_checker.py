@@ -1,5 +1,5 @@
 """[SAFETY: 1-request] tls-cipher-suites-checker — TLS cipher suites posture — 1 handshake
-1 handshake TLS — tidak bruteforce, tidak spam.
+1 TLS handshake — no bruteforce, no spam.
 """
 from __future__ import annotations
 import argparse, json, sys, socket, ssl
@@ -24,9 +24,9 @@ def audit(host, facts):
     else:
         proto=facts.get("proto","")
         if proto in ("TLSv1","TLSv1.0","TLSv1.1"):
-            rows.append(make_finding(tool="tls-cipher-suites-checker", title=f"Weak TLS on {host}: {proto}", severity="medium", description=f"Negosiasi {proto} — lemah.", cwe="CWE-326", target_url=f"https://{host}", response=proto, evidence_kind="request-response", finding_class="posture", confidence=1.0, status="confirmed", verdict=1, extra={"category":"MISC","safety_class":"1-request"}))
+            rows.append(make_finding(tool="tls-cipher-suites-checker", title=f"Weak TLS on {host}: {proto}", severity="medium", description=f"Negotiated {proto} — weak.", cwe="CWE-326", target_url=f"https://{host}", response=proto, evidence_kind="request-response", finding_class="posture", confidence=1.0, status="confirmed", verdict=1, extra={"category":"MISC","safety_class":"1-request"}))
         else:
-            rows.append(make_finding(tool="tls-cipher-suites-checker", title=f"TLS OK on {host}: {proto}", severity="info", description=f"Proto {proto} sehat.", target_url=f"https://{host}", response=proto, evidence_kind="request-response", finding_class="posture", confidence=1.0, status="confirmed", verdict=0, extra={"category":"AMAN","safety_class":"1-request"}))
+            rows.append(make_finding(tool="tls-cipher-suites-checker", title=f"TLS OK on {host}: {proto}", severity="info", description=f"Proto {proto} is healthy.", target_url=f"https://{host}", response=proto, evidence_kind="request-response", finding_class="posture", confidence=1.0, status="confirmed", verdict=0, extra={"category":"CLEAR","safety_class":"1-request"}))
     return rows, {"host":host, "requests":1}
 
 def main():
@@ -37,12 +37,12 @@ def main():
     args=ap.parse_args()
     host=args.host or args.domain
     if not host:
-        ap.error("--host/--domain wajib")
+        ap.error("--host/--domain is required")
     facts=probe(host)
     rows,meta=audit(host, facts)
     meta["safety_class"]="1-request"
     write_findings(args.out, rows, meta)
-    print(f"tls-cipher-suites-checker: {len(rows)} temuan (1 handshake) -> {args.out}")
+    print(f"tls-cipher-suites-checker: {len(rows)} findings (1 handshake) -> {args.out}")
     return 0
 if __name__=="__main__":
     raise SystemExit(main())

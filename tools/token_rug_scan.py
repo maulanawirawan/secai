@@ -1,50 +1,50 @@
-"""[AUDIT: static] token_rug_scan — postur rug-token dari SUMBER kontrak
-(.sol): vektor mint, blacklist, proxy/upgradeability, fee, anti-whale,
-pola honeypot, sinyal fake-renounce, kontrol LP — plus CATATAN jujur utk
-klaim LP/lock yang tidak bisa diverifikasi offline.
+"""[AUDIT: static] token_rug_scan — rug-token posture from contract SOURCES
+(.sol): mint vectors, blacklists, proxy/upgradeability, fees, anti-whale,
+honeypot patterns, fake-renounce signals, LP control — plus honest NOTES for
+LP/lock claims that cannot be verified offline.
 
-Ranah (ANTI-TABRAKAN ABH-PORT): semua .sol/token = W2. Tool ini TIDAK
-mengklaim harga, kedalaman likuiditas, distribusi holder, riwayat
-deployer, atau state authority on-chain — semuanya butuh data live
-(di luar tool; dicatat eksplisit di "offline_limits" output). Klaim
-LP/lock yang hanya TERTULIS di sumber dikeluarkan sebagai note (verdict
-L0 OBSERVED) dengan peringatan "deklarasi source != kunci on-chain".
+Domain (ABH-PORT ANTI-COLLISION): all .sol/token = W2. This tool does NOT
+claim prices, liquidity depth, holder distribution, deployer
+history or on-chain authority state — all of that needs live data
+(outside the tool; recorded explicitly in the "offline_limits" output). LP/lock
+claims that are only WRITTEN in the source are emitted as notes (verdict
+L0 OBSERVED) with the warning "source declaration != on-chain lock".
 
-Kategori yang dipindai (id -> pola):
-  1. MINT_UNBOUNDED          — mint()/  _mint( tanpa cap supply di fungsi
-                               yang sama; _balances[..] += / totalSupply
-                               += langsung (manipulasi pasokan).
-  2. BLACKLIST_CONTROL       — var/setter blacklist; ada di jalur transfer
-                               -> bisa memblokir jual (honeypot vektor).
+Categories scanned (id -> pattern):
+  1. MINT_UNBOUNDED          — mint()/  _mint( without a supply cap in the same
+                               function; direct _balances[..] += / totalSupply
+                               += (supply manipulation).
+  2. BLACKLIST_CONTROL       — blacklist variables/setters; on the transfer path
+                               -> can block selling (honeypot vector).
   3. PROXY_UPGRADEABILITY    — delegatecall, upgradeTo/UUPS/ERC1967/
-                               Transparent, initialize() tanpa
+                               Transparent, initialize() without
                                _disableInitializers / initializer.
-  4. FEE_UNBOUNDED           — setter fee/tax tanpa batas require <= MAX;
+  4. FEE_UNBOUNDED           — fee/tax setters without a require <= MAX bound;
                                exclusion-fee mapping.
-  5. WHALE_GUARD_BYPASSABLE  — setter maxTx/maxWallet tanpa floor, atau
-                               saklar removeLimits/disableLimits.
-  6. HONEYPOT_SELL_PATTERN   — toggle trading yang bisa dimatikan lagi,
-                               jalur jual dibatasi logic khusus, override
-                               approve tanpa super/_approve, cooldown tak
-                               berbatas.
-  7. FAKE_RENOUNCE_SIGNALS   — renounceOwnership di-override, variabel
-                               admin bayangan, selfdestruct.
+  5. WHALE_GUARD_BYPASSABLE  — maxTx/maxWallet setters without a floor, or
+                               removeLimits/disableLimits switches.
+  6. HONEYPOT_SELL_PATTERN   — trading toggles that can be switched off again,
+                               a sell path restricted by special logic, an approve
+                               override without super/_approve, unbounded
+                               cooldowns.
+  7. FAKE_RENOUNCE_SIGNALS   — overridden renounceOwnership, shadow
+                               admin, selfdestruct.
   8. LP_CONTROL              — setPair/setRouter/migrate/emergencyWithdraw/
-                               rescueTokens (drain/migrasi likuiditas).
-  9. LP_LOCK_NOTE            — sebutan LP lock/locker di source -> note
-                               jujur (bukan klaim aman).
+                               rescueTokens (liquidity drain/migration).
+  9. LP_LOCK_NOTE            — LP lock/locker mentions in the source -> note
+                               (an honest note, not a safety claim).
 
-Kontrak verdict (core/findings.py): lead = status "unconfirmed", verdict
-L1/L2 (maks L2 — tanpa eksekusi tidak ada klaim "vulnerable"); note
-LP-lock = verdict 0 (OBSERVED — teks memang ada). Pola tak pasti selalu
-disertai "note" eksplisit + confidence rendah.
+Verdict contract (core/findings.py): lead = status "unconfirmed", verdict
+L1/L2 (max L2 — without execution there is no "vulnerable" claim); the
+LP-lock note = verdict 0 (OBSERVED — the text does exist). Uncertain patterns always
+come with an explicit "note" + low confidence.
 
 Fail-closed:
-  - target tidak ada, file tak terbaca, tidak ada .sol ditemukan, atau
-    self-test keccak gagal -> exit 2 (tidak ada "scan aman" palsu).
-  - komentar/string dilucuti (anti-FP dari teks di komentar).
+  - target missing, unreadable file, no .sol found, or a
+    keccak self-test failure -> exit 2 (no fake "safe scan").
+  - comments/strings are stripped (anti-FP for text in comments).
 
-Pemakaian:
+Usage:
   python tools/token_rug_scan.py Token.sol --json
   python tools/token_rug_scan.py contracts/ -r --out rug.json
   python tools/token_rug_scan.py Token.sol --fail-on high
@@ -64,8 +64,8 @@ TOOL = "token_rug_scan"
 
 SEVERITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
 
-# reuse engine dari solidity_static_audit (tool saudari, satu ranah W2)
-# + tag verdict dari satu pintu core (kontrak findings repo)
+# reuse the engine from solidity_static_audit (sibling tool, same W2 domain)
+# + verdict tags from the single core entry point (the repo findings contract)
 _TOOLS_DIR = Path(__file__).resolve().parent
 _ROOT = _TOOLS_DIR.parent
 for _p in (str(_TOOLS_DIR), str(_ROOT / "core")):
@@ -77,7 +77,7 @@ from solidity_static_audit import (  # noqa: E402
 )
 from findings import verdict_tag  # noqa: E402
 
-# ── Kerangka temuan ──────────────────────────────────────────────────────────
+# ── Finding skeleton ──────────────────────────────────────────────────────────
 
 
 def _lead_id(class_id: str, rel: str, line: int) -> str:
@@ -90,10 +90,10 @@ def make_lead(class_id: str, title: str, severity: str, verdict: int,
               verify_hint: str, note: str = "",
               confidence: float | None = None) -> dict:
     if verdict not in (0, 1, 2):
-        raise ValueError("token_rug_scan hanya mengeluarkan L0/L1/L2")
+        raise ValueError("token_rug_scan only emits L0/L1/L2")
     if confidence is None:
         confidence = {0: 1.0, 1: 0.5, 2: 0.75}[verdict]
-    tag = verdict_tag(verdict)  # satu pintu kontrak verdict repo
+    tag = verdict_tag(verdict)  # the repo's single-entry verdict contract
     return {
         "class_id": class_id,
         "title": title,
@@ -125,8 +125,8 @@ _STD_MOVER_RE = re.compile(
 
 def _fn_body_lines(fns: list[FunctionDef], only_standard: bool = False) -> \
         set[int]:
-    """Himpunan nomor baris yang berada di body fungsi (opsional: hanya
-    fungsi pemindah-pasokan standar ERC20) — untuk anti-FP konteks."""
+    """Set of line numbers inside function bodies (optionally: only the
+    standard ERC20 supply-moving functions) — for context anti-FP."""
     out: set[int] = set()
     for fn in fns:
         if only_standard and not _STD_MOVER_RE.match(fn.name):
@@ -135,7 +135,7 @@ def _fn_body_lines(fns: list[FunctionDef], only_standard: bool = False) -> \
     return out
 
 
-# ── Pola per kategori ────────────────────────────────────────────────────────
+# ── Per-category patterns ────────────────────────────────────────────────────────
 
 _MINT_FN_RE = re.compile(r"\bfunction\s+\w*mint\w*\s*\(", re.IGNORECASE)
 _MINT_CALL_RE = re.compile(r"_mint\s*\(")
@@ -152,7 +152,7 @@ def check_mint(fns: list[FunctionDef], rel: str, orig: list[str],
                mlines: list[str]) -> list[dict]:
     out: list[dict] = []
     std_lines = _fn_body_lines(fns, only_standard=True)
-    # pemetaan baris -> fungsi non-standar pemilik baris (untuk konteks)
+    # map line -> the non-standard function owning the line (for context)
     nonstd = [(fn.name, range(fn.line, fn.end_line + 1)) for fn in fns
               if not _STD_MOVER_RE.match(fn.name)]
 
@@ -172,47 +172,47 @@ def check_mint(fns: list[FunctionDef], rel: str, orig: list[str],
         if has_cap:
             out.append(make_lead(
                 "MINT_UNBOUNDED",
-                f"Mint dengan tanda cap di {fn.name}() — verifikasi "
-                f"kelengkapannya",
+                f"Mint with a cap sign in {fn.name}() — verify "
+                f"that it is complete",
                 "low", 1, rel, ln, _snippet_of(orig, ln, 3),
-                "Ada konstanta cap/syarat supply di body — pastikan SEMUA "
-                "jalur mint melewatinya (sibling check).",
-                "Cek semua pemanggil _mint/ mint lain di kontrak.",
-                note="cap terdeteksi — bukan vektor tanpa batas.",
+                "There is a cap constant/supply condition in the body — make sure ALL "
+                "mint paths go through it (sibling check).",
+                "Check every other _mint/ mint caller in the contract.",
+                note="cap detected — not an unbounded vector.",
                 confidence=0.35))
         else:
             out.append(make_lead(
                 "MINT_UNBOUNDED",
-                f"Mint tanpa cap supply di {fn.name}()",
+                f"Mint without a supply cap in {fn.name}()",
                 "high", 2, rel, ln, _snippet_of(orig, ln, 3),
-                f"{fn.name}() mencetak pasokan baru tanpa batas "
-                "MAX_SUPPLY yang terlihat di body — pemegang authority "
-                "bisa menambah pasokan kapan pun (dilusi holder).",
-                "Tulis test: panggil mint berulang, cek totalSupply "
-                "melewati anggaran publik; verifikasi siapa yang punya "
-                "akses (authority path).",
+                f"{fn.name}() mints new supply without a visible "
+                "MAX_SUPPLY limit in the body — the authority holder "
+                "can add supply at any time (holder dilution).",
+                "Write a test: call mint repeatedly, check totalSupply "
+                "exceeds the public budget; verify who has "
+                "access (authority path).",
                 confidence=0.7))
     for i, raw in enumerate(mlines, 1):
         if _DIRECT_BAL_RE.search(raw) and i not in std_lines:
             out.append(make_lead(
                 "MINT_UNBOUNDED",
-                "Manipulasi saldo langsung di luar fungsi pemindah "
-                "standar (" + ("di %s()" % _owner_of(i)
-                               if _owner_of(i) else "level kontrak") + ")",
+                "Direct balance manipulation outside the standard transfer "
+                "functions (" + ("in %s()" % _owner_of(i)
+                               if _owner_of(i) else "contract level") + ")",
                 "critical", 2, rel, i, _snippet_of(orig, i),
-                "_balances[..] += di luar alur _mint/transfer standar — "
-                "pasokan bisa dinaikkan diam-diam tanpa event Transfer.",
-                "Buktikan: panggil fungsi pemilik jalur ini, bandingkan "
-                "totalSupply vs sum(saldo).",
+                "_balances[..] += outside the standard _mint/transfer flow — "
+                "supply can be raised silently without a Transfer event.",
+                "Prove it: call the function owning this path, compare "
+                "totalSupply vs sum(balances).",
                 confidence=0.8))
         if _DIRECT_TS_RE.search(raw):
             out.append(make_lead(
                 "MINT_UNBOUNDED",
-                "Manipulasi totalSupply langsung",
+                "Direct totalSupply manipulation",
                 "critical", 2, rel, i, _snippet_of(orig, i),
-                "totalSupply diubah langsung tanpa _mint/_burn — "
-                "akuntansi pasokan bisa desinkron (rebase tersembunyi).",
-                "Audit setiap penulisan ini; harus lewat _mint/_burn.",
+                "totalSupply changed directly without _mint/_burn — "
+                "supply accounting can desync (hidden rebase).",
+                "Audit every such write; it must go through _mint/_burn.",
                 confidence=0.8))
     return out
 
@@ -243,25 +243,25 @@ def check_blacklist(fns: list[FunctionDef], rel: str, orig: list[str],
     for i in var_lines:
         out.append(make_lead(
             "BLACKLIST_CONTROL",
-            "Struktur data blacklist hadir",
+            "Blacklist data structure present",
             "high" if used_in_transfer else "medium", 2, rel, i,
             _snippet_of(orig, i),
-            "Kontrak menyimpan daftar alamat yang dibatasi. Bila bisa diisi "
-            "pemilik, jual semua holder bisa diblokir (honeypot).",
-            "Cek siapa penulisnya + apakah DEX pair bisa masuk daftar.",
-            note=("dipakai di jalur transfer — vektor blokir-jual "
-                  "aktif." if used_in_transfer else
-                  "belum terlihat dipakai di jalur transfer."),
+            "The contract stores a list of restricted addresses. If the owner can fill it, "
+            "selling by every holder can be blocked (honeypot).",
+            "Check who writes it + whether the DEX pair can be listed.",
+            note=("used on the transfer path — an active block-sell "
+                  "vector." if used_in_transfer else
+                  "not yet seen on the transfer path."),
             confidence=0.8 if used_in_transfer else 0.55))
     for i in setter_lines:
         out.append(make_lead(
             "BLACKLIST_CONTROL",
-            "Setter blacklist tersedia",
+            "Blacklist setter available",
             "high" if used_in_transfer else "medium", 2, rel, i,
             _snippet_of(orig, i, 3),
-            "Fungsi pengubah blacklist — kombinasi dgn jalur transfer = "
-            "saku blokir-jual sewaktu-waktu.",
-            "Tulis test: owner menandai pair, cek transfer revert.",
+            "A blacklist mutator — combined with the transfer path = "
+            "a block-sell switch at any time.",
+            "Write a test: the owner flags the pair, check transfers revert.",
             confidence=0.75))
     return out
 
@@ -282,12 +282,12 @@ def check_proxy(fns: list[FunctionDef], rel: str, orig: list[str],
         if _PROXY_RE.search(raw):
             out.append(make_lead(
                 "PROXY_UPGRADEABILITY",
-                "Marker upgradeability/proxy hadir",
+                "Upgradeability/proxy marker present",
                 "medium", 2, rel, i, _snippet_of(orig, i),
-                "Kontrak memakai pola proxy/upgrade — logika bisa diganti "
-                "setelah launch oleh pemegang admin proxy.",
-                "Identifikasi admin proxy on-chain + timelock/multisig; "
-                "tanpa itu = vektor ganti-aturan penuh.",
+                "The contract uses a proxy/upgrade pattern — the logic can be replaced "
+                "after launch by the proxy admin holder.",
+                "Identify the on-chain proxy admin + timelock/multisig; "
+                "without them = a full rule-change vector.",
                 confidence=0.65))
     for fn in fns:
         if not _INITIALIZE_RE.search(fn.head):
@@ -300,25 +300,25 @@ def check_proxy(fns: list[FunctionDef], rel: str, orig: list[str],
         if not guarded:
             out.append(make_lead(
                 "PROXY_UPGRADEABILITY",
-                "initialize() tanpa proteksi initializer terlihat",
+                "initialize() without a visible initializer protection",
                 "high", 2, rel, fn.line, _snippet_of(orig, fn.line, 3),
-                "initialize() publik tanpa modifier initializer/onlyProxy "
-                "atau _disableInitializers — siapa pun bisa mengambil "
+                "public initialize() without an initializer/onlyProxy modifier "
+                "or _disableInitializers — anyone can take the "
                 "state owner (Wormhole-class).",
-                "Panggil initialize() dgn alamatmu di fork; jika sukses = "
-                "takeover konfirmasi.",
-                note="guard bisa diwariskan dari base yang tak dipindai.",
+                "Call initialize() with your address on a fork; success = "
+                "takeover confirmed.",
+                note="the guard may be inherited from an unscanned base.",
                 confidence=0.6))
     if _DISABLE_INIT_RE.search(joined):
         out.append(make_lead(
             "PROXY_UPGRADEABILITY",
-            "_disableInitializers ada — implementasi mengunci diri",
+            "_disableInitializers present — the implementation locks itself",
             "low", 0, rel,
             next(i for i, raw in enumerate(mlines, 1)
                  if _DISABLE_INIT_RE.search(raw)),
-            "", "Implementasi melindungi diri dari init langsung — baik.",
-            "Verifikasi versi OZ >= 4.9 di lockfile deployment.",
-            note="catatan positif; bukan klaim aman menyeluruh.",
+            "", "The implementation protects itself from direct init — good.",
+            "Verify OZ version >= 4.9 in the deployment lockfile.",
+            note="a positive note; not an overall safety claim.",
             confidence=1.0))
     return out
 
@@ -341,30 +341,30 @@ def check_fee(fns: list[FunctionDef], rel: str, orig: list[str],
         out.append(make_lead(
             "FEE_UNBOUNDED",
             f"Setter fee {fn.name}() "
-            + ("berbatas (tetap bisa diubah)" if bounded
-               else "TANPA batas terlihat"),
+            + ("bounded (can still be changed)" if bounded
+               else "WITHOUT a visible bound"),
             "medium" if bounded else "high", 2 if not bounded else 1,
             rel, fn.line, _snippet_of(orig, fn.line, 3),
-            ("Ada require <= batas kecil di body — fee tetap milik owner "
-             "tapi terbatas." if bounded else
-             "Tidak terlihat require fee <= MAX — fee bisa dinaikkan ke "
-             "99-100% (jual = rugi total) setelah likuiditas terkumpul."),
-            ("Baca nilai MAX + siapa yang bisa set; cek juga setter "
-             "terpisah buy/sell." if bounded else
-             "Buktikan di fork: set fee 99%, jalur jual holder habis."),
-            note=("batas dikenali via pola require — verifikasi nilai "
-                  "aslinya." if bounded else
-                  "batas bisa memakai nama lain (salah negatif mungkin)."),
+            ("There is a require <= small bound in the body — the fee is still the owner's "
+             "but bounded." if bounded else
+             "No require fee <= MAX is visible — the fee can be raised to "
+             "99-100% (selling = total loss) once liquidity has accumulated."),
+            ("Read the MAX value + who can set it; also check separate "
+             "buy/sell setters." if bounded else
+             "Prove it on a fork: set the fee to 99%, the holders' sell path is gone."),
+            note=("bound recognised via a require pattern — verify the actual "
+                  "value." if bounded else
+                  "the bound may use another name (false negative possible)."),
             confidence=0.7 if not bounded else 0.4))
     for i, raw in enumerate(mlines, 1):
         if _FEE_EXCLUDE_RE.search(raw):
             out.append(make_lead(
                 "FEE_UNBOUNDED",
-                "Daftar pengecualian fee hadir",
+                "Fee exclusion list present",
                 "medium", 2, rel, i, _snippet_of(orig, i),
-                "Alamat tertentu bebas fee — pemilik bisa jual tanpa pajak "
-                "sementara holder terpajak (asimetri rug).",
-                "Cek apakah owner/pair masuk daftar pengecualian default.",
+                "Certain addresses are fee-free — the owner can sell without tax "
+                "while holders are taxed (rug asymmetry).",
+                "Check whether the owner/pair is in the default exclusion list.",
                 confidence=0.6))
     return out
 
@@ -397,38 +397,38 @@ def check_whale(fns: list[FunctionDef], rel: str, orig: list[str],
             sev = "medium" if floored else "high"
             out.append(make_lead(
                 "WHALE_GUARD_BYPASSABLE",
-                f"Setter batas transaksi {fn.name}() "
-                + ("berfloor" if floored else "tanpa floor terlihat"),
+                f"Transaction limit setter {fn.name}() "
+                + ("with a floor" if floored else "without a visible floor"),
                 sev, 2 if not floored else 1, rel, fn.line,
                 _snippet_of(orig, fn.line, 3),
-                ("Batas maxTx/maxWallet punya floor relatif supply — "
-                 "tetap cek nilainya." if floored else
-                 "Batas bisa diturunkan tanpa floor (bahkan 0 = blokir "
-                 "semua jual, atau dibesarkan tanpa batas)."),
-                "Panggil setter dgn nilai ekstrem di fork; lihat transfer "
-                "terblokir/kebebasan penuh.",
-                note=("floor terdeteksi via pola require — verifikasi "
-                      "angka." if floored else
-                      "floor bisa ditulis dengan pola lain."),
+                ("The maxTx/maxWallet limit has a floor relative to supply — "
+                 "still check its value." if floored else
+                 "The limit can be lowered without a floor (even 0 = block "
+                 "all sells, or raised without limit)."),
+                "Call the setter with extreme values on a fork; watch transfers "
+                "get blocked/fully free.",
+                note=("floor detected via a require pattern — verify the "
+                      "number." if floored else
+                      "the floor may be written with another pattern."),
                 confidence=0.7 if not floored else 0.4))
             if off_switch:
                 out.append(make_lead(
                     "WHALE_GUARD_BYPASSABLE",
-                    "Saklar mematikan batas anti-whale di tangan owner",
+                    "Switch to disable the anti-whale limit in the owner's hands",
                     "medium", 2, rel, fn.line, _snippet_of(orig, fn.line, 3),
-                    "Fungsi ini bisa mematikan batas transaksi — perlindungan "
-                    "anti-whale bersifat sementara.",
-                    "Catat event saklar + verifikasi one-way atau dua arah.",
+                    "This function can disable the transaction limit — the anti-whale "
+                    "protection is temporary.",
+                    "Record the switch event + verify whether it is one-way or two-way.",
                     confidence=0.7))
     for i in var_lines[:1]:
         out.append(make_lead(
             "WHALE_GUARD_BYPASSABLE",
-            "Batas maxTx/maxWallet dideklarasikan",
+            "maxTx/maxWallet limit declared",
             "low", 1, rel, i, _snippet_of(orig, i),
-            "Ada batas ukuran transaksi — periksa apakah bisa dimatikan "
-            "owner (lihat setter).",
-            "Ikuti setter-nya; batas permanen = aman-kan catatan.",
-            note="deklarasi saja — belum tentu vektor.",
+            "There is a transaction size limit — check whether the owner can disable "
+            "it (see the setter).",
+            "Follow its setter; a permanent limit = mark the note safe.",
+            note="declaration only — not necessarily a vector.",
             confidence=0.3))
     return out
 
@@ -461,25 +461,25 @@ def check_honeypot(fns: list[FunctionDef], rel: str, orig: list[str],
         if param_bool or re.search(r"false|!=", fn.body) or body_sets:
             out.append(make_lead(
                 "HONEYPOT_SELL_PATTERN",
-                f"Saklar trading {fn.name}() bisa dua arah terlihat",
+                f"Trading switch {fn.name}() looks two-way",
                 "medium", 1, rel, fn.line, _snippet_of(orig, fn.line, 3),
-                "Toggle trading tampak menerima nilai/menyetel ulang — "
-                "jual bisa DITUTUP lagi setelah terbuka (honeypot stop).",
-                "Baca body: apakah hanya true->true satu arah? Tulis test "
-                "setel false lalu transfer.",
-                note="pola tidak pasti — perlu baca body penuh.",
+                "The trading toggle appears to accept a value/reset — "
+                "selling can be CLOSED again after opening (honeypot stop).",
+                "Read the body: is it only true->true one-way? Write a test "
+                "that sets false then transfers.",
+                note="uncertain pattern — the full body needs reading.",
                 confidence=0.45))
     if toggle_lines and not any(re.search(r"enable|open|start", f.name)
                                 for f in fns):
         out.append(make_lead(
             "HONEYPOT_SELL_PATTERN",
-            "Flag trading ada tanpa fungsi pembuka terlihat",
+            "Trading flag present without a visible opening function",
             "low", 1, rel, toggle_lines[0], _snippet_of(orig,
                                                         toggle_lines[0]),
-            "Flag trading diatur dari tempat lain (constructor/interaksi "
-            "lain) — asal-usulnya tak terlacak dari file ini.",
-            "Temukan penyetel flag di seluruh proyek.",
-            note="pola tidak pasti.", confidence=0.3))
+            "The trading flag is set elsewhere (constructor/another "
+            "interaction) — its origin cannot be traced from this file.",
+            "Find the flag setter across the whole project.",
+            note="uncertain pattern.", confidence=0.3))
     for fn in fns:
         if re.search(r"transfer|_update", fn.name, re.IGNORECASE) and \
                 _SELL_PATH_RE.search(fn.body):
@@ -488,11 +488,11 @@ def check_honeypot(fns: list[FunctionDef], rel: str, orig: list[str],
                 if _SELL_PATH_RE.search(bl))
             out.append(make_lead(
                 "HONEYPOT_SELL_PATTERN",
-                f"Jalur jual punya cabang logic khusus di {fn.name}()",
+                f"Sell path has special-logic branches in {fn.name}()",
                 "medium", 2, rel, ln, _snippet_of(orig, ln),
-                "Transfer ke pair dibedakan dari transfer biasa — "
-                "tempat klasik sembunyinya blokir-jual/fee ekstra.",
-                "Cek setiap cabang dgn pair: revert? fee besar? blacklist?",
+                "Transfers to the pair are treated differently from normal transfers — "
+                "the classic hiding place for block-sell/extra fees.",
+                "Check every branch with the pair: revert? large fee? blacklist?",
                 confidence=0.55))
     for i, raw in enumerate(mlines, 1):
         if _APPROVE_OVERRIDE_RE.search(raw):
@@ -502,37 +502,37 @@ def check_honeypot(fns: list[FunctionDef], rel: str, orig: list[str],
             out.append(make_lead(
                 "HONEYPOT_SELL_PATTERN",
                 "approve() di-override "
-                + ("(mendelegasikan ke super)" if delegating
-                   else "tanpa delegasi super terlihat"),
+                + ("(delegates to super)" if delegating
+                   else "without a visible super delegation"),
                 "medium" if delegating else "high",
                 1 if delegating else 2, rel, i, _snippet_of(orig, i, 3),
-                ("Override approve tetap jalan ke _approve — risiko "
-                 "rendah, tetap tinjau." if delegating else
-                 "approve() override TANPA panggil super/_approve yang "
-                 "terlihat — persetujuan router bisa diam-diam gagal/"
-                 "dibatalkan (jual tak bisa dilakukan)."),
-                "Bandingkan allowance sebelum/sesudah approve di fork.",
-                note="6 baris pertama body diperiksa saja.",
+                ("The approve override still reaches _approve — low "
+                 "risk, still review." if delegating else
+                 "approve() override WITHOUT a visible super/_approve "
+                 "call — router approval can silently fail/"
+                 "be cancelled (selling becomes impossible)."),
+                "Compare allowance before/after approve on a fork.",
+                note="only the first 6 lines of the body are checked.",
                 confidence=0.5 if delegating else 0.65))
         if _COOLDOWN_RE.search(raw):
             out.append(make_lead(
                 "HONEYPOT_SELL_PATTERN",
-                "Cooldown transfer/jual hadir",
+                "Transfer/sell cooldown present",
                 "medium", 1, rel, i, _snippet_of(orig, i),
-                "Jeda antar-transaksi bisa dipakai memblokir jual bila "
-                "nilai ambangnya dikendalikan owner.",
-                "Cek setter cooldown: berbatas? sekali set?",
-                note="pola tidak pasti.", confidence=0.4))
+                "A delay between transactions can be used to block selling when "
+                "its threshold is controlled by the owner.",
+                "Check the cooldown setter: bounded? set once?",
+                note="uncertain pattern.", confidence=0.4))
     if _TRADING_TOGGLE_RE.search(joined) and _BLACKLIST_USE_RE.search(joined):
         out.append(make_lead(
             "HONEYPOT_SELL_PATTERN",
-            "Kombinasi flag trading + blacklist di satu kontrak",
+            "Trading flag + blacklist combination in one contract",
             "high", 2, rel, toggle_lines[0] if toggle_lines else 1,
             _snippet_of(orig, toggle_lines[0] if toggle_lines else 1, 1),
-            "Postur gabungan: kontrol buka/tutup jual + daftar blokir — "
-            "dua mekanisme honeypot independen dalam satu token.",
-            "Uji dua-duanya di fork; anggap holder terkunci sampai "
-            "terbukti sebaliknya.",
+            "Combined posture: open/close-selling control + a block list — "
+            "two independent honeypot mechanisms in one token.",
+            "Test both on a fork; treat holders as locked until "
+            "proven otherwise.",
             confidence=0.7))
     return out
 
@@ -556,28 +556,28 @@ def check_fake_renounce(rel: str, orig: list[str],
             out.append(make_lead(
                 "FAKE_RENOUNCE_SIGNALS",
                 "renounceOwnership di-override "
-                + ("(meneruskan ke nol — wajar)" if transfers_zero
-                   else "TANPA transfer ke address(0) terlihat"),
+                + ("(forwards to zero — reasonable)" if transfers_zero
+                   else "WITHOUT a visible transfer to address(0)"),
                 "medium" if transfers_zero else "critical",
                 1 if transfers_zero else 2, rel, i,
                 _snippet_of(orig, i, 4),
-                ("Override tetap melepaskan ownership ke nol — tetap "
-                 "verifikasi." if transfers_zero else
-                 "Renounce di-override tanpa nol yang terlihat — "
-                 "ownership mungkin TIDAK benar-benar dilepas "
+                ("The override still releases ownership to zero — still "
+                 "verify." if transfers_zero else
+                 "Renounce is overridden without a visible zero — "
+                 "ownership may NOT really be released "
                  "(fake renounce)."),
-                "Panggil renounce lalu baca owner() di fork.",
-                note="8 baris pertama body diperiksa saja.",
+                "Call renounce then read owner() on a fork.",
+                note="only the first 8 lines of the body are checked.",
                 confidence=0.4 if transfers_zero else 0.7))
         if _SHADOW_ADMIN_RE.search(raw):
             out.append(make_lead(
                 "FAKE_RENOUNCE_SIGNALS",
-                "Variabel admin bayangan hadir",
+                "Shadow admin variable present",
                 "critical", 2, rel, i, _snippet_of(orig, i),
-                "Ada nama variabel admin/owner kedua — kontrol bisa "
-                "selamat dari renounce (hidden authority).",
-                "Telusuri semua penulisan variabel ini + siapa yang "
-                "bisa memakainya.",
+                "There is a second admin/owner variable name — control can "
+                "survive a renounce (hidden authority).",
+                "Trace every write to this variable + who "
+                "can use it.",
                 confidence=0.75))
     return out
 
@@ -598,12 +598,12 @@ def check_lp_control(fns: list[FunctionDef], rel: str,
         if _LP_CONTROL_RE.search(fn.head) and lp_ctx.search(fn.body):
             out.append(make_lead(
                 "LP_CONTROL",
-                f"Fungsi kontrol likuiditas {fn.name}() tersedia",
+                f"Liquidity control function {fn.name}() available",
                 "high", 2, rel, fn.line, _snippet_of(orig, fn.line, 3),
-                f"{fn.name}() dapat mengubah pair/router/menyelamatkan "
-                "dana — di tangan pemilik = vektor drain/migrasi "
-                "likuiditas.",
-                "Cek guard + timelock; tulis skenario drain di fork.",
+                f"{fn.name}() can change the pair/router/rescue "
+                "funds — in the owner's hands = a liquidity drain/migration "
+                "vector.",
+                "Check the guard + timelock; write a drain scenario on a fork.",
                 confidence=0.65))
     return out
 
@@ -617,22 +617,22 @@ _LP_LOCK_NOTE_RE = re.compile(
 def check_lp_note(rel: str, orig: list[str],
                   mlines: list[str]) -> list[dict]:
     out: list[dict] = []
-    # Kelas ini sengaja mencocokkan baris ASLI (komentar termasuk):
-    # klaim "LP akan dikunci" memang hidup di komentar/kode, dan note
-    # justru harus menangkap janji tertulis — bukan pola teknis.
+    # This class deliberately matches ORIGINAL lines (comments included):
+    # "LP will be locked" claims really do live in comments/code, and the note
+    # must capture the written promise — not a technical pattern.
     for i, raw in enumerate(orig, 1):
         if _LP_LOCK_NOTE_RE.search(raw):
             out.append(make_lead(
                 "LP_LOCK_NOTE",
-                "Klaim LP lock tertulis di source (TAK TERVERIFIKASI "
+                "LP lock claim written in the source (NOT VERIFIED "
                 "offline)",
                 "info", 0, rel, i, _snippet_of(orig, i, 1),
-                "Sumber menyebut lock/locker LP. Deklarasi di kode/komentar "
-                "BUKAN bukti on-chain — token nyata mungkin tak terkunci.",
-                "Verifikasi di explorer: alamat locker, tx lock, "
-                "kedaluwarsa, dan burn LP.",
-                note=("note jujur, bukan klaim aman; tool TIDAK bisa "
-                      "memverifikasi lock offline."),
+                "The source mentions an LP lock/locker. A declaration in code/comments "
+                "is NOT on-chain proof — the real token may not be locked.",
+                "Verify on an explorer: locker address, lock tx, "
+                "expiry and LP burn.",
+                note=("an honest note, not a safety claim; the tool CANNOT "
+                      "verify the lock offline."),
                 confidence=1.0))
     return out
 
@@ -641,8 +641,8 @@ def check_lp_note(rel: str, orig: list[str],
 
 def scan_source(rel: str, source: str) -> tuple[list[dict], dict]:
     stripped = strip_comments_strings(source)
-    mlines = stripped.splitlines()   # baris utk pencocokan (anti-FP)
-    orig = source.splitlines()       # baris asli utk bukti/snippet
+    mlines = stripped.splitlines()   # lines for matching (anti-FP)
+    orig = source.splitlines()       # original lines for evidence/snippets
     fns = extract_functions(stripped)
     findings: list[dict] = []
     findings += check_mint(fns, rel, orig, mlines)
@@ -654,9 +654,9 @@ def scan_source(rel: str, source: str) -> tuple[list[dict], dict]:
     findings += check_fake_renounce(rel, orig, mlines)
     findings += check_lp_control(fns, rel, orig)
     findings += check_lp_note(rel, orig, mlines)
-    # dedupe: kelas sama pada baris PERSIS sama = satu kejadian (yang
-    # terparah dipertahankan); temuan beda baris tetap dilaporkan karena
-    # bisa jadi bukti berbeda (mis. head fungsi vs penulisan di body).
+    # dedupe: the same class on EXACTLY the same line = one occurrence (the
+    # most severe is kept); findings on different lines are still reported because
+    # they may be different evidence (e.g. a function head vs a write in the body).
     order = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
     findings.sort(key=lambda f: (order.get(f["severity"], 9), f["line"]))
     kept: list[dict] = []
@@ -697,20 +697,20 @@ def collect_sol_files(target: Path, recursive: bool,
 
 def _parse_args(argv: "list[str] | None" = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(
-        description="token_rug_scan — postur rug-token dari sumber .sol; "
-                    "lead ber-eviden maks L2 + note LP jujur; TANPA klaim "
-                    "harga/likuiditas; nol jaringan (fail-closed).")
-    ap.add_argument("target", help="file .sol atau direktori")
+        description="token_rug_scan — rug-token posture from .sol sources; "
+                    "evidence-backed leads max L2 + honest LP notes; NO "
+                    "price/liquidity claims; zero network (fail-closed).")
+    ap.add_argument("target", help=".sol file or directory")
     ap.add_argument("--recursive", "-r", action="store_true",
-                    help="pindai direktori secara rekursif")
+                    help="scan the directory recursively")
     ap.add_argument("--exclude", nargs="*", default=[],
-                    help="nama direktori yang dilewati")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="directory names to skip")
+    ap.add_argument("--out", help="write the JSON result to a file")
     ap.add_argument("--fail-on", choices=("medium", "high", "any"),
-                    help="exit 1 bila ada temuan seberat itu "
-                         "(any = semua kecuali info)")
+                    help="exit 1 when there is a finding that severe "
+                         "(any = everything except info)")
     ap.add_argument("--quiet", action="store_true",
-                    help="cetak ringkasan saja")
+                    help="print the summary only")
     return ap.parse_args(argv)
 
 
@@ -718,12 +718,12 @@ def main(argv: "list[str] | None" = None) -> int:
     try:
         _keccak_selftest()
     except RuntimeError as exc:
-        print(f"[rug-scan] gagal internal: {exc}", file=sys.stderr)
+        print(f"[rug-scan] internal failure: {exc}", file=sys.stderr)
         return 2
     args = _parse_args(argv)
     target = Path(args.target)
     if not target.exists():
-        print(f"[rug-scan] gagal: target tidak ada: {target}",
+        print(f"[rug-scan] failed: target does not exist: {target}",
               file=sys.stderr)
         return 2
     files = collect_sol_files(target, args.recursive,
@@ -731,8 +731,8 @@ def main(argv: "list[str] | None" = None) -> int:
                               {"node_modules", "lib", ".git", "test",
                                "tests", "mock", "mocks", "out", "cache"})
     if not files:
-        print("[rug-scan] gagal: tidak ada file .sol ditemukan — "
-              "tidak boleh melaporkan scan kosong sebagai sukses",
+        print("[rug-scan] failed: no .sol files found — "
+              "an empty scan must not be reported as a success",
               file=sys.stderr)
         return 2
     all_findings: list[dict] = []
@@ -755,8 +755,8 @@ def main(argv: "list[str] | None" = None) -> int:
         contracts += meta["contracts"]
     if errors:
         for e in errors:
-            print(f"[rug-scan] error baca: {e}", file=sys.stderr)
-        return 2  # fail-closed: jangan lapor hasil parsial sebagai sukses
+            print(f"[rug-scan] read error: {e}", file=sys.stderr)
+        return 2  # fail-closed: do not report a partial result as a success
     all_findings.sort(key=lambda f: (SEVERITY_ORDER.get(f["severity"], 9),
                                      f["class_id"], f["line"]))
     by_class: dict[str, int] = {}
@@ -782,15 +782,15 @@ def main(argv: "list[str] | None" = None) -> int:
         "findings": all_findings,
         "contracts": sorted(set(contracts)),
         "offline_limits": [
-            "TIDAK ada klaim harga, kedalaman likuiditas, distribusi "
-            "holder, atau riwayat deployer — semua butuh data on-chain "
-            "live dan berada di luar tool ini",
-            "LP lock yang hanya tertulis di source = note L0; verifikasi "
-            "nyata butuh explorer/locker (alamat, tx, kedaluwarsa, burn)",
-            "state authority on-chain (owner saat ini, admin proxy, "
-            "mint authority) tidak diperiksa offline",
-            "analisis teks/struktur tanpa compiler — pewarisan & "
-            "interface tak diikuti; semua temuan = lead maks L2 "
+            "NO claims about price, liquidity depth, holder "
+            "distribution or deployer history — all need live on-chain "
+            "data and are outside this tool",
+            "An LP lock only written in the source = an L0 note; real "
+            "verification needs an explorer/locker (address, tx, expiry, burn)",
+            "on-chain authority state (current owner, proxy admin, "
+            "mint authority) is not checked offline",
+            "text/structure analysis without a compiler — inheritance & "
+            "interfaces are not followed; every finding = a lead max L2 "
             "(status unconfirmed)",
         ],
     }
@@ -799,17 +799,17 @@ def main(argv: "list[str] | None" = None) -> int:
         Path(args.out).write_text(rendered + "\n", encoding="utf-8")
     active_vectors = [k for k, v in vectors.items() if v]
     print(f"[rug-scan] {len(files)} file .sol; "
-          f"{len(all_findings)} temuan "
-          f"({', '.join(f'{k}={v}' for k, v in by_class.items()) or 'bersih'})")
-    print(f"[rug-scan] vektor aktif: "
+          f"{len(all_findings)} findings "
+          f"({', '.join(f'{k}={v}' for k, v in by_class.items()) or 'clean'})")
+    print(f"[rug-scan] active vectors: "
           f"{', '.join(active_vectors) or '-'}")
     if not args.quiet:
         for f in all_findings[:12]:
             print(f"  [{f['severity']:8}] {f['verdict_tag']:22} "
                   f"{f['class_id']:24} {f['file']}:{f['line']}")
         if len(all_findings) > 12:
-            print(f"  ... {len(all_findings) - 12} temuan lagi "
-                  f"(--out utk lengkap)")
+            print(f"  ... {len(all_findings) - 12} more findings "
+                  f"(--out for the full list)")
     if args.fail_on:
         floor = 4 if args.fail_on == "any" else SEVERITY_ORDER[args.fail_on]
         if any(SEVERITY_ORDER.get(f["severity"], 9) <= floor

@@ -56,29 +56,29 @@ class DriftTest(unittest.TestCase):
         self.addCleanup(lambda: setattr(tw, "fetch_names", orig))
 
     def test_baseline_no_finding_then_new_name_flags(self):
-        self._mock(["app.contoh.id", "www.contoh.id"])
-        rows, meta = tw.audit("contoh.id")
+        self._mock(["app.example.id", "www.example.id"])
+        rows, meta = tw.audit("example.id")
         self.assertEqual(rows, [])          # baseline
         self.assertTrue(meta["baseline"])
 
-        self._mock(["app.contoh.id", "www.contoh.id", "pay.contoh.id"])
-        rows, meta = tw.audit("contoh.id")
+        self._mock(["app.example.id", "www.example.id", "pay.example.id"])
+        rows, meta = tw.audit("example.id")
         self.assertEqual(len(rows), 1)
-        self.assertIn("pay.contoh.id", rows[0]["title"])
+        self.assertIn("pay.example.id", rows[0]["title"])
         self.assertEqual(rows[0]["verdict"], 1)  # L1 lead, bukan klaim phishing
 
     def test_same_names_again_no_finding(self):
-        self._mock(["app.contoh.id"])
-        tw.audit("contoh.id")
-        rows, meta = tw.audit("contoh.id")
+        self._mock(["app.example.id"])
+        tw.audit("example.id")
+        rows, meta = tw.audit("example.id")
         self.assertEqual(rows, [])
         self.assertFalse(meta["baseline"])
 
     def test_corrupt_state_treated_as_baseline(self):
         tw.STATE_DIR.mkdir(parents=True, exist_ok=True)
-        (tw.STATE_DIR / "contoh.id.json").write_text("{zz", encoding="utf-8")
-        self._mock(["app.contoh.id"])
-        rows, meta = tw.audit("contoh.id")
+        (tw.STATE_DIR / "example.id.json").write_text("{zz", encoding="utf-8")
+        self._mock(["app.example.id"])
+        rows, meta = tw.audit("example.id")
         self.assertEqual(rows, [])
         self.assertTrue(meta["baseline"])
 
@@ -86,18 +86,18 @@ class DriftTest(unittest.TestCase):
         orig = tw.fetch_names
         tw.fetch_names = lambda d: {"__error__": "timeout"}
         try:
-            rows, meta = tw.audit("contoh.id")
+            rows, meta = tw.audit("example.id")
         finally:
             tw.fetch_names = orig
         self.assertFalse(meta["ok"])
         self.assertEqual(rows, [])
 
-    def test_error_row_unconfirmed_bukan_crash(self):
+    def test_error_row_unconfirmed_not_crash(self):
         # pelajaran nightrun 2026-11-01: kegagalan sumber eksternal
         # (502 crt.sh) = baris unconfirmed, BUKAN exit 1 yang membunuh
         # seluruh scan program
         from findings import validate_finding
-        row = tw.error_row("contoh.id", {"ok": False, "error":
+        row = tw.error_row("example.id", {"ok": False, "error":
                                          "HTTPError: 502 Bad Gateway"})
         self.assertEqual(row["verdict"], 1)
         self.assertEqual(row["status"], "unconfirmed")

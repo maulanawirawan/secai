@@ -1,6 +1,6 @@
-"""Test F76 — lan_watch (inventaris LAN milik sendiri, NOL jaringan).
+"""Test F76 — lan_watch (inventaris LAN milik sendiri, ZERO network).
 
-Yang dikunci (fungsi murni, subprocess di-mock):
+Yang dikunci (fungsi murni, subprocess mocked):
   - parse_arp: output `arp -a` Windows -> {ip: mac}, buang broadcast/
     invalid, normalisasi '-' -> ':';
   - oui_vendor: OUI kurasi, MAC acak (bit lokal) dikenali;
@@ -52,7 +52,7 @@ class ParseArpTest(unittest.TestCase):
                          "Randomized")
         # MAC acak perangkat modern (bit lokal 0x02 octet pertama),
         # OUI tidak ada di tabel kurasi -> fallback
-        self.assertIn("acak", (lw.oui_vendor("b6:50:ac:00:00:01")
+        self.assertIn("random", (lw.oui_vendor("b6:50:ac:00:00:01")
                                or "").lower())
         self.assertEqual(lw.oui_vendor("ae:c9:d6:74:39:6a"), "Randomized")
 
@@ -104,12 +104,12 @@ class FindingRowsTest(unittest.TestCase):
         self.assertEqual(r["status"], "confirmed")
         self.assertIn("192.168.1.204", r["title"])
         # fakta kebaruan, bukan klaim penyerang
-        self.assertIn("BUKAN klaim penyerang", r["description"])
+        self.assertIn("NOT an attacker claim", r["description"])
         self.assertEqual(validate_finding(r), [])
 
 
 class BlockGuideTest(unittest.TestCase):
-    def test_guide_router_url_dan_kriteria(self):
+    def test_guide_router_url_and_criteria(self):
         g = lw.block_guide("192.168.1.204", {"devices": [
             {"ip": "192.168.1.204", "mac": "5e:6c:db:11:eb:21",
              "vendor": "Randomized"}]})
@@ -117,13 +117,13 @@ class BlockGuideTest(unittest.TestCase):
         self.assertIn("5e:6c:db:11:eb:21", g)
         self.assertIn("MAC Filtering", g)
         self.assertIn("GUEST SSID", g)
-        self.assertIn("Kriteria lulus:", g)
-        self.assertIn("Kriteria gagal:", g)
+        self.assertIn("Pass criteria:", g)
+        self.assertIn("Fail criteria:", g)
 
     def test_no_arp_cut(self):
         # disiplin: tool tidak menawarkan ARP-spoofing
         g = lw.block_guide("192.168.1.204", None)
-        self.assertIn("bukan ARP-cut", g)
+        self.assertIn("not an ARP cut", g)
 
 
 if __name__ == "__main__":

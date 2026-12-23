@@ -1,4 +1,4 @@
-"""Nol jaringan — test cloudtrail_scan (triase log CloudTrail offline).
+"""Zero network — test cloudtrail_scan (triase log CloudTrail offline).
 
 Event CloudTrail sintetis (struktur userIdentity/eventName/request
 Parameters mengikuti format log CloudTrail publik) dibangun di memori.
@@ -38,7 +38,7 @@ def checks(fnds):
 
 
 class TestCheckEvent(unittest.TestCase):
-    """Nol jaringan — cek deterministik per event."""
+    """Zero network — cek deterministik per event."""
 
     def test_root_activity(self):
         f = ct.check_event(ev("ConsoleLogin", typ="Root",
@@ -59,7 +59,7 @@ class TestCheckEvent(unittest.TestCase):
             self.assertIn("logging-impaired", checks(f), msg=name)
             self.assertEqual(f[0]["severity"], "high", msg=name)
 
-    def test_iam_persistence_dan_secret(self):
+    def test_iam_persistence_and_secret(self):
         self.assertIn("iam-persistence", checks(
             ct.check_event(ev("CreateAccessKey",
                               requestParameters={"userName": "ghost"}))))
@@ -79,14 +79,14 @@ class TestCheckEvent(unittest.TestCase):
         self.assertIn("sg-open-world", checks(f))
         self.assertEqual(f[0]["severity"], "high")
 
-    def test_sg_tertutup_tidak_temuan(self):
+    def test_closed_sg_no_finding(self):
         f = ct.check_event(ev(
             "AuthorizeSecurityGroupIngress",
             requestParameters={
                 "ipPermissions": {"items": [{"cidrIp": "10.0.0.0/8"}]}}))
         self.assertEqual(f, [])
 
-    def test_snapshot_publik_dan_nonpublik(self):
+    def test_snapshot_public_and_nonpublic(self):
         pub = ct.check_event(ev(
             "ModifySnapshotAttribute",
             requestParameters={"attribute": "createVolumePermission",
@@ -112,7 +112,7 @@ class TestCheckEvent(unittest.TestCase):
                                "arn:aws:iam::111122223333:role/app"}))
         self.assertNotIn("cross-account-assume", checks(sama))
 
-    def test_bucket_dan_key_medium(self):
+    def test_bucket_and_key_medium(self):
         self.assertIn("bucket-policy-change", checks(
             ct.check_event(ev("PutBucketPolicy"))))
         self.assertIn("key-impact", checks(
@@ -120,7 +120,7 @@ class TestCheckEvent(unittest.TestCase):
 
 
 class TestScan(unittest.TestCase):
-    """Nol jaringan — agregat burst + loader."""
+    """Zero network — agregat burst + loader."""
 
     def test_denied_burst(self):
         events = [ev("GetObject", ts=f"2026-11-08T10:00:{i:02d}Z",
@@ -132,7 +132,7 @@ class TestScan(unittest.TestCase):
         r2 = ct.scan(events, deny_burst=20)
         self.assertNotIn("denied-burst", checks(r2["findings"]))
 
-    def test_loader_json_records_dan_jsonl(self):
+    def test_loader_json_records_and_jsonl(self):
         with tempfile.TemporaryDirectory() as td:
             p1 = Path(td) / "trail.json"
             p1.write_text(json.dumps({"Records": [ev("StopLogging")]}),
@@ -149,12 +149,12 @@ class TestScan(unittest.TestCase):
             self.assertEqual(len(evs2), 2)
 
             p3 = Path(td) / "rusak.jsonl"
-            p3.write_text("{bukan json}\n", encoding="utf-8")
+            p3.write_text("{not json}\n", encoding="utf-8")
             evs3, bad3 = ct._load_events(p3)
             self.assertEqual(evs3, [])
             self.assertEqual(len(bad3), 1)
 
-    def test_verdict_bersih(self):
+    def test_verdict_clean(self):
         events = [ev("DescribeInstances"), ev("ListBuckets"),
                   ev("GetUser")]
         r = ct.scan(events)
@@ -163,7 +163,7 @@ class TestScan(unittest.TestCase):
 
 
 class TestCLI(unittest.TestCase):
-    """Nol jaringan — CLI exit code + JSON."""
+    """Zero network — CLI exit code + JSON."""
 
     def _run(self, *extra):
         return subprocess.run(

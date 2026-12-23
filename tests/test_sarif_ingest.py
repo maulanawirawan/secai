@@ -1,8 +1,8 @@
-"""Nol jaringan — test sarif_ingest (SARIF 2.1.0 -> findings.json).
+"""Zero network — test sarif_ingest (SARIF 2.1.0 -> findings.json).
 
 Fixture dibangun inline mengikuti struktur SARIF 2.1.0 (OASIS); perilaku
 resolusi level diuji terhadap contoh spesifikasi (result.level opsional,
-CodeQL menaruh severity di rule). Tidak ada request jaringan.
+CodeQL menaruh severity di rule). No network requests.
 """
 from __future__ import annotations
 
@@ -42,32 +42,32 @@ def _res(rule_id: str = "py/audit", **kw) -> dict:
 class TestResolveLevel(unittest.TestCase):
     """Resolusi severity — SARIF 2.1.0 §3.27.10."""
 
-    def test_kind_pass_adalah_none(self):
+    def test_kind_pass_is_none(self):
         self.assertEqual(si.resolve_level(_res(kind="pass"), _run([])), "none")
 
-    def test_level_eksplisit_di_result(self):
+    def test_explicit_level_in_result(self):
         self.assertEqual(
             si.resolve_level(_res(level="error"), _run([])), "error")
 
-    def test_codeql_style_severity_di_rule_via_ruleindex(self):
+    def test_codeql_style_severity_in_rule_via_ruleindex(self):
         """Result TANPA level + rule defaultConfiguration.level=error."""
         run = _run([_res(ruleIndex=0)],
                    rules=[{"id": "py/audit",
                            "defaultConfiguration": {"level": "error"}}])
         self.assertEqual(si.resolve_level(run["results"][0], run), "error")
 
-    def test_join_via_ruleid_bila_ruleindex_hilang(self):
+    def test_join_via_ruleid_when_ruleindex_missing(self):
         run = _run([_res("py/audit")],
                    rules=[{"id": "py/audit",
                            "defaultConfiguration": {"level": "warning"}}])
         self.assertEqual(si.resolve_level(run["results"][0], run), "warning")
 
-    def test_tanpa_rule_dan_tanpa_level_default_warning(self):
+    def test_without_rule_and_without_level_default_warning(self):
         self.assertEqual(si.resolve_level(_res(), _run([])), "warning")
 
 
 class TestNormalizePath(unittest.TestCase):
-    def test_file_scheme_dan_percent(self):
+    def test_file_scheme_and_percent(self):
         self.assertEqual(si.normalize_path("file:///src/a%20b.py"),
                          "/src/a b.py")
 
@@ -75,7 +75,7 @@ class TestNormalizePath(unittest.TestCase):
         self.assertEqual(si.normalize_path("/src/pkg/mod.py", base="/src"),
                          "pkg/mod.py")
 
-    def test_backslash_dan_windows_drive(self):
+    def test_backslash_and_windows_drive(self):
         self.assertEqual(si.normalize_path("file:///C:/x/y.py"),
                          "C:/x/y.py")
         self.assertEqual(si.normalize_path("a\\b.py"), "a/b.py")
@@ -87,7 +87,7 @@ class TestFingerprint(unittest.TestCase):
         self.assertEqual(si.compute_fingerprint(r, "p.py", 3),
                          "fingerprints:a/1=xyz")
 
-    def test_fallback_hash_path_utuh(self):
+    def test_fallback_hash_path_whole(self):
         """Rule+line sama di dua file berbeda-bedapath = fingerprint beda."""
         a = si.compute_fingerprint(_res(), "auth/login.py", 10)
         b = si.compute_fingerprint(_res(), "admin/login.py", 10)
@@ -118,7 +118,7 @@ class TestIngest(unittest.TestCase):
             self.assertEqual(f["line_start"], 42)
             self.assertEqual(validate_finding(f), [])
 
-    def test_dedup_lintas_run_fp_tool(self):
+    def test_dedup_across_runs_fp_tool(self):
         """Dua run, fingerprint sama -> satu temuan; severity tertinggi menang."""
         fp = {"fingerprints": {"x/1": "ABC"}}
         run_a = _run([_res(level="note", **fp)])
@@ -132,7 +132,7 @@ class TestIngest(unittest.TestCase):
             self.assertEqual(findings[0]["severity"], "high")
             self.assertEqual(findings[0]["tool"], "sarif:Semgrep")
 
-    def test_min_level_filter_dan_histogram(self):
+    def test_min_level_filter_and_histogram(self):
         run = _run([_res("r/low", level="note"),
                     _res("r/high", level="error")])
         with tempfile.TemporaryDirectory() as td:
@@ -142,7 +142,7 @@ class TestIngest(unittest.TestCase):
             self.assertEqual(meta["emitted"], 1)
             self.assertEqual(meta["level_histogram"], {"error": 1})
 
-    def test_kind_pass_dilewati_bukan_diemisikan(self):
+    def test_kind_pass_skipped_not_emitted(self):
         run = _run([_res(kind="pass"), _res(kind="notApplicable")])
         with tempfile.TemporaryDirectory() as td:
             src = Path(td) / "a.sarif"
@@ -151,7 +151,7 @@ class TestIngest(unittest.TestCase):
             self.assertEqual(findings, [])
             self.assertEqual(meta["skipped_not_fail"], 2)
 
-    def test_level_eksplisit_tidak_sah_ditolak(self):
+    def test_invalid_explicit_level_rejected(self):
         """Level di luar enum SARIF -> result ditolak, BUKAN diam-diam lolos."""
         run = _run([_res(level="fatal")])
         with tempfile.TemporaryDirectory() as td:
@@ -161,11 +161,11 @@ class TestIngest(unittest.TestCase):
             self.assertEqual(findings, [])
             self.assertEqual(meta["rejected_level"], 1)
 
-    def test_semua_file_gagal_fail_closed(self):
+    def test_all_files_failed_fail_closed(self):
         with self.assertRaises(ValueError):
             si.ingest([str(ROOT / "tests" / "TIDAK-ADA.sarif")])
 
-    def test_version_bukan_2x_ditolak(self):
+    def test_version_not_2x_rejected(self):
         with tempfile.TemporaryDirectory() as td:
             src = Path(td) / "v1.sarif"
             src.write_text(json.dumps({"version": "1.0.0", "runs": []}),
@@ -175,7 +175,7 @@ class TestIngest(unittest.TestCase):
 
 
 class TestCLI(unittest.TestCase):
-    def test_main_end_to_end_tulis_findings(self):
+    def test_main_end_to_end_writes_findings(self):
         run = _run([_res(ruleIndex=0,
                          locations=[{"physicalLocation": {
                              "artifactLocation": {"uri": "src/auth.py"},
@@ -198,7 +198,7 @@ class TestCLI(unittest.TestCase):
     def test_main_input_hancur_exit_2(self):
         with tempfile.TemporaryDirectory() as td:
             src = Path(td) / "bad.sarif"
-            src.write_text("bukan json {{{", encoding="utf-8")
+            src.write_text("not json {{{", encoding="utf-8")
             rc = si.main(["--sarif", str(src),
                           "--out", str(Path(td) / "o.json")])
             self.assertEqual(rc, 2)

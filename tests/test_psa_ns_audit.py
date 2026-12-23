@@ -1,4 +1,4 @@
-"""Nol jaringan — test psa_ns_audit (audit offline label PSA Namespace +
+"""Zero network — test psa_ns_audit (audit offline label PSA Namespace +
 AdmissionConfiguration)."""
 from __future__ import annotations
 

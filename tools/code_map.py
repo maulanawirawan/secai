@@ -1,25 +1,25 @@
-"""[F30] Code-map (fase 3 exploit tier) — attack-surface.json dari
+"""[F30] Code-map (exploit tier phase 3) — attack-surface.json from the
 source code repo target (docs/EXPLOIT-TIER.md).
 
-Analisis STATIS read-only, NOL request, NOL eksekusi kode target:
+STATIC read-only analysis, ZERO requests, ZERO execution of target code:
   - routes      : Flask/FastAPI/Django (AST python) + express-style
                   JS/TS (regex) — method, path, file:line, auth flag
-  - auth        : decorator/middleware autentikasi per route
+  - auth        : authentication decorators/middleware per route
   - uploads     : handler file upload (UploadFile/FileStorage/
                   request.FILES/multer)
   - admin       : panel admin (Django admin, blueprint "admin",
                   path /admin)
-  - models      : definisi model/DB (models.Model, __tablename__,
+  - models      : model/DB definitions (models.Model, __tablename__,
                   mongoose.schema, prisma model)
-  - secrets     : kandidat hardcode (regex konservatif; L-x kandidat,
-                  bukan temuan — verifikasi manual)
+  - secrets     : hardcoded candidates (conservative regex; L-x candidates,
+                  not findings — verify manually)
 
-Reconciler (--reconcile findings.json): petakan lead (target_url) ->
-route di surface (path match) -> laporan JSON lead_id -> {route_file,
-line, has_auth} untuk prioritisasi manual. findings.json TIDAK diubah.
+Reconciler (--reconcile findings.json): maps leads (target_url) ->
+routes in the surface (path match) -> JSON report lead_id -> {route_file,
+line, has_auth} for manual prioritisation. findings.json is NOT modified.
 
-Batas: skip .git/node_modules/venv/dist/build, maks --max-files file,
-maks 256 KB/file. Bahasa v1: Python (AST), JS/TS + PHP-lite (regex).
+Limits: skips .git/node_modules/venv/dist/build, max --max-files files,
+max 256 KB/file. v1 languages: Python (AST), JS/TS + PHP-lite (regex).
 """
 from __future__ import annotations
 
@@ -139,7 +139,7 @@ def map_python(path: Path, rel: str, src: str) -> dict:
 
 
 def map_text(rel: str, src: str, kind: str) -> dict:
-    """Regex utk JS/TS/PHP: routes, upload, model, secret."""
+    """Regex for JS/TS/PHP: routes, upload, model, secret."""
     routes: list[dict] = []
     lines = src.splitlines()
     for i, line in enumerate(lines, 1):
@@ -212,8 +212,8 @@ def scan_repo(repo: Path, max_files: int) -> dict:
 
 
 def reconcile(surface: dict, findings_path: Path) -> dict:
-    """Petakan lead (target_url) -> route surface (path match).
-    Output laporan; findings.json TIDAK diubah."""
+    """Map leads (target_url) -> surface routes (path match).
+    Outputs a report; findings.json is NOT modified."""
     doc = json.loads(findings_path.read_text(encoding="utf-8"))
     report = {"matched": [], "unmatched": 0, "routes_total":
               len(surface["routes"])}
@@ -237,9 +237,9 @@ def reconcile(surface: dict, findings_path: Path) -> dict:
                 "line": hits[0]["line"],
                 "has_auth": hits[0]["auth"],
                 "upload": hits[0].get("upload", False),
-                "note": ("route TANPA auth terlihat — prioritas cek "
-                         "akses kontrol manual" if not hits[0]["auth"]
-                         else "route ber-auth; cek kelemahan di dalam")})
+                "note": ("route WITHOUT visible auth — prioritise a manual "
+                         "access-control check" if not hits[0]["auth"]
+                         else "authenticated route; check for weaknesses inside")})
         else:
             report["unmatched"] += 1
     return report
@@ -248,18 +248,18 @@ def reconcile(surface: dict, findings_path: Path) -> dict:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--repo", required=True,
-                    help="path source code repo target (milik sendiri "
-                         "atau terotorisasi; read-only)")
+                    help="path to the target repo source code (your own "
+                         "or authorised; read-only)")
     ap.add_argument("--out", required=True, help="attack-surface.json")
     ap.add_argument("--max-files", type=int, default=2000)
     ap.add_argument("--reconcile", default="",
-                    help="findings.json untuk dipetakan ke route")
+                    help="findings.json to map onto routes")
     ap.add_argument("--reconcile-out", default="")
     args = ap.parse_args(argv)
 
     repo = Path(args.repo)
     if not repo.is_dir():
-        print(f"repo tidak ada: {repo} (fail-closed)", file=sys.stderr)
+        print(f"repo not found: {repo} (fail-closed)", file=sys.stderr)
         return 2
     surface = scan_repo(repo, args.max_files)
     out = Path(args.out)
@@ -267,14 +267,14 @@ def main(argv: list[str] | None = None) -> int:
                    + "\n", encoding="utf-8")
     print(f"[code-map] {surface['files_scanned']} file -> "
           f"{len(surface['routes'])} route "
-          f"({sum(1 for r in surface['routes'] if r['auth'])} ber-auth), "
+          f"({sum(1 for r in surface['routes'] if r['auth'])} authenticated), "
           f"{len(surface['uploads'])} upload, {len(surface['admin'])} "
           f"admin, {len(surface['models'])} model, "
-          f"{len(surface['secrets'])} kandidat secret -> {out}")
+          f"{len(surface['secrets'])} secret candidates -> {out}")
     if args.reconcile:
         rp = Path(args.reconcile)
         if not rp.exists():
-            print(f"findings tidak ada: {rp} (fail-closed)",
+            print(f"findings not found: {rp} (fail-closed)",
                   file=sys.stderr)
             return 2
         report = reconcile(surface, rp)
@@ -283,7 +283,7 @@ def main(argv: list[str] | None = None) -> int:
         rout.write_text(json.dumps(report, ensure_ascii=False, indent=1)
                         + "\n", encoding="utf-8")
         print(f"[code-map] reconcile: {len(report['matched'])} lead "
-              f"cocok ke route, {report['unmatched']} tidak -> {rout}")
+              f"matched to routes, {report['unmatched']} not -> {rout}")
     return 0
 
 

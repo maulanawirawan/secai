@@ -1,4 +1,4 @@
-"""Test cache_poison_clue_check — NOL jaringan, fetch di-mock.
+"""Test cache_poison_clue_check — ZERO network, fetch mocked.
 
 Kontrak: cacheable + refleksi canary -> lead; replay HIT + canary ->
 high clue; tidak cacheable / tanpa refleksi -> clean zero-FP; network
@@ -74,7 +74,7 @@ class CachePoisonClueTest(unittest.TestCase):
         rows, meta = cp.audit(
             "https://t.example", res(None, "", error="Err"),
             res(None, "", error="Err"), res(None, "", error="Err"))
-        self.assertTrue(any("tanpa klaim AMAN" in r["title"] for r in rows))
+        self.assertTrue(any("no CLEAR claim" in r["title"] for r in rows))
 
 
 if __name__ == "__main__":

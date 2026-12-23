@@ -1,26 +1,26 @@
-r"""[SAFETY: read-only] timestomp_triage — deteksi OFFLINE timestomping
-(T1070.006) dari perbandingan timestamp $STANDARD_INFORMATION (SI, 0x10)
-vs $FILE_NAME (FN, 0x30) pada entri MFT. TANPA jaringan.
+r"""[SAFETY: read-only] timestomp_triage — OFFLINE detection of timestomping
+(T1070.006) by comparing $STANDARD_INFORMATION (SI, 0x10)
+vs $FILE_NAME (FN, 0x30) timestamps in MFT entries. NO network.
 
-Input -> mekanisme -> output:
-  - Input : (a) CSV hasil MFTECmd (Eric Zimmerman) dgn kolom
+Input -> mechanism -> output:
+  - Input : (a) MFTECmd (Eric Zimmerman) CSV output with the columns
             Created0x10/LastModified0x10/Created0x30/LastRecordChange0x10
-            + FileName/ParentPath, ATAU (b) JSON output tools/mft_scan.py
-            (entri times{si_*} + FN created/modified) — komposisi
-            $MFT -> mft_scan -> tool ini.
-  - Mekanisme: per baris, bandingkan urutan timestamp SI vs FN.
-  - Output: temuan {check, severity, path, nilai timestamp, delta}
+            + FileName/ParentPath, OR (b) tools/mft_scan.py JSON output
+            (times{si_*} entries + FN created/modified) — composition
+            $MFT -> mft_scan -> this tool.
+  - Mechanism: per row, compares the SI vs FN timestamp order.
+  - Output: findings {check, severity, path, timestamp values, delta}
             + stats + notes.
 
 Fail-closed:
-  - CSV tanpa kolom wajib / JSON bukan output mft_scan -> exit 2.
-  - Baris dgn timestamp kosong/tidak ter-parse dihitung di
-    stats.skipped_missing_ts (tidak dipendam, tidak dianggap bersih).
-  - Tidak ada baris valid di semua input -> exit 2.
+  - CSV without the required columns / JSON that is not mft_scan output -> exit 2.
+  - Rows with empty/unparseable timestamps are counted in
+    stats.skipped_missing_ts (not hidden, not treated as clean).
+  - No valid rows across all inputs -> exit 2.
 
-Exit: 0 bersih; 1 ada temuan >= --fail-on (default high); 2 error input.
+Exit: 0 clean; 1 findings >= --fail-on (default high); 2 input error.
 
-Pemakaian:
+Usage:
   python tools/timestomp_triage.py --csv mft_parsed.csv
   python tools/timestomp_triage.py --mft-json mft.json
   python tools/timestomp_triage.py --csv mft.csv --min-delta-seconds 5
@@ -53,11 +53,11 @@ TS_RE = re.compile(
 
 
 def parse_ts(raw: str | None) -> "tuple[datetime | None, bool]":
-    """Parse timestamp CSV/ISO -> (dt UTC, nanodetik_semua_nol).
+    """Parse timestamp CSV/ISO -> (dt UTC, nanoseconds_all_zero).
 
-    Pecahan 7 digit (100ns) dipotong ke mikrodetik utk aritmetika, tapi
-    informasi 'semua nol' tetap dipertahankan utk cek presisi. None bila
-    kosong/tidak ter-parse (baris dihitung skipped, bukan bersih).
+    The 7-digit fraction (100ns) is truncated to microseconds for arithmetic, but
+    the 'all zero' information is kept for the precision check. None when
+    empty/unparseable (the row is counted as skipped, not clean).
     """
     if not raw or not raw.strip():
         return None, False
@@ -68,7 +68,7 @@ def parse_ts(raw: str | None) -> "tuple[datetime | None, bool]":
     frac = m.group(7) or ""
     tz = m.group(8)
     if y <= 1601 and mo == 1 and d == 1:
-        # epoch FILETIME mentah = atribut kosong
+        # raw FILETIME epoch = empty attribute
         return None, False
     try:
         dt = datetime(y, mo, d, h, mi, s, tzinfo=timezone.utc)
@@ -90,7 +90,7 @@ def _mk_path(row: dict) -> str:
     name = (row.get("FileName") or "").strip()
     if parent and name:
         return f"{parent}\\{name}"
-    return name or "(nama tak tersedia)"
+    return name or "(name not available)"
 
 
 def _delta_s(a: datetime, b: datetime) -> float:
@@ -109,7 +109,7 @@ def analyze_csv(path: Path, min_delta: float) -> tuple[list[dict], dict,
         missing = [c for c in CSV_TS_COLS.values() if c not in cols]
         if missing:
             raise ValueError(
-                f"CSV bukan hasil MFTECmd — kolom hilang: {missing}")
+                f"CSV is not MFTECmd output — missing columns: {missing}")
         for row in reader:
             stats["rows"] += 1
             parsed: dict[str, datetime | None] = {}
@@ -141,11 +141,11 @@ def _compare(parsed: dict, zero_nano: dict, path: str, min_delta: float,
                 "check": "si-created-before-fn", "severity": "high",
                 "path": path, "si_created": si_c.isoformat(),
                 "fn_created": fn_c.isoformat(), "delta_s": round(delta, 3),
-                "message": f"SI Created ({si_c.isoformat()}) lebih LAMA "
-                           f"{delta:.3f}s daripada FN Created "
-                           f"({fn_c.isoformat()}) — SI didorong mundur "
-                           "(T1070.006; korelasi USN/$LogFile/ShimCache "
-                           "utk konfirmasi)",
+                "message": f"SI Created ({si_c.isoformat()}) is OLDER by "
+                           f"{delta:.3f}s than FN Created "
+                           f"({fn_c.isoformat()}) — SI pushed backwards "
+                           "(T1070.006; correlate USN/$LogFile/ShimCache "
+                           "to confirm)",
             })
         else:
             stats["below_delta_threshold"] += 1
@@ -158,9 +158,9 @@ def _compare(parsed: dict, zero_nano: dict, path: str, min_delta: float,
                 "si_modified": si_m.isoformat(),
                 "fn_created": fn_c.isoformat(),
                 "delta_s": round(delta, 3),
-                "message": f"SI Modified ({si_m.isoformat()}) lebih LAMA "
-                           f"daripada FN Created ({fn_c.isoformat()}) — "
-                           "mustahil pada perilaku NTFS normal "
+                "message": f"SI Modified ({si_m.isoformat()}) is OLDER "
+                           f"than FN Created ({fn_c.isoformat()}) — "
+                           "impossible under normal NTFS behaviour "
                            "(T1070.006)",
             })
         else:
@@ -170,9 +170,9 @@ def _compare(parsed: dict, zero_nano: dict, path: str, min_delta: float,
         out.append({
             "check": "zero-precision-si", "severity": "medium",
             "path": path, "si_created": si_c.isoformat(),
-            "message": "SI Created ber-nanodetik NOL sementara FN "
-                       "memiliki presisi nanodetik normal — artefak "
-                       "khas alat timestomping (lead)",
+            "message": "SI Created has ZERO nanoseconds while FN "
+                       "has normal nanosecond precision — an artefact "
+                       "typical of timestomping tools (lead)",
         })
     return out
 
@@ -187,11 +187,11 @@ def analyze_mft_json(path: Path, min_delta: float) -> tuple[list[dict],
     doc = json.loads(path.read_text(encoding="utf-8"))
     entries = doc.get("entries") if isinstance(doc, dict) else doc
     if not isinstance(entries, list):
-        raise ValueError("JSON bukan output mft_scan (butuh daftar "
+        raise ValueError("JSON is not mft_scan output (needs an "
                          "'entries')")
     notes.append(
-        "Input mft_scan JSON ber-presisi detik: cek zero-precision-si "
-        "dilewati eksplisit (gunakan CSV MFTECmd utk cek penuh).")
+        "mft_scan JSON input has second precision: the zero-precision-si check "
+        "is explicitly skipped (use MFTECmd CSV for the full check).")
     for e in entries:
         if not isinstance(e, dict):
             continue
@@ -215,31 +215,31 @@ def analyze_mft_json(path: Path, min_delta: float) -> tuple[list[dict],
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Deteksi OFFLINE timestomping SI-vs-FN (T1070.006) "
-                    "dari CSV MFTECmd atau JSON mft_scan — read-only, "
-                    "nol jaringan.")
-    ap.add_argument("--csv", type=Path, help="CSV hasil MFTECmd")
+        description="OFFLINE SI-vs-FN timestomping detection (T1070.006) "
+                    "from MFTECmd CSV or mft_scan JSON — read-only, "
+                    "zero network.")
+    ap.add_argument("--csv", type=Path, help="MFTECmd CSV output")
     ap.add_argument("--mft-json", type=Path,
                     help="JSON output tools/mft_scan.py")
-    ap.add_argument("--out", type=Path, help="simpan laporan JSON")
+    ap.add_argument("--out", type=Path, help="save the JSON report")
     ap.add_argument("--fail-on", choices=["low", "medium", "high"],
                     default="high")
     ap.add_argument("--min-delta-seconds", type=float, default=1.0,
-                    help="deviasi minimum utk menandai (anti-FP resolusi)")
+                    help="minimum deviation to flag (anti-FP for resolution)")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args(argv)
 
     inputs = [p for p in (args.csv, args.mft_json) if p]
     if len(inputs) != 1:
-        print("error: pilih SATU input: --csv ATAU --mft-json",
+        print("error: choose ONE input: --csv OR --mft-json",
               file=sys.stderr)
         return 2
     p = inputs[0]
     if not p.is_file():
-        print(f"error: file tidak ada: {p}", file=sys.stderr)
+        print(f"error: file not found: {p}", file=sys.stderr)
         return 2
     if p.stat().st_size > MAX_FILE_BYTES:
-        print(f"error: file terlalu besar (> {MAX_FILE_BYTES} B)",
+        print(f"error: file too large (> {MAX_FILE_BYTES} B)",
               file=sys.stderr)
         return 2
     try:
@@ -265,10 +265,10 @@ def main(argv: "list[str] | None" = None) -> int:
         for f in findings:
             print(f"[{f['severity'].upper():6}] {f['check']}: {p}: "
                   f"{f['message']}")
-        print(f"-- {stats['checked']}/{stats['rows']} entri dicek, "
-              f"{stats['skipped_missing_ts']} dilewati (timestamp kosong), "
-              f"{stats['below_delta_threshold']} di bawah ambang, "
-              f"{len(findings)} temuan")
+        print(f"-- {stats['checked']}/{stats['rows']} entries checked, "
+              f"{stats['skipped_missing_ts']} skipped (empty timestamp), "
+              f"{stats['below_delta_threshold']} below the threshold, "
+              f"{len(findings)} findings")
         for n in notes:
             print(f"note: {n}")
     return 1 if any(rank[f["severity"]] >= rank[args.fail_on]

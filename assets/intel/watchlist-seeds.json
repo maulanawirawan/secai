@@ -1,5 +1,5 @@
 {
- "note": "Watchlist kurasi operator — CVE kritis KELUAR dari KEV yang tetap wajib dipantau cve-matcher (lead product-level maks L1, tanpa klaim versi). Sumber: riset Black October 2026 (work/study/black-october-2026-intel.md). Entri tanpa cve/product/tokens/source_url ditolak fail-closed oleh matcher.",
+ "note": "Operator-curated watchlist — critical CVEs OUTSIDE KEV that cve-matcher must still monitor (product-level lead max L1, no version claims). Source: Black October 2026 research (work/study/black-october-2026-intel.md). Entries without cve/product/tokens/source_url are rejected fail-closed by the matcher.",
  "seeds": [
   {
    "cve": "CVE-2026-110264",
@@ -8,7 +8,7 @@
    "tokens": [
     "gitlab"
    ],
-   "note": "RCE unauthenticated CVSS 10.0 (integer overflow kompilasi regex, ada sejak GitLab 7.0/2014); per 2026-10-25 belum masuk KEV; fix 18.11.13/19.0.10/19.1.9/19.2.9/19.3.6/19.4.3/19.5.1",
+   "note": "Unauthenticated RCE CVSS 10.0 (regex compilation integer overflow, present since GitLab 7.0/2014); not in KEV as of 2026-10-25; fix 18.11.13/19.0.10/19.1.9/19.2.9/19.3.6/19.4.3/19.5.1",
    "source_url": "https://docs.gitlab.com/releases/patches/patch-release-gitlab-19-5-1-released",
    "added": "2026-10-26"
   },
@@ -19,7 +19,7 @@
    "tokens": [
     "php"
    ],
-   "note": "php2shell RCE unauth CVSS 9.2 (OOM memory corruption); percobaan eksploitasi sejak 2026-10-17, 4 hari sebelum patch; belum masuk KEV per 2026-10-25 (sudah tercakup KB operator multi-branch)",
+   "note": "php2shell RCE unauth CVSS 9.2 (OOM memory corruption); exploitation attempts since 2026-10-17, 4 days before the patch; not in KEV as of 2026-10-25 (already covered by the multi-branch operator KB)",
    "source_url": "https://www.cisa.gov/news-events/alerts/2026/10/21/critical-vulnerabilities-php-require-immediate-patching",
    "added": "2026-10-26"
   },
@@ -30,7 +30,7 @@
    "tokens": [
     "php"
    ],
-   "note": "php2shell RCE unauth CVSS 9.2 (stale request state); belum masuk KEV per 2026-10-25 (sudah tercakup KB operator multi-branch)",
+   "note": "php2shell RCE unauth CVSS 9.2 (stale request state); not in KEV as of 2026-10-25 (already covered by the multi-branch operator KB)",
    "source_url": "https://www.cisa.gov/news-events/alerts/2026/10/21/critical-vulnerabilities-php-require-immediate-patching",
    "added": "2026-10-26"
   },
@@ -42,7 +42,7 @@
     "node.js",
     "nodejs"
    ],
-   "note": "Out-of-bounds write -> RCE via data terkompresi crafted; kena 22.x/24.x/26.x (fix 22.23.4/24.22.1/26.12.1); penemu: OpenAI Codex Security; belum masuk KEV",
+   "note": "Out-of-bounds write -> RCE via crafted compressed data; affects 22.x/24.x/26.x (fix 22.23.4/24.22.1/26.12.1); discovered by: OpenAI Codex Security; not in KEV",
    "source_url": "https://cybernews.com/security/php-node-js-vulnerabilities-patch-exploit",
    "added": "2026-10-26"
   },
@@ -53,7 +53,7 @@
    "tokens": [
     "graalvm"
    ],
-   "note": "Kompromi unauthenticated via multiple protocols CVSS 9.1; advisory out-of-cycle Oracle (distrust 16 intermediate CA eMudhra); belum masuk KEV — KB operator kini menutup branch 11/17/21/25/27 (fix terverifikasi OpenJDK advisory 2026-10-21); Java 8 = 8u521",
+   "note": "Unauthenticated compromise via multiple protocols CVSS 9.1; out-of-cycle Oracle advisory (distrust of 16 eMudhra intermediate CAs); not in KEV — the operator KB now covers branches 11/17/21/25/27 (fixes verified against the OpenJDK advisory 2026-10-21); Java 8 = 8u521",
    "source_url": "https://www.oracle.com/security-alerts/alert-cve-2026-91403.html",
    "added": "2026-10-26"
   },
@@ -65,7 +65,7 @@
     "beyondtrust",
     "bomgar"
    ],
-   "note": "Auth bypass zero-day aktif dieksploitasi CVSS 9.3 (BT26-05, aktor dugaan China-nexus ARMORY CASTLE); SaaS dipatch 2026-10-09, on-prem patch sendiri; nomor versi fix belum terverifikasi -> TANPA entri KB (no fabrication)",
+   "note": "Actively exploited auth bypass zero-day CVSS 9.3 (BT26-05, suspected China-nexus actor ARMORY CASTLE); SaaS patched 2026-10-09, on-prem patched by owners; fixed version numbers not yet verified -> NO KB entry (no fabrication)",
    "source_url": "https://www.beyondtrust.com/trust-center/security-advisories/bt26-05",
    "added": "2026-10-26"
   },
@@ -76,7 +76,7 @@
    "tokens": [
     "gitlab"
    ],
-   "note": "Path traversal CVSS 10.0 dilaporkan aktif dieksploitasi (September 2026); pendamping CVE-2026-110264 di batch patch yang sama",
+   "note": "Path traversal CVSS 10.0 reported as actively exploited (September 2026); companion of CVE-2026-110264 in the same patch batch",
    "source_url": "https://docs.gitlab.com/releases/patches/patch-release-gitlab-19-5-1-released",
    "added": "2026-10-26"
   },
@@ -87,7 +87,7 @@
    "tokens": [
     "bricksforge"
    ],
-   "note": "CVSS 10.0 unauth upload+eksekusi PHP via temporaryFileUploads URL bypass (GIF/PHP polyglot); versi <=3.1.8.9 fixed 3.1.8.10; eksploitasi terlihat 2026-10-07; detail headline-level (THN) — verifikasi advisory vendor",
+   "note": "CVSS 10.0 unauth PHP upload+execution via a temporaryFileUploads URL bypass (GIF/PHP polyglot); versions <=3.1.8.9 fixed in 3.1.8.10; exploitation seen 2026-10-07; headline-level detail (THN) — verify the vendor advisory",
    "source_url": "https://thehackernews.com/2026/10/attackers-exploit-cvss-100-bricksforge.html",
    "added": "2026-10-28"
   },
@@ -99,7 +99,7 @@
     "magento",
     "adobe commerce"
    ],
-   "note": "Arbitrary file upload -> RCE; ditambahkan ke CISA KEV 2026-10-27; headline kampanye 'PolyShell' (detail body 403 — belum terverifikasi penuh) — lead product-level, verifikasi versi manual",
+   "note": "Arbitrary file upload -> RCE; added to CISA KEV 2026-10-27; 'PolyShell' campaign headline (body detail 403 — not fully verified) — product-level lead, verify the version manually",
    "source_url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog",
    "added": "2026-10-28"
   },
@@ -111,7 +111,7 @@
     "e-business suite",
     "oracle ebs"
    ],
-   "note": "CVSS 9.8 unauth SQLi->RCE di Thin Client Framework servlet; patch CPU Okt 2026; probing eksploitasi terlihat 2026-10-27 (belum KEV di repo ini) — lead product-level",
+   "note": "CVSS 9.8 unauth SQLi->RCE in the Thin Client Framework servlet; patch CPU Oct 2026; exploitation probing seen 2026-10-27 (not KEV in this repo) — product-level lead",
    "source_url": "https://thehackernews.com/2026/10/hackers-target-critical-oracle-e.html",
    "added": "2026-10-28"
   },
@@ -122,7 +122,7 @@
    "tokens": [
     "plex media server"
    ],
-   "note": "Rantai Plex2Shell (CVE-2026-96652/96654/96655/96656: SSRF, token theft, file write) -> miner + proxy backdoor; KEV 2026-10-20; entri ini wakil rantai — verifikasi permit/versi manual",
+   "note": "Plex2Shell chain (CVE-2026-96652/96654/96655/96656: SSRF, token theft, file write) -> miner + proxy backdoor; KEV 2026-10-20; this entry represents the chain — verify permits/versions manually",
    "source_url": "https://thehackernews.com/2026/10/hackers-exploit-plex2shell-flaws-to.html",
    "added": "2026-10-28"
   }

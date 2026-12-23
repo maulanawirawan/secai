@@ -1,7 +1,7 @@
 """Test net-guard scope-check + pin-IP anti-rebinding (Fase 2-C).
 
-NOL jaringan eksternal — target = server HTTP lokal 127.0.0.1.
-Kontrak yang dikunci:
+ZERO external network — target = server HTTP lokal 127.0.0.1.
+Contracts locked in:
   - tanpa scope: perilaku lama (hanya budget) — kompatibel;
   - scope aktif = default-DENY: host luar scope ditolak SEBELUM resolve
     (DNS untuk host itu tidak pernah dikirim);

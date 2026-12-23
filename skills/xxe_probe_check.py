@@ -1,20 +1,20 @@
-"""[SAFETY: active-probe, lab-only] xxe-probe-check — in-band probe XML
-entity processing pada endpoint yang menerima XML (XXE surface).
-DUA POST stateless: payload benign vs payload dgn entity yang
-mereferensikan path TIDAK ADA (file:///nonexistent-secai-canary-...) —
-beda respons = parser memproses entitas (LEAD). TIDAK membaca file
-target (path canary nonexistent), TIDAK ada OOB callback, TIDAK
-state-changing. Maks 2 POST per run.
+"""[SAFETY: active-probe, lab-only] xxe-probe-check: in-band probe for XML
+entity processing on an endpoint that accepts XML (XXE surface).
+TWO stateless POSTs: a benign payload vs a payload with an entity that
+references a path that does NOT EXIST (file:///nonexistent-secai-canary-...):
+a different response = the parser processes entities (LEAD). It does NOT read
+target files (nonexistent canary path), there is NO OOB callback, and it is NOT
+state-changing. Max 2 POSTs per run.
 
-Sinyal:
-  - xxe-entities-processed : respons probe memuat canary path di pesan
-    error ATAU error-signature XML berbeda dari benign — DOCTYPE/entitas
-    diproses (lead; bukti ekstraksi data butuh jalur exploit-tier/lab).
-  - xxe-error-signature    : token parser XML umum (SAXParse, xml
-    parse error, simplexml) hanya muncul di probe.
-Fail-closed: kedua POST gagal jaringan -> tanpa klaim AMAN; respons
-identik -> AMAN/inventaris (zero-FP). ACTIVE-PROBE lab-only: tanpa
---lab / LAB=1 -> DITOLAK (exit 3).
+Signals:
+  - xxe-entities-processed : the probe response echoes the canary path in an
+    error message OR an XML error signature differs from benign: DOCTYPE/entities
+    are processed (lead; data-extraction evidence needs the exploit-tier/lab path).
+  - xxe-error-signature    : a common XML parser token (SAXParse, xml
+    parse error, simplexml) only appears in the probe.
+Fail-closed: both POSTs fail at the network level -> no CLEAR claim; identical
+responses -> CLEAR/inventory (zero-FP). ACTIVE-PROBE lab-only: without
+--lab / LAB=1 -> DENIED (exit 3).
 """
 from __future__ import annotations
 
@@ -59,7 +59,7 @@ def _post(url: str, body: str) -> dict:
 
 
 def audit(url: str, benign: dict, probe: dict) -> tuple[list[dict], dict]:
-    """Murni: dua hasil POST -> (rows, meta) kontrak."""
+    """Pure: two POST results -> (rows, meta) contract."""
     base = url
     canary_echoed = CANARY_PATH.split("/")[-1] in (probe.get("body") or "")
     b_err = bool(_RE_PARSER_ERR.search(benign.get("body") or ""))
@@ -74,19 +74,19 @@ def audit(url: str, benign: dict, probe: dict) -> tuple[list[dict], dict]:
     if processed:
         rows.append(make_finding(
             tool="xxe-probe-check",
-            title="Entitas XML diproses pada %s (XXE surface)" % base,
+            title="XML entities processed on %s (XXE surface)" % base,
             severity="medium",
-            description="POST dgn DOCTYPE+entity ke path nonexistent "
-                        "menghasilkan respons BERBEDA dari payload benign "
+            description="A POST with DOCTYPE+entity to a nonexistent path "
+                        "produces a response DIFFERENT from the benign payload "
                         "(canary echoed=%s, parser-error=%s, status %s -> "
-                        "%s) — parser memproses entitas eksternal. LEAD: "
-                        "ekstraksi file/OOB butuh jalur exploit-tier "
-                        "berizin." % (canary_echoed, p_err and not b_err,
+                        "%s): the parser processes external entities. LEAD: "
+                        "file/OOB extraction needs the authorised "
+                        "exploit-tier path." % (canary_echoed, p_err and not b_err,
                                       benign.get("status"),
                                       probe.get("status")),
             recommendation="Nonaktifkan external entity (libxml "
                            "XML_PARSE_NOENT off / setFeature "
-                           "disallow-doctype-decl), parse JSON bila bisa.",
+                           "disallow-doctype-decl), parse JSON where possible.",
             target_url=base,
             request=PROBE[:200], response=(probe.get("body") or "")[:240],
             evidence_kind="request-response", finding_class="posture",
@@ -98,19 +98,19 @@ def audit(url: str, benign: dict, probe: dict) -> tuple[list[dict], dict]:
             probe.get("status") is None
         rows.append(make_finding(
             tool="xxe-probe-check",
-            title=("Gagal jaringan pada %s — tanpa klaim AMAN" if net_fail
-                   else "Tidak ada indikasi entity processing di %s")
+            title=("Network failure on %s: no CLEAR claim" if net_fail
+                   else "No sign of entity processing on %s")
                   % base,
             severity="info",
-            description=("Kedua POST gagal jaringan (fail-closed)."
+            description=("Both POSTs failed at the network level (fail-closed)."
                          if net_fail else
-                         "Respons benign dan probe identik/tidak memuat "
-                         "parser error — entitas tidak terlihat diproses "
-                         "(AMAN/inventaris; endpoint lain tak diuji)."),
+                         "The benign and probe responses are identical/carry no "
+                         "parser error: entities do not look processed "
+                         "(CLEAR/inventory; other endpoints not tested)."),
             target_url=base, evidence_kind="request-response",
             finding_class="posture", confidence=1.0, status="confirmed",
             verdict=0,
-            extra={"category": "AMAN", "safety_class": "active-probe",
+            extra={"category": "CLEAR", "safety_class": "active-probe",
                    "lab_only": True, "network_error": net_fail,
                    "error": probe.get("error") or ""}))
 
@@ -127,7 +127,7 @@ def main(argv: "list[str] | None" = None) -> int:
     ap.add_argument("--lab", action="store_true")
     args = ap.parse_args(argv)
     if not args.lab and os.environ.get("LAB") != "1":
-        print("DITOLAK: butuh --lab / LAB=1 (active-probe, fail-closed)",
+        print("DENIED: needs --lab / LAB=1 (active-probe, fail-closed)",
               file=sys.stderr)
         return 3
     benign = _post(args.url, BENIGN)

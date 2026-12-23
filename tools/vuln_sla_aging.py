@@ -1,36 +1,36 @@
-"""[AUDIT: read-only] vuln_sla_aging — mesin aging + SLA remediasi
-kerentanan (severity -> tenggat, umur, status overdue, eskalasi, KPI).
+"""[AUDIT: read-only] vuln_sla_aging — aging + remediation SLA engine for
+vulnerabilities (severity -> deadline, age, overdue status, escalation, KPIs).
 
-Konsep yang diekstrak (deterministik, tanpa jaringan):
-  - kebijakan SLA per severity (default: critical 14, high 30,
-    medium 60, low 90 hari; info = tanpa SLA);
-  - modifier: aset internet-facing -> SLA x faktor (default 0.5);
-    CVE di CISA KEV -> override hari KEV (default 2);
-  - umur = (resolved atau as-of) - discovered; overdue bila terbuka
-    dan umur > SLA; closed diukur kepatuhannya (age <= SLA);
-  - tangga eskalasi persentase SLA (>=50% reminder, >=75% manager,
+Concepts extracted (deterministic, no network):
+  - SLA policy per severity (default: critical 14, high 30,
+    medium 60, low 90 days; info = no SLA);
+  - modifiers: internet-facing assets -> SLA x factor (default 0.5);
+    CVEs in CISA KEV -> KEV day override (default 2);
+  - age = (resolved or as-of) - discovered; overdue when open
+    and age > SLA; closed items are measured for compliance (age <= SLA);
+  - escalation ladder by SLA percentage (>=50% reminder, >=75% manager,
     >=100% CISO);
-  - KPI: MTTR, tingkat kepatuhan SLA item closed, overdue per
-    severity, distribusi bucket umur (0-14/15-30/31-60/60+).
+  - KPIs: MTTR, SLA compliance rate of closed items, overdue per
+    severity, age bucket distribution (0-14/15-30/31-60/60+).
 
 Fail-closed:
-  - source tidak ada / JSON-CSV tidak valid      -> exit 2;
-  - tanggal tak bisa diurai / resolved < discovered / severity tak
-    dikenal -> tercatat di "errors" + item TIDAK pernah dianggap
-    sehat (state "error"); tidak pernah dihitung bersih diam-diam;
-  - as-of tanpa --as-of = hari ini UTC (tes memakai --as-of tetap
-    supaya deterministik).
+  - missing source / invalid JSON-CSV      -> exit 2;
+  - unparseable dates / resolved < discovered / unknown
+    severity -> recorded in "errors" + the item is NEVER treated as
+    healthy (state "error"); never silently counted as clean;
+  - as-of without --as-of = today UTC (tests use a fixed --as-of
+    to stay deterministic).
 
-Input: satu file JSON (list, atau {"findings": [...]}) atau CSV
-(kolom minimal: id, severity, discovered; opsional resolved,
-asset, internet_facing, kev). Tanggal ISO-8601 (YYYY-MM-DD sudah
-cukup); severity case-insensitive.
+Input: one JSON file (a list, or {"findings": [...]}) or CSV
+(minimum columns: id, severity, discovered; optional resolved,
+asset, internet_facing, kev). ISO-8601 dates (YYYY-MM-DD is
+enough); severity is case-insensitive.
 
-Pemakaian:
+Usage:
   python tools/vuln_sla_aging.py --source findings.json --out aging.json
   python tools/vuln_sla_aging.py --source vulns.csv --as-of 2026-11-08 \
       --fail-on overdue
-Exit: 0 selesai; 1 temuan gagal ambang --fail-on; 2 input error.
+Exit: 0 done; 1 findings fail the --fail-on threshold; 2 input error.
 """
 from __future__ import annotations
 
@@ -56,14 +56,14 @@ BUCKETS = ((0, 14, "0-14d"), (15, 30, "15-30d"), (31, 60, "31-60d"),
 
 
 def _parse_date(value: str, field: str, ref: str) -> date:
-    """Urai tanggal ISO-8601; ValueError berisi konteks field."""
+    """Parse an ISO-8601 date; the ValueError carries the field context."""
     text = (value or "").strip()
     if not text:
-        raise ValueError(f"{ref}: {field} kosong")
+        raise ValueError(f"{ref}: {field} is empty")
     try:
         return datetime.fromisoformat(text.replace("Z", "+00:00")).date()
     except ValueError:
-        raise ValueError(f"{ref}: {field} bukan tanggal ISO: {value!r}")
+        raise ValueError(f"{ref}: {field} is not an ISO date: {value!r}")
 
 
 def _norm_severity(value: str) -> str:
@@ -73,14 +73,14 @@ def _norm_severity(value: str) -> str:
 def effective_sla(severity: str, policy: dict[str, int],
                   facing: bool, kev: bool, facing_factor: float,
                   kev_days: int) -> int | None:
-    """SLA efektif hari; None = tanpa SLA (info)."""
+    """Effective SLA in days; None = no SLA (info)."""
     if severity == NO_SLA:
         return None
     days = policy[severity]
     if kev:
         return kev_days
     if facing:
-        # faktor 0.5 -> ceil(hari * 0.5); minimum 1 hari
+        # factor 0.5 -> ceil(days * 0.5); minimum 1 day
         days = max(1, math.ceil(days * facing_factor))
     return days
 
@@ -100,32 +100,32 @@ def _bucket(days: int) -> str:
 
 
 def load_findings(path: Path) -> tuple[list[dict], list[str]]:
-    """Baca JSON/CSV -> list record; kembalikan (records, errors)."""
+    """Read JSON/CSV -> list of records; returns (records, errors)."""
     raw = path.read_bytes()
     if len(raw) > MAX_FILE_BYTES:
-        raise ValueError(f"file terlalu besar (> {MAX_FILE_BYTES} byte)")
+        raise ValueError(f"file too large (> {MAX_FILE_BYTES} byte)")
     text = raw.decode("utf-8-sig", errors="replace")
     errors: list[str] = []
     if path.suffix.lower() == ".csv":
         reader = csv.DictReader(text.splitlines())
         if not reader.fieldnames:
-            raise ValueError("CSV tanpa header")
+            raise ValueError("CSV without a header")
         records = [dict(row) for row in reader]
         return records, errors
     try:
         data = json.loads(text)
     except json.JSONDecodeError as exc:
-        raise ValueError(f"JSON tidak valid: {exc}") from exc
+        raise ValueError(f"invalid JSON: {exc}") from exc
     if isinstance(data, dict):
         data = data.get("findings")
     if not isinstance(data, list):
-        raise ValueError("JSON harus list atau objek berisi 'findings'")
+        raise ValueError("JSON must be a list or an object containing 'findings'")
     return data, errors
 
 
 def assess(records: list[dict], as_of: date, policy: dict[str, int],
            facing_factor: float, kev_days: int) -> dict:
-    """Hitung aging per temuan + ringkasan KPI (murni deterministik)."""
+    """Compute aging per finding + KPI summary (purely deterministic)."""
     rows: list[dict] = []
     errors: list[str] = []
     overdue_by_sev: dict[str, int] = {}
@@ -138,7 +138,7 @@ def assess(records: list[dict], as_of: date, policy: dict[str, int],
         ref = rec.get("id") or f"#index-{idx}"
         severity = _norm_severity(str(rec.get("severity", "")))
         if severity not in SEVERITIES:
-            errors.append(f"{ref}: severity tak dikenal: "
+            errors.append(f"{ref}: unknown severity: "
                           f"{rec.get('severity')!r}")
             rows.append({"id": str(ref), "severity": str(rec.get("severity")),
                          "state": "error"})
@@ -162,7 +162,7 @@ def assess(records: list[dict], as_of: date, policy: dict[str, int],
                              "state": "error"})
                 continue
             if resolved < discovered:
-                errors.append(f"{ref}: resolved ({resolved}) sebelum "
+                errors.append(f"{ref}: resolved ({resolved}) before "
                               f"discovered ({discovered})")
                 rows.append({"id": str(ref), "severity": severity,
                              "state": "error"})
@@ -245,21 +245,21 @@ def assess(records: list[dict], as_of: date, policy: dict[str, int],
 
 def _parse_args(argv: "list[str] | None" = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(
-        description="vuln_sla_aging — aging + SLA remediasi kerentanan "
-                    "(read-only, nol jaringan, fail-closed).")
+        description="vuln_sla_aging — vulnerability aging + remediation SLA "
+                    "(read-only, zero network, fail-closed).")
     ap.add_argument("--source", required=True,
-                    help="file JSON/CSV temuan kerentanan")
+                    help="vulnerability findings JSON/CSV file")
     ap.add_argument("--as-of",
-                    help="tanggal acuan (ISO, default hari ini UTC)")
+                    help="reference date (ISO, default today UTC)")
     ap.add_argument("--sla",
-                    help="override SLA hari, mis. critical=7,high=14")
+                    help="SLA day override, e.g. critical=7,high=14")
     ap.add_argument("--facing-factor", type=float, default=0.5,
-                    help="faktor SLA utk aset internet-facing (default 0.5)")
+                    help="SLA factor for internet-facing assets (default 0.5)")
     ap.add_argument("--kev-days", type=int, default=2,
-                    help="override SLA hari utk CVE di KEV (default 2)")
+                    help="SLA day override for CVEs in KEV (default 2)")
     ap.add_argument("--fail-on", choices=("overdue", "breach", "error"),
-                    help="exit 1 bila kondisi itu ada")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="exit 1 when that condition is present")
+    ap.add_argument("--out", help="write the JSON result to a file")
     return ap.parse_args(argv)
 
 
@@ -267,7 +267,7 @@ def main(argv: "list[str] | None" = None) -> int:
     args = _parse_args(argv)
     source = Path(args.source)
     if not source.exists():
-        print(f"[sla-aging] source tidak ada: {source}", file=sys.stderr)
+        print(f"[sla-aging] source not found: {source}", file=sys.stderr)
         return 2
     if args.as_of:
         try:
@@ -284,7 +284,7 @@ def main(argv: "list[str] | None" = None) -> int:
                 key, _, val = part.partition("=")
                 key = key.strip().lower()
                 if key not in DEFAULT_SLA_DAYS or not val.isdigit():
-                    raise ValueError(f"entri --sla tak valid: {part!r}")
+                    raise ValueError(f"invalid --sla entry: {part!r}")
                 policy[key] = max(1, int(val))
         except ValueError as exc:
             print(f"[sla-aging] {exc}", file=sys.stderr)
@@ -292,7 +292,7 @@ def main(argv: "list[str] | None" = None) -> int:
     try:
         records, _ = load_findings(source)
     except (OSError, ValueError) as exc:
-        print(f"[sla-aging] gagal: {exc}", file=sys.stderr)
+        print(f"[sla-aging] failed: {exc}", file=sys.stderr)
         return 2
     result = assess(records, as_of, policy, args.facing_factor,
                     max(1, args.kev_days))
@@ -309,12 +309,12 @@ def main(argv: "list[str] | None" = None) -> int:
     if args.out:
         Path(args.out).write_text(rendered + "\n", encoding="utf-8")
     s = result["summary"]
-    print(f"[sla-aging] {s['total']} temuan (as-of {as_of.isoformat()}); "
+    print(f"[sla-aging] {s['total']} findings (as-of {as_of.isoformat()}); "
           f"open={s['open']} overdue={s['overdue']} closed={s['closed']} "
           f"error={s['errors']}")
     if s["mttr_days"] is not None:
-        print(f"[sla-aging] MTTR={s['mttr_days']} hari, "
-              f"kepatuhan SLA closed={s['sla_compliance_rate']}%")
+        print(f"[sla-aging] MTTR={s['mttr_days']} days, "
+              f"closed SLA compliance={s['sla_compliance_rate']}%")
     for row in result["rows"]:
         if row["state"] in ("overdue", "breached", "error"):
             print(f"  [{row['state']:8}] {row['id']} "

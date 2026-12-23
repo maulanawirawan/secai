@@ -1,5 +1,5 @@
 """test_gcp_fw_audit — audit ekspor firewall rules GCP offline (#0630),
-nol jaringan, tanpa kredensial gcloud.
+zero network, tanpa kredensial gcloud.
 
 Fixture = ekspor JSON gcloud sintetis dari kelas risiko publik
 (world-open port manajemen/DB, tanpa default-deny egress, logging mati);
@@ -59,12 +59,12 @@ def test_no_args_error():
 
 def test_missing_file_exit2(tmp_path):
     rc, out, err = _run("--rules", str(tmp_path / "nope.json"))
-    assert rc == 2 and out is None and "tidak ada" in err
+    assert rc == 2 and out is None and "not found" in err
 
 
 def test_invalid_json_exit2(tmp_path):
     p = tmp_path / "bad.json"
-    p.write_text("{bukan json", encoding="utf-8")
+    p.write_text("{not json", encoding="utf-8")
     rc, out, _ = _run("--rules", str(p))
     assert rc == 2 and out is None
 
@@ -181,7 +181,7 @@ def test_world_open_web_is_medium(tmp_path):
     ])
     rc, out, _ = _run("--rules", str(p))
     assert "ingress-open-world" in _checks(out)
-    assert rc == 0  # medium tidak memicu default high
+    assert rc == 0  # medium does not trigger the default high
     rc2, _, _ = _run("--rules", str(p), "--fail-on", "medium")
     assert rc2 == 1
 
@@ -264,7 +264,7 @@ def test_single_rule_describe_skips_project_checks(tmp_path):
     assert "egress-no-deny" not in checks
     assert "firewall-logging-absent" not in checks
     assert rc == 0
-    assert any("satu objek rule" in n for n in out["notes"])
+    assert any("single rule object" in n for n in out["notes"])
 
 
 # ------------------------------------------------------- fail-closed

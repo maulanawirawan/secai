@@ -1,4 +1,4 @@
-"""Nol jaringan — test npm_script_audit (audit lifecycle-script npm).
+"""Zero network — test npm_script_audit (audit lifecycle-script npm).
 
 Fixtures package.json dibangun inline di direktori sementara; tidak ada
 request jaringan dan tidak ada paket yang diinstal.
@@ -64,7 +64,7 @@ class TestClassify(unittest.TestCase):
         self.assertEqual(nsa.classify_script("powershell -enc AAAA")[0],
                          "high")
 
-    def test_build_biasa_low(self):
+    def test_ordinary_build_low(self):
         sev, _ = nsa.classify_script("node-gyp rebuild")
         self.assertEqual(sev, "low")
 
@@ -73,7 +73,7 @@ class TestClassify(unittest.TestCase):
 
 
 class TestManifestFindings(unittest.TestCase):
-    def test_hanya_lifecycle_yang_diambil(self):
+    def test_only_lifecycle_taken(self):
         p = Path("pkg/package.json")
         doc = json.loads(_pkg("x", scripts={
             "preinstall": "echo pre", "test": "jest", "build": "tsc"}))
@@ -84,7 +84,7 @@ class TestManifestFindings(unittest.TestCase):
         self.assertEqual(f[0]["verdict"], 0)
         self.assertEqual(validate_finding(f[0]), [])
 
-    def test_scripts_hilang_tanpa_temuan(self):
+    def test_missing_scripts_no_findings(self):
         doc = json.loads(_pkg("x"))
         self.assertEqual(nsa.manifest_findings(Path("p"), doc, "x"), [])
 
@@ -97,7 +97,7 @@ class TestManifestFindings(unittest.TestCase):
 
 
 class TestAuditRoot(unittest.TestCase):
-    def test_pohon_lengkap_end_to_end(self):
+    def test_full_tree_end_to_end(self):
         with tempfile.TemporaryDirectory() as td_s:
             td = Path(td_s)
             _mk_project(td, {
@@ -112,34 +112,34 @@ class TestAuditRoot(unittest.TestCase):
             # clean-pkg + root-app (tanpa scripts) = 2
             self.assertEqual(meta["packages_without_lifecycle"], 2)
             titles = [f["title"] for f in findings]
-            self.assertTrue(any("postinstall pada lodash@4.17.21" in t
+            self.assertTrue(any("postinstall in lodash@4.17.21" in t
                                 for t in titles))
-            self.assertTrue(any("prepare pada @scope/lib@3.0.0" in t
+            self.assertTrue(any("prepare in @scope/lib@3.0.0" in t
                                 for t in titles))
             for f in findings:
                 self.assertEqual(validate_finding(f), [])
 
-    def test_root_tanpa_package_json_fail_closed(self):
+    def test_root_without_package_json_fail_closed(self):
         with tempfile.TemporaryDirectory() as td_s:
             with self.assertRaises(ValueError):
                 nsa.audit_root(Path(td_s))
 
-    def test_root_bukan_direktori_fail_closed(self):
+    def test_root_not_directory_fail_closed(self):
         with self.assertRaises(ValueError):
             nsa.audit_root(Path(ROOT / "tests" / "TIDAK-ADA-DIR"))
 
-    def test_manifest_rusak_dihitung_bukan_crash(self):
+    def test_broken_manifest_counted_not_crash(self):
         """Manifest anak tidak terbaca -> meta.unreadable, bukan klaim bersih."""
         with tempfile.TemporaryDirectory() as td_s:
             td = Path(td_s)
-            _mk_project(td, {"bad": "{{{ bukan json", "ok":
+            _mk_project(td, {"bad": "{{{ not json", "ok":
                              _pkg("ok", "1.0.0")})
             findings, meta = nsa.audit_root(td)
             self.assertEqual(len(meta["manifests_unreadable"]), 1)
             self.assertEqual(meta["manifests_scanned"], 2)  # root + ok
             self.assertEqual(findings, [])
 
-    def test_nested_node_modules_terbaca(self):
+    def test_nested_node_modules_readable(self):
         with tempfile.TemporaryDirectory() as td_s:
             td = Path(td_s)
             _mk_project(td, {"outer": _pkg("outer", "1.0.0")})

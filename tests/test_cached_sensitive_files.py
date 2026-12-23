@@ -1,4 +1,4 @@
-"""Test suite skill cached-sensitive-files — body di-mock, NOL jaringan.
+"""Test suite skill cached-sensitive-files — body mocked, ZERO network.
 
 Regresi utama:
   - Fail-closed: 404 / fetch-error / 200-tanpa-marker => NOL temuan.

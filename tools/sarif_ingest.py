@@ -1,34 +1,34 @@
-"""[INGEST] sarif_ingest — ingest hasil scanner eksternal SARIF 2.1.0 ->
+"""[INGEST] sarif_ingest — ingests external SARIF 2.1.0 scanner results ->
 findings.json.
 
-Kenapa secai butuh ini: exploit_ci_gate.py bisa MENG-EXPORT SARIF, tetapi
-temuan scanner eksternal (CodeQL/Semgrep/semacamnya) tidak punya jalur masuk —
-tidak ada ingest. Tool ini satu pintu: SARIF -> findings.json (verdict L0
-OBSERVED — hasil analisis statis = lead, bukan bukti runtime), sehingga bisa
-di-merge (merge_findings) dan diaudit bersama temuan lain.
+Why secai needs this: exploit_ci_gate.py can EXPORT SARIF, but
+external scanner findings (CodeQL/Semgrep/and the like) had no way in —
+there was no ingest. This tool is a single entry point: SARIF -> findings.json (verdict L0
+OBSERVED — static analysis results = leads, not runtime proof), so they can
+be merged (merge_findings) and audited together with other findings.
 
-Aturan resolusi level (SARIF 2.1.0 §3.27.10, urutan wajib):
-  1. kind != "fail" (pass/notApplicable) -> "none" (bukan temuan)
-  2. result.level bila ada
+Level resolution rules (SARIF 2.1.0 §3.27.10, mandatory order):
+  1. kind != "fail" (pass/notApplicable) -> "none" (not a finding)
+  2. result.level when present
   3. rule defaultConfiguration.level (join ruleIndex -> rules[], fallback
-     ruleId match bila tool tidak menulis ruleIndex)
-  4. "warning" (default spesifikasi)
-Level di luar {none,note,warning,error} -> result DITOLAK (dihitung di meta),
-bukan didiam-diamkan.
+     ruleId match when the tool does not write ruleIndex)
+  4. "warning" (the specification default)
+Levels outside {none,note,warning,error} -> the result is DENIED (counted in meta),
+not silently ignored.
 
-Fingerprint: pakai fingerprints/partialFingerprints dari tool bila ada;
-fallback sha256(ruleId|path_norm|line|pesan) — path utuh dipertahankan dalam
-kunci (rule sama di auth/login.py dan admin/login.py = dua temuan, kunci
-basename-only membuang salah satu).
+Fingerprint: uses the tool's fingerprints/partialFingerprints when present;
+fallback sha256(ruleId|path_norm|line|message) — the full path is kept in the
+key (the same rule in auth/login.py and admin/login.py = two findings; a
+basename-only key would drop one of them).
 
 Fail-closed:
-  - file bukan JSON / version bukan 2.x / runs bukan list -> error exit 2
-  - SEMUA file gagal divalidasi                           -> error exit 2
-  - level eksplisit tidak sah                             -> result ditolak + dicatat
-Exit: 0 findings.json tertulis (meta menunjukkan hitungan lengkap); 2 input
-tidak valid.
+  - file is not JSON / version is not 2.x / runs is not a list -> error exit 2
+  - ALL files fail validation                                   -> error exit 2
+  - invalid explicit level                                      -> result denied + recorded
+Exit: 0 findings.json written (meta shows the full counts); 2 invalid
+input.
 
-Pemakaian:
+Usage:
   python tools/sarif_ingest.py --sarif codeql.sarif semgrep.sarif --out findings/sarif/findings.json
   python tools/sarif_ingest.py --sarif codeql.sarif --min-level warning --base /src --out out.json
 """
@@ -46,14 +46,14 @@ sys.path.insert(0, str(ROOT / "core"))
 from findings import make_finding, write_findings  # noqa: E402
 
 SARIF_LEVELS = ("none", "note", "warning", "error")
-# urutan untuk filter/dedupe (index besar = lebih tinggi)
+# order for filter/dedupe (higher index = higher)
 _LEVEL_RANK = {lv: i for i, lv in enumerate(SARIF_LEVELS)}
 SEVERITY_MAP = {"error": "high", "warning": "medium", "note": "low", "none": "info"}
-MIN_REPORT_LEVEL = 3  # sinkron kontrak: verdict >= 3 = reportable
+MIN_REPORT_LEVEL = 3  # in sync with the contract: verdict >= 3 = reportable
 
 
 def resolve_level(result: dict, run: dict) -> str:
-    """Severity satu result sesuai SARIF 2.1.0 §3.27.10 (lihat docstring)."""
+    """Severity of one result per SARIF 2.1.0 §3.27.10 (see the docstring)."""
     kind = result.get("kind", "fail")
     if kind != "fail":
         return "none"
@@ -73,8 +73,8 @@ def resolve_level(result: dict, run: dict) -> str:
 
 
 def normalize_path(uri: str, base: str | None = None) -> str:
-    """Path lintas-tool -> bentuk pembanding: file:// dilepas, percent-decode,
-    backslash jadi slash; bila --base, relatifkan bila di bawahnya."""
+    """Cross-tool path -> comparison form: file:// stripped, percent-decoded,
+    backslashes to slashes; with --base, made relative when under it."""
     p = (uri or "").strip()
     if p.startswith("file://"):
         p = p[len("file://"):]
@@ -90,7 +90,7 @@ def normalize_path(uri: str, base: str | None = None) -> str:
 
 
 def _fp_from_tool(result: dict) -> str | None:
-    """Fingerprint yang tool laporkan sendiri (utamakan; stabil lintas mesin)."""
+    """The fingerprint the tool reports itself (preferred; stable across machines)."""
     for key in ("fingerprints", "partialFingerprints"):
         fps = result.get(key)
         if isinstance(fps, dict) and fps:
@@ -101,7 +101,7 @@ def _fp_from_tool(result: dict) -> str | None:
 
 
 def compute_fingerprint(result: dict, norm_path: str, start_line: int) -> str:
-    """Fingerprint stabil: milik tool bila ada, fallback hash deterministik."""
+    """Stable fingerprint: the tool's when present, deterministic hash fallback."""
     tool_fp = _fp_from_tool(result)
     if tool_fp:
         return tool_fp
@@ -116,16 +116,16 @@ def compute_fingerprint(result: dict, norm_path: str, start_line: int) -> str:
 
 
 def validate_doc(doc: object, source: Path) -> dict:
-    """Validasi wadah SARIF (fail-closed) -> dict yang punya runs list."""
+    """Validate the SARIF container (fail-closed) -> a dict with a runs list."""
     if not isinstance(doc, dict):
-        raise ValueError(f"{source}: bukan objek JSON")
+        raise ValueError(f"{source}: not a JSON object")
     version = doc.get("version")
     if not isinstance(version, str) or not version.startswith("2."):
-        raise ValueError(f"{source}: SARIF version tidak didukung: {version!r} "
-                         "(butuh 2.x)")
+        raise ValueError(f"{source}: unsupported SARIF version: {version!r} "
+                         "(needs 2.x)")
     runs = doc.get("runs")
     if not isinstance(runs, list):
-        raise ValueError(f"{source}: field 'runs' bukan list")
+        raise ValueError(f"{source}: the 'runs' field is not a list")
     return doc
 
 
@@ -153,14 +153,14 @@ def _file_uri(result: dict) -> str:
 
 def ingest(paths: "list[str | Path]", min_level: str = "note",
            base: str | None = None) -> tuple[list[dict], dict]:
-    """Baca satu/lebih SARIF -> (findings kontrak, meta hitungan).
+    """Read one/more SARIF files -> (contract findings, count meta).
 
-    Fail-closed: minimal SATU file harus tervalidasi; bila semuanya gagal,
-    raise ValueError. Dedup lintas-run pakai fingerprint (tie -> severity
-    tertinggi, lalu kemunculan pertama).
+    Fail-closed: at least ONE file must validate; when all of them fail,
+    raises ValueError. Cross-run dedup uses the fingerprint (tie -> highest
+    severity, then first occurrence).
     """
     if min_level not in _LEVEL_RANK:
-        raise ValueError(f"--min-level tidak sah: {min_level!r} "
+        raise ValueError(f"invalid --min-level: {min_level!r} "
                          f"(allowed: {'|'.join(SARIF_LEVELS)})")
     parsed_runs: list[tuple[Path, dict, dict]] = []
     errors: list[str] = []
@@ -174,8 +174,8 @@ def ingest(paths: "list[str | Path]", min_level: str = "note",
             if isinstance(run, dict):
                 parsed_runs.append((p, doc, run))
     if not parsed_runs:
-        raise ValueError("tidak ada SARIF yang tervalidasi:\n  "
-                         + "\n  ".join(errors or ["(tidak ada input)"]))
+        raise ValueError("no SARIF validated:\n  "
+                         + "\n  ".join(errors or ["(no input)"]))
 
     meta: dict = {
         "requests": 0,
@@ -224,7 +224,7 @@ def ingest(paths: "list[str | Path]", min_level: str = "note",
                 "fingerprint": compute_fingerprint(result, npath, line or 0),
             })
 
-    # dedup: kunci fingerprint; tie-break severity tertinggi lalu urutan input
+    # dedup: fingerprint key; tie-break on highest severity then input order
     by_fp: dict[str, dict] = {}
     for cand in candidates:
         fp = cand["fingerprint"]
@@ -244,8 +244,8 @@ def ingest(paths: "list[str | Path]", min_level: str = "note",
             title=title[:300],
             severity=SEVERITY_MAP[cand["level"]],
             description=cand["message"],
-            recommendation="Verifikasi manual sebelum dinaikkan verdict — "
-                           "temuan statis bukan bukti runtime.",
+            recommendation="Verify manually before raising the verdict — "
+                           "static findings are not runtime proof.",
             target_url=None,
             file_path=cand["file_path"] or None,
             line_start=cand["line"],
@@ -264,23 +264,23 @@ def ingest(paths: "list[str | Path]", min_level: str = "note",
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="sarif_ingest — ingest SARIF 2.1.0 scanner eksternal "
-                    "-> findings.json secai (fail-closed; resolusi "
+        description="sarif_ingest — ingests external SARIF 2.1.0 scanner results "
+                    "-> secai findings.json (fail-closed; severity "
                     "severity per §3.27.10).")
     ap.add_argument("--sarif", required=True, nargs="+",
-                    help="satu/lebih file SARIF 2.1.0")
+                    help="one/more SARIF 2.1.0 files")
     ap.add_argument("--out", required=True, help="path findings.json output")
     ap.add_argument("--min-level", default="note",
                     choices=list(SARIF_LEVELS),
-                    help="level SARIF minimum yang diemisikan (default: note)")
+                    help="minimum SARIF level emitted (default: note)")
     ap.add_argument("--base", default=None,
-                    help="path dasar untuk relatifkan artifactLocation.uri")
+                    help="base path for making artifactLocation.uri relative")
     args = ap.parse_args(argv)
     try:
         findings, meta = ingest(args.sarif, min_level=args.min_level,
                                 base=args.base)
     except ValueError as exc:
-        print(f"[sarif-ingest] ditolak: {exc}", file=sys.stderr)
+        print(f"[sarif-ingest] denied: {exc}", file=sys.stderr)
         return 2
     write_findings(args.out, findings, meta=meta)
     print(f"[sarif-ingest] files={meta['sarif_files']} "

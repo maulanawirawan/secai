@@ -1,26 +1,26 @@
-r"""[SAFETY: read-only] mft_scan — parser NTFS $MFT untuk pemulihan metadata
-file terhapus.
+r"""[SAFETY: read-only] mft_scan — NTFS $MFT parser for recovering metadata of
+deleted files.
 
-Mekanisme:
-  - iterasi record 1024-byte (default; --record-size untuk lainnya)
-  - validasi magic 'FILE' + fixup Update Sequence Array (2 byte akhir
-    tiap 512-byte sector ditukar dgn entri USA) — fixup tidak cocok =
-    record korup, TIDAK dilaporkan isinya (fail-closed)
-  - flags record 0x0001 = in-use; BIT JELAS = file/direktori TERHAPUS
-  - atribut $STANDARD_INFORMATION (0x10) dan $FILE_NAME (0x30):
-    timestamp FILETIME (100ns sejak 1601) -> ISO 8601, nama, parent
-    ref, ukuran, direktori/file
-  - data resident TIDAK diekstrak (scope: metadata, bukan carving)
+Mechanism:
+  - iterates 1024-byte records (default; --record-size for others)
+  - validates the 'FILE' magic + the Update Sequence Array fixup (the last 2 bytes
+    of each 512-byte sector are swapped with USA entries) — fixup mismatch =
+    corrupt record, its content is NOT reported (fail-closed)
+  - record flags 0x0001 = in-use; CLEARED BIT = DELETED file/directory
+  - $STANDARD_INFORMATION (0x10) and $FILE_NAME (0x30) attributes:
+    FILETIME timestamps (100ns since 1601) -> ISO 8601, name, parent
+    ref, size, directory/file
+  - resident data is NOT extracted (scope: metadata, not carving)
 
-Output JSON: daftar entri {mft_ref, deleted, is_dir, name, size,
-parent_ref, times{...}} + ringkasan. Filter --deleted-only untuk
-kasus pemulihan file terhapus.
+JSON output: a list of entries {mft_ref, deleted, is_dir, name, size,
+parent_ref, times{...}} + a summary. Filter --deleted-only for
+deleted-file recovery cases.
 
-Pemakaian:
+Usage:
   python tools/mft_scan.py --mft '\$MFT' --out mft.json
   python tools/mft_scan.py --mft mft.bin --deleted-only --limit 50
-Exit: 0 sukses (walau ada record korup — dihitung, tak dipendam);
-2 input error (bukan $MFT, file tiada, tidak ada record valid).
+Exit: 0 success (even with corrupt records — counted, not hidden);
+2 input error (not a $MFT, missing file, no valid records).
 """
 from __future__ import annotations
 
@@ -42,7 +42,7 @@ ATTR_END = 0xFFFFFFFF
 
 
 def filetime_to_iso(ft: int) -> str | None:
-    """FILETIME (100ns sejak 1601) -> ISO 8601 UTC; 0/nol -> None."""
+    """FILETIME (100ns since 1601) -> ISO 8601 UTC; 0/zero -> None."""
     if ft <= 0:
         return None
     unix_s = (ft - EPOCH_DIFF_1601_1970) / 10_000_000
@@ -55,22 +55,22 @@ def filetime_to_iso(ft: int) -> str | None:
 
 
 def _apply_fixup(rec: bytes, record_size: int) -> bytes | None:
-    """Terapkan Update Sequence Array; None bila fixup tidak cocok."""
+    """Apply the Update Sequence Array; None when the fixup does not match."""
     if len(rec) < record_size:
         rec = rec + b"\x00" * (record_size - len(rec))
-    # header: USA offset di 0x04, ukurannya (words) di 0x06
+    # header: USA offset at 0x04, its size (words) at 0x06
     usn_off, usn_count = struct.unpack_from("<HH", rec, 0x04)
     if usn_off < 0x30 or usn_count < 2:
         return None
     usa = struct.unpack_from("<" + "H" * usn_count, rec, usn_off)
-    check = usa[0]                      # USN (nilai pengganti saat ini)
+    check = usa[0]                      # USN (current replacement value)
     sector_size = 512
     for i in range(1, usn_count):
         end = i * sector_size - 2
         if end + 2 > record_size:
             return None
         if struct.unpack_from("<H", rec, end)[0] != check:
-            return None                 # korup — fail-closed
+            return None                 # corrupt — fail-closed
         if i < usn_count:
             struct.pack_into("<H", rec, end, usa[i])
     return rec
@@ -87,7 +87,7 @@ def _parse_attr(content_off: int, content_len: int, rec: bytes) -> dict:
 
 
 def parse_record(rec_raw: bytes, record_size: int, ref: int) -> dict | None:
-    """Parse satu record; None = korup (bukan record $MFT valid)."""
+    """Parse one record; None = corrupt (not a valid $MFT record)."""
     if len(rec_raw) < 48 or rec_raw[:4] != MFT_MAGIC:
         return None
     rec = _apply_fixup(bytearray(rec_raw), record_size)
@@ -117,7 +117,7 @@ def parse_record(rec_raw: bytes, record_size: int, ref: int) -> dict | None:
         try:
             if atype == ATTR_SI and non_resident == 0:
                 clen, coff = struct.unpack_from("<HH", rec, off + 16)
-                # coff absolut terhadap awal record (bukan relatif attr)
+                # coff is absolute from the record start (not relative to the attr)
                 if coff + clen <= record_size and clen >= 32:
                     c, m, mm, a = struct.unpack_from("<4Q", rec, coff)
                     entry["times"].update({
@@ -135,8 +135,8 @@ def parse_record(rec_raw: bytes, record_size: int, ref: int) -> dict | None:
                     ns = rec[coff + 65]
                     raw = rec[coff + 66:coff + 66 + c * 2]
                     name = raw.decode("utf-16-le", errors="replace")
-                    # Win32 namespace yang diawali $I30 = nama NTFS
-                    # internal index; simpan apa adanya (honest)
+                    # a Win32 namespace starting with $I30 = an internal NTFS
+                    # index name; keep it as-is (honest)
                     entry["name"] = name
                     entry["name_space"] = ns
                     _, _, _, _, alloc, real = struct.unpack_from(
@@ -156,7 +156,7 @@ def scan(mft_path: Path, record_size: int = RECORD_SIZE_DEFAULT,
     data = mft_path.read_bytes()
     if len(data) < record_size:
         raise ValueError(
-            f"file terlalu kecil untuk satu record {record_size}B")
+            f"file too small for one {record_size}B record")
 
     entries: list[dict] = []
     corrupt = 0
@@ -176,8 +176,8 @@ def scan(mft_path: Path, record_size: int = RECORD_SIZE_DEFAULT,
 
     if total and corrupt == total:
         raise ValueError(
-            "tidak ada record $MFT valid (magic FILE/fixup gagal semua) — "
-            "bukan file $MFT?")
+            "no valid $MFT records (FILE magic/fixup failed everywhere) — "
+            "not a $MFT file?")
     n_deleted = sum(1 for e in entries if e["deleted"])
     return {
         "schema": SCHEMA,
@@ -195,23 +195,23 @@ def scan(mft_path: Path, record_size: int = RECORD_SIZE_DEFAULT,
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Parser NTFS $MFT — metadata file terhapus "
-                    "(read-only, NOL jaringan)")
-    ap.add_argument("--mft", required=True, help="path file $MFT mentah")
+        description="NTFS $MFT parser — metadata of deleted files "
+                    "(read-only, ZERO network)")
+    ap.add_argument("--mft", required=True, help="path to the raw $MFT file")
     ap.add_argument("--record-size", type=int, default=RECORD_SIZE_DEFAULT,
-                    help="ukuran record MFT (default 1024)")
+                    help="MFT record size (default 1024)")
     ap.add_argument("--deleted-only", action="store_true",
-                    help="hanya entri terhapus (flag in-use jelas)")
-    ap.add_argument("--limit", type=int, help="batasi jumlah entri keluar")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="deleted entries only (in-use flag cleared)")
+    ap.add_argument("--limit", type=int, help="limit the number of entries output")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     path = Path(args.mft)
     if not path.is_file():
-        print(f"ERROR: file tidak ada: {path}", file=sys.stderr)
+        print(f"ERROR: file not found: {path}", file=sys.stderr)
         return 2
     if args.record_size < 512 or args.record_size % 512 != 0:
-        print("ERROR: record-size harus kelipatan 512", file=sys.stderr)
+        print("ERROR: record-size must be a multiple of 512", file=sys.stderr)
         return 2
     try:
         result = scan(path, args.record_size, args.deleted_only,

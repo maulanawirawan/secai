@@ -1,34 +1,34 @@
-"""[SAFETY: read-only] qr_vcard_triage — wave-2 QR: skor OFFLINE payload
-vCard/MECARD hasil decode QR (dari scanner/gateway ekspor berizin) untuk
-indikasi kontak-phishing (smishing via kontak: impersonasi brand, URL
-jebakan di kartu, trap TEL/SMS, blob penyamaran).
+"""[SAFETY: read-only] qr_vcard_triage — wave-2 QR: OFFLINE scoring of decoded
+vCard/MECARD QR payloads (from an authorised scanner/gateway export) for
+signs of contact phishing (smishing via contacts: brand impersonation, bait
+URLs on the card, TEL/SMS traps, disguising blobs).
 
-Sinyal per payload (semua deterministik dari data):
-  - brand-lure        : FN/ORG/N/NOTE memuat kata impersonasi (bank,
+Signals per payload (all deterministic from the data):
+  - brand-lure        : FN/ORG/N/NOTE contains impersonation words (incl. Indonesian; bank,
                         support, otp, verify, invoice, paket, kantor pos,
                         jne, jnt, wallet, dana, admin, customer service)
-  - shortener-url     : URL:/EMAIL: menunjuk domain shortener
-  - ip-literal-url    : URL menunjuk IP literal
-  - punycode-url      : URL/email memuat xn-- (homograph)
-  - http-url          : URL tanpa TLS (info-leveled, tetap dihitung)
-  - msg-scheme-url    : URL: dimulai MATMSG:/SMSTO:/MMSTO:/SMS: (jebakan
-                        smishing klasik di kartu kontak)
-  - large-photo-blob  : PHOTO: satu baris > 4096 char (penyamaran terhadap
-                        scanner yang memotong payload)
-  - note-instruction  : NOTE berisi instruksi aksi (scan/install/download/
+  - shortener-url     : URL:/EMAIL: points to a shortener domain
+  - ip-literal-url    : URL points to a literal IP
+  - punycode-url      : URL/email contains xn-- (homograph)
+  - http-url          : URL without TLS (info-level, still counted)
+  - msg-scheme-url    : URL: starts with MATMSG:/SMSTO:/MMSTO:/SMS: (classic
+                        smishing trap in a contact card)
+  - large-photo-blob  : PHOTO: a single line > 4096 chars (disguise against
+                        scanners that truncate the payload)
+  - note-instruction  : NOTE contains action instructions (scan/install/download/
                         login/klik)
-  - x-custom-url      : field X-* memuat http(s) URL (side-channel)
-  - email-lure        : EMAIL: memuat kata jebakan
-Skor = jumlah sinyal; >= 3 high, >= 2 medium, 1 low, 0 info (kontak
-normal — zero-FP).
+  - x-custom-url      : X-* field contains an http(s) URL (side channel)
+  - email-lure        : EMAIL: contains bait words
+Score = number of signals; >= 3 high, >= 2 medium, 1 low, 0 info (normal
+contacts — zero-FP).
 
-Fail-closed: tidak ada payload vCard/MECARD valid -> exit 2. Temuan =
-LEAD skor, bukan keputusan phishing final.
+Fail-closed: no valid vCard/MECARD payload -> exit 2. Findings =
+score LEAD, not a final phishing decision.
 
-Pemakaian:
-  python tools/qr_vcard_triage.py --file vcards.txt --out skor.json
-  (payload dipisah baris kosong; atau JSON array of string via --json)
-Exit: 0 sukses; 2 input error.
+Usage:
+  python tools/qr_vcard_triage.py --file vcards.txt --out score.json
+  (payloads separated by blank lines; or a JSON array of strings via --json)
+Exit: 0 success; 2 input error.
 """
 from __future__ import annotations
 
@@ -61,7 +61,7 @@ FIELD_RE = re.compile(r"^([A-Za-z0-9\-]+)(?:;([^:]*))?:(.*)$", re.M)
 
 
 def parse_fields(payload: str) -> list[tuple[str, str, str]]:
-    """[(NAME, params, value)] untuk baris field vCard/MECARD."""
+    """[(NAME, params, value)] for vCard/MECARD field lines."""
     out = []
     for m in FIELD_RE.finditer(payload):
         out.append((m.group(1).upper(), (m.group(2) or "").upper(),
@@ -88,7 +88,7 @@ def _url_signals(url: str) -> list[str]:
 
 
 def audit_payload(payload: str) -> dict | None:
-    """Skor satu payload vCard/MECARD. None = bukan kartu kontak."""
+    """Score one vCard/MECARD payload. None = not a contact card."""
     is_vcard = "BEGIN:VCARD" in payload.upper() and "END:VCARD" in payload.upper()
     is_mecard = payload.upper().startswith("MECARD:")
     if not (is_vcard or is_mecard):
@@ -122,7 +122,7 @@ def audit_payload(payload: str) -> dict | None:
     if any(n == "NOTE" and _INSTRUCTION.search(v) for n, _p, v in fields):
         signals.append("note-instruction")
 
-    # dedupe, jaga urutan kemunculan
+    # dedupe, keeping the order of appearance
     seen: set[str] = set()
     signals = [s for s in signals if not (s in seen or seen.add(s))]
 
@@ -136,9 +136,9 @@ def load_payloads(text: str, as_json: bool) -> list[str]:
     if as_json:
         arr = json.loads(text)
         if not isinstance(arr, list) or not all(isinstance(x, str) for x in arr):
-            raise ValueError("JSON harus array of string")
+            raise ValueError("JSON must be an array of strings")
         return arr
-    # multi-payload dipisah baris kosong
+    # multi-payload separated by blank lines
     return [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
 
 
@@ -146,7 +146,7 @@ def triage_text(text: str, as_json: bool = False) -> dict:
     payloads = load_payloads(text, as_json)
     payloads = [p for p in payloads if len(p) >= 8]
     if not payloads:
-        raise ValueError("tidak ada payload valid ditemukan")
+        raise ValueError("no valid payload found")
     results = []
     for i, payload in enumerate(payloads):
         res = audit_payload(payload)
@@ -159,7 +159,7 @@ def triage_text(text: str, as_json: bool = False) -> dict:
         res["index"] = i
         results.append(res)
     if not results:
-        raise ValueError("tidak ada payload vCard/MECARD valid ditemukan")
+        raise ValueError("no valid vCard/MECARD payload found")
     counts = {"high": 0, "medium": 0, "low": 0, "info": 0}
     for r in results:
         counts[r["severity"]] += 1
@@ -175,8 +175,8 @@ def triage_text(text: str, as_json: bool = False) -> dict:
         "finding_count": sum(1 for r in results if r["score"] > 0),
         "findings": [r for r in ranked if r["score"] > 0],
         "clean_count": sum(1 for r in results if r["score"] == 0),
-        "note": "skor heuristik atas kartu terdekodenya — bukan keputusan "
-                "phishing final; verifikasi manual tetap diperlukan",
+        "note": "heuristic score over the decoded cards — not a final "
+                "phishing decision; manual verification still required",
         "read_only": True,
     }
 
@@ -184,15 +184,15 @@ def triage_text(text: str, as_json: bool = False) -> dict:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--file", required=True,
-                    help="payload terdekode (teks multi-payload / JSON)")
+                    help="decoded payload (multi-payload text / JSON)")
     ap.add_argument("--json", action="store_true",
-                    help="input berupa JSON array of string")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="input is a JSON array of strings")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     path = Path(args.file)
     if not path.is_file():
-        print(f"ERROR: file tidak ada: {path}", file=sys.stderr)
+        print(f"ERROR: file not found: {path}", file=sys.stderr)
         return 2
     text = path.read_text(encoding="utf-8", errors="replace")
     try:

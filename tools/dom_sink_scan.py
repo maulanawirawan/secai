@@ -1,37 +1,37 @@
-r"""[SAFETY: read-only] dom_sink_scan — wave-8 triase OFFLINE artefak
-JS/HTML terhadap pola DOM-XSS (sisi klien — sumber yang tak terlihat
-server: URL fragment, postMessage lintas-window; pola lintas kasus
-dilaporkan publik di bug bounty). Parser statik konjunktif dari nol,
-stdlib murni, tanpa jaringan. Melengkapi kelas reflected-XSS (dugaan
-server) — kelas ini justru lolos filter server/WAF karena payload tak
-pernah dikirim.
+r"""[SAFETY: read-only] dom_sink_scan — wave-8 OFFLINE triage of JS/HTML
+artefacts against DOM-XSS patterns (client side — sources the server never
+sees: URL fragments, cross-window postMessage; cross-case patterns
+reported publicly in bug bounty). Conjunctive static parser from scratch,
+pure stdlib, no network. Complements the reflected-XSS class (server-side
+suspicion) — this class gets past server/WAF filters because the payload is
+never sent.
 
-Sinyal per artefak (semua deterministik dari data):
+Signals per artefact (all deterministic from the data):
   - postmessage-no-origin : handler `addEventListener("message"...)`/
-    `onmessage=` yang memakai event.data menuju sink (innerHTML/
-    outerHTML/document.write/eval/script-src/location) TANPA validasi
-    event.origin di blok handler — kelas modern dominan.
-  - postmessage-origin-weak: handler validasi event.origin tapi dgn
-    pola bypassable (indexOf/endsWith/search tanpa anchor) — lead.
-  - url-source-to-sink    : data dari location.search/hash/href/
-    URLSearchParams(document.location) mengalir ke sink tanpa
-    encoding di dekat aliran (window dalam satu blok).
-  - sink-gated-only       : sink berbahaya (eval/innerHTML) hadir dengan
-    sumber yang jelas TAPI taint tak bisa dipastikan statik — inventori
-    (low, tak berdiri).
-Skor = jumlah sinyal; >= 3 high, == 2 medium, == 1 low, 0 info.
-JS tanpa handler message/sink berbahaya -> exit 2 (bukan target);
-handler dgn validasi origin ketat (=== / != comparison ke literal /
-allowlist includes) + tanpa sumber URL -> 0 sinyal (zero-FP).
+    `onmessage=` that uses event.data flowing into a sink (innerHTML/
+    outerHTML/document.write/eval/script-src/location) WITHOUT event.origin
+    validation in the handler block — the dominant modern class.
+  - postmessage-origin-weak: the handler validates event.origin but with a
+    bypassable pattern (indexOf/endsWith/search without an anchor) — lead.
+  - url-source-to-sink    : data from location.search/hash/href/
+    URLSearchParams(document.location) flows into a sink without
+    encoding near the flow (a window within one block).
+  - sink-gated-only       : a dangerous sink (eval/innerHTML) is present with
+    a clear source BUT the taint cannot be determined statically — inventory
+    (low, does not stand alone).
+Score = number of signals; >= 3 high, == 2 medium, == 1 low, 0 info.
+JS without message handlers/dangerous sinks -> exit 2 (not a target);
+handlers with strict origin validation (=== / != comparison to a literal /
+allowlist includes) + no URL source -> 0 signals (zero-FP).
 
-Fail-closed: artefak tanpa konteks (tidak ada sink berbahaya maupun
-addEventListener/onmessage) -> exit 2; file tidak ada -> exit 2.
-Temuan = LEAD — taint statik tak menggantikan konfirmasi runtime di
-browser (lab/berizin).
+Fail-closed: an artefact without context (no dangerous sinks and no
+addEventListener/onmessage) -> exit 2; missing file -> exit 2.
+Findings = LEAD — static taint does not replace runtime confirmation in a
+browser (lab/authorised).
 
-Pemakaian:
-  python tools/dom_sink_scan.py --file app.js --out hasil.json
-Exit: 0 sukses; 2 input error.
+Usage:
+  python tools/dom_sink_scan.py --file app.js --out result.json
+Exit: 0 success; 2 input error.
 """
 from __future__ import annotations
 
@@ -71,31 +71,31 @@ _RE_URL_SOURCE = re.compile(
 _RE_DECODE = re.compile(
     r"decodeURI(?:Component)?\s*\(|atob\s*\(|fromCharCode|unescape\s*\(")
 
-_BLOK_LINES = 40  # jendela baris handler utk cek origin di dekat sumber
+_BLOCK_LINES = 40  # handler line window for checking the origin near the source
 
 
 def _handler_blocks(text: str) -> "list[tuple[int, str]]":
-    """(line_no, blok teks handler) — jendela N baris setelah awal
-    handler (statik, best-effort; bukan parse AST)."""
+    """(line_no, handler text block) — a window of N lines after the start of
+    the handler (static, best-effort; not an AST parse)."""
     out: "list[tuple[int, str]]" = []
     lines = text.splitlines()
     for i, ln in enumerate(lines):
         if _RE_MSG_HANDLER.search(ln):
-            blok = "\n".join(lines[i:i + _BLOK_LINES])
-            out.append((i + 1, blok))
+            block = "\n".join(lines[i:i + _BLOCK_LINES])
+            out.append((i + 1, block))
     return out
 
 
-def _has_sink(blok: str) -> bool:
-    return bool(_RE_SINK.search(blok))
+def _has_sink(block: str) -> bool:
+    return bool(_RE_SINK.search(block))
 
 
 def triage_text(text: str) -> dict:
-    """Triase JS/HTML -> dict hasil. Raise ValueError bila tanpa
-    konteks."""
+    """Triage JS/HTML -> result dict. Raises ValueError when there is no
+    context."""
     if not _RE_CTX.search(text):
-        raise ValueError("artefak tidak mengandung sink DOM/handler "
-                         "message — bukan target triase ini")
+        raise ValueError("artefact contains no DOM sink/message "
+                         "handler — not a target for this triage")
 
     signals: "list[str]" = []
     evidence: dict[str, str] = {}
@@ -104,37 +104,37 @@ def triage_text(text: str) -> dict:
     no_origin = 0
     weak_origin = 0
     strict_origin = 0
-    for line_no, blok in handlers:
-        uses_data = bool(_RE_EVENT_DATA.search(blok))
+    for line_no, block in handlers:
+        uses_data = bool(_RE_EVENT_DATA.search(block))
         if not uses_data:
             continue
-        if not _has_sink(blok) and not _RE_URL_SOURCE.search(blok):
+        if not _has_sink(block) and not _RE_URL_SOURCE.search(block):
             continue
-        weak = bool(_RE_ORIGIN_WEAK.search(blok))
-        strict = bool(_RE_ORIGIN_STRICT.search(blok))
+        weak = bool(_RE_ORIGIN_WEAK.search(block))
+        strict = bool(_RE_ORIGIN_STRICT.search(block))
         if weak:
-            # validasi ada tapi bypassable (indexOf/endsWith/...) — lead
+            # validation exists but is bypassable (indexOf/endsWith/...) — lead
             weak_origin += 1
             evidence.setdefault(
                 "weak-origin",
-                "line %d: %s" % (line_no, blok.strip().splitlines()[0])[:160])
+                "line %d: %s" % (line_no, block.strip().splitlines()[0])[:160])
             continue
         if strict:
             strict_origin += 1
             continue
-        if _RE_SINK.search(blok):
+        if _RE_SINK.search(block):
             no_origin += 1
             evidence.setdefault(
                 "no-origin-handler",
-                "line %d: %s" % (line_no, blok.strip().splitlines()[0])[:160])
+                "line %d: %s" % (line_no, block.strip().splitlines()[0])[:160])
 
     if no_origin:
         signals.append("postmessage-no-origin")
     if weak_origin:
         signals.append("postmessage-origin-weak")
 
-    # aliran sumber URL -> sink (jendela baris: sumber lalu sink <= 25
-    # baris di kemudian, blok script sama — approximasi statik)
+    # URL source -> sink flow (line window: source then sink <= 25
+    # lines later, same script block — a static approximation)
     lines = text.splitlines()
     src_lines = [(i, ln) for i, ln in enumerate(lines)
                  if _RE_URL_SOURCE.search(ln)]
@@ -175,9 +175,9 @@ def triage_text(text: str) -> dict:
                        "signals": signals,
                        "evidence": evidence}] if score > 0 else []),
         "clean_count": 0 if score > 0 else 1,
-        "note": "statik heuristik — taint tak menggantikan konfirmasi "
-                "runtime; validasi origin ketat (===/allowlist) dan "
-                "encoding di sink dianggap mitigasi (zero-FP)",
+        "note": "static heuristics — taint does not replace runtime "
+                "confirmation; strict origin validation (===/allowlist) and "
+                "encoding at the sink are treated as mitigations (zero-FP)",
         "read_only": True,
     }
 
@@ -185,13 +185,13 @@ def triage_text(text: str) -> dict:
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--file", required=True,
-                    help="artefak JS/HTML bundle (read-only)")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="JS/HTML bundle artefact (read-only)")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     path = Path(args.file)
     if not path.is_file():
-        print(f"ERROR: file tidak ada: {path}", file=sys.stderr)
+        print(f"ERROR: file not found: {path}", file=sys.stderr)
         return 2
     text = path.read_text(encoding="utf-8", errors="replace")
     try:

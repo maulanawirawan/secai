@@ -1,5 +1,5 @@
 """test_mobile_manifest_audit — audit OFFLINE manifest mobile utk
-deep link & storage posture (#0491 #0495), nol jaringan.
+deep link & storage posture (#0491 #0495), zero network.
 
 Fixture: manifest XML polos, binary AXML (diekodesi independen oleh
 encoder test — BUKAN memakai parser tool, anti-sirkular), iOS plist
@@ -232,9 +232,9 @@ def test_axml_corrupt_rejected():
     try:
         mma.parse_axml(bad, "bad.axml")
     except ValueError as exc:
-        assert "AXML" in str(exc) or "NOL elemen" in str(exc)
+        assert "AXML" in str(exc) or "ZERO elements" in str(exc)
     else:
-        raise AssertionError("harusnya ValueError")
+        raise AssertionError("should be ValueError")
 
 
 # ------------------------------------------------------- audit logic
@@ -298,7 +298,7 @@ def test_audit_manifest_no_application_raises():
     except ValueError as exc:
         assert "<application>" in str(exc)
     else:
-        raise AssertionError("harusnya ValueError")
+        raise AssertionError("should be ValueError")
 
 
 # ------------------------------------------------------- iOS plist
@@ -324,9 +324,9 @@ def test_audit_plist_garbage_rejected():
     try:
         mma.audit_plist(b"ini bukan plist", "x.plist")
     except ValueError as exc:
-        assert "bukan plist" in str(exc)
+        assert "not a valid plist" in str(exc)
     else:
-        raise AssertionError("harusnya ValueError")
+        raise AssertionError("should be ValueError")
 
 
 # ------------------------------------------------------- prefs scan
@@ -360,9 +360,9 @@ def test_scan_prefs_empty_dir_raises(tmp_path):
     try:
         mma.scan_prefs_dir(d)
     except ValueError as exc:
-        assert "NOL file" in str(exc)
+        assert "ZERO shared_prefs" in str(exc)
     else:
-        raise AssertionError("harusnya ValueError")
+        raise AssertionError("should be ValueError")
 
 
 # ------------------------------------------------------- end-to-end
@@ -437,4 +437,4 @@ def test_e2e_garbage_axml_exit_2(tmp_path):
 def test_e2e_no_input_exit_2():
     code, out, err = _run()
     assert code == 2
-    assert "butuh salah satu" in err
+    assert "needs one of" in err

@@ -1,5 +1,5 @@
 """test_account_manip_triage — triase manipulasi akun Windows Security
-(#0562, T1098), nol jaringan.
+(#0562, T1098), zero network.
 
 Fixture = ekspor XML sintetis 4720/4724/4728/4732/4756/4738/4765/4766/
 5136. Pembagian ranah diuji: 4624/4625 (win_logon_triage/win_auth_triage)
@@ -169,7 +169,7 @@ def test_5136_adminsdholder(tmp_path):
     assert _findings(out2, "ds-adminsdholder-mod") == []
 
 
-# ------------------------------------------------------- ranah lain
+# ------------------------------------------------------- other domains
 def test_4624_4662_delegated(tmp_path):
     evs = (_ev(4624, TargetUserName="u", IpAddress="10.0.0.9",
                LogonType="3"),

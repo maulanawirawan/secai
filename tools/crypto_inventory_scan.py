@@ -1,53 +1,53 @@
-r"""[AUDIT: read-only] crypto_inventory_scan — inventaris kripto OFFLINE
-(CBOM-lite) dari pohon berkas teks: token algoritma di kode/konfigurasi/
-IaC dikelasifikasi quantum-vulnerable (Shor), weak-legacy, dan
-post-quantum; prioritas migrasi dihitung dgn ketaksamaan Mosca (data
-lifetime + waktu migrasi vs estimasi CRQC).
+r"""[AUDIT: read-only] crypto_inventory_scan — OFFLINE crypto inventory
+(CBOM-lite) from a tree of text files: algorithm tokens in code/config/
+IaC are classified as quantum-vulnerable (Shor), weak-legacy and
+post-quantum; migration priority is computed with Mosca's inequality (data
+lifetime + migration time vs CRQC estimate).
 
-Dasar klasifikasi (FIPS 203/204/205 + NIST SP 1800-38):
-  - asym-shor    : RSA/DSA/DH/ECDH/ECDSA/EdDSA & kurva klasik — habis
-                   oleh Shor begitu CRQC ada; pengganti ML-KEM/ML-DSA;
-                   ini SATU-SATUNYA kelas yang wajib dimigrasi
-  - weak-legacy  : DES/3DES/RC4/MD5/SHA-1 — lemah BAHKAN tanpa CRQC
-                   (lead; hash non-kripto spt checksum boleh sah)
-  - grover-note  : AES/SHA keluarga kuat — sekadar diperlemah Grover
-                   (kuadratik); dicatat di inventaris, BUKAN temuan
+Classification basis (FIPS 203/204/205 + NIST SP 1800-38):
+  - asym-shor    : RSA/DSA/DH/ECDH/ECDSA/EdDSA & classic curves — broken
+                   by Shor once a CRQC exists; replace with ML-KEM/ML-DSA;
+                   this is the ONLY class that must be migrated
+  - weak-legacy  : DES/3DES/RC4/MD5/SHA-1 — weak EVEN without a CRQC
+                   (lead; non-crypto hashes such as checksums may be legitimate)
+  - grover-note  : strong AES/SHA family — merely weakened by Grover
+                   (quadratic); recorded in the inventory, NOT a finding
   - pqc          : ML-KEM(Kyber)/ML-DSA(Dilithium)/SLH-DSA(SPHINCS+)/
-                   FN-DSA(Falcon)/LMS/XMSS/hybrid X25519MLKEM768 — aman
-JWS/JWT alg names (RS256/PS256/ES*/EdDSA) dipetakan juga (ranah rekan:
-jwt_token_audit memeriksa KONTEN token; tool ini menyapu kode/konfig).
+                   FN-DSA(Falcon)/LMS/XMSS/hybrid X25519MLKEM768 — safe
+JWS/JWT alg names (RS256/PS256/ES*/EdDSA) are mapped too (peer domain:
+jwt_token_audit checks token CONTENT; this tool sweeps code/config).
 
-Ranah tetangga eksplisit: isi sertifikat X.509 = cert_chain_audit,
-blok PEM private key = repo_secret_scan (header PEM disarikan di
-summary, bukan temuan), CVE dependensi = dependency_cve. Tool ini hanya
-TOKEN algoritma di berkas teks yang dipindai — bukan analisis biner,
-bukan negosiasi live (ssl_tls_analyzer/tls_cipher_suites_checker).
+Explicit neighbouring domains: X.509 certificate content = cert_chain_audit,
+PEM private key blocks = repo_secret_scan (PEM headers are summarised in
+summary, not findings), dependency CVEs = dependency_cve. This tool covers only
+algorithm TOKENS in the scanned text files — not binary analysis,
+not live negotiation (ssl_tls_analyzer/tls_cipher_suites_checker).
 
-Input -> mekanisme -> output:
-  - Input   : --scan PATH... (berkas atau direktori, berulang) — teks
-              <= --max-bytes per berkas (default 2MB); biner (NUL byte)
-              / bukan-UTF8 dilewati dan DIHITUNG eksplisit.
-  - Mekanisme: regex kata-utuh per token -> klasifikasi -> temuan
-              di-dedup per (berkas, algoritma) + inventaris per
-              algoritma (kelas, jumlah berkas, contoh) + Mosca:
-              priority bila data_lifetime + migration > crqc_years.
-  - Output  : temuan {check, severity, object, field, line, message} +
-              inventory + mosca + notes + errors; exit 1 bila temuan
-              >= --fail-on (default medium), exit 2 bila path absen.
+Input -> mechanism -> output:
+  - Input   : --scan PATH... (file or directory, repeatable) — text
+              <= --max-bytes per file (default 2MB); binary (NUL byte)
+              / non-UTF8 skipped and COUNTED explicitly.
+  - Mechanism: whole-word regex per token -> classification -> findings
+              dedup'd per (file, algorithm) + inventory per
+              algorithm (class, file count, examples) + Mosca:
+              priority when data_lifetime + migration > crqc_years.
+  - Output  : findings {check, severity, object, field, line, message} +
+              inventory + mosca + notes + errors; exit 1 when findings
+              >= --fail-on (default medium), exit 2 when a path is absent.
 
-Cek:
-  asym-shor-token   (medium): token asimetri klasik ditemukan — LEAD
-                              migrasi; verifikasi pemakaian nyata
-  weak-legacy-token (medium): DES/3DES/RC4/MD5/SHA-1 — periksa konteks
-                              (hash non-kripto boleh sah)
-Fail-closed: pohon tanpa satu pun berkas teks terpindai = catatan
-            tegas di notes (hasil kosong BUKAN kebersihan); path
-            tidak ada = exit 2.
+Checks:
+  asym-shor-token   (medium): classic asymmetric token found — migration
+                              LEAD; verify actual usage
+  weak-legacy-token (medium): DES/3DES/RC4/MD5/SHA-1 — check context
+                              (non-crypto hashes may be legitimate)
+Fail-closed: a tree with no scanned text file at all = explicit
+            note in notes (empty result is NOT cleanliness); path
+            missing = exit 2.
 
-Pemakaian:
+Usage:
   python tools/crypto_inventory_scan.py --scan src/ --scan deploy.yaml
   python tools/crypto_inventory_scan.py --scan . --data-lifetime-years 15
-Exit: 0 selesai; 1 temuan gagal ambang; 2 input error.
+Exit: 0 done; 1 findings fail the threshold; 2 input error.
 """
 from __future__ import annotations
 
@@ -62,12 +62,12 @@ MAX_FILES_LISTED = 5
 
 SEVERITY_ORDER = {"high": 3, "medium": 2, "low": 1}
 
-# --- tabel token -> (kelas, nama kanonik, catatan pengganti) ------------
-# Kata-utuh, case-insensitive; token eksplisit saja (anti-FP: tidak ada
-# kata generik seperti "encryption"/"key" tanpa nama algoritma).
+# --- token table -> (class, canonical name, replacement note) ------------
+# Whole-word, case-insensitive; explicit tokens only (anti-FP: no
+# generic words like "encryption"/"key" without an algorithm name).
 
 SHOR_TOKENS = {
-    "rsa": ("asym-shor", "RSA", "ML-DSA (tanda) / ML-KEM (tukar kunci)"),
+    "rsa": ("asym-shor", "RSA", "ML-DSA (signatures) / ML-KEM (key exchange)"),
     "rs256": ("asym-shor", "JWS RS256 (RSA)", "ML-DSA / PS-style PQC"),
     "rs384": ("asym-shor", "JWS RS384 (RSA)", "ML-DSA"),
     "rs512": ("asym-shor", "JWS RS512 (RSA)", "ML-DSA"),
@@ -84,7 +84,7 @@ SHOR_TOKENS = {
     "ed448": ("asym-shor", "Ed448", "ML-DSA"),
     "ecdh": ("asym-shor", "ECDH", "ML-KEM / hybrid X25519MLKEM768"),
     "ecdhe": ("asym-shor", "ECDHE", "ML-KEM / hybrid"),
-    "x25519": ("asym-shor", "X25519 (klasik, non-hybrid)", "X25519MLKEM768"),
+    "x25519": ("asym-shor", "X25519 (classic, non-hybrid)", "X25519MLKEM768"),
     "x448": ("asym-shor", "X448", "ML-KEM / hybrid"),
     "curve25519": ("asym-shor", "Curve25519", "ML-KEM / hybrid"),
     "secp256r1": ("asym-shor", "secp256r1/P-256", "ML-KEM / ML-DSA"),
@@ -93,7 +93,7 @@ SHOR_TOKENS = {
     "secp521r1": ("asym-shor", "secp521r1/P-521", "ML-KEM / ML-DSA"),
     "elgamal": ("asym-shor", "ElGamal", "ML-KEM"),
     "diffie-hellman": ("asym-shor", "finite-field DH", "ML-KEM"),
-    "dh": ("asym-shor", "DH (kata utuh — verifikasi konteks)",
+    "dh": ("asym-shor", "DH (whole word — verify context)",
            "ML-KEM"),
 }
 
@@ -101,7 +101,7 @@ WEAK_TOKENS = {
     "md5": ("weak-legacy", "MD5", "SHA-256/SHA-3"),
     "sha1": ("weak-legacy", "SHA-1", "SHA-256/SHA-3"),
     "sha-1": ("weak-legacy", "SHA-1", "SHA-256/SHA-3"),
-    "des": ("weak-legacy", "DES tunggal", "AES-256"),
+    "des": ("weak-legacy", "single DES", "AES-256"),
     "3des": ("weak-legacy", "3DES/TDES", "AES-256"),
     "tdes": ("weak-legacy", "3DES/TDES", "AES-256"),
     "des-ede": ("weak-legacy", "DES-EDE", "AES-256"),
@@ -115,13 +115,13 @@ GROVER_TOKENS = {
     "aes128": ("grover-note", "AES-128", "AES-256"),
     "aes-256": ("grover-note", "AES-256", "-"),
     "aes256": ("grover-note", "AES-256", "-"),
-    "aes": ("grover-note", "AES (ukuran kunci tak disebut)",
-            "AES-256 utk jangka panjang"),
-    "chacha20": ("grover-note", "ChaCha20 (kunci 256-bit)", "-"),
+    "aes": ("grover-note", "AES (key size not stated)",
+            "AES-256 for the long term"),
+    "chacha20": ("grover-note", "ChaCha20 (256-bit key)", "-"),
     "sha-224": ("grover-note", "SHA-224", "SHA-256+"),
     "sha224": ("grover-note", "SHA-224", "SHA-256+"),
-    "sha-256": ("grover-note", "SHA-256", "SHA-384/512 utk jangka panjang"),
-    "sha256": ("grover-note", "SHA-256", "SHA-384/512 utk jangka panjang"),
+    "sha-256": ("grover-note", "SHA-256", "SHA-384/512 for the long term"),
+    "sha256": ("grover-note", "SHA-256", "SHA-384/512 for the long term"),
     "sha-384": ("grover-note", "SHA-384", "-"),
     "sha384": ("grover-note", "SHA-384", "-"),
     "sha-512": ("grover-note", "SHA-512", "-"),
@@ -156,7 +156,7 @@ PQC_TOKENS = {
 
 ALL_TABLES = (SHOR_TOKENS, WEAK_TOKENS, GROVER_TOKENS, PQC_TOKENS)
 
-# gabungan: token -> (kelas, nama kanonik, pengganti)
+# combined: token -> (class, canonical name, replacement)
 TOKEN_INFO: "dict[str, tuple[str, str, str | None]]" = {}
 for _tbl in ALL_TABLES:
     TOKEN_INFO.update(_tbl)
@@ -168,10 +168,10 @@ RE_PEM_KEY = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")
 
 
 def _compile_patterns() -> "dict[str, re.Pattern]":
-    """Kata-utuh dengan satu kelonggaran: sufiks '-angka'/'-mode' sah
-    (ML-KEM-768, aes-128-gcm, rsa-2048); diikuti HURUF atau UNDERSCORE =
-    bukan token (md5sum, des_list, rsaparam — anti-FP). Token yang
-    BERAKHIRAN digit tidak boleh diikuti digit lagi (sha3 ≠ sha384)."""
+    """Whole word with one allowance: a '-number'/'-mode' suffix is valid
+    (ML-KEM-768, aes-128-gcm, rsa-2048); followed by a LETTER or UNDERSCORE =
+    not a token (md5sum, des_list, rsaparam — anti-FP). Tokens
+    ENDING in a digit must not be followed by another digit (sha3 ≠ sha384)."""
     pats = {}
     for token in TOKEN_INFO:
         neg = r"(?![A-Za-z_0-9])" if token[-1].isdigit() \
@@ -185,8 +185,8 @@ def _compile_patterns() -> "dict[str, re.Pattern]":
 
 def iter_text_files(paths: "list[Path]", max_bytes: int,
                     errors: "list[str]") -> "tuple[list[tuple[Path, str]], int, int]":
-    """Jalankan pohon -> [(path, teks)], jumlah biner dilewati, jumlah
-    kebesaran dilewati. Bukan-UTF8/biner dihitung eksplisit."""
+    """Walk the tree -> [(path, text)], number of binaries skipped, number
+    of oversize files skipped. Non-UTF8/binary counted explicitly."""
     out: "list[tuple[Path, str]]" = []
     skipped_binary = 0
     skipped_size = 0
@@ -200,7 +200,7 @@ def iter_text_files(paths: "list[Path]", max_bytes: int,
                 return
             data = p.read_bytes()
         except OSError as exc:
-            errors.append(f"{p}: tidak terbaca ({exc})")
+            errors.append(f"{p}: unreadable ({exc})")
             return
         if b"\x00" in data[:8192]:
             skipped_binary += 1
@@ -218,8 +218,8 @@ def iter_text_files(paths: "list[Path]", max_bytes: int,
         elif base.is_file():
             handle(base)
         else:
-            errors.append(f"{base}: tidak ada — dilewati (fail-closed "
-                          "bila SEMUA path begitu, lihat scanned)")
+            errors.append(f"{base}: does not exist — skipped (fail-closed "
+                          "if ALL paths are like that, see scanned)")
     return out, skipped_binary, skipped_size
 
 
@@ -227,24 +227,24 @@ def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--scan", action="append", type=Path, default=[],
                     metavar="PATH",
-                    help="berkas/direktori yang dipindai (boleh berulang)")
+                    help="file/directory to scan (repeatable)")
     ap.add_argument("--max-bytes", type=int, default=2 * 1024 * 1024,
                     metavar="N")
     ap.add_argument("--data-lifetime-years", type=float, default=None,
                     metavar="YRS",
-                    help="umur data rahasia terpanjang di aset ini "
-                         "(Mosca; tanpa ini prioritas tak dihitung)")
+                    help="longest secret-data lifetime in this asset "
+                         "(Mosca; without it priority is not computed)")
     ap.add_argument("--crqc-years", type=float, default=10.0,
                     metavar="YRS",
-                    help="estimasi tahun sampai CRQC (default 10)")
+                    help="estimated years until CRQC (default 10)")
     ap.add_argument("--migration-years", type=float, default=2.0,
                     metavar="YRS",
-                    help="estimasi waktu migrasi (default 2)")
+                    help="estimated migration time (default 2)")
     ap.add_argument("--allow-alg", action="append", default=[],
                     metavar="TOKEN",
-                    help="algoritma dikecualikan (sadar, dicatat)")
+                    help="excluded algorithm (deliberate, recorded)")
     ap.add_argument("--allow-check", action="append", default=[],
-                    metavar="NAME", help="cek dilewati (dicatat)")
+                    metavar="NAME", help="skipped check (recorded)")
     ap.add_argument("--fail-on", choices=SEVERITY_ORDER, default="medium")
     ap.add_argument("--out", type=Path)
     args = ap.parse_args(argv)
@@ -263,7 +263,7 @@ def main(argv: "list[str] | None" = None) -> int:
     if not args.scan:
         print(json.dumps({
             "schema": SCHEMA,
-            "error": "berikan minimal satu --scan PATH — fail-closed",
+            "error": "give at least one --scan PATH — fail-closed",
         }), file=sys.stderr)
         return 2
 
@@ -273,14 +273,14 @@ def main(argv: "list[str] | None" = None) -> int:
     if all(not p.exists() for p in args.scan):
         print(json.dumps({
             "schema": SCHEMA,
-            "error": "semua --scan PATH tidak ada — fail-closed",
+            "error": "no --scan PATH exists — fail-closed",
         }), file=sys.stderr)
         return 2
 
     files, skipped_binary, skipped_size = iter_text_files(
         args.scan, args.max_bytes, errors)
 
-    # per (file, token-kanonik) -> first line; per token -> file set
+    # per (file, canonical token) -> first line; per token -> file set
     hit_line: "dict[tuple[str, str], int]" = {}
     hit_files: "dict[str, set[str]]" = {}
     pem_files: "set[str]" = set()
@@ -292,8 +292,8 @@ def main(argv: "list[str] | None" = None) -> int:
                 pem_files.add(rel)
             if not line:
                 continue
-            # kumpulkan semua kandidat dgn span, lalu terima longest-
-            # match-wins: "ML-DSA-65" = ml-dsa (pqc), BUKAN dsa (shor)
+            # collect every candidate with its span, then accept longest-
+            # match-wins: "ML-DSA-65" = ml-dsa (pqc), NOT dsa (shor)
             cands: "list[tuple[int, int, str]]" = []
             for token, pat in patterns.items():
                 if token in allow_alg:
@@ -321,16 +321,16 @@ def main(argv: "list[str] | None" = None) -> int:
         cls, _canon2, repl = TOKEN_INFO[token]
         if cls == "asym-shor" and repl:
             add("asym-shor-token", "medium", rel, canon, ln,
-                f"'{canon}' pecah oleh Shor begitu CRQC ada — kandidat "
-                f"migrasi ke {repl}; token saja = LEAD, verifikasi "
-                "pemakaian nyata (ranah sertifikat = cert_chain_audit)")
+                f"'{canon}' is broken by Shor once a CRQC exists — "
+                f"migration candidate to {repl}; token only = LEAD, verify "
+                "actual usage (certificate domain = cert_chain_audit)")
         elif cls == "weak-legacy":
             add("weak-legacy-token", "medium", rel, canon, ln,
-                f"'{canon}' lemah BAHKAN tanpa CRQC — periksa konteks; "
-                "hash non-kripto (checksum) boleh sah; pengganti: "
+                f"'{canon}' is weak EVEN without a CRQC — check context; "
+                "non-crypto hashes (checksum) may be legitimate; replacement: "
                 f"{repl}")
 
-    # inventory (semua kelas, termasuk grover/pqc)
+    # inventory (all classes, including grover/pqc)
     inventory = {}
     for canon, files_set in sorted(hit_files.items()):
         cls = TOKEN_INFO[CANON_TO_TOKEN[canon]][0]
@@ -349,47 +349,47 @@ def main(argv: "list[str] | None" = None) -> int:
             "migration_years": args.migration_years,
             "crqc_years": args.crqc_years,
             "hndl_priority": total > args.crqc_years,
-            "rule": "data_lifetime + migration > crqc_years = prioritas",
+            "rule": "data_lifetime + migration > crqc_years = priority",
         }
         if mosca["hndl_priority"]:
-            notes_out.insert(0, "HNDL: data ini masih terbaca saat CRQC "
-                             f"datang ({total:.0f} > {args.crqc_years:.0f} "
-                             "tahun) — migrasi asym-shor didahulukan")
+            notes_out.insert(0, "HNDL: this data is still readable when a CRQC "
+                             f"arrives ({total:.0f} > {args.crqc_years:.0f} "
+                             "years) — asym-shor migration goes first")
         else:
-            notes_out.insert(0, "HNDL: di bawah garis Mosca "
+            notes_out.insert(0, "HNDL: below the Mosca line "
                              f"({total:.0f} <= {args.crqc_years:.0f} "
-                             "tahun) — tetap catat, jangan diabaikan")
+                             "years) — still record it, do not ignore")
     else:
-        notes_out.append("Mosca tidak dihitung — berikan "
-                         "--data-lifetime-years utk prioritas HNDL")
+        notes_out.append("Mosca not computed — give "
+                         "--data-lifetime-years for HNDL priority")
 
     if pem_files:
         notes_out.append(
-            f"{len(pem_files)} berkas memuat blok PEM private key "
+            f"{len(pem_files)} files contain a PEM private key block "
             f"({', '.join(sorted(pem_files)[:3])}"
-            f"{'…' if len(pem_files) > 3 else ''}) — ranah "
-            "repo_secret_scan, bukan temuan tool ini")
+            f"{'…' if len(pem_files) > 3 else ''}) — domain of "
+            "repo_secret_scan, not a finding of this tool")
     if not files:
-        notes_out.append("TIDAK ada berkas teks terpindai — hasil kosong "
-                         "BUKAN kebersihan (fail-closed, periksa path)")
+        notes_out.append("NO text file scanned — empty result "
+                         "is NOT cleanliness (fail-closed, check the path)")
     if skipped_binary:
-        notes_out.append(f"{skipped_binary} berkas biner/bukan-UTF8 "
-                         "dilewati (dihitung, bukan diam)")
+        notes_out.append(f"{skipped_binary} binary/non-UTF8 files "
+                         "skipped (counted, not silent)")
     if skipped_size:
-        notes_out.append(f"{skipped_size} berkas > --max-bytes dilewati")
+        notes_out.append(f"{skipped_size} files > --max-bytes skipped")
     if args.allow_alg:
-        notes_out.append("algoritma di-whitelist: "
+        notes_out.append("whitelisted algorithms: "
                          + ", ".join(sorted(allow_alg)))
     if args.allow_check:
-        notes_out.append("check disaring: "
+        notes_out.append("check filtered: "
                          + ", ".join(sorted(args.allow_check)))
     notes_out.extend([
-        "pindai TOKEN teks — bukan bukti pemakaian kripto nyata; "
-        "verifikasi manual sebelum melapor",
-        "AES/SHA kuat hanya diperlemah Grover (kuadratik) — dicatat di "
-        "inventory, bukan temuan migrasi",
-        "langkah live (OpenSSL ML-KEM/ML-DSA, hybrid TLS) = runbook "
-        "acuan internal, di luar tool",
+        "scans text TOKENS — not proof of actual crypto usage; "
+        "verify manually before reporting",
+        "strong AES/SHA is only weakened by Grover (quadratic) — recorded in "
+        "inventory, not a migration finding",
+        "live steps (OpenSSL ML-KEM/ML-DSA, hybrid TLS) = internal reference "
+        "runbook, outside the tool",
     ])
 
     threshold = SEVERITY_ORDER[args.fail_on]

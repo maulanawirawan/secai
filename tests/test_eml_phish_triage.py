@@ -1,5 +1,5 @@
 """test_eml_phish_triage — triase header email phishing (#0199),
-nol jaringan.
+zero network.
 """
 from __future__ import annotations
 
@@ -133,7 +133,7 @@ def test_auth_missing_fail_closed_no_claim(tmp_path):
     assert out["auth_missing"] is True
     assert not [f for f in out["findings"]
                 if f["type"] == "auth-verdict"]
-    assert "JANGAN disimpulkan aman" in out["note"]
+    assert "do NOT conclude it is clear" in out["note"]
 
 
 def test_homoglyph_critical(tmp_path):
@@ -248,10 +248,10 @@ def test_cli_out_schema(tmp_path):
     data = json.loads(outp.read_text(encoding="utf-8"))
     assert data["schema"] == "secai.eml-phish-triage/1"
     assert data["read_only"] is True
-    assert data["note"].startswith("semua temuan = LEAD")
+    assert data["note"].startswith("all findings = header triage LEADs")
 
 
-# ---------- unit langsung ----------
+# ---------- direct units ----------
 
 def test_parse_auth_worst():
     verdicts, sources = ept.parse_auth([

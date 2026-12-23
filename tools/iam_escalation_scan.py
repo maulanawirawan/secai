@@ -1,45 +1,45 @@
-r"""[SAFETY: read-only] iam_escalation_scan — analisis OFFLINE artefak `aws
-iam get-account-authorization-details` untuk jalur eskalasi privilese
-IAM AWS (JSON, stdlib murni, tanpa jaringan, tanpa kredensial).
+r"""[SAFETY: read-only] iam_escalation_scan — OFFLINE analysis of `aws
+iam get-account-authorization-details` artefacts for AWS IAM privilege
+escalation paths (JSON, pure stdlib, no network, no credentials).
 
-Input -> mekanisme -> output:
-  - Input : file JSON hasil `aws iam get-account-authorization-details`
+Input -> mechanism -> output:
+  - Input : the JSON file from `aws iam get-account-authorization-details`
             (UserDetailList / GroupDetailList / RoleDetailList / Policies).
-            Read-only; pengguna membuat artefak itu sendiri di akunnya.
-  - Mekanisme: petakan PolicyArn -> document (versi default) -> untuk
-            tiap principal kumpulkan policy terlampir + inline -> evaluasi
-            Statement Effect=Allow secara deterministik.
-  - Output: temuan {check, severity, principal, policy, actions, message}
-            + ringkasan per principal.
+            Read-only; users create that artefact themselves in their own account.
+  - Mechanism: map PolicyArn -> document (default version) -> for
+            each principal collect attached + inline policies -> evaluate
+            Effect=Allow Statements deterministically.
+  - Output: findings {check, severity, principal, policy, actions, message}
+            + a summary per principal.
 
-Cek (verdict = LEAD; konteks bisnis menentukan apakah benar eskalasi):
-  admin-wildcard        (high)  : Action "*" Effect Allow di policy.
+Checks (verdict = LEAD; business context decides whether it is really escalation):
+  admin-wildcard        (high)  : Action "*" Effect Allow in a policy.
   policy-version-swap   (high)  : iam:CreatePolicyVersion /
-                                  iam:SetDefaultPolicyVersion dgn
-                                  Resource "*" — backdoor versi policy.
+                                  iam:SetDefaultPolicyVersion with
+                                  Resource "*" — a policy version backdoor.
   passrole-combo        (high)  : iam:PassRole + (lambda:CreateFunction |
                                   ec2:RunInstances | iam:CreateRole)
-                                  dalam policy yang sama.
-  credential-forgery    (high)  : iam:CreateAccessKey dgn Resource "*"
-                                  (kunci utk user lain).
-  assume-role-broad     (high)  : sts:AssumeRole dgn Resource "*".
-  trust-wildcard        (high)  : trust policy role memakai Principal
-                                  "*" / AWS "*" (siapa pun bisa assume).
-  wildcard-sensitive    (medium): Resource "*" atas aksi sensitif
+                                  in the same policy.
+  credential-forgery    (high)  : iam:CreateAccessKey with Resource "*"
+                                  (keys for other users).
+  assume-role-broad     (high)  : sts:AssumeRole with Resource "*".
+  trust-wildcard        (high)  : a role trust policy uses Principal
+                                  "*" / AWS "*" (anyone can assume it).
+  wildcard-sensitive    (medium): Resource "*" on sensitive actions
                                   (secretsmanager:GetSecretValue,
                                   kms:Decrypt, s3:GetObject, ssm:
                                   GetParameter*, dynamodb:Get*).
-  notaction-unanalyzed  (info)  : Statement memakai NotAction —
-                                  tidak bisa dievaluasi pasti (dicatat,
-                                  TIDAK dianggap bersih).
+  notaction-unanalyzed  (info)  : a Statement uses NotAction —
+                                  cannot be evaluated precisely (recorded,
+                                  NOT treated as clean).
 
-Fail-closed: file tidak ada / JSON rusak -> exit 2; JSON sah tapi TANPA
-principal sama sekali -> exit 2 (input kosong tidak boleh dilaporkan
-"bersih"); Statement NotAction tidak dihitung aman.
+Fail-closed: missing file / broken JSON -> exit 2; valid JSON but WITHOUT
+any principals -> exit 2 (empty input must not be reported as
+"clean"); NotAction Statements are not counted as clear.
 
-Exit: 0 bersih; 1 ada temuan >= --fail-on (default high); 2 error input.
+Exit: 0 clean; 1 findings >= --fail-on (default high); 2 input error.
 
-Pemakaian:
+Usage:
   aws iam get-account-authorization-details > auth.json
   python tools/iam_escalation_scan.py --auth auth.json
   python tools/iam_escalation_scan.py --auth auth.json --fail-on medium
@@ -87,7 +87,7 @@ def _resources(stmt: dict) -> "list[str]":
 
 
 def evaluate_document(doc: dict) -> "list[dict]":
-    """Evaluasi satu policy document -> daftar vektor unik per policy."""
+    """Evaluate one policy document -> list of unique vectors per policy."""
     vectors: "list[dict]" = []
     if not isinstance(doc, dict):
         return vectors
@@ -110,16 +110,16 @@ def evaluate_document(doc: dict) -> "list[dict]":
             vectors.append({
                 "check": "admin-wildcard", "severity": "high",
                 "actions": ["*"], "resource": res,
-                "message": "Policy mengizinkan Action \"*\" — hak admin "
-                           "penuh (Effect Allow).",
+                "message": "The policy allows Action \"*\" — full admin "
+                           "rights (Effect Allow).",
             })
         if stmt.get("NotAction") is not None:
             vectors.append({
                 "check": "notaction-unanalyzable", "severity": "info",
                 "actions": _as_list(stmt.get("NotAction")),
                 "resource": res,
-                "message": "Statement memakai NotAction — tidak bisa "
-                           "dievaluasi pasti; TIDAK dianggap aman.",
+                "message": "The Statement uses NotAction — cannot be "
+                           "evaluated precisely; NOT treated as clear.",
             })
 
         if "iam:passrole" in actions:
@@ -129,47 +129,47 @@ def evaluate_document(doc: dict) -> "list[dict]":
             vectors.append({
                 "check": "policy-version-swap", "severity": "high",
                 "actions": ["iam:CreatePolicyVersion"], "resource": res,
-                "message": "CreatePolicyVersion pada Resource \"*\" — "
-                           "bisa menimpa policy manapun lalu set default.",
+                "message": "CreatePolicyVersion on Resource \"*\" — "
+                           "can overwrite any policy and then set it as default.",
             })
         if "iam:setdefaultpolicyversion" in actions:
             vectors.append({
                 "check": "policy-version-swap", "severity": "high",
                 "actions": ["iam:SetDefaultPolicyVersion"], "resource": res,
-                "message": "SetDefaultPolicyVersion — mengaktifkan versi "
-                           "policy lama/apapun yang pernah dibuat.",
+                "message": "SetDefaultPolicyVersion — activates any old "
+                           "policy version that was ever created.",
             })
         if "iam:createaccesskey" in actions and star_res:
             vectors.append({
                 "check": "credential-forgery", "severity": "high",
                 "actions": ["iam:CreateAccessKey"], "resource": res,
-                "message": "CreateAccessKey pada Resource \"*\" — bisa "
-                           "membuat kunci utk user lain.",
+                "message": "CreateAccessKey on Resource \"*\" — can "
+                           "create keys for other users.",
             })
         if "sts:assumerole" in actions and star_res:
             vectors.append({
                 "check": "assume-role-broad", "severity": "high",
                 "actions": ["sts:AssumeRole"], "resource": res,
-                "message": "AssumeRole tanpa batas resource.",
+                "message": "AssumeRole without a resource limit.",
             })
         if star_res and any(a in SENSITIVE_WILDCARD for a in actions):
             hit = sorted(a for a in actions if a in SENSITIVE_WILDCARD)
             vectors.append({
                 "check": "wildcard-sensitive", "severity": "medium",
                 "actions": hit, "resource": res,
-                "message": f"Aksi sensitif {hit} pada Resource \"*\".",
+                "message": f"Sensitive actions {hit} on Resource \"*\".",
             })
 
     if has_passrole and siblings:
         vectors.append({
             "check": "passrole-combo", "severity": "high",
             "actions": sorted(siblings), "resource": [],
-            "message": f"iam:PassRole dikombinasikan dengan "
-                       f"{sorted(siblings)} dalam policy yang sama — "
-                       "eskalasi via service yang membawa role.",
+            "message": f"iam:PassRole combined with "
+                       f"{sorted(siblings)} in the same policy — "
+                       "escalation via a service that carries the role.",
         })
 
-    # dedup per check (satu vektor cukup utk triase)
+    # dedup per check (one vector is enough for triage)
     seen: "set[str]" = set()
     unique = []
     for v in vectors:
@@ -180,7 +180,7 @@ def evaluate_document(doc: dict) -> "list[dict]":
 
 
 def evaluate_trust(doc: Any, role_name: str) -> "list[dict]":
-    """Cek trust policy role: Principal wildcard = siapa pun bisa assume."""
+    """Check a role trust policy: a wildcard Principal = anyone can assume it."""
     if not isinstance(doc, dict):
         return []
     statements = doc.get("Statement", [])
@@ -203,15 +203,15 @@ def evaluate_trust(doc: Any, role_name: str) -> "list[dict]":
                     "check": "trust-wildcard", "severity": "high",
                     "principal": role_name, "policy": "(trust policy)",
                     "actions": ["sts:AssumeRole"],
-                    "message": f"Trust policy role {role_name} menerima "
-                               "Principal \"*\" — akun/entitas manapun "
-                               "bisa mengambil role ini.",
+                    "message": f"The trust policy of role {role_name} accepts "
+                               "Principal \"*\" — any account/entity "
+                               "can take this role.",
                 }]
     return []
 
 
 def _policy_documents(auth: dict) -> "dict[str, dict]":
-    """Petakan PolicyArn -> document versi default."""
+    """Map PolicyArn -> default version document."""
     docs: "dict[str, dict]" = {}
     for pol in auth.get("Policies") or []:
         arn = pol.get("Arn") or pol.get("policyArn") or ""
@@ -232,7 +232,7 @@ def _inline_documents(entry: dict, key: str) -> "list[tuple[str, dict]]":
 
 
 def scan(auth: dict) -> dict:
-    """Analisis penuh artefak authorization details -> temuan."""
+    """Full analysis of an authorization details artefact -> findings."""
     managed = _policy_documents(auth)
     findings: "list[dict]" = []
     principals: "list[str]" = []
@@ -249,10 +249,10 @@ def scan(auth: dict) -> dict:
                 findings.append({
                     "check": "policy-doc-missing", "severity": "info",
                     "principal": name, "policy": str(label),
-                    "actions": [], "message": f"Policy {arn} terlampir "
-                    "tapi dokumennya tidak ada di artefak (AWS kadang "
-                    "menghapus policy AWS-managed dari daftar) — tidak "
-                    "dianalisis, tidak dianggap aman.",
+                    "actions": [], "message": f"Policy {arn} is attached "
+                    "but its document is not in the artefact (AWS sometimes "
+                    "omits AWS-managed policies from the list) — not "
+                    "analysed, not treated as clear.",
                 })
                 continue
             pol_names.append(str(label))
@@ -267,15 +267,15 @@ def scan(auth: dict) -> dict:
         return ", ".join(pol_names)
 
     for u in auth.get("UserDetailList") or []:
-        name = u.get("UserName") or "(user-tanpa-nama)"
+        name = u.get("UserName") or "(unnamed-user)"
         principal_policies(u, f"user/{name}", "AttachedManagedPolicies",
                            "UserPolicyList")
     for g in auth.get("GroupDetailList") or []:
-        name = g.get("GroupName") or "(group-tanpa-nama)"
+        name = g.get("GroupName") or "(unnamed-group)"
         principal_policies(g, f"group/{name}", "AttachedManagedPolicies",
                            "GroupPolicyList")
     for r in auth.get("RoleDetailList") or []:
-        name = r.get("RoleName") or "(role-tanpa-nama)"
+        name = r.get("RoleName") or "(unnamed-role)"
         principal_policies(r, f"role/{name}", "AttachedManagedPolicies",
                            "RolePolicyList")
         findings.extend(evaluate_trust(
@@ -291,41 +291,41 @@ def scan(auth: dict) -> dict:
         "findings": findings,
         "verdict": ("ESCALATION_VECTORS_FOUND" if findings
                     else "CLEAN_NO_KNOWN_VECTOR"),
-        "note": "LEAD statis atas artefak snapshot — kombinasi izin "
-                "bukan bukti penyalahgunaan; butuh konteks bisnis + "
-                "CloudTrail (lihat cloudtrail_scan) utk konfirmasi.",
+        "note": "static LEAD over a snapshot artefact — permission combinations "
+                "are not proof of abuse; needs business context + "
+                "CloudTrail (see cloudtrail_scan) to confirm.",
     }
 
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="iam_escalation_scan — analisis OFFLINE jalur "
-                    "eskalasi IAM dari artefak get-account-authorization-"
-                    "details (read-only, nol jaringan).")
+        description="iam_escalation_scan — OFFLINE analysis of IAM "
+                    "escalation paths from get-account-authorization-"
+                    "details artefacts (read-only, zero network).")
     ap.add_argument("--auth", required=True,
-                    help="file JSON hasil 'aws iam get-account-"
+                    help="JSON file from 'aws iam get-account-"
                          "authorization-details'")
     ap.add_argument("--fail-on", choices=["medium", "high"], default="high")
     ap.add_argument("--json", action="store_true")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     path = Path(args.auth)
     if not path.is_file():
-        print(f"[iam] file tidak ada: {path}", file=sys.stderr)
+        print(f"[iam] file not found: {path}", file=sys.stderr)
         return 2
     try:
         auth = json.loads(path.read_text(encoding="utf-8",
                                          errors="replace"))
     except json.JSONDecodeError as exc:
-        print(f"[iam] JSON tidak valid (fail-closed): {exc}",
+        print(f"[iam] invalid JSON (fail-closed): {exc}",
               file=sys.stderr)
         return 2
     if not isinstance(auth, dict) or not (
             auth.get("UserDetailList") or auth.get("RoleDetailList")
             or auth.get("GroupDetailList")):
-        print("[iam] artefak tidak memuat principal (UserDetailList/"
-              "RoleDetailList/GroupDetailList kosong) — fail-closed",
+        print("[iam] the artefact contains no principals (UserDetailList/"
+              "RoleDetailList/GroupDetailList empty) — fail-closed",
               file=sys.stderr)
         return 2
 
@@ -338,7 +338,7 @@ def main(argv: "list[str] | None" = None) -> int:
     else:
         print(f"verdict    : {result['verdict']} "
               f"({result['principals_total']} principal, "
-              f"{result['managed_policies_mapped']} policy terpetakan)")
+              f"{result['managed_policies_mapped']} policies mapped)")
         for f in result["findings"]:
             print(f"  [{f['severity']:6}] {f['check']} — "
                   f"{f.get('principal', '?')} via {f.get('policy', '?')}: "

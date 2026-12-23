@@ -1,29 +1,29 @@
-"""[LEGION] Target scout — recon murah sebelum scan mahal.
+"""[LEGION] Target scout — cheap recon before an expensive scan.
 
-Terinspirasi pola "scout" sapper-v2: 4 menit pertama dipakai mengukur
-kesulitan target, lalu keputusan tenaga ikut hasil ukur — prajurit
-(mass, murah) atau jenderal (assault, mahal). Dibangun from scratch untuk
-secai: scout TIDAK mengeksploitasi, TIDAK menebak — dia mengirim
-maksimal 2 permintaan GET jinak (/, /robots.txt), mencatat bukti mentah
-per target, dan memetakan ke tier tenaga:
+Inspired by sapper-v2's "scout" pattern: the first 4 minutes are spent measuring
+the target's difficulty, then the force decision follows the measurement — soldiers
+(mass, cheap) or generals (assault, expensive). Built from scratch for
+secai: the scout does NOT exploit and does NOT guess — it sends
+at most 2 benign GET requests (/, /robots.txt), records raw evidence
+per target, and maps it to a force tier:
 
-  SOFT        : merespons 2xx HTML cepat        -> tier0 scan penuh
-  GUARDED     : 401/403/404/5xx atau redirect  -> tier0 dengan budget hemat
-  UNREACHABLE : DNS gagal / refused / timeout  -> skip + baris audit
-                (senada nightrun: budget 0 = SKIP tercatat, bukan senyap)
+  SOFT        : responds 2xx HTML quickly      -> full tier0 scan
+  GUARDED     : 401/403/404/5xx or a redirect  -> tier0 with a lean budget
+  UNREACHABLE : DNS failure / refused / timeout -> skip + an audit line
+                (like nightrun: budget 0 = SKIP recorded, not silent)
 
-Fail-closed: satu target gagal diprobe TIDAK menghentikan sweep —
-tier UNREACHABLE dengan bukti error-nya, laporan tetap keluar. Verdict
-adalah HEURISTIK permukaan (bukan klaim kerentanan); keputusan tenaga
-akhir tetap di operator/nightrun config.
+Fail-closed: one target failing to probe does NOT stop the sweep —
+tier UNREACHABLE with its error evidence, the report still comes out. The verdict
+is a surface HEURISTIC (not a vulnerability claim); the final force decision
+stays with the operator/nightrun config.
 
-Pemakaian:
+Usage:
   python tools/target_scout.py --targets targets.txt
-  python tools/target_scout.py https://lab.lokal https://staging.internal
+  python tools/target_scout.py https://lab.local https://staging.internal
   python tools/target_scout.py --targets t.txt --json --out scout.json
 
-Sesuai rambu repo: hanya target yang berhak kamu uji (milik sendiri /
-izin tertulis / lab lokal — pasangan natural: tools/lab_target.py).
+Per the repo's rules: only targets you are entitled to test (your own /
+written permission / local lab — natural pair: tools/lab_target.py).
 """
 from __future__ import annotations
 
@@ -43,19 +43,19 @@ READ_TIMEOUT = 8.0
 PROBE_PATHS = ("/", "/robots.txt")
 MAX_BODY_SNIP = 300
 
-# Skor permukaan dari status respons (murni dari bukti, bukan tebakan).
+# Surface score from the response status (purely from evidence, no guessing).
 STATUS_TIER = {
     "2xx": "SOFT",
-    "3xx": "GUARDED",  # redirect — permukaannya di belakang pintu
-    "4xx": "GUARDED",  # 401/403 = permukaan terlindungi; 404 = tidak jelas
-    "5xx": "GUARDED",  # server rapuh — mass probe murah dulu, bukan tekan
+    "3xx": "GUARDED",  # redirect — the surface is behind a door
+    "4xx": "GUARDED",  # 401/403 = protected surface; 404 = unclear
+    "5xx": "GUARDED",  # fragile server — cheap mass probe first, do not push
 }
 
 
 def normalize_target(raw: str) -> str | None:
-    """Normalisasi target -> origin URL (scheme://host[:port]).
+    """Normalise a target -> origin URL (scheme://host[:port]).
 
-    Return None kalau argumen tak bisa diurai (dilaporkan, bukan crash).
+    Returns None when the argument cannot be parsed (reported, no crash).
     """
     value = raw.strip()
     if not value:
@@ -70,10 +70,10 @@ def normalize_target(raw: str) -> str | None:
 
 
 def probe_target(origin: str, fetch=None) -> dict:
-    """Probe jinak satu origin: maksimal len(PROBE_PATHS) permintaan GET.
+    """Benign probe of one origin: at most len(PROBE_PATHS) GET requests.
 
-    Return bukti mentah: per-path status/latency/bytes/snippet + error.
-    Tanpa klaim — klasifikasi di classify_evidence().
+    Returns raw evidence: per-path status/latency/bytes/snippet + error.
+    No claims — classification happens in classify_evidence().
     """
     evidence: dict = {"origin": origin, "paths": {}, "error": None}
     for path in PROBE_PATHS:
@@ -98,7 +98,7 @@ def probe_target(origin: str, fetch=None) -> dict:
                 "bytes": len(body),
                 "snippet": snippet,
             }
-        except Exception as exc:  # noqa: BLE001 — bukti error = data
+        except Exception as exc:  # noqa: BLE001 — error evidence = data
             evidence["paths"][path] = {
                 "status": None,
                 "latency_ms": round((time.monotonic() - started) * 1000, 1),
@@ -108,10 +108,10 @@ def probe_target(origin: str, fetch=None) -> dict:
 
 
 def _default_fetch(url: str) -> tuple[bytes, "object", "object"]:
-    """GET satu URL (timeout ketat + tidak pernah mengirim data).
+    """GET one URL (strict timeout + never sends data).
 
-    4xx/5xx = bukti status yang sah (urllib melempar HTTPError untuk
-    itu — ditangkap di sini, bukan diperlakukan sebagai kegagalan probe).
+    4xx/5xx = legitimate status evidence (urllib raises HTTPError for
+    those — caught here, not treated as a probe failure).
     """
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     try:
@@ -123,13 +123,13 @@ def _default_fetch(url: str) -> tuple[bytes, "object", "object"]:
 
 
 def classify_evidence(evidence: dict) -> dict:
-    """Bukti mentah -> tier tenaga + alasan. Murni, tanpa jaringan.
+    """Raw evidence -> force tier + reasons. Pure, no network.
 
-    Aturan (dokumentasi publik, mudah diaudit):
-      - / gagal semua                    -> UNREACHABLE
-      - / robots.txt ada tapi / gagal    -> UNREACHABLE (server hidup
-                                            tapi root tak merespons —
-                                            tetap butuh riset manual)
+    Rules (public documentation, easy to audit):
+      - / fails entirely                  -> UNREACHABLE
+      - / robots.txt exists but / fails   -> UNREACHABLE (the server is alive
+                                            but the root does not respond —
+                                            still needs manual research)
       - / 2xx                            -> SOFT
       - / 3xx/4xx/5xx                    -> GUARDED
     """
@@ -137,31 +137,31 @@ def classify_evidence(evidence: dict) -> dict:
     status = root.get("status")
     reasons: list[str] = []
     if status is None:
-        reasons.append(f"/ tidak merespons: {root.get('error', '?')}")
+        reasons.append(f"/ did not respond: {root.get('error', '?')}")
         tier = "UNREACHABLE"
     elif status is not None and 200 <= status < 300:
         tier = "SOFT"
-        reasons.append(f"/ merespons {status} dalam {root.get('latency_ms')}ms")
+        reasons.append(f"/ responded {status} in {root.get('latency_ms')}ms")
     else:
         bucket = f"{status // 100}xx"
         tier = STATUS_TIER.get(bucket, "GUARDED")
-        reasons.append(f"/ merespons {status}")
+        reasons.append(f"/ responded {status}")
     suggestion = {
-        "SOFT": "tier0 scan penuh (budget default)",
-        "GUARDED": "tier0 budget hemat + cek permukaan manual",
-        "UNREACHABLE": "skip — catat baris audit, riset DNS/rute manual",
+        "SOFT": "full tier0 scan (default budget)",
+        "GUARDED": "lean tier0 budget + manual surface check",
+        "UNREACHABLE": "skip — record an audit line, research DNS/route manually",
     }[tier]
     return {"tier": tier, "reasons": reasons, "suggestion": suggestion}
 
 
 def scout(targets: list[str], fetch=None) -> dict:
-    """Sweep semua target -> laporan lengkap (JSON-able)."""
+    """Sweep all targets -> full report (JSON-able)."""
     results: list[dict] = []
     skipped: list[dict] = []
     for raw in targets:
         origin = normalize_target(raw)
         if not origin:
-            skipped.append({"input": raw, "reason": "tidak bisa diurai"})
+            skipped.append({"input": raw, "reason": "cannot be parsed"})
             continue
         evidence = probe_target(origin, fetch=fetch)
         verdict = classify_evidence(evidence)
@@ -171,8 +171,8 @@ def scout(targets: list[str], fetch=None) -> dict:
         tiers[result["tier"]] += 1
     return {"scouted_at": _now_iso(), "results": results,
             "skipped": skipped, "tier_counts": tiers,
-            "note": "tier = heuristik permukaan 2 permintaan GET; "
-                    "bukan klaim kerentanan"}
+            "note": "tier = surface heuristic from 2 GET requests; "
+                    "not a vulnerability claim"}
 
 
 def _now_iso() -> str:
@@ -194,16 +194,16 @@ def _safe_console() -> None:
 def main(argv: list[str] | None = None) -> int:
     _safe_console()
     parser = argparse.ArgumentParser(
-        description="Scout murah: klasifikasi tier tenaga per target "
-                    "(SOFT/GUARDED/UNREACHABLE) sebelum scan mahal.")
+        description="Cheap scout: force tier classification per target "
+                    "(SOFT/GUARDED/UNREACHABLE) before an expensive scan.")
     parser.add_argument("targets", nargs="*",
-                        help="URL/host target (milik sendiri/berizin/lab)")
+                        help="target URL/host (your own/authorised/lab)")
     parser.add_argument("--targets-file", default=None,
-                        help="file berisi target satu per baris")
+                        help="file containing one target per line")
     parser.add_argument("--json", action="store_true",
-                        help="keluaran JSON penuh")
+                        help="full JSON output")
     parser.add_argument("--out", default=None,
-                        help="tulis laporan JSON ke file ini")
+                        help="write the JSON report to this file")
     args = parser.parse_args(argv)
 
     targets = list(args.targets)
@@ -219,7 +219,7 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         targets += [line for line in (l.strip() for l in lines) if line]
     if not targets:
-        parser.error("berikan target posisional atau --targets-file")
+        parser.error("give positional targets or --targets-file")
 
     report = scout(targets)
 
@@ -245,7 +245,7 @@ def main(argv: list[str] | None = None) -> int:
           f"{report['tier_counts']['UNREACHABLE']} UNREACHABLE"
           + (f" (+{len(report['skipped'])} skip)" if report["skipped"] else ""))
     if args.out:
-        print(f"laporan : {args.out}")
+        print(f"report : {args.out}")
     return 0
 
 

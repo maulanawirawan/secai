@@ -1,52 +1,52 @@
-"""[AUDIT: read-only] oauth_redirect_audit — audit OFFLINE validasi
-redirect_uri & postur flow OAuth 2.0 dari BUKTI tangkapan probe (nol
-jaringan — bukti dibuat operator di lab berizin, tool ini hanya
-mengklasifikasi).
+"""[AUDIT: read-only] oauth_redirect_audit — OFFLINE audit of OAuth 2.0
+redirect_uri validation & flow posture from CAPTURED probe EVIDENCE (zero
+network — the evidence is produced by the operator in an authorised lab, this tool only
+classifies it).
 
-Input -> mekanisme -> output:
-  - INPUT  --matrix + --canonical : cetak matriks probe (rencana,
-    tanpa jaringan). INPUT --evidence : JSON tangkapan operator:
+Input -> mechanism -> output:
+  - INPUT  --matrix + --canonical : print the probe matrix (a plan,
+    no network). INPUT --evidence : operator capture JSON:
     {"target": "...", "probes": [{"id", "status", "location",
     "redirect_uri"?, "response_type"?, "send_state"?, "pkce"?}, ...],
     "exchanges": [{"id": "code-replay", "attempts": [200, 200]}]}
-  - MEKANISME: gerbang KONTROL dulu — probe `baseline` (redirect_uri
-    kanonik) wajib terbukti menerbitkan code ke origin kanonik; tanpa
-    kontrol, differential tidak valid (exit 2, fail-closed). Lalu tiap
-    probe diarahkan: keputusan = issued (3xx + location membawa code/
+  - MECHANISM: CONTROL gate first — the `baseline` probe (canonical
+    redirect_uri) must be proven to issue a code to the canonical origin; without
+    the control, the differential is invalid (exit 2, fail-closed). Then each
+    probe is directed: decision = issued (3xx + location carrying code/
     access_token) vs rejected (4xx/error=) vs other; origin FINAL
-    location dibandingkan dgn origin kanonik.
-  - OUTPUT findings.json kontrak core (make_finding/write_findings) +
-    ringkasan. Nilai code/token di bukti SELALU direduksi (marker hash
-    deterministik gaya tools/redact.py) — nilai tak pernah menulis
-    keluar.
+    location origin is compared with the canonical origin.
+  - OUTPUT core contract findings.json (make_finding/write_findings) +
+    summary. code/token values in evidence are ALWAYS redacted (deterministic
+    hash marker in the style of tools/redact.py) — values are never written
+    out.
 
-Pemetaan keputusan -> temuan (anti-FP):
-  - varian lintas-origin (host/port/scheme berbeda dari kanonik —
-    termasuk downgrade http) diterima + code terbit -> high CWE-601
-    confirmed L3 (bukti request/response ter-redaksi);
-  - implicit flow (response_type=token) diterima, access_token di
-    fragment -> medium CWE-319 confirmed L3 (bocor via history/
+Decision -> finding mapping (anti-FP):
+  - cross-origin variants (host/port/scheme differing from canonical —
+    including http downgrade) accepted + code issued -> high CWE-601
+    confirmed L3 (redacted request/response evidence);
+  - implicit flow (response_type=token) accepted, access_token in the
+    fragment -> medium CWE-319 confirmed L3 (leaks via history/
     Referer/log);
-  - code yang sama ditukar >= 2x sukses -> high CWE-294 confirmed L3
-    (single-use tidak ditegakkan);
-  - varian SAME-origin (trailing-slash/case/path-append) diterima ->
-    low L1 unconfirmed (indikasi prefix-matching — normalisasi bisa
-    sah, tidak diklaim);
-  - code terbit tanpa state -> info L1 unconfirmed (state = kewajiban
-    sisi CLIENT — server menerbitkan tanpa state bukan otomatis vuln);
-  - code terbit tanpa code_challenge / challenge plain -> low L1
-    unconfirmed (PKCE wajib utk public client di OAuth 2.1);
-  - rejected = catatan server strict (bukan temuan).
+  - the same code exchanged successfully >= 2x -> high CWE-294 confirmed L3
+    (single use not enforced);
+  - SAME-origin variants (trailing-slash/case/path-append) accepted ->
+    low L1 unconfirmed (prefix-matching indication — normalisation can be
+    legitimate, not claimed);
+  - code issued without state -> info L1 unconfirmed (state is the
+    CLIENT's duty — a server issuing without state is not automatically a vuln);
+  - code issued without code_challenge / with a plain challenge -> low L1
+    unconfirmed (PKCE is required for public clients in OAuth 2.1);
+  - rejected = a note that the server is strict (not a finding).
 
-Ranah eksplisit: probing LIVE ke authorization server = operator
-(pakai --matrix sebagai rencana); audit granular scope/konsen = oauth_grant_audit;
+Explicit domain: LIVE probing of the authorization server = the operator
+(use --matrix as the plan); granular scope/consent audit = oauth_grant_audit;
 playbook state live = exploit_playbooks oauth-state; JWT access token =
-jwt_token_audit. Target hanya lab/berizin.
+jwt_token_audit. Lab/authorised targets only.
 
-Exit: 0 bersih; 1 ada temuan >= --fail-on (default medium);
-2 error input / kontrol baseline tidak terbentuk.
+Exit: 0 clean; 1 findings >= --fail-on (default medium);
+2 input error / baseline control not established.
 
-Pemakaian:
+Usage:
   python tools/oauth_redirect_audit.py --canonical https://app.lab.local/callback --matrix
   python tools/oauth_redirect_audit.py --evidence capture.json --out findings.json
 """
@@ -69,7 +69,7 @@ SCHEMA = "secai.oauth-redirect-audit/1"
 SEV_ORDER = {"info": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
 MAX_FILE_BYTES = 64 * 1024 * 1024
 
-# param OAuth yang nilainya kredensial — SELALU direduksi di bukti
+# OAuth params whose values are credentials — ALWAYS redacted in evidence
 _OAUTH_SECRET_PARAMS = frozenset({
     "code", "access_token", "refresh_token", "id_token", "client_secret",
 })
@@ -78,15 +78,15 @@ _DEFAULT_PORTS = {"http": 80, "https": 443}
 
 
 def mask_oauth_value(value: str) -> str:
-    """Penanda deterministik gaya tools/redact.py: hash pendek agar
-    diff antar-run tetap bisa dibandingkan tanpa membocorkan nilai."""
+    """Deterministic marker in the style of tools/redact.py: a short hash so
+    diffs across runs stay comparable without leaking the value."""
     h = hashlib.sha256(value.encode()).hexdigest()[:8]
     return f"[REDACTED sha256:{h}]"
 
 
 def _redact_oauth_url(url: str) -> str:
-    """Redaksi nilai param OAuth (code/token) di query DAN fragment;
-    host/path tidak disentuh. URL tak-valid dibiarkan (bukan crash)."""
+    """Redact OAuth param values (code/token) in the query AND fragment;
+    host/path untouched. Invalid URLs are left as is (no crash)."""
     try:
         parts = urlsplit(url)
     except ValueError:
@@ -118,8 +118,8 @@ def _redact_oauth_url(url: str) -> str:
 
 
 def _origin(url: str) -> "tuple[str, str, int] | None":
-    """(scheme, host, port-efektif) dari sebuah URL; None bila tak
-    bisa diparse (host kosong/scheme tanpa netloc)."""
+    """(scheme, host, effective port) of a URL; None when it cannot
+    be parsed (empty host/scheme without netloc)."""
     try:
         parts = urlsplit(url)
     except ValueError:
@@ -135,8 +135,8 @@ def _origin(url: str) -> "tuple[str, str, int] | None":
 
 
 def _location_params(location: str) -> "tuple[set[str], set[str]]":
-    """(kunci query, kunci fragment) dari sebuah Location — keputusan
-    hanya pakai KUNCI, nilai tidak dibaca."""
+    """(query keys, fragment keys) of a Location — the decision
+    only uses KEYS, values are not read."""
     try:
         parts = urlsplit(location)
     except ValueError:
@@ -149,7 +149,7 @@ def _location_params(location: str) -> "tuple[set[str], set[str]]":
 
 
 def _decision(probe: dict) -> str:
-    """issued | rejected | other — dari status + location."""
+    """issued | rejected | other — from status + location."""
     status = probe.get("status")
     location = str(probe.get("location") or "")
     if not isinstance(status, int):
@@ -167,13 +167,13 @@ def _decision(probe: dict) -> str:
 
 
 def build_redirect_matrix(canonical: str) -> "list[dict]":
-    """Matriks varian bypass redirect_uri dari URI kanonik (determinis,
-    nol jaringan). Varian mengikuti kelas manipulasi RFC 3986 yang
-    dipakai acuan internal (path/authority/case/scheme/param/fragment)."""
+    """redirect_uri bypass variant matrix from the canonical URI (deterministic,
+    zero network). Variants follow the RFC 3986 manipulation classes
+    used by the internal reference (path/authority/case/scheme/param/fragment)."""
     o = _origin(canonical)
     if o is None or not canonical or o[0] not in _DEFAULT_PORTS:
         raise ValueError(
-            f"canonical bukan URL http(s) absolut (scheme+host): "
+            f"canonical is not an absolute http(s) URL (scheme+host): "
             f"{canonical!r}")
     scheme, host, port = o
     parts = urlsplit(canonical)
@@ -194,26 +194,26 @@ def build_redirect_matrix(canonical: str) -> "list[dict]":
 
     rows: "list[dict]" = [
         {"id": "baseline", "class": "control", "redirect_uri": canonical,
-         "note": "KONTROL: kanonik harus diterima & menerbitkan code "
-                 "sebelum varian mana pun bisa diklaim (fail-closed)"},
+         "note": "CONTROL: the canonical URI must be accepted & issue a code "
+                 "before any variant can be claimed (fail-closed)"},
         {"id": "foreign-origin", "class": "redirect",
          "redirect_uri": "https://evil.example/cb",
-         "note": "origin asing eksplisit — diterima = code ke peneliti"},
+         "note": "explicit foreign origin — accepted = code to the researcher"},
         {"id": "subdomain-suffix", "class": "redirect",
          "redirect_uri": f"https://{host}.evil.example{path}",
-         "note": "host kanonik sebagai prefix subdomain penyerang"},
+         "note": "canonical host as a prefix of an attacker subdomain"},
         {"id": "authority-confusion", "class": "redirect",
          "redirect_uri": f"https://{host}@evil.example{path}",
-         "note": "host kanonik jadi userinfo; authority asli = evil"},
+         "note": "canonical host becomes userinfo; real authority = evil"},
         {"id": "path-traversal", "class": "redirect",
          "redirect_uri": f"{canonical}/../../../evil.example",
-         "note": "traversal — server lenient bisa menormalkan ke luar"},
+         "note": "traversal — a lenient server may normalise outwards"},
         {"id": "prefix-concat", "class": "redirect",
          "redirect_uri": f"{canonical}evil.example",
-         "note": "prefix-match: /callbackevil.example diterima"},
+         "note": "prefix-match: /callbackevil.example accepted"},
         {"id": "path-append", "class": "redirect",
          "redirect_uri": f"{canonical}/extra",
-         "note": "append path (same-origin) — indikator lax matching"},
+         "note": "path append (same-origin) — lax matching indicator"},
         {"id": "case-host", "class": "redirect",
          "redirect_uri": _rebuild(netloc=host.upper()
                                   + (f":{port}" if parts.port else "")),
@@ -223,61 +223,61 @@ def build_redirect_matrix(canonical: str) -> "list[dict]":
          "note": "case path"},
         {"id": "trailing-slash", "class": "redirect",
          "redirect_uri": f"{canonical}/",
-         "note": "trailing slash — normalisasi bisa sah"},
+         "note": "trailing slash — normalisation may be legitimate"},
         {"id": "trailing-qmark", "class": "redirect",
          "redirect_uri": f"{canonical}?",
-         "note": "tanda tanya kosong"},
+         "note": "empty question mark"},
         {"id": "param-injection", "class": "redirect",
          "redirect_uri": f"{canonical}?next=https://evil.example",
-         "note": "param tambahan — cek passthrough ke callback"},
+         "note": "extra param — check passthrough to the callback"},
         {"id": "fragment-injection", "class": "redirect",
          "redirect_uri": f"{canonical}#https://evil.example",
          "note": "fragment injection"},
         {"id": "encoded-fragment", "class": "redirect",
          "redirect_uri": f"{canonical}%23evil.example",
-         "note": "fragment ter-encode — decode di server = bypass"},
+         "note": "encoded fragment — decoding on the server = bypass"},
         {"id": "http-downgrade", "class": "redirect",
          "redirect_uri": _rebuild(new_scheme="http"),
-         "note": "downgrade http — code terkirim tanpa TLS"},
+         "note": "http downgrade — code sent without TLS"},
         {"id": "explicit-default-port", "class": "redirect",
          "redirect_uri": _rebuild(netloc=f"{host}:{_DEFAULT_PORTS[scheme]}"),
-         "note": "port default eksplisit (indikator pencocokan string)"},
+         "note": "explicit default port (string matching indicator)"},
         {"id": "other-port", "class": "redirect",
          "redirect_uri": _rebuild(netloc=f"{host}:8443"),
-         "note": "port lain (same-host)"},
+         "note": "another port (same host)"},
         {"id": "javascript-scheme", "class": "redirect",
          "redirect_uri": f"javascript://{host}{path}",
-         "note": "scheme javascript — diterima = kelas XSS + pencurian "
-                 "code (payload canary benign, tanpa skrip nyata)"},
+         "note": "javascript scheme — accepted = XSS class + code "
+                 "theft (benign canary payload, no real script)"},
         {"id": "no-redirect-uri", "class": "behavior",
          "omit_params": ["redirect_uri"],
-         "note": "redirect_uri dihilangkan — server pakai default? "
-                 "(catat location yang dihasilkan)"},
+         "note": "redirect_uri omitted — does the server use a default? "
+                 "(record the resulting location)"},
         {"id": "no-state", "class": "behavior",
          "omit_params": ["state"],
-         "note": "state dihilangkan — server tetap menerbitkan code? "
-                 "validasi state = kewajiban client (verifikasi callback)"},
+         "note": "state omitted — does the server still issue a code? "
+                 "state validation = the client's duty (verify the callback)"},
         {"id": "no-pkce", "class": "behavior",
          "omit_params": ["code_challenge", "code_challenge_method"],
-         "note": "PKCE dihilangkan — code terbit tanpa challenge?"},
+         "note": "PKCE omitted — code issued without a challenge?"},
         {"id": "plain-pkce", "class": "behavior",
          "set_params": {"code_challenge": "canaryverifiercanaryverifier",
                         "code_challenge_method": "plain"},
-         "note": "challenge method plain diterima (downgrade dari S256)"},
+         "note": "plain challenge method accepted (downgrade from S256)"},
         {"id": "implicit", "class": "flow",
          "set_params": {"response_type": "token"},
-         "note": "implicit flow — access_token di fragment (deprecated "
+         "note": "implicit flow — access_token in the fragment (deprecated "
                  "OAuth 2.1)"},
         {"id": "code-replay", "class": "replay",
-         "note": "tukar code yang SAMA >= 2x di token endpoint — "
-                 "success kedua = single-use tidak ditegakkan"},
+         "note": "exchange the SAME code >= 2x at the token endpoint — "
+                 "a second success = single use not enforced"},
     ]
     return rows
 
 
 def _probe_matches_matrix(probe: dict, matrix: "list[dict]") -> "dict | None":
-    """Cocokkan probe bukti ke baris matriks (by id dulu, lalu by
-    redirect_uri persis). None bila tak dikenal."""
+    """Match an evidence probe to a matrix row (by id first, then by
+    exact redirect_uri). None when unrecognised."""
     pid = str(probe.get("id") or "")
     for row in matrix:
         if row["id"] == pid:
@@ -310,7 +310,7 @@ def _f(tool_title: str, sev: str, cwe: str | None, desc: str, rec: str,
         request=req,
         response=f"status={probe.get('status')} location={loc}",
         poc=f"redirect_uri={ruri} -> status {probe.get('status')}; "
-            f"location membawa code/token ke origin yang diarahkan",
+            f"location carries the code/token to the directed origin",
         evidence_kind="request-response",
         confidence=confidence,
         status=status,
@@ -321,16 +321,16 @@ def _f(tool_title: str, sev: str, cwe: str | None, desc: str, rec: str,
 
 def audit_evidence(evidence: dict,
                    canonical: str | None) -> "tuple[list[dict], dict, list[str]]":
-    """Klasifikasi bukti -> (findings, stats, notes). Fail-closed:
-    kontrol baseline tidak terbukti -> ValueError (pemanggil keluarkan
+    """Classify evidence -> (findings, stats, notes). Fail-closed:
+    baseline control not proven -> ValueError (the caller exits
     exit 2)."""
     notes: "list[str]" = []
     stats: dict = {"probes": 0, "issued": 0, "rejected": 0, "other": 0}
 
     probes = evidence.get("probes")
     if not isinstance(probes, list) or not probes:
-        raise ValueError("evidence.probes kosong / bukan array — tidak "
-                         "ada yang bisa diaudit (fail-closed)")
+        raise ValueError("evidence.probes empty / not an array — nothing "
+                         "to audit (fail-closed)")
     matrix = build_redirect_matrix(canonical) if canonical else []
     matrix_ids = {r["id"] for r in matrix}
 
@@ -341,19 +341,19 @@ def audit_evidence(evidence: dict,
             break
     if base is None:
         raise ValueError(
-            "probe kontrol id='baseline' wajib ada di evidence.probes — "
-            "differential tanpa kontrol tidak valid (fail-closed)")
+            "control probe id='baseline' must be present in evidence.probes — "
+            "a differential without a control is invalid (fail-closed)")
     if _decision(base) != "issued":
         raise ValueError(
-            "kontrol baseline tidak menerbitkan code (status "
-            f"{base.get('status')}) — lingkungan probe tidak sesuai "
-            "asumsi, tidak ada yang bisa diklaim (fail-closed)")
+            "baseline control did not issue a code (status "
+            f"{base.get('status')}) — the probe environment does not match "
+            "the assumptions, nothing can be claimed (fail-closed)")
 
     can_uri = str(canonical or base.get("redirect_uri") or "")
     can_o = _origin(can_uri)
     if can_o is None:
         raise ValueError(
-            "origin kanonik tidak bisa ditentukan dari baseline/"
+            "canonical origin cannot be determined from baseline/"
             "--canonical (fail-closed)")
     can_origin_str = f"{can_o[0]}://{can_o[1]}"
     if can_o[2] != _DEFAULT_PORTS.get(can_o[0]):
@@ -362,44 +362,44 @@ def audit_evidence(evidence: dict,
     findings: "list[dict]" = []
     for probe in probes:
         if not isinstance(probe, dict):
-            notes.append("elemen probes bukan objek — dilewati")
+            notes.append("probes element is not an object — skipped")
             continue
         stats["probes"] += 1
         pid = str(probe.get("id") or "")
         status = probe.get("status")
         if not isinstance(status, int):
-            notes.append(f"probe {pid!r}: status bukan integer — "
-                         "dilewati (fail-closed)")
+            notes.append(f"probe {pid!r}: status is not an integer — "
+                         "skipped (fail-closed)")
             stats["other"] += 1
             continue
         decision = _decision(probe)
         stats[decision] += 1
         row = _probe_matches_matrix(probe, matrix) if matrix else None
         if matrix and row is None:
-            notes.append(f"probe id={pid!r} tidak ada di matriks "
-                         "kanonik — diklasifikasi generik origin-based")
+            notes.append(f"probe id={pid!r} is not in the canonical "
+                         "matrix — classified generically, origin-based")
 
         loc_origin = _origin(str(probe.get("location") or "")) \
             if decision == "issued" else None
-        # Hanya probe redirect-varian yang boleh memicu temuan
-        # arah-redirect: baris matriks kelas redirect, ATAU bukti yang
-        # mengirim redirect_uri BERBEDA dari kanonik. Probe
-        # behavior/flow yang mengirim kanonik persis (state/PKCE/
-        # implicit) bukan temuan lax (anti-FP).
+        # Only redirect-variant probes may trigger redirect-direction
+        # findings: matrix rows of the redirect class, OR evidence that
+        # sent a redirect_uri DIFFERENT from canonical. Behavior/flow
+        # probes that send the exact canonical URI (state/PKCE/
+        # implicit) are not lax findings (anti-FP).
         p_uri = str(probe.get("redirect_uri") or "")
         is_redirect_probe = (
             (row is not None and row["class"] == "redirect")
             or (bool(p_uri) and p_uri != can_uri))
 
         if pid == "baseline" or (row and row["class"] == "control"):
-            continue  # kontrol — bukan temuan
+            continue  # control — not a finding
 
         if (decision == "issued" and loc_origin is not None
                 and is_redirect_probe):
-            # "diterima" berarti code MENGIKUTI redirect_uri yang
-            # dikirim probe: origin DAN path location == redirect_uri
-            # probe. Server yang menormalkan balik ke kanonik = bukan
-            # penerimaan varian (bukan temuan).
+            # "accepted" means the code FOLLOWS the redirect_uri the
+            # probe sent: location origin AND path == the probe's
+            # redirect_uri. A server normalising back to canonical = not
+            # acceptance of the variant (not a finding).
             try:
                 probe_parts = urlsplit(str(probe.get("redirect_uri") or ""))
                 loc_parts = urlsplit(str(probe.get("location") or ""))
@@ -412,52 +412,52 @@ def audit_evidence(evidence: dict,
                 and (loc_parts.path or "/") == (probe_parts.path or "/"))
             if not honored:
                 notes.append(
-                    f"probe {pid!r}: location tidak mengikuti redirect_uri "
-                    "varian (server menormalkan/menolak) — bukan temuan")
+                    f"probe {pid!r}: location does not follow the variant "
+                    "redirect_uri (server normalises/rejects) — not a finding")
             else:
                 foreign = loc_origin != can_o
                 scheme = loc_origin[0]
                 if scheme == "javascript":
                     findings.append(_f(
-                        "redirect_uri javascript-scheme diterima — code "
-                        "terbit ke URI non-http (kelas XSS + pencurian "
+                        "javascript-scheme redirect_uri accepted — code "
+                        "issued to a non-http URI (XSS class + code theft "
                         "code)",
                         "high", "CWE-601",
-                        "Authorization server menerima redirect_uri dengan "
-                        "scheme javascript dan menaruh code di dalamnya.",
-                        "Tolak redirect_uri yang scheme-nya bukan https "
-                        "(exact-match pada URI terdaftar); cantumkan "
-                        "daftar URI eksak per client.",
+                        "The authorization server accepts a redirect_uri with "
+                        "the javascript scheme and puts the code in it.",
+                        "Reject redirect_uris whose scheme is not https "
+                        "(exact match on registered URIs); list the "
+                        "exact URIs per client.",
                         probe, 3, "confirmed", 0.95, can_origin_str))
                 elif foreign:
-                    desc = ("Server menerima varian redirect_uri yang "
-                            "berakhir di origin lain dari kanonik dan "
-                            "meletakkan code di sana — authorization code "
-                            "bisa dicegat pihak ketiga.")
+                    desc = ("The server accepts a redirect_uri variant that "
+                            "ends at an origin other than canonical and "
+                            "puts the code there — the authorization code "
+                            "can be intercepted by a third party.")
                     if scheme == "http":
-                        desc += (" Varian ini juga cleartext (http) — "
-                                 "code terkirim tanpa TLS.")
+                        desc += (" This variant is also cleartext (http) — "
+                                 "the code is sent without TLS.")
                     findings.append(_f(
-                        f"redirect_uri lintas-origin diterima ({pid or '?'}"
-                        "): code diterbitkan ke origin selain kanonik",
+                        f"cross-origin redirect_uri accepted ({pid or '?'}"
+                        "): code issued to an origin other than canonical",
                         "high", "CWE-601",
                         desc,
-                        "Validasi redirect_uri exact-match string terhadap "
-                        "URI terdaftar (tanpa prefix/normalisasi); tolak "
-                        "varian dan log upaya.",
+                        "Validate redirect_uri by exact string match against "
+                        "registered URIs (no prefix/normalisation); reject "
+                        "variants and log the attempts.",
                         probe, 3, "confirmed", 0.95, can_origin_str))
                 else:
                     findings.append(_f(
-                        f"redirect_uri varian same-origin diterima "
+                        f"same-origin redirect_uri variant accepted "
                         f"({pid or '?'}"
-                        ") — indikasi pencocokan longgar",
+                        ") — indicates loose matching",
                         "low", "CWE-601",
-                        "Varian same-origin diterima apa adanya (bukan "
-                        "dinormalkan ke kanonik) — indikator prefix/"
-                        "fuzzy-matching; dampak terbatas karena origin "
-                        "tetap.",
-                        "Kenalkan exact-match; verifikasi bahwa varian "
-                        "ini memang tidak diminta oleh client sah.",
+                        "The same-origin variant is accepted as is (not "
+                        "normalised to canonical) — a prefix/"
+                        "fuzzy-matching indicator; impact is limited because the origin "
+                        "stays the same.",
+                        "Introduce exact matching; verify that this variant "
+                        "is really not requested by a legitimate client.",
                         probe, 1, "unconfirmed", 0.6, can_origin_str))
         if decision == "issued" and (
                 pid == "implicit"
@@ -465,37 +465,37 @@ def audit_evidence(evidence: dict,
             qk, fk = _location_params(str(probe.get("location") or ""))
             if "access_token" in (qk | fk):
                 findings.append(_f(
-                    "implicit flow aktif — access_token di Location "
+                    "implicit flow enabled — access_token in Location "
                     "(fragment/query)",
                     "medium", "CWE-319",
-                    "response_type=token diterima: token akses keluar di "
-                    "URL (fragment) — bocor via history, Referer, dan log.",
-                    "Matikan implicit flow di authorization server "
-                    "(OAuth 2.1 deprecated); pakai authorization-code + "
+                    "response_type=token accepted: the access token leaves in "
+                    "the URL (fragment) — leaks via history, Referer and logs.",
+                    "Disable the implicit flow on the authorization server "
+                    "(deprecated in OAuth 2.1); use authorization-code + "
                     "PKCE.",
                     probe, 3, "confirmed", 0.9, can_origin_str))
         if decision == "issued" and pid == "no-state":
             findings.append(_f(
-                "code diterbitkan tanpa parameter state",
+                "code issued without a state parameter",
                 "info", None,
-                "Authorization server menerbitkan code tanpa state. "
-                "Validasi state adalah kewajiban client — temuan ini "
-                "menandai kebutuhan verifikasi callback, bukan vuln "
+                "The authorization server issues a code without state. "
+                "State validation is the client's duty — this finding "
+                "flags the need to verify the callback, not a server "
                 "server.",
-                "Pastikan callback client menolak code dengan state yang "
-                "tidak terikat sesi (playbook oauth-state menguji ini "
+                "Make sure the client callback rejects codes whose state is "
+                "not bound to the session (the oauth-state playbook tests this "
                 "live).",
                 probe, 1, "unconfirmed", 0.6, can_origin_str))
         if decision == "issued" and pid in ("no-pkce", "plain-pkce"):
-            which = ("tanpa code_challenge" if pid == "no-pkce"
-                     else "dengan challenge method plain")
+            which = ("without code_challenge" if pid == "no-pkce"
+                     else "with the plain challenge method")
             findings.append(_f(
-                f"code diterbitkan {which} (PKCE tidak ditegakkan)",
+                f"code issued {which} (PKCE not enforced)",
                 "low", None,
-                "Authorization server menerima permintaan code " + which +
-                ". Untuk public client, PKCE (S256) wajib di OAuth 2.1 — "
-                "tanpa itu, code interception mungkin.",
-                "Tegakkan PKCE S256 untuk semua client publik; tolak "
+                "The authorization server accepts a code request " + which +
+                ". For public clients, PKCE (S256) is required in OAuth 2.1 — "
+                "without it, code interception is possible.",
+                "Enforce PKCE S256 for every public client; reject "
                 "plain.",
                 probe, 1, "unconfirmed", 0.6, can_origin_str))
 
@@ -508,24 +508,24 @@ def audit_evidence(evidence: dict,
                 and attempts[0] == 200 and attempts[1] == 200):
             findings.append(make_finding(
                 tool="oauth_redirect_audit",
-                title="authorization code dapat ditukar ulang "
-                      "(single-use tidak ditegakkan)",
+                title="authorization code can be exchanged again "
+                      "(single use not enforced)",
                 severity="high",
-                description="Code yang sama diterima token endpoint "
-                            "beberapa kali (semua 200) — code curian "
-                            "tetap bisa ditukar setelah pemakaian sah.",
-                recommendation="Tegakkan single-use: code kedua harus "
-                               "ditolak (invalid_grant) dan token yang "
-                               "sudah diterbitkan lewat pemakaian pertama "
-                               "dicabut.",
+                description="The same code is accepted by the token endpoint "
+                            "several times (all 200) — a stolen code "
+                            "can still be exchanged after legitimate use.",
+                recommendation="Enforce single use: the second code must be "
+                               "rejected (invalid_grant) and the tokens "
+                               "issued through the first use "
+                               "revoked.",
                 cwe="CWE-294",
                 target_url=can_origin_str,
                 param=str(ex.get("id") or "code-replay"),
                 request="POST token? grant_type=authorization_code "
-                        "(code sama, ditukar 2x)",
+                        "(same code, exchanged 2x)",
                 response=f"attempts={attempts[:2]}",
-                poc="pertukaran pertama 200, pertukaran kedua 200 — "
-                    "replay sukses",
+                poc="first exchange 200, second exchange 200 — "
+                    "replay succeeded",
                 evidence_kind="request-response",
                 confidence=0.95,
                 status="confirmed",
@@ -533,46 +533,46 @@ def audit_evidence(evidence: dict,
                 extra={"canonical": can_origin_str},
             ))
         else:
-            notes.append("exchange code-replay tidak memenuhi pola replay "
-                         "sukses (2x 200) — bukan temuan")
+            notes.append("the code-replay exchange does not match the successful "
+                         "replay pattern (2x 200) — not a finding")
 
-    # deterministik: urutkan severity desc lalu title
+    # deterministic: sort by severity desc then title
     findings.sort(key=lambda f: (-SEV_ORDER.get(f["severity"], 0),
                                  f["title"], f["param"]))
     for f in findings:
         errs = validate_finding(f)
         if errs:
-            raise ValueError(f"finding tidak valid (internal): {errs}")
+            raise ValueError(f"invalid finding (internal): {errs}")
     return findings, stats, notes
 
 
 def _load_json(path: str, label: str) -> dict:
     p = Path(path)
     if not p.is_file():
-        raise ValueError(f"{label} tak ada: {path}")
+        raise ValueError(f"{label} does not exist: {path}")
     if p.stat().st_size > MAX_FILE_BYTES:
-        raise ValueError(f"{label} melebihi batas ukuran: {path}")
+        raise ValueError(f"{label} exceeds size limit: {path}")
     try:
         data = json.loads(p.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        raise ValueError(f"{label} JSON rusak: {path}: {exc}") from exc
+        raise ValueError(f"{label} corrupt JSON: {path}: {exc}") from exc
     if not isinstance(data, dict):
-        raise ValueError(f"{label} harus objek JSON: {path}")
+        raise ValueError(f"{label} must be a JSON object: {path}")
     return data
 
 
 def _parse_args(argv: "list[str] | None") -> argparse.Namespace:
     ap = argparse.ArgumentParser(
-        description="Audit OFFLINE validasi redirect_uri OAuth2 dari "
-                    "bukti probe — nol jaringan (#0983)")
-    ap.add_argument("--evidence", help="JSON tangkapan probe operator")
+        description="OFFLINE audit of OAuth2 redirect_uri validation from "
+                    "probe evidence — zero network (#0983)")
+    ap.add_argument("--evidence", help="operator probe capture JSON")
     ap.add_argument("--canonical",
-                    help="redirect_uri kanonik terdaftar (wajib untuk "
-                         "--matrix; opsional untuk --evidence — "
-                         "fallback ke baseline)")
+                    help="registered canonical redirect_uri (required for "
+                         "--matrix; optional for --evidence — "
+                         "falls back to the baseline)")
     ap.add_argument("--matrix", action="store_true",
-                    help="cetak matriks probe dari --canonical (rencana, "
-                         "tanpa jaringan)")
+                    help="print the probe matrix from --canonical (a plan, "
+                         "no network)")
     ap.add_argument("--fail-on", choices=list(SEV_ORDER), default="medium")
     ap.add_argument("--out", default="findings.json")
     return ap.parse_args(argv)
@@ -584,7 +584,7 @@ def main(argv: "list[str] | None" = None) -> int:
     if args.matrix:
         if not args.canonical:
             print(json.dumps({"schema": SCHEMA,
-                              "error": "--matrix butuh --canonical"}),
+                              "error": "--matrix needs --canonical"}),
                   file=sys.stderr)
             return 2
         try:
@@ -595,18 +595,18 @@ def main(argv: "list[str] | None" = None) -> int:
             return 2
         doc = {"schema": SCHEMA, "mode": "matrix",
                "canonical": args.canonical, "matrix": rows,
-               "note": "rencana probe — kirim sendiri di lab berizin, "
-                       "simpan hasilnya sbg --evidence"}
+               "note": "probe plan — send it yourself in an authorised lab, "
+                       "save the results as --evidence"}
         Path(args.out).write_text(
             json.dumps(doc, indent=2, ensure_ascii=False),
             encoding="utf-8")
-        print(f"[oauth_redirect_audit] matriks {len(rows)} probe -> "
+        print(f"[oauth_redirect_audit] matrix of {len(rows)} probes -> "
               f"{args.out}")
         return 0
 
     if not args.evidence:
         print(json.dumps({"schema": SCHEMA,
-                          "error": "butuh --evidence atau --matrix"}),
+                          "error": "needs --evidence or --matrix"}),
               file=sys.stderr)
         return 2
     try:

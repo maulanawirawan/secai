@@ -1,33 +1,33 @@
-r"""[SAFETY: read-only] whoami_priv_triage — wave-7 triase OFFLINE output
-`whoami /priv` (+ opsional `whoami /groups`) Windows: identifikasi
-privilege bernilai-tinggi yang tersedia pada konteks token dan status
-Enabled/Disabled (pola enumerasi privesc standar pada penilaian
-Windows; parser dibangun dari nol, stdlib murni, tanpa jaringan).
+r"""[SAFETY: read-only] whoami_priv_triage — wave-7 OFFLINE triage of
+`whoami /priv` (+ optional `whoami /groups`) Windows output: identifies
+high-value privileges available in the token context and their
+Enabled/Disabled status (standard privesc enumeration pattern in
+Windows; parser built from scratch, pure stdlib, no network).
 
-Format didukung: tabel default `whoami /priv`, output `/fo csv`, dan
-section `GROUPS INFORMATION` dari `whoami /groups`.
+Supported formats: the default `whoami /priv` table, `/fo csv` output, and
+the `GROUPS INFORMATION` section from `whoami /groups`.
 
-Sinyal per artefak (semua deterministik dari data):
-  - priv-dangerous-enabled : privilege berbahaya dgn State Enabled.
-    Daftar berbahaya: SeImpersonate, SeAssignPrimaryToken, SeDebug,
+Signals per artefact (all deterministic from the data):
+  - priv-dangerous-enabled : dangerous privileges with State Enabled.
+    Dangerous list: SeImpersonate, SeAssignPrimaryToken, SeDebug,
     SeBackup, SeRestore, SeLoadDriver, SeTakeOwnership, SeManageVolume,
     SeEnableDelegation, SeCreateSymbolicLink, SeTrustedCredManAccess.
-  - priv-dangerous-disabled: privilege berbahaya hadir tapi Disabled
-    (bisa di-enable ulang via mekanisme tertentu — lead, bukan bukti).
-  - group-admin-enabled    : section GROUPS INFORMATION memuat grup
-    BUILTIN\Administrators (atau SID S-1-5-32-544) dgn status "Enabled
-    group" — konteks token adalah admin lokal.
-Skor = jumlah sinyal; >= 3 high, == 2 medium, == 1 low, 0 info. Output
-user standar (SeChangeNotify/SeUndock/SeShutdown dll.) TIDAK dihitung
-(zero-FP) — daftar di evidence tetap dilaporkan sebagai inventaris.
+  - priv-dangerous-disabled: dangerous privileges present but Disabled
+    (can be re-enabled via certain mechanisms — a lead, not proof).
+  - group-admin-enabled    : the GROUPS INFORMATION section contains the
+    BUILTIN\Administrators group (or SID S-1-5-32-544) with status "Enabled
+    group" — the token context is a local admin.
+Score = number of signals; >= 3 high, == 2 medium, == 1 low, 0 info. Output
+of a standard user (SeChangeNotify/SeUndock/SeShutdown etc.) is NOT counted
+(zero-FP) — the list in evidence is still reported as an inventory.
 
-Fail-closed: teks tanpa section PRIVILEGES INFORMATION / Privilege Name
-/ Se*Privilege sama sekali -> exit 2; file tidak ada -> exit 2.
-Temuan = LEAD (status token bisa sah; konfirmasi konteks host).
+Fail-closed: text without any PRIVILEGES INFORMATION / Privilege Name
+/ Se*Privilege -> exit 2; missing file -> exit 2.
+Findings = LEAD (the token state can be legitimate; confirm the host context).
 
-Pemakaian:
-  python tools/whoami_priv_triage.py --file priv.txt --out hasil.json
-Exit: 0 sukses; 2 input error.
+Usage:
+  python tools/whoami_priv_triage.py --file priv.txt --out result.json
+Exit: 0 success; 2 input error.
 """
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ from pathlib import Path
 
 SCHEMA = "secai.whoami-priv-triage/1"
 
-# privilege berbahaya (nama tanpa suffix Privilege) -> deskripsi singkat
+# dangerous privileges (names without the Privilege suffix) -> short description
 DANGEROUS = {
     "SeImpersonate": "impersonate client (potato-family privesc)",
     "SeAssignPrimaryToken": "assign primary token (potato-family)",
@@ -57,12 +57,12 @@ DANGEROUS = {
 _RE_CTX = re.compile(
     r"PRIVILEGES INFORMATION|Privilege Name|GROUPS INFORMATION|"
     r"\bSe[A-Za-z]+Privilege\b", re.I)
-# tabel: "SeImpersonatePrivilege   Impersonate a client...   Enabled"
+# table: "SeImpersonatePrivilege   Impersonate a client...   Enabled"
 _RE_TABLE = re.compile(
     r"^\s*(Se[A-Za-z]+?Privilege)\s{2,}.*?\s(Enabled|Disabled)\s*$", re.M)
 # csv: "SeImpersonatePrivilege","...","Enabled"
 _RE_CSV = re.compile(r'"(Se[A-Za-z]+?Privilege)","[^"]*","(Enabled|Disabled)"')
-# header section priv dgn kolom State utk validasi tabel
+# priv section header with a State column for table validation
 _RE_PRIV_HEADER = re.compile(r"Privilege Name.*State", re.S)
 # groups: "BUILTIN\Administrators  ...  Enabled group  Local Group"
 _RE_GROUP = re.compile(
@@ -74,8 +74,8 @@ _RE_ADMIN_GROUP = re.compile(
 
 
 def _enabled_admin_group(text: str) -> bool:
-    """True bila section GROUPS INFORMATION memuat baris Administrators
-    dengan status enabled group."""
+    """True when the GROUPS INFORMATION section contains an Administrators row
+    with an enabled group status."""
     m = re.search(r"GROUPS INFORMATION(.*?)(?:PRIVILEGES INFORMATION|\Z)",
                   text, re.S)
     if not m:
@@ -89,10 +89,10 @@ def _enabled_admin_group(text: str) -> bool:
 
 
 def triage_text(text: str) -> dict:
-    """Triase output whoami -> dict hasil. Raise ValueError bila tanpa
-    konteks."""
+    """Triage whoami output -> result dict. Raises ValueError when there is no
+    context."""
     if not _RE_CTX.search(text):
-        raise ValueError("teks tidak mengandung output whoami "
+        raise ValueError("text contains no whoami output "
                          "(PRIVILEGES INFORMATION / Se*Privilege)")
 
     signals: "list[str]" = []
@@ -112,8 +112,8 @@ def triage_text(text: str) -> dict:
         priv_state[name] = state
 
     if not priv_state and "PRIVILEGES INFORMATION" not in text:
-        raise ValueError("tidak ada privilege ter-parse — bukan output "
-                         "whoami /priv yang valid")
+        raise ValueError("no privileges parsed — not valid "
+                         "whoami /priv output")
 
     enabled_dangerous: "list[str]" = []
     disabled_dangerous: "list[str]" = []
@@ -159,10 +159,10 @@ def triage_text(text: str) -> dict:
                        "signals": signals,
                        "evidence": evidence}] if score > 0 else []),
         "clean_count": 0 if score > 0 else 1,
-        "note": "status privilege bisa sah per host/peran — SeImpersonate "
-                "bawaan IIS/service account, SeDebug butuh SeDebug "
-                "privilege policy; disabled tetap lead karena bisa "
-                "di-enable kembali",
+        "note": "privilege state can be legitimate per host/role — SeImpersonate "
+                "is standard for IIS/service accounts, SeDebug needs the SeDebug "
+                "privilege policy; disabled is still a lead because it can be "
+                "re-enabled",
         "read_only": True,
     }
 
@@ -170,13 +170,13 @@ def triage_text(text: str) -> dict:
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--file", required=True,
-                    help="output whoami /priv dan/atau /groups")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="whoami /priv and/or /groups output")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     path = Path(args.file)
     if not path.is_file():
-        print(f"ERROR: file tidak ada: {path}", file=sys.stderr)
+        print(f"ERROR: file not found: {path}", file=sys.stderr)
         return 2
     text = path.read_text(encoding="utf-8", errors="replace")
     try:

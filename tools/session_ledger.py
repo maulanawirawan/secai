@@ -1,33 +1,33 @@
-"""[LEGION] Session ledger — memori jangka panjang tiga lapis untuk sesi
-kerja panjang (nightrun, operator AI, handover antar sesi).
+"""[LEGION] Session ledger — three-layer long-term memory for long
+work sessions (nightrun, AI operators, handover between sessions).
 
-Terinspirasi mekanisme "History" sapper-v2 (fact-intent graph): sesi mati,
-graph-nya yang survive — penerus baca graph dan langsung kerja tanpa
-mengulang dari nol. Dibangun from scratch dengan kontrak secai: bukti
-opsional tapi selalu bisa di-drill, baris korup tidak boleh meracuni
-graph secara senyap (fail-closed: dihitung dan dilaporkan).
+Inspired by sapper-v2's "History" mechanism (fact-intent graph): the session dies,
+its graph survives — the successor reads the graph and gets straight to work without
+starting over from scratch. Built from scratch with the secai contract: evidence
+is optional but can always be drilled into, and corrupt lines must not silently poison
+the graph (fail-closed: counted and reported).
 
-Tiga lapis recall (perpustakaan, bukan dinding teks):
-  - title    : ID + judul sebaris — untuk kejelasan isyarat (gist)
-  - summary  : + ringkasan satu kalimat — untuk keputusan
-  - evidence : + muatan bukti penuh — untuk verifikasi
+Three recall layers (a library, not a wall of text):
+  - title    : ID + one-line title — for clear cues (gist)
+  - summary  : + a one-sentence summary — for decisions
+  - evidence : + the full evidence payload — for verification
 
-Dua jenis entri (append-only JSONL, satu file, tahan sesi mati):
-  fact  : observasi terkonfirmasi ("flag sudah di tangan" versi kerja
-          penilaian: fakta yang sudah dicek, bukan dugaan)
-  intent: satuan kerja yang diusulkan DARI fakta — siklus
-          usul → kerjakan → selesai (tutup dengan --note)
+Two entry kinds (append-only JSONL, one file, survives dead sessions):
+  fact  : a confirmed observation (the assessment-work version of "the flag
+          is in hand": a checked fact, not a guess)
+  intent: a unit of work proposed FROM facts — the cycle
+          propose → work → done (close with --note)
 
-Pemakaian:
-  python tools/session_ledger.py fact "target X merespons 200 tanpa auth" \
-      --summary "permukaan lembut, layak scan penuh" \
+Usage:
+  python tools/session_ledger.py fact "target X responds 200 without auth" \
+      --summary "soft surface, worth a full scan" \
       --evidence "headers: server=caddy; length=1204"
-  python tools/session_ledger.py intent --from F001 "jalankan tier0 scan"
+  python tools/session_ledger.py intent --from F001 "run a tier0 scan"
   python tools/session_ledger.py recall --layer title --status open
-  python tools/session_ledger.py done I001 --note "scan selesai, 3 temuan"
+  python tools/session_ledger.py done I001 --note "scan finished, 3 findings"
 
-Default ledger file: `session-ledger.jsonl` di CWD (bukan intel/ — file
-itu tidak dikelola manifest intel_sync).
+Default ledger file: `session-ledger.jsonl` in the CWD (not intel/ — that file
+is not managed by the intel_sync manifest).
 """
 from __future__ import annotations
 
@@ -42,18 +42,18 @@ VALID_INTENT_STATUS = ("open", "done", "dropped")
 
 
 def now_iso() -> str:
-    """Timestamp UTC ISO-8601 (offset eksplisit)."""
+    """UTC ISO-8601 timestamp (explicit offset)."""
     import datetime
     return (datetime.datetime.now(datetime.timezone.utc)
             .strftime("%Y-%m-%dT%H:%M:%S+00:00"))
 
 
 def load_entries(path: Path) -> tuple[list[dict], list[str]]:
-    """Baca JSONL ledger -> (entri_valid, daftar_baris_korup).
+    """Read the JSONL ledger -> (valid_entries, corrupt_lines).
 
-    Baris korup TIDAK di-skip senyap — dikembalikan agar pelapor bisa
-    menampilkannya (baris rusak = data bukti yang setengah hidup; tidak
-    boleh pura-pura tidak ada, tapi juga tidak boleh mematikan graph).
+    Corrupt lines are NOT silently skipped — they are returned so the reporter can
+    show them (broken lines = half-alive evidence data; they must not
+    pretend not to exist, but must not kill the graph either).
     """
     if not path.exists():
         return [], []
@@ -66,7 +66,7 @@ def load_entries(path: Path) -> tuple[list[dict], list[str]]:
         try:
             data = json.loads(line)
             if not isinstance(data, dict) or "type" not in data:
-                raise ValueError("bukan entri ledger")
+                raise ValueError("not a ledger entry")
             entries.append(data)
         except (json.JSONDecodeError, ValueError):
             corrupt.append(line[:200])
@@ -74,9 +74,9 @@ def load_entries(path: Path) -> tuple[list[dict], list[str]]:
 
 
 def next_id(entries: list[dict], prefix: str) -> str:
-    """ID berurutan per prefix (F001, F002, I001...) — murni dari isi
-    file, bukan dari memori sesi; dua proses baca file yang sama akan
-    menghitung ID sama → append-only file + satu penulis per sesi."""
+    """Sequential IDs per prefix (F001, F002, I001...) — purely from the file
+    content, not session memory; two processes reading the same file will
+    compute the same ID → append-only file + one writer per session."""
     highest = 0
     for entry in entries:
         eid = entry.get("id") or ""
@@ -90,10 +90,10 @@ def next_id(entries: list[dict], prefix: str) -> str:
 
 def add_fact(path: Path, title: str, summary: str | None = None,
              evidence: str | None = None) -> dict:
-    """Catat fakta terkonfirmasi. Wajib punya minimal judul yang bisa
-    berdiri sendiri (lapis judul harus cukup untuk isyarat)."""
+    """Record a confirmed fact. It must have at least a title that can
+    stand on its own (the title layer must be enough for a cue)."""
     if not title.strip():
-        raise ValueError("fakta tanpa judul = tidak bisa di-recall — tolak")
+        raise ValueError("a fact without a title cannot be recalled — denied")
     entries, _ = load_entries(path)
     fact = {
         "type": "fact", "id": next_id(entries, "F"),
@@ -108,17 +108,17 @@ def add_fact(path: Path, title: str, summary: str | None = None,
 
 def add_intent(path: Path, title: str, from_ids: list[str] | None = None,
                summary: str | None = None) -> dict:
-    """Usulkan pekerjaan DARI fakta — fail-closed: ID fakta yang tidak
-    ada ditolak (intent melayang tanpa dasar = dugaan, bukan graph)."""
+    """Propose work FROM facts — fail-closed: fact IDs that do not
+    exist are denied (a floating intent without a basis = a guess, not a graph)."""
     if not title.strip():
-        raise ValueError("intent tanpa judul — tolak")
+        raise ValueError("intent without a title — denied")
     from_ids = list(from_ids or [])
     entries, _ = load_entries(path)
     known = {e["id"] for e in entries if e.get("type") == "fact"}
     unknown = [fid for fid in from_ids if fid not in known]
     if unknown:
         raise ValueError(
-            f"intent merujuk fakta yang tidak ada di ledger: {unknown}")
+            f"intent references facts that are not in the ledger: {unknown}")
     intent = {
         "type": "intent", "id": next_id(entries, "I"),
         "at": now_iso(), "title": title.strip(),
@@ -133,25 +133,25 @@ def add_intent(path: Path, title: str, from_ids: list[str] | None = None,
 
 def close_intent(path: Path, intent_id: str, status: str,
                  note: str | None = None) -> dict:
-    """Tutup intent (done/dropped) — append event penutup; riwayat tetap
-    utuh (append-only: versi lama tidak pernah ditimpa)."""
+    """Close an intent (done/dropped) — appends a closing event; history stays
+    intact (append-only: old versions are never overwritten)."""
     if status not in ("done", "dropped"):
-        raise ValueError("status penutupan harus done/dropped")
+        raise ValueError("the closing status must be done/dropped")
     entries, _ = load_entries(path)
     target = next((e for e in entries
                    if e.get("id") == intent_id and e.get("type") == "intent"),
                   None)
     if target is None:
-        raise ValueError(f"intent {intent_id} tidak ada di ledger")
-    # status efektif: file append-only — entry asli selalu "open",
-    # penutupan hidup di event close (fail-closed: dobel tutup = tolak)
+        raise ValueError(f"intent {intent_id} is not in the ledger")
+    # effective status: the file is append-only — the original entry is always "open",
+    # the closure lives in the close event (fail-closed: double close = denied)
     closes = {e["target"]: e for e in entries if e.get("type") == "close"}
     effective = (closes[intent_id]["status"]
                  if intent_id in closes else target.get("status"))
     if effective != "open":
         raise ValueError(
-            f"intent {intent_id} sudah {effective} — jangan "
-            "ditutup dua kali")
+            f"intent {intent_id} is already {effective} — do not "
+            "close it twice")
     event = {
         "type": "close", "id": next_id(entries, "C"),
         "at": now_iso(), "target": intent_id, "status": status,
@@ -163,8 +163,8 @@ def close_intent(path: Path, intent_id: str, status: str,
 
 def recall(path: Path, layer: str = "title", status: str | None = None,
            entry_type: str | None = None) -> dict:
-    """Baca graph per lapis; intent diekspansi dengan status efektifnya
-    (event close di-aplikasi, karena file append-only)."""
+    """Read the graph per layer; intents are expanded with their effective status
+    (close events applied, because the file is append-only)."""
     entries, corrupt = load_entries(path)
     closes = {e["target"]: e for e in entries if e.get("type") == "close"}
 
@@ -182,7 +182,7 @@ def recall(path: Path, layer: str = "title", status: str | None = None,
             if status and row.get("status") != status:
                 continue
         elif status:
-            continue  # filter status hanya bermakna untuk intent
+            continue  # the status filter is only meaningful for intents
         if entry_type and entry["type"] != entry_type:
             continue
 
@@ -193,7 +193,7 @@ def recall(path: Path, layer: str = "title", status: str | None = None,
             row = {k: row.get(k) for k in
                    ("type", "id", "at", "title", "summary", "status",
                     "from", "note", "done_at")}
-        # layer "evidence": semua field
+        # "evidence" layer: all fields
         rows.append(row)
     return {"entries": rows, "corrupt_lines": corrupt,
             "counts": {"facts": sum(1 for r in rows
@@ -203,7 +203,7 @@ def recall(path: Path, layer: str = "title", status: str | None = None,
 
 
 def append_line(path: Path, entry: dict) -> None:
-    """Append satu baris JSON (path dibuat kalau belum ada)."""
+    """Append one JSON line (the path is created if it does not exist)."""
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as fh:
         fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
@@ -211,30 +211,30 @@ def append_line(path: Path, entry: dict) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Ledger sesi tiga lapis (fakta / intent / recall) — "
-                    "memori yang survive antar sesi.")
+        description="Three-layer session ledger (facts / intents / recall) — "
+                    "memory that survives across sessions.")
     parser.add_argument("--ledger", default="session-ledger.jsonl",
                         help="file ledger JSONL (default session-ledger.jsonl)")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
-    p_fact = sub.add_parser("fact", help="catat fakta terkonfirmasi")
+    p_fact = sub.add_parser("fact", help="record a confirmed fact")
     p_fact.add_argument("title")
     p_fact.add_argument("--summary", default=None)
     p_fact.add_argument("--evidence", default=None)
 
-    p_intent = sub.add_parser("intent", help="usulkan pekerjaan dari fakta")
+    p_intent = sub.add_parser("intent", help="propose work from facts")
     p_intent.add_argument("title")
     p_intent.add_argument("--from", dest="from_ids", nargs="*",
-                          default=[], help="ID fakta dasar (F001 ...)")
+                          default=[], help="base fact IDs (F001 ...)")
     p_intent.add_argument("--summary", default=None)
 
-    p_done = sub.add_parser("done", help="tutup intent")
+    p_done = sub.add_parser("done", help="close an intent")
     p_done.add_argument("intent_id")
     p_done.add_argument("--note", default=None)
     p_done.add_argument("--dropped", action="store_true",
-                        help="tandai dibuang, bukan selesai")
+                        help="mark as dropped, not done")
 
-    p_recall = sub.add_parser("recall", help="baca graph per lapis")
+    p_recall = sub.add_parser("recall", help="read the graph per layer")
     p_recall.add_argument("--layer", choices=("title", "summary", "evidence"),
                           default="title")
     p_recall.add_argument("--status", default=None,
@@ -242,7 +242,7 @@ def main(argv: list[str] | None = None) -> int:
     p_recall.add_argument("--type", dest="entry_type", default=None,
                           choices=("fact", "intent"))
     p_recall.add_argument("--json", action="store_true",
-                          help="keluaran JSON penuh")
+                          help="full JSON output")
 
     args = parser.parse_args(argv)
     path = Path(args.ledger)
@@ -272,9 +272,9 @@ def main(argv: list[str] | None = None) -> int:
                 else:
                     print(f"{row['id']}  {row.get('title')}")
             if report["corrupt_lines"]:
-                print(f"PERINGATAN: {len(report['corrupt_lines'])} baris "
-                      "korup dilewati — periksa file ledger", file=sys.stderr)
-            print(f"({report['counts']['facts']} fakta, "
+                print(f"WARNING: {len(report['corrupt_lines'])} corrupt "
+                      "lines skipped — check the ledger file", file=sys.stderr)
+            print(f"({report['counts']['facts']} facts, "
                   f"{report['counts']['intents']} intent)")
     except ValueError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

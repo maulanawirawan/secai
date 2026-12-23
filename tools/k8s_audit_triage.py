@@ -1,37 +1,37 @@
-"""[SAFETY: read-only] k8s_audit_triage — triase OFFLINE audit log
-kube-apiserver (JSONL) utk jejak penyalahgunaan API Kubernetes.
+"""[SAFETY: read-only] k8s_audit_triage — OFFLINE triage of kube-apiserver
+audit logs (JSONL) for traces of Kubernetes API abuse.
 
-Mekanisme (semua temuan = LEAD teramati di log, agregat per
-pengguna, sampel disertakan):
-  - pod-exec        : create pods dengan subresource exec/attach/
-                      portforward (resource 'pods/exec' gaya ringkas
-                      juga dinormalisasi)
+Mechanism (all findings = LEADs observed in the log, aggregated per
+user, samples included):
+  - pod-exec        : create pods with the exec/attach/
+                      portforward subresource (compact 'pods/exec' style
+                      resources are normalised too)
   - secret-access   : get (medium) / list-watch (high) resource
-                      secrets oleh satu pengguna
+                      secrets by a single user
   - rbac-escalation : create/update clusterrolebinding = critical;
-                      mutasi roles/rolebindings/clusterroles = high
-  - privileged-pod  : create pods dengan container privileged,
-                      hostPID/hostNetwork/hostIPC, atau volume
-                      hostPath (butuh requestObject tercatat —
-                      cakupan dilaporkan di meta, tidak diasumsikan)
-  - anonymous-access: user system:anonymous / grup
+                      mutations of roles/rolebindings/clusterroles = high
+  - privileged-pod  : create pods with privileged containers,
+                      hostPID/hostNetwork/hostIPC, or hostPath
+                      volumes (needs a recorded requestObject —
+                      coverage is reported in meta, not assumed)
+  - anonymous-access: user system:anonymous / group
                       system:unauthenticated
-  - impersonation   : event dengan impersonatedUser (header
+  - impersonation   : events with impersonatedUser (the
                       Impersonate)
 
-Dedup: satu auditID bisa tercatat di beberapa stage — event
-di-dedupe (ResponseComplete diprioritaskan); duplikat dihitung di
-meta.duplicate_audits. Response 403 dihitung di meta.denied_events
-(tak diflag sebagai temuan — permintaan itu DITOLAK).
+Dedup: one auditID can be recorded in several stages — events are
+deduped (ResponseComplete preferred); duplicates are counted in
+meta.duplicate_audits. 403 responses are counted in meta.denied_events
+(not flagged as findings — those requests were DENIED).
 
-Fail-closed: file kosong / nol baris JSON audit valid -> exit 2;
-baris bukan-JSON / tanpa 'verb' dihitung + disampel, tidak dibuang.
---fail-on critical|high|any utk gate.
+Fail-closed: empty file / zero valid JSON audit lines -> exit 2;
+non-JSON lines / lines without 'verb' are counted + sampled, not dropped.
+--fail-on critical|high|any for gating.
 
-Pemakaian:
+Usage:
   python tools/k8s_audit_triage.py --log audit.log --out t.json
   python tools/k8s_audit_triage.py --log audit.log --fail-on critical
-Exit: 0 sukses; 1 gate --fail-on kena; 2 input error.
+Exit: 0 success; 1 --fail-on gate hit; 2 input error.
 """
 from __future__ import annotations
 
@@ -53,7 +53,7 @@ _RBAC_RESOURCES = {"roles", "rolebindings", "clusterroles",
 
 
 def _normalize_ref(event: dict) -> tuple[str, str]:
-    """(resource, subresource) — mendukung gaya 'pods/exec'."""
+    """(resource, subresource) — supports the 'pods/exec' style."""
     ref = event.get("objectRef") or {}
     resource = str(ref.get("resource") or "")
     sub = str(ref.get("subresource") or "")
@@ -63,7 +63,7 @@ def _normalize_ref(event: dict) -> tuple[str, str]:
 
 
 def _dedupe_events(rows: list[dict]) -> tuple[list[dict], int]:
-    """Dedupe by auditID; preferensi baris dengan responseStatus."""
+    """Dedupe by auditID; prefers rows with a responseStatus."""
     seen: dict[str, dict] = {}
     dup = 0
     no_id = 0
@@ -84,7 +84,7 @@ def _dedupe_events(rows: list[dict]) -> tuple[list[dict], int]:
 
 
 def _pod_privilege_reasons(obj: dict) -> list[str]:
-    """Alasan flag dari requestObject pod — deterministik."""
+    """Flag reasons from the pod requestObject — deterministic."""
     reasons: list[str] = []
     if not isinstance(obj, dict):
         return reasons
@@ -111,7 +111,7 @@ def _pod_privilege_reasons(obj: dict) -> list[str]:
 
 
 def analyze(events: list[dict]) -> tuple[list[dict], dict]:
-    """Klasifikasi event -> temuan agregat per (user, type)."""
+    """Classify events -> aggregated findings per (user, type)."""
     groups: dict[tuple[str, str], list[dict]] = {}
     priv_reasons: dict[tuple[str, str], dict[str, list[str]]] = {}
     verb_hist: Counter = Counter()
@@ -126,7 +126,7 @@ def analyze(events: list[dict]) -> tuple[list[dict], dict]:
         status = ev.get("responseStatus") or {}
         if isinstance(status, dict) and status.get("code") == 403:
             denied += 1
-        # anonim
+        # anonymous
         ugroups = [str(g) for g in (ev.get("user") or {}).get(
             "groups") or []]
         if user == "system:anonymous" or ("system:unauthenticated"
@@ -199,34 +199,34 @@ def analyze(events: list[dict]) -> tuple[list[dict], dict]:
             subs = sorted({(e.get("objectRef") or {}).get(
                 "subresource") or "?" for e in evs})
             add("pod-exec", "high", user, evs,
-                f"{len(evs)} akses exec/attach ke pod")
+                f"{len(evs)} exec/attach accesses to pods")
             findings[-1]["evidence"]["subresources"] = subs
         elif ftype == "secret-access-bulk":
             add("secret-access", "high", user, evs,
-                f"{len(evs)} kueri list/watch secrets (akses massal)")
+                f"{len(evs)} list/watch secrets queries (bulk access)")
         elif ftype == "secret-access-get":
             add("secret-access", "medium", user, evs,
-                f"{len(evs)} kueri get secrets")
+                f"{len(evs)} get secrets queries")
         elif ftype == "rbac-clusterrolebinding":
             add("rbac-escalation", "critical", user, evs,
-                f"{len(evs)} mutasi clusterrolebinding (eskalasi "
-                "klaster penuh)")
+                f"{len(evs)} clusterrolebinding mutations (full cluster "
+                "escalation)")
         elif ftype == "rbac-mutation":
             add("rbac-escalation", "high", user, evs,
-                f"{len(evs)} mutasi objek RBAC")
+                f"{len(evs)} RBAC object mutations")
         elif ftype == "anonymous-access":
             add("anonymous-access", "high", user, evs,
-                f"{len(evs)} akses anonymous/unauthenticated")
+                f"{len(evs)} anonymous/unauthenticated accesses")
         elif ftype == "impersonation":
             add("impersonation", "high", user, evs,
-                f"{len(evs)} event dengan impersonatedUser")
+                f"{len(evs)} events with impersonatedUser")
 
     for (user, ftype), pods in sorted(priv_reasons.items()):
         total = sum(len(v) for v in pods.values())
         findings.append({
             "type": ftype, "severity": "high", "user": user,
-            "detail": f"{total} alasan privilege pada pod yang "
-                      "dibuat",
+            "detail": f"{total} privilege reasons on the created "
+                      "pods",
             "evidence": {"pods": dict(list(pods.items())
                                       [:_SAMPLE_MAX])},
         })
@@ -239,7 +239,7 @@ def analyze(events: list[dict]) -> tuple[list[dict], dict]:
 def triage_file(path: Path, fail_on: str | None = None) -> dict:
     text = path.read_text(encoding="utf-8", errors="replace")
     if not text.strip():
-        raise ValueError("file kosong")
+        raise ValueError("empty file")
     rows: list[dict] = []
     unparsed: list[str] = []
     for line in text.splitlines():
@@ -255,7 +255,7 @@ def triage_file(path: Path, fail_on: str | None = None) -> dict:
             continue
         rows.append(obj)
     if not rows:
-        raise ValueError("tidak ada baris audit JSON yang valid")
+        raise ValueError("no valid JSON audit lines")
 
     events, dup = _dedupe_events(rows)
     findings, meta = analyze(events)
@@ -277,8 +277,8 @@ def triage_file(path: Path, fail_on: str | None = None) -> dict:
         "finding_count": len(findings),
         "findings": findings,
         "meta": meta,
-        "note": "semua temuan = LEAD teramati di audit log, bukan "
-                "klaim kompromi terkonfirmasi",
+        "note": "all findings = LEADs observed in the audit log, not "
+                "confirmed compromise claims",
         "read_only": True,
     }
     if fail_on:
@@ -286,7 +286,7 @@ def triage_file(path: Path, fail_on: str | None = None) -> dict:
         thresh = 0 if fail_on == "critical" else (
             1 if fail_on == "high" else 2 if fail_on == "any" else None)
         if thresh is None:
-            raise ValueError("--fail-on harus critical|high|any")
+            raise ValueError("--fail-on must be critical|high|any")
         hit = [f for f in findings
                if f["severity"] in rank
                and rank[f["severity"]] <= thresh]
@@ -297,19 +297,19 @@ def triage_file(path: Path, fail_on: str | None = None) -> dict:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Triase audit log kube-apiserver (JSONL) utk "
+        description="kube-apiserver audit log (JSONL) triage for "
                     "exec/secrets/RBAC/privileged/anonymous "
-                    "(read-only, NOL jaringan)")
+                    "(read-only, ZERO network)")
     ap.add_argument("--log", required=True,
                     help="file audit log JSONL kube-apiserver")
     ap.add_argument("--fail-on", choices=["critical", "high", "any"],
-                    help="exit 1 bila ada temuan pada level ini")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="exit 1 when there are findings at this level")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     path = Path(args.log)
     if not path.is_file():
-        print(f"ERROR: file tidak ada: {path}", file=sys.stderr)
+        print(f"ERROR: file not found: {path}", file=sys.stderr)
         return 2
     try:
         result = triage_file(path, args.fail_on)
@@ -325,7 +325,7 @@ def main(argv: list[str] | None = None) -> int:
     rc = 1 if (args.fail_on and result.get("fail_on_hit")) else 0
     if rc:
         print(f"fail-on {args.fail_on}: "
-              f"{result['fail_on_hit']} temuan", file=sys.stderr)
+              f"{result['fail_on_hit']} findings", file=sys.stderr)
     return rc
 
 

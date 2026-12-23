@@ -1,6 +1,6 @@
-"""Test unquoted_service_path_triage — NOL jaringan, dump di-mock.
+"""Test unquoted_service_path_triage — ZERO network, dump mocked.
 
-Kontrak yang dikunci:
+Contracts locked in:
   - unquoted path ber-spasi (exe token pertama bukan .exe) -> temuan
     medium dgn chain kandidat deterministik (T1574.009);
   - svchost.exe -k netsvcs (spasi di ARGUMEN) -> BUKAN temuan (zero-FP);

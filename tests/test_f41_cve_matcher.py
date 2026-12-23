@@ -1,6 +1,6 @@
 """Test F41 — cve-matcher (product/version -> CVE, fail-closed).
 
-NOL jaringan (KEV sintetis, KB sintetis). Yang dikunci:
+ZERO network (KEV sintetis, KB sintetis). Locked in:
   - KEV match = lead L1 product-level, TANPA klaim versi rentan;
   - alias kurasi (apache/iis/zimbra/wordpress/dll) + direct product;
   - klaim terikat versi HANYA dari KB operator dgn source_url;
@@ -68,7 +68,7 @@ class KevMatchingTest(unittest.TestCase):
         self.assertEqual(len(f), 1)
         self.assertEqual(f[0]["verdict"], 1)
         self.assertFalse(f[0]["version_claim"])
-        self.assertIn("VERIFIKASI MANUAL", f[0]["description"])
+        self.assertIn("MANUAL VERIFICATION", f[0]["description"])
 
     def test_alias_version_detected_recorded_but_not_claimed(self):
         rows, meta = cm.match_cves(
@@ -107,7 +107,7 @@ class KevMatchingTest(unittest.TestCase):
         self.assertIn("CVE-2022-41352", cves)
         self.assertIn("CVE-2023-2732", cves)
 
-    def test_no_match_emits_single_aman_summary(self):
+    def test_no_match_emits_single_clear_summary(self):
         rows, meta = cm.match_cves(
             [fact_row("server-version-disclosure", "nginx/1.18.0")], KEV)
         self.assertEqual(meta["matches"], 0)
@@ -218,7 +218,7 @@ class OperatorKbTest(unittest.TestCase):
             rows, meta = cm.match_cves(
                 [fact_row("server-version-disclosure", "Apache/2.4.49")],
                 KEV, valid, rej)
-            self.assertTrue(any("ditolak" in r["title"] for r in rows))
+            self.assertTrue(any("rejected" in r["title"] for r in rows))
 
     def test_load_kb_from_file(self):
         with tempfile.TemporaryDirectory() as td:
@@ -239,7 +239,7 @@ class FailClosedTest(unittest.TestCase):
         self.assertEqual(rows[0]["verdict"], 1)
         self.assertIn("intel_sync", rows[0]["recommendation"])
 
-    def test_empty_everything_is_single_aman(self):
+    def test_empty_everything_is_single_clear(self):
         rows, meta = cm.match_cves([], KEV)
         self.assertEqual(meta["facts"], 0)
         self.assertEqual(len(rows), 1)

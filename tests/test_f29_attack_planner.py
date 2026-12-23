@@ -77,7 +77,7 @@ class DeterministicPlannerTest(unittest.TestCase):
         steps = {s["playbook"]: s for s in plan["steps"]}
         self.assertIn("canary_email", steps["reset-enum"]["blocked"])
 
-    def test_aman_leads_are_ignored(self):
+    def test_clear_leads_are_ignored(self):
         plan = ap.deterministic_plan([LEAD_AMAN], {})
         self.assertEqual(plan["steps"], [])
 
@@ -133,8 +133,8 @@ class LlmSlotTest(unittest.TestCase):
                                     [LEAD_SQLI], {})
         self.assertEqual(plan["steps"], [])
         self.assertEqual(len(rej), 2)
-        self.assertTrue(any("tidak di registry" in r for r in rej))
-        self.assertTrue(any("param tidak dikenal" in r for r in rej))
+        self.assertTrue(any("not in the registry" in r for r in rej))
+        self.assertTrue(any("unknown param" in r for r in rej))
 
     def test_missing_required_param_needs_operator(self):
         content = json.dumps({"steps": [
@@ -143,7 +143,7 @@ class LlmSlotTest(unittest.TestCase):
             plan, rej = ap.llm_plan("http://llm.local/v1", "m",
                                     [LEAD_SQLI], {})
         self.assertEqual(plan["steps"], [])
-        self.assertTrue(any("butuh operator" in r for r in rej))
+        self.assertTrue(any("needs the operator" in r for r in rej))
 
     def test_broken_json_yields_empty_plan(self):
         with self._mock_llm("saya tidak bisa memutuskan."):

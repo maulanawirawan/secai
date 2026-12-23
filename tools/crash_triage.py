@@ -1,4 +1,4 @@
-r"""[SAFETY: read-only, NOL jaringan] crash_triage — groups crashes from
+r"""[SAFETY: read-only, ZERO network] crash_triage — groups crashes from
 fuzzing / tests / production logs into unique bugs and ranks them by bug
 class, so the memory-corruption bug hiding among 500 crash logs is found
 first. Triage only: it classifies; it never builds an exploit.

@@ -1,16 +1,16 @@
-//! F4 — Worker skeleton: konsumsi job dari queue (NATS JetStream),
-//! jalankan skill via runner (kontrak findings.json), fail-closed.
+//! F4 — Worker skeleton: consumes jobs from a queue (NATS JetStream),
+//! runs skills via the runner (findings.json contract), fail-closed.
 //!
-//! Shape job (JSON pada pesan):
+//! Job shape (JSON in the message):
 //!   {"cmd": ["python", "skills/x.py", "--domain", "d", "--out", "@OUT@"],
 //!    "out": "findings/run-1/x.json"}
-//! `@OUT@` diganti path absolut output (sama seperti `secai run`).
+//! `@OUT@` is replaced by the absolute output path (same as `secai run`).
 //!
-//! Kebijakan ack:
-//!   - sukses + kontrak valid  -> ACK
-//!   - skill exit non-zero     -> NAK (redelivery — diasumsikan transien)
-//!   - kontrak dilanggar       -> ACK-TERM + log ke file error (anti
-//!     poison-loop; job tidak hilang senyap — jejaknya tertulis)
+//! Ack policy:
+//!   - success + valid contract  -> ACK
+//!   - skill exits non-zero      -> NAK (redelivery — assumed transient)
+//!   - contract violated         -> ACK-TERM + log to the error file (anti
+//!     poison-loop; the job is not lost silently — its trace is written)
 use crate::runner::run_skill;
 use futures_util::StreamExt;
 use serde::Deserialize;
@@ -32,10 +32,10 @@ pub enum JobOutcome {
 
 const MAX_DELIVER: u64 = 3;
 
-/// Jalankan satu job tanpa mengetahui queue-nya (testable).
+/// Run one job without knowing its queue (testable).
 pub fn run_job(job: &Job, workdir: &Path) -> JobOutcome {
     if job.cmd.is_empty() || job.out.is_empty() {
-        return JobOutcome::Term("job tanpa cmd/out".into());
+        return JobOutcome::Term("job without cmd/out".into());
     }
     let out_path = PathBuf::from(&job.out);
     // guard: out must stay under workdir
@@ -53,7 +53,7 @@ pub fn run_job(job: &Job, workdir: &Path) -> JobOutcome {
     match run_skill(&job.cmd, &out_path, Some(workdir)) {
         Ok(res) if res.ok => JobOutcome::Ack,
         Ok(res) => JobOutcome::Term(format!(
-            "kontrak dilanggar ({} temuan, {} invalid): {}",
+            "contract violated ({} findings, {} invalid): {}",
             res.findings,
             res.invalid.len(),
             res.invalid.iter().take(3).cloned().collect::<Vec<_>>().join("; ")
@@ -62,7 +62,7 @@ pub fn run_job(job: &Job, workdir: &Path) -> JobOutcome {
     }
 }
 
-/// Loop worker: konek NATS, durable pull consumer, proses job satu-satu.
+/// Worker loop: connect to NATS, durable pull consumer, process jobs one by one.
 pub async fn worker_loop(
     url: &str,
     subject: &str,
@@ -74,7 +74,7 @@ pub async fn worker_loop(
         .map_err(|e| format!("connect {url}: {e}"))?;
     let js = async_nats::jetstream::new(client);
     let stream_name = subject.split('.').next().unwrap_or("scans").to_uppercase();
-    // stream + durable dibuat idempoten
+    // stream + durable created idempotently
     let stream = js
         .get_or_create_stream(async_nats::jetstream::stream::Config {
             name: stream_name.clone(),
@@ -94,7 +94,7 @@ pub async fn worker_loop(
         .await
         .map_err(|e| format!("consumer: {e}"))?;
 
-    println!("worker: terhubung {url}, subject {subject}, workdir {}",
+    println!("worker: connected {url}, subject {subject}, workdir {}",
              workdir.display());
     loop {
         let batch = consumer
@@ -124,7 +124,7 @@ pub async fn worker_loop(
                     let o = run_job(&job, workdir);
                     (o, jid, out)
                 }
-                Err(e) => (JobOutcome::Term(format!("payload bukan job: {e}")), String::new(), String::new()),
+                Err(e) => (JobOutcome::Term(format!("payload is not a job: {e}")), String::new(), String::new()),
             };
             match outcome {
                 JobOutcome::Ack => {
@@ -139,7 +139,7 @@ pub async fn worker_loop(
                     if delivered >= MAX_DELIVER {
                         let _ = msg.ack_with(async_nats::jetstream::AckKind::Term).await;
                         let reason = format!(
-                            "max redelivery ({MAX_DELIVER}) tercapai: {reason}"
+                            "max redelivery ({MAX_DELIVER}) reached: {reason}"
                         );
                         eprintln!("  TERM: {reason}");
                         log_error(error_log, &job_id_owned, &job_out_owned, &reason, delivered);

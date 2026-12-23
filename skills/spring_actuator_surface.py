@@ -1,24 +1,24 @@
-"""[SAFETY: bounded-requests] spring-actuator-surface — deteksi endpoint
-Actuator Spring Boot yang terpapar publik (POSTURE; kelas config-exposure
-dengan dampak config/memory leak). Read-only, maks 3 GET; heapdump hanya
-baca header + 1KB pertama (tidak diunduh penuh).
+"""[SAFETY: bounded-requests] spring-actuator-surface: detects publicly
+exposed Spring Boot Actuator endpoints (POSTURE; the config-exposure class
+with config/memory leak impact). Read-only, max 3 GETs; heapdump only
+reads the headers + the first 1KB (it is not downloaded in full).
 
-Marker ketat (zero-FP): body JSON "_links" + "actuator" untuk /actuator;
-untuk /actuator/env: JSON "propertySources"; untuk heapdump: Content-Type
-application/octet-stream + status 200. 401/403 = terlindungi (AMAN).
+Strict marker (zero-FP): a JSON body with "_links" + "actuator" for /actuator;
+for /actuator/env: JSON "propertySources"; for heapdump: Content-Type
+application/octet-stream + status 200. 401/403 = protected (CLEAR).
 
-Sinyal:
-  - actuator-exposed       : /actuator 200 + marker — permukaan operasi
-                             terbuka (medium).
-  - actuator-env-exposed   : /actuator/env 200 + marker — env/config
-                             (bisa memuat secret) terbaca (high).
-  - actuator-heapdump-exposed : /actuator/heapdump octet-stream (high —
-                             memory dump berisi kredensial in-memory).
-Fail-closed: semua GET gagal jaringan -> tanpa klaim AMAN.
+Signals:
+  - actuator-exposed       : /actuator 200 + marker: an open operations
+                             surface (medium).
+  - actuator-env-exposed   : /actuator/env 200 + marker: env/config
+                             (may contain secrets) is readable (high).
+  - actuator-heapdump-exposed : /actuator/heapdump octet-stream (high:
+                             a memory dump holding in-memory credentials).
+Fail-closed: every GET fails at the network level -> no CLEAR claim.
 
-Pemakaian:
+Usage:
   python skills/spring_actuator_surface.py --url https://t --out o.json
-Exit: 0 sukses; 2 url salah.
+Exit: 0 success; 2 bad url.
 """
 from __future__ import annotations
 
@@ -55,13 +55,13 @@ def _fetch(base: str, path: str, max_bytes: int = 32_000) -> dict:
 
 
 def _status_ok(res: dict) -> bool:
-    """Helper status 200 (module-level: kontrak AST guard — audit()
-    tidak boleh memuat return non-(rows, meta) di dalamnya)."""
+    """Status 200 helper (module level: AST guard contract, audit()
+    must not contain a non-(rows, meta) return inside it)."""
     return (res or {}).get("status") == 200
 
 
 def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
-    """Murni: hasil probe -> (rows, meta) kontrak."""
+    """Pure: probe results -> (rows, meta) contract."""
     base = url.rstrip("/")
     by_path = {r.get("path"): r for r in results}
 
@@ -80,14 +80,14 @@ def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
     if act_ok:
         rows.append(make_finding(
             tool="spring-actuator-surface",
-            title="Endpoint Actuator Spring Boot terpapar di %s" % base,
+            title="Spring Boot Actuator endpoint exposed on %s" % base,
             severity="medium",
-            description="/actuator merespons 200 dgn struktur _links "
-                        "khas Actuator — permukaan operasional terbuka "
-                        "tanpa autentikasi (posture).",
-            recommendation="Batasi Actuator ke jaringan internal, "
-                           "wajibkan auth, matikan endpoint tak "
-                           "dipakai (management.endpoints...).",
+            description="/actuator answers 200 with the typical Actuator "
+                        "_links structure: an operational surface open "
+                        "without authentication (posture).",
+            recommendation="Restrict Actuator to the internal network, "
+                           "require auth, turn off unused "
+                           "endpoints (management.endpoints...).",
             target_url=base, evidence_kind="request-response",
             finding_class="posture", confidence=1.0, status="confirmed",
             verdict=1,
@@ -95,12 +95,12 @@ def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
     if env_ok:
         rows.append(make_finding(
             tool="spring-actuator-surface",
-            title="/actuator/env terpapar di %s (env/config terbaca)" % base,
+            title="/actuator/env exposed on %s (env/config readable)" % base,
             severity="high",
-            description="Endpoint env merespons 200 dgn propertySources — "
-                        "properti aplikasi (bisa memuat secret) terbaca "
-                        "tanpa autentikasi.",
-            recommendation="Sama + rotasi secret yang pernah terekspos.",
+            description="The env endpoint answers 200 with propertySources: "
+                        "the application properties (which may contain secrets) "
+                        "are readable without authentication.",
+            recommendation="Same + rotate any secret that was exposed.",
             target_url=base, evidence_kind="request-response",
             finding_class="posture", confidence=1.0, status="confirmed",
             verdict=1,
@@ -108,12 +108,12 @@ def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
     if hd_ok:
         rows.append(make_finding(
             tool="spring-actuator-surface",
-            title="/actuator/heapdump terpapar di %s (memory dump)" % base,
+            title="/actuator/heapdump exposed on %s (memory dump)" % base,
             severity="high",
-            description="Heapdump tersedia (application/octet-stream) — "
-                        "dump memori berisi kredensial in-memory dapat "
-                        "diunduh tanpa autentikasi.",
-            recommendation="Sama + rotasi kredensial yang ada di heap.",
+            description="A heapdump is available (application/octet-stream): "
+                        "a memory dump holding in-memory credentials can be "
+                        "downloaded without authentication.",
+            recommendation="Same + rotate the credentials found in the heap.",
             target_url=base, evidence_kind="request-response",
             finding_class="posture", confidence=1.0, status="confirmed",
             verdict=1,
@@ -121,26 +121,26 @@ def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
     if not rows and not responded:
         rows.append(make_finding(
             tool="spring-actuator-surface",
-            title="Gagal jaringan pada %s — tanpa klaim AMAN" % base,
+            title="Network failure on %s: no CLEAR claim" % base,
             severity="info",
-            description="Semua GET gagal jaringan (fail-closed).",
+            description="Every GET failed at the network level (fail-closed).",
             target_url=base, evidence_kind="request-response",
             finding_class="posture", confidence=1.0, status="confirmed",
             verdict=0,
-            extra={"category": "AMAN", "safety_class": "bounded-requests",
+            extra={"category": "CLEAR", "safety_class": "bounded-requests",
                    "network_error": True,
                    "error": (results[0].get("error") if results else "") or ""}))
     elif not rows:
         rows.append(make_finding(
             tool="spring-actuator-surface",
-            title="Tidak ada Actuator terpapar di %s" % base,
+            title="No exposed Actuator on %s" % base,
             severity="info",
-            description="Probe /actuator* tidak memenuhi marker "
-                        "(AMAN/inventaris).",
+            description="The /actuator* probes did not match a marker "
+                        "(CLEAR/inventory).",
             target_url=base, evidence_kind="request-response",
             finding_class="posture", confidence=1.0, status="confirmed",
             verdict=0,
-            extra={"category": "AMAN", "safety_class": "bounded-requests"}))
+            extra={"category": "CLEAR", "safety_class": "bounded-requests"}))
 
     meta = {"url": base, "requests": len(results),
             "actuator": act_ok, "env": env_ok, "heapdump": hd_ok}

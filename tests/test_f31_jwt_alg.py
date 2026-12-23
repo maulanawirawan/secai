@@ -1,8 +1,8 @@
 """Test F31 — batch 4 playbook: jwt-alg-confusion (CWE-347).
 
 Port kelas terbukti dari legacy (jwt_exploit: alg:none) lewat pipeline
-wajib. NOL jaringan eksternal — lawan uji lab_target 127.0.0.1.
-Yang dikunci:
+wajib. ZERO external network — lawan uji lab_target 127.0.0.1.
+Locked in:
   - forged token alg:none TANPA signature diterima endpoint loose
     (L3), endpoint strict pada aplikasi yang sama MENOLAK (kontrol);
   - FP-guard: target strict-only -> L0 not proven; kontrol ikut

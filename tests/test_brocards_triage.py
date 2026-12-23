@@ -1,4 +1,4 @@
-"""Nol jaringan — test brocards_triage (gerbang 7 brocards, fail-closed).
+"""Zero network — test brocards_triage (gerbang 7 brocards, fail-closed).
 
 Kasus acuan mengikuti contoh klasik brocards: eksploit dari langit
 (prasyarat = dampak), perilaku terdokumentasi, CVE tanpa bukti, dsb.
@@ -37,18 +37,18 @@ def report(**kw) -> dict:
 
 
 class TestBrocard1(unittest.TestCase):
-    """Nol jaringan — threat model wajib."""
+    """Zero network — threat model wajib."""
 
-    def test_lengkap_pass(self):
+    def test_complete_pass(self):
         v, why = bt.brocard_1(report())
         self.assertEqual(v, bt.PASS)
 
-    def test_absen_needs(self):
+    def test_absent_needs(self):
         r = report(); del r["threat_model"]
         v, why = bt.brocard_1(r)
         self.assertEqual(v, bt.NEEDS)
 
-    def test_field_kosong_needs(self):
+    def test_empty_field_needs(self):
         r = report(); r["threat_model"]["impact"] = "  "
         v, _ = bt.brocard_1(r)
         self.assertEqual(v, bt.NEEDS)
@@ -56,39 +56,39 @@ class TestBrocard1(unittest.TestCase):
 
 
 class TestBrocard2(unittest.TestCase):
-    """Nol jaringan — eksploit dari langit via tangga kapabilitas."""
+    """Zero network — eksploit dari langit via tangga kapabilitas."""
 
-    def test_prasyarat_sama_dampak_dismiss(self):
+    def test_prerequisite_equals_impact_dismiss(self):
         r = report(); r["attacker_capabilities"] = ["root"]
         r["impact_capability"] = "system"
         v, why = bt.brocard_2(r)
         self.assertEqual(v, bt.DISMISS)
 
-    def test_prasyarat_di_atas_dampak_dismiss(self):
+    def test_prerequisite_above_impact_dismiss(self):
         r = report(); r["attacker_capabilities"] = ["cloud-admin"]
         r["impact_capability"] = "user"
         v, _ = bt.brocard_2(r)
         self.assertEqual(v, bt.DISMISS)
 
-    def test_naik_tangga_pass(self):
+    def test_climbs_ladder_pass(self):
         r = report(); r["attacker_capabilities"] = ["anon", "user"]
         r["impact_capability"] = "app-admin"
         v, _ = bt.brocard_2(r)
         self.assertEqual(v, bt.PASS)
 
-    def test_token_tak_kenal_needs(self):
+    def test_unknown_token_needs(self):
         r = report(); r["attacker_capabilities"] = ["wizard"]
         v, why = bt.brocard_2(r)
         self.assertEqual(v, bt.NEEDS)
 
-    def test_kapabilitas_absen_needs(self):
+    def test_missing_capability_needs(self):
         r = report(); del r["attacker_capabilities"]
         v, _ = bt.brocard_2(r)
         self.assertEqual(v, bt.NEEDS)
 
 
 class TestBrocard3(unittest.TestCase):
-    """Nol jaringan — di luar pemakaian nyata."""
+    """Zero network — di luar pemakaian nyata."""
 
     def test_unreachable_dismiss(self):
         v, _ = bt.brocard_3({**report(), "reachable": False})
@@ -104,7 +104,7 @@ class TestBrocard3(unittest.TestCase):
 
 
 class TestBrocard4(unittest.TestCase):
-    """Nol jaringan — perilaku spesifikasi."""
+    """Zero network — perilaku spesifikasi."""
 
     def test_spec_permitted_dismiss(self):
         r = report(); r["spec_behavior"] = "spec_permitted"
@@ -116,7 +116,7 @@ class TestBrocard4(unittest.TestCase):
         r["stricter_than_spec"] = True
         v, why = bt.brocard_4(r)
         self.assertEqual(v, bt.PASS)
-        self.assertIn("LEBIH KETAT", why)
+        self.assertIn("STRICTER", why)
 
     def test_unknown_needs(self):
         v, _ = bt.brocard_4({**report(), "spec_behavior": "unknown"})
@@ -124,15 +124,15 @@ class TestBrocard4(unittest.TestCase):
 
 
 class TestBrocard5(unittest.TestCase):
-    """Nol jaringan — perilaku terdokumentasi."""
+    """Zero network — perilaku terdokumentasi."""
 
     def test_documented_dismiss(self):
         r = report(); r["documented"] = True; r["doc_warns"] = True
         v, why = bt.brocard_5(r)
         self.assertEqual(v, bt.DISMISS)
-        self.assertIn("peringatan", why)
+        self.assertIn("warning", why)
 
-    def test_tidak_terdokumentasi_pass(self):
+    def test_undocumented_pass(self):
         r = report(); r["documented"] = False
         v, _ = bt.brocard_5(r)
         self.assertEqual(v, bt.PASS)
@@ -143,76 +143,76 @@ class TestBrocard5(unittest.TestCase):
 
 
 class TestBrocard6(unittest.TestCase):
-    """Nol jaringan — obat lebih buruk dari penyakit."""
+    """Zero network — obat lebih buruk dari penyakit."""
 
-    def test_fix_mahal_severity_rendah_dismiss(self):
+    def test_costly_fix_low_severity_dismiss(self):
         r = report(); r["severity"] = "low"; r["fix_cost"] = "high"
         v, why = bt.brocard_6(r)
         self.assertEqual(v, bt.DISMISS)
         self.assertIn("downgrade", why)
 
-    def test_fix_mahal_severity_kritis_pass(self):
+    def test_costly_fix_critical_severity_pass(self):
         r = report(); r["severity"] = "critical"; r["fix_cost"] = "high"
         v, _ = bt.brocard_6(r)
         self.assertEqual(v, bt.PASS)
 
-    def test_field_absen_needs(self):
+    def test_missing_field_needs(self):
         v, _ = bt.brocard_6({"poc": "x"})
         self.assertEqual(v, bt.NEEDS)
 
 
 class TestBrocard7(unittest.TestCase):
-    """Nol jaringan — metadata bukan bukti."""
+    """Zero network — metadata bukan bukti."""
 
-    def test_cve_tanpa_bukti_dismiss(self):
+    def test_cve_without_evidence_dismiss(self):
         r = report(); del r["poc"]
         r["cve_id"] = "CVE-2026-1234"; r["cvss"] = 9.8
         v, why = bt.brocard_7(r)
         self.assertEqual(v, bt.DISMISS)
-        self.assertIn("metadata bukan bukti", why)
+        self.assertIn("metadata is not evidence", why)
 
-    def test_bukti_tanpa_metadata_pass(self):
+    def test_evidence_without_metadata_pass(self):
         v, _ = bt.brocard_7({"poc": "langkah reproduksi"})
         self.assertEqual(v, bt.PASS)
 
-    def test_hampa_duanya_needs(self):
+    def test_both_empty_needs(self):
         v, _ = bt.brocard_7({})
         self.assertEqual(v, bt.NEEDS)
 
 
 class TestOverall(unittest.TestCase):
-    """Nol jaringan — agregasi verdict + exit code + fail-closed input."""
+    """Zero network — agregasi verdict + exit code + fail-closed input."""
 
-    def test_semua_pass_accept(self):
+    def test_all_pass_accept(self):
         out = bt.triage(report())
         self.assertEqual(out["overall"], "ACCEPT")
         self.assertEqual(len(out["brocards"]), 7)
 
-    def test_dismiss_menghentikan_default(self):
+    def test_dismiss_stops_default(self):
         r = report(); r["documented"] = True  # B5 dismiss
         out = bt.triage(r)
         self.assertEqual(out["overall"], bt.DISMISS)
         self.assertEqual([b["n"] for b in out["brocards"]], [1, 2, 3, 4, 5])
 
-    def test_full_mengevaluasi_semua(self):
+    def test_full_evaluates_all(self):
         r = report(); r["documented"] = True
         out = bt.triage(r, full=True)
         self.assertEqual(len(out["brocards"]), 7)
 
-    def test_needs_bila_tidak_ada_dismiss(self):
+    def test_needs_when_no_dismiss(self):
         r = report(); del r["reachable"]
         out = bt.triage(r)
         self.assertEqual(out["overall"], bt.NEEDS)
 
-    def test_bukan_objek_ditolak(self):
+    def test_non_object_rejected(self):
         with self.assertRaises(bt.InputError):
             bt.triage(["bukan", "objek"])  # type: ignore[arg-type]
 
-    def test_load_file_tidak_ada(self):
+    def test_load_missing_file(self):
         with self.assertRaises(bt.InputError):
             bt.load_report("TIDAK-ADA-99.json")
 
-    def test_load_json_rusak(self):
+    def test_load_broken_json(self):
         with tempfile.TemporaryDirectory() as td:
             p = Path(td) / "r.json"
             p.write_text("{rusak", encoding="utf-8")

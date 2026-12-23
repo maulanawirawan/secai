@@ -1,6 +1,6 @@
 """Test F28 — upgrade ekosistem 2026: 4 skill baru dari riset tools
 terkini (Arjun / waymore-gau / Subzy / smuggler), dibangun clean-room
-lewat pipeline wajib. Mock, NOL jaringan; yang dikunci:
+lewat pipeline wajib. Mock, ZERO network; locked in:
   - param-probe: kontrol ganda (baseline+random) — identik = bukan
     temuan; refleksi L2; perubahan perilaku L1; kontrol gagal = stop;
   - archive-url: klasifikasi murni string; live-check hanya faktum
@@ -202,7 +202,7 @@ class RdapTransferLockFpTest(unittest.TestCase):
     """FP regression 2026-10-18: PIR menulis status dengan spasi —
     skill pernah salah klaim 'NOT locked' untuk domain TERKUNCI."""
 
-    def test_pir_space_style_is_locked_aman(self):
+    def test_pir_space_style_is_locked_clear(self):
         import rdap_whois as rw
         doc = {"status": ["client delete prohibited",
                           "client transfer prohibited"],
@@ -210,7 +210,7 @@ class RdapTransferLockFpTest(unittest.TestCase):
         rows, _ = rw.audit("lab.local", doc=doc)
         f = [r for r in rows if "transfer" in r["title"].lower()]
         self.assertTrue(any("NOT locked" not in r["title"] and
-                            "terkunci" in (r["description"] or "")
+                            "locked" in (r["description"] or "")
                             for r in f), [r["title"] for r in f])
         self.assertFalse(any("NOT locked" in r["title"] for r in f))
 

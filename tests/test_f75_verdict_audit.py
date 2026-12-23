@@ -1,8 +1,8 @@
 """Test F75 — verdict_audit (audit distribusi verdict, NOL request).
 
-Yang dikunci:
+Locked in:
   - SEMUA skill di registry.json wajib punya kurasi strategi (tanpa
-    "belum dikurasi") — invariant anti-tebakan;
+    "not curated yet") — invariant anti-tebakan;
   - nilai strategi hanya A-F atau "-" (menu operator);
   - bucket_of pemetaan ladder benar termasuk L-x;
   - static_max_verdicts membaca literal verdict=<int> per file skill
@@ -27,26 +27,26 @@ import verdict_audit as va  # noqa: E402
 
 
 class KurasiTest(unittest.TestCase):
-    def test_semua_skill_registry_punya_kurasi(self):
+    def test_every_registry_skill_is_curated(self):
         reg = va.load_registry()
         self.assertGreater(len(reg), 80)
-        tanpa = [n for n in reg if n not in va.STRATEGI]
+        tanpa = [n for n in reg if n not in va.STRATEGY]
         self.assertEqual(tanpa, [],
                          "skill registry tanpa kurasi strategi "
                          "(WAJIB dikurasi eksplisit, bukan tebakan): "
                          f"{tanpa}")
 
-    def test_nilai_strategi_hanya_menu_operator(self):
+    def test_strategy_values_only_from_operator_menu(self):
         menu = {"A", "B", "C", "D", "E", "F", "-"}
-        for name, (strat, _alasan) in va.STRATEGI.items():
+        for name, (strat, _alasan) in va.STRATEGY.items():
             self.assertIn(strat, menu, name)
             self.assertTrue(_alasan.strip(), name)
 
-    def test_postur_murni_ditandai_minus(self):
+    def test_pure_posture_marked_minus(self):
         # LANGKAH N: absensi header/DNS = fakta, bukan kerentanan
         for n in ("http-security-headers", "email-sender-surface",
                   "security-txt", "spf-dmarc-posture"):
-            self.assertEqual(va.STRATEGI[n][0], "-", n)
+            self.assertEqual(va.STRATEGY[n][0], "-", n)
 
 
 class BucketTest(unittest.TestCase):
@@ -60,7 +60,7 @@ class BucketTest(unittest.TestCase):
 
 
 class StaticScanTest(unittest.TestCase):
-    def test_static_max_dari_fixture_root(self):
+    def test_static_max_from_fixture_root(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             (root / "skills").mkdir()
@@ -68,7 +68,7 @@ class StaticScanTest(unittest.TestCase):
                 "def audit():\n"
                 "    v = 1\n"
                 "    return make_finding(verdict=v)\n"
-                "def lain():\n"
+                "def other():\n"
                 "    return make_finding(verdict=3)\n",
                 encoding="utf-8")
             (root / "skills" / "beta_skill.py").write_text(
@@ -82,7 +82,7 @@ class StaticScanTest(unittest.TestCase):
 
 
 class ObservedRowsTest(unittest.TestCase):
-    def test_parse_output_dan_kontrak(self):
+    def test_parse_output_and_contract(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             (root / "findings" / "reports" / "x").mkdir(parents=True)
@@ -105,21 +105,21 @@ class ObservedRowsTest(unittest.TestCase):
                 json.dumps({"findings": [{"tool": "zz", "verdict": 1}]}),
                 encoding="utf-8")
             (root / "findings" / "reports" / "x" / "rusak.json").write_text(
-                "{bukan json", encoding="utf-8")
+                "{not json", encoding="utf-8")
             rows = list(va.iter_observed_rows([], root=root))
             tools = [r["tool"] for _s, r in rows]
             self.assertEqual(tools, ["alpha", "alpha", "alpha", "beta"])
 
 
 class SortingTest(unittest.TestCase):
-    def test_naik_di_atas_tidak_bisa_naik(self):
+    def test_upgradable_sorts_above_non_upgradable(self):
         entries = [
-            {"skill": "postur", "strategi": "-", "obs_l1_confirmed": 99,
+            {"skill": "postur", "strategy": "-", "obs_l1_confirmed": 99,
              "obs_l1_unconfirmed": 0},
-            {"skill": "naik", "strategi": "D", "obs_l1_confirmed": 2,
+            {"skill": "naik", "strategy": "D", "obs_l1_confirmed": 2,
              "obs_l1_unconfirmed": 0},
         ]
-        entries.sort(key=lambda e: (0 if e["strategi"] != "-" else 1,
+        entries.sort(key=lambda e: (0 if e["strategy"] != "-" else 1,
                                     -e["obs_l1_confirmed"],
                                     -e["obs_l1_unconfirmed"], e["skill"]))
         self.assertEqual(entries[0]["skill"], "naik")

@@ -1,4 +1,4 @@
-"""Nol jaringan — test k8s_rbac_audit (audit offline manifest RBAC)."""
+"""Zero network — test k8s_rbac_audit (audit offline manifest RBAC)."""
 from __future__ import annotations
 
 import json
@@ -148,7 +148,7 @@ def _write(dirp: str, name: str, text: str) -> Path:
 class TestYamlParse(unittest.TestCase):
     """Parser YAML subset untuk bentuk manifest RBAC umum."""
 
-    def test_dokumen_tunggal(self):
+    def test_single_document(self):
         docs = kra.parse_documents(ROLE_PODS_EXEC)
         self.assertEqual(len(docs), 1)
         self.assertEqual(docs[0]["kind"], "Role")
@@ -156,14 +156,14 @@ class TestYamlParse(unittest.TestCase):
         rules = docs[0]["rules"]
         self.assertEqual(rules[0]["resources"], ["pods", "pods/exec"])
 
-    def test_multi_dokumen(self):
+    def test_multiple_documents(self):
         text = "---\n" + ROLE_SECRETS + "---\n" + CLEAN_ROLE
         docs = kra.parse_documents(text)
         self.assertEqual(len(docs), 2)
         self.assertEqual(docs[0]["metadata"]["name"], "secret-reader")
         self.assertEqual(docs[1]["metadata"]["name"], "pod-reader")
 
-    def test_inline_list_tanpa_kutip(self):
+    def test_inline_list_without_quote(self):
         text = """\
 kind: ClusterRole
 metadata:
@@ -179,12 +179,12 @@ rules:
         docs = kra.parse_documents(text)
         self.assertEqual(docs[0]["rules"][0]["resources"], ["pods"])
 
-    def test_komentar_dilewati(self):
+    def test_comment_skipped(self):
         text = CLEAN_ROLE + "# rules tambahan: TODO hapus\n"
         docs = kra.parse_documents(text)
         self.assertEqual(docs[0]["metadata"]["name"], "pod-reader")
 
-    def test_struktur_rusak_valueerror(self):
+    def test_broken_structure_valueerror(self):
         with self.assertRaises(ValueError):
             kra.parse_documents("kind: [unclosed")
         with self.assertRaises(ValueError):
@@ -204,7 +204,7 @@ class TestRiskyRules(unittest.TestCase):
                                "resources": ["secrets"]}])
         self.assertEqual(r[0]["code"], "secrets-read")
 
-    def test_secrets_dengan_resourcenames_tercatat(self):
+    def test_secrets_with_resourcenames_recorded(self):
         r = kra._risky_rules([{"verbs": ["get"],
                                "resources": ["secrets"],
                                "resourceNames": ["app-token"]}])
@@ -215,7 +215,7 @@ class TestRiskyRules(unittest.TestCase):
                                "resources": ["pods/exec"]}])
         self.assertEqual(r[0]["code"], "pods-exec")
 
-    def test_get_pods_saja_tidak_berisiko(self):
+    def test_get_pods_only_not_risky(self):
         r = kra._risky_rules([{"verbs": ["get", "list"],
                                "resources": ["pods"]}])
         self.assertEqual(r, [])
@@ -242,7 +242,7 @@ class TestAudit(unittest.TestCase):
         return kra.audit(kra._extract_manifests(
             kra.parse_documents("\n---\n".join(texts))))
 
-    def test_wildcard_role_dan_eskalasi_subject(self):
+    def test_wildcard_role_and_subject_escalation(self):
         text = ROLE_ADMIN_WILDCARD + "---\n" + BINDING_CLUSTER_ADMIN_SA
         r = self._audit_yaml(text)
         codes = {f["code"] for f in r["findings"]}
@@ -256,7 +256,7 @@ class TestAudit(unittest.TestCase):
                             for e in esc))
         self.assertIn("wildcard-all", esc[0]["escalation"])
 
-    def test_default_sa_terikat_role_exec(self):
+    def test_default_sa_bound_to_exec_role(self):
         r = self._audit_yaml(ROLE_PODS_EXEC, BINDING_DEFAULT_SA)
         codes = {f["code"] for f in r["findings"]}
         self.assertIn("pods-exec", codes)
@@ -267,12 +267,12 @@ class TestAudit(unittest.TestCase):
         codes = [f["code"] for f in r["findings"]]
         self.assertIn("binding-unauth", codes)
 
-    def test_builtin_system_dilewati(self):
+    def test_builtin_system_skipped(self):
         r = self._audit_yaml(BUILTIN_SYSTEM_ROLE)
         self.assertEqual(r["findings"], [])
         self.assertEqual(r["builtin_system_skipped"], 1)
 
-    def test_role_bersih_nol_temuan(self):
+    def test_clean_role_zero_findings(self):
         r = self._audit_yaml(CLEAN_ROLE)
         self.assertEqual(r["findings"], [])
         self.assertEqual(r["summary"]["findings_total"], 0)
@@ -307,12 +307,12 @@ class TestInput(unittest.TestCase):
         r = kra.audit(kra._load_files(Path(self.dirp))[0])
         self.assertEqual(r["roles_audited"], 2)
 
-    def test_dir_tanpa_manifest_exit_2(self):
+    def test_dir_without_manifest_exit_2(self):
         _write(self.dirp, "readme.txt", "bukan manifest")
         rc = kra.main(["--source", self.dirp])
         self.assertEqual(rc, 2)
 
-    def test_yaml_rusak_tercatat_unparsed_tetap_lanjut(self):
+    def test_broken_yaml_recorded_unparsed_and_continues(self):
         _write(self.dirp, "good.yaml", ROLE_SECRETS)
         _write(self.dirp, "bad.yaml", "kind: [rusak")
         r = kra.audit(kra._load_files(Path(self.dirp))[0])
@@ -320,12 +320,12 @@ class TestInput(unittest.TestCase):
         self.assertTrue(any("bad.yaml" in u for u in unparsed))
         self.assertEqual(r["roles_audited"], 1)
 
-    def test_semua_file_rusak_exit_2(self):
+    def test_all_files_broken_exit_2(self):
         _write(self.dirp, "bad.yaml", "kind: [rusak")
         rc = kra.main(["--source", self.dirp])
         self.assertEqual(rc, 2)
 
-    def test_source_tidak_ada_exit_2(self):
+    def test_missing_source_exit_2(self):
         rc = kra.main(["--source",
                        str(self._path("missing.yaml"))])
         self.assertEqual(rc, 2)
@@ -335,7 +335,7 @@ class TestInput(unittest.TestCase):
         rc = kra.main(["--source", str(p), "--fail-on", "high"])
         self.assertEqual(rc, 1)
 
-    def test_bersih_fail_on_tetap_0(self):
+    def test_clean_fail_on_still_0(self):
         p = _write(self.dirp, "clean.yaml", CLEAN_ROLE)
         rc = kra.main(["--source", str(p), "--fail-on", "high"])
         self.assertEqual(rc, 0)

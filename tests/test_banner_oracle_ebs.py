@@ -1,11 +1,11 @@
-"""Test suite skill banner-oracle-ebs — body di-mock, NOL jaringan.
+"""Test suite for the banner-oracle-ebs skill — mocked body, ZERO network.
 
-Kontrak yang dikunci:
-  - token produk ketat: frasa "Oracle E-Business Suite" ATAU
-    ("e-business suite" + penanda aplikasi) — bukan "Oracle" polos;
-  - maks 2 GET (AppsLogin -> root fallback hanya bila perlu);
-  - versi tidak terekspos => CVE mapping TIDAK diklaim (fail-closed);
-  - fetch gagal => finding unconfirmed, bukan dibungkam.
+Contract locked down here:
+  - strict product token: the phrase "Oracle E-Business Suite" OR
+    ("e-business suite" + an application marker) — not a bare "Oracle";
+  - at most 2 GETs (AppsLogin -> root fallback only when needed);
+  - version not exposed => CVE mapping is NOT claimed (fail-closed);
+  - a failed fetch => an unconfirmed finding, never silence.
 """
 from __future__ import annotations
 
@@ -63,7 +63,7 @@ class ProductDetectionTest(unittest.TestCase):
         self.assertIn("banner observed", rows[0]["title"])
 
     def test_loose_phrase_without_app_marker_is_not_enough(self):
-        # frasa terpotong + tanpa appslogin/oa_html = tidak cukup (anti-FP)
+        # truncated phrase + no appslogin/oa_html = not enough (anti-FP)
         rows, meta = be.audit(
             "https://blog.example.com/",
             [_res("https://blog.example.com/OA_HTML/AppsLogin",
@@ -98,7 +98,7 @@ class VersionClaimTest(unittest.TestCase):
         self.assertTrue(any("CVE mapping NOT claimed" in t for t in titles))
 
     def test_version_on_root_fallback_page(self):
-        # login tanpa marker -> fallback root yang berisi frasa + versi
+        # login with no marker -> root fallback carrying phrase + version
         rows, meta = be.audit(
             "https://erp.example.go.id/",
             [_res("https://erp.example.go.id/OA_HTML/AppsLogin",

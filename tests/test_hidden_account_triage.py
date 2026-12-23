@@ -1,6 +1,6 @@
-"""Test hidden_account_triage — NOL jaringan, dump registry di-mock.
+"""Test hidden_account_triage — ZERO network, dump registry mocked.
 
-Kontrak yang dikunci:
+Contracts locked in:
   - .reg dengan dua akun DWORD 0 (satu berpola admin-ish) di bawah
     [...UserList] -> sinyal userlist-hidden-entry + hidden-admin-name
     (medium), daftar nama akurat;
@@ -10,7 +10,7 @@ Kontrak yang dikunci:
     terlihat) -> 0 sinyal, clean; DWORD 0 di kunci LAIN tidak dihitung;
   - path UserList tanpa entri ter-parse -> specialaccounts-key (low);
   - fail-closed: tanpa konteks UserList/SpecialAccounts -> exit 2;
-    file hilang -> 2;
+    missing file -> 2;
   - format reg query (HKEY_... + REG_DWORD 0x0) juga ter-parse.
 """
 from __future__ import annotations

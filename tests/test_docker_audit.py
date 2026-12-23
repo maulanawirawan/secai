@@ -1,5 +1,5 @@
 """test_docker_audit — audit konfigurasi Docker offline (#0526 #0527),
-nol jaringan, tanpa daemon.
+zero network, tanpa daemon.
 
 Fixture = Dockerfile/daemon.json/compose sintetis dari kontrol hardening
 kelas CIS Docker; bukan salinan kode alat sumber.
@@ -47,7 +47,7 @@ def test_missing_file_exit2(tmp_path):
 
 
 def test_invalid_daemon_json_exit2(tmp_path):
-    p = _write(tmp_path, "daemon.json", "{bukan json")
+    p = _write(tmp_path, "daemon.json", "{not json")
     rc, out, _ = _run("--daemon", str(p))
     assert rc == 2 and out is None
 
@@ -86,7 +86,7 @@ def test_digest_pin_suppresses_base_checks(tmp_path):
 def test_tag_without_digest_flagged_medium(tmp_path):
     p = _write(tmp_path, "Dockerfile", "FROM python:3.12-slim\nUSER app\n")
     rc, _, _ = _run("--dockerfile", str(p))
-    assert rc == 0  # medium tidak memicu default high
+    assert rc == 0  # medium does not trigger the default high
     p2 = _write(tmp_path, "D2", "FROM python:3.12-slim\nUSER app\n")
     rc2, out2, _ = _run("--dockerfile", str(p2), "--fail-on", "medium")
     assert rc2 == 1 and "base-not-digest-pin" in _checks(out2)
@@ -230,4 +230,4 @@ def test_severity_sorting(tmp_path):
 def test_notes_fail_closed(tmp_path):
     p = _write(tmp_path, "Dockerfile", GOOD_DOCKERFILE)
     rc, out, _ = _run("--dockerfile", str(p))
-    assert any("tidak dinilai dari file" in n for n in out["notes"])
+    assert any("not assessed from files" in n for n in out["notes"])

@@ -1,4 +1,4 @@
-"""Nol jaringan — test stego_triage (JPEG/PNG/WAV/BMP steganalysis,
+"""Zero network — test stego_triage (JPEG/PNG/WAV/BMP steganalysis,
 fail-closed).
 
 Fixture media dibangun di runtime dari spesifikasi format terpublikasi
@@ -331,7 +331,7 @@ class MainExitCodes(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             src = Path(td) / "c.png"
             src.write_bytes(_make_png())
-            out = Path(td) / "hasil.json"
+            out = Path(td) / "results.json"
             rc = st.main(["--source", str(src), "--out", str(out)])
             self.assertEqual(rc, 0)
             doc = json.loads(out.read_text(encoding="utf-8"))

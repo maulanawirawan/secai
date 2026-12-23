@@ -1,4 +1,4 @@
-"""test_bola_bfla_prover — BOLA/BFLA authz prover, nol jaringan. Fixtures
+"""test_bola_bfla_prover — BOLA/BFLA authz prover, zero network. Fixtures
 dibangun runtime. Mencakup: BOLA proven->L2, BOLA lead->L1, BOLA enforced->L0
 (kontrol anti-FP), BFLA proven->L2, BFLA enforced->L0, <2 peran fail-closed,
 validasi kontrak, CLI exit-code, determinisme.

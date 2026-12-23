@@ -1,64 +1,64 @@
-r"""[SAFETY: read-only] applocker_policy_audit — audit OFFLINE kebijakan
-AppLocker (policy XML) + hasil audit-mode (CSV event) untuk celah
-application whitelisting. TANPA jaringan.
+r"""[SAFETY: read-only] applocker_policy_audit — OFFLINE audit of AppLocker
+policies (policy XML) + audit-mode results (event CSV) for application
+whitelisting gaps. NO network.
 
-Input -> mekanisme -> output:
-  - Input : (a) policy XML AppLocker (satu/lebih <RuleCollection>) dan/
-            (b) CSV hasil export event audit-mode dgn kolom (header
-            case-insensitive): User/FilePath/FileHash (+ EventID opsional,
-            kolom TimeCreated opsional). Minimal satu input.
-  - Mekanisme: parse RuleCollection -> evaluasi cek policy -> parse CSV ->
-            agregasi kandidat blokir per path/direktori.
-  - Output: temuan {check, severity, subject, message} + summary + notes.
+Input -> mechanism -> output:
+  - Input : (a) AppLocker policy XML (one/more <RuleCollection>) and/or
+            (b) an audit-mode event export CSV with columns (headers
+            case-insensitive): User/FilePath/FileHash (+ optional EventID,
+            optional TimeCreated column). At least one input.
+  - Mechanism: parse RuleCollections -> evaluate policy checks -> parse CSV ->
+            aggregate block candidates per path/directory.
+  - Output: findings {check, severity, subject, message} + summary + notes.
 
-Cek policy (semua verdict = LEAD — konteks lab bisa sah):
+Policy checks (all verdicts = LEAD — lab context may be legitimate):
   policy-audit-mode     (medium): EnforcementMode != Enforced (AuditOnly/
-                                  NotConfigured) — kebijakan tidak
-                                  menegakkan (fase audit memang sah;
-                                  catat sebagai status, bukan exploit).
-  exe-collection-absent (high)  : tidak ada RuleCollection Type="Exe" —
-                                  application control untuk EXE tidak ada.
-  ruleset-empty         (medium): RuleCollection ada tapi 0 rule — mode
-                                  ditulis di pesan (Enforce dgn 0 rule
-                                  Exe = memblokir SEMUA, AuditOnly = tak
-                                  berguna).
-  allow-user-writable   (high)  : FilePathRule Action="Allow" yang
-                                  mengizinkan direktori user-writable
+                                  NotConfigured) — the policy does not
+                                  enforce (an audit phase is legitimate;
+                                  record it as a status, not an exploit).
+  exe-collection-absent (high)  : no RuleCollection Type="Exe" —
+                                  no application control for EXE.
+  ruleset-empty         (medium): a RuleCollection exists but has 0 rules — the mode
+                                  is written in the message (Enforce with 0 Exe
+                                  rules = blocks EVERYTHING, AuditOnly = is
+                                  useless).
+  allow-user-writable   (high)  : a FilePathRule Action="Allow" that
+                                  allows user-writable directories
                                   (%TEMP%, %APPDATA%, %LOCALAPPDATA%,
                                   Downloads, %USERPROFILE%, C:\Users\*,
-                                  Desktop) — gap klasik T1505/T1059.
-  lolbin-deny-missing   (medium): binary dalam daftar LOLBin yang sering
-                                  disalahgunakan (mshta/wscript/cscript/
+                                  Desktop) — a classic T1505/T1059 gap.
+  lolbin-deny-missing   (medium): binaries in the list of commonly
+                                  abused ones (mshta/wscript/cscript/
                                   regsvr32/certutil/msbuild/installutil/
-                                  rundll32) tidak punya rule Deny untuk
-                                  group selain admin — kandidat celah.
+                                  rundll32) have no Deny rule for
+                                  groups other than admins — a gap candidate.
 
-Cek event (audit-mode; bila CSV diberikan):
-  audit-userwritable-exec (high): file dieksekusi (akan-diblokir) dari
-                                  direktori user-writable — bukti nyata
-                                  jalur eksekusi di luar kontrol.
-  audit-hot-dir           (medium): direktori induk muncul >= --hot kali
-                                  (default 5) — lokasi eksekusi berulang
-                                  yang perlu keputusan rule/allowlist.
-  audit-block-candidate   (info)  : kandidat refine (agregat per FilePath
-                                  unik, >= --min-repeat, default 2).
+Event checks (audit mode; when a CSV is given):
+  audit-userwritable-exec (high): a file executed (would-be blocked) from a
+                                  user-writable directory — real evidence
+                                  of an execution path outside control.
+  audit-hot-dir           (medium): a parent directory appears >= --hot times
+                                  (default 5) — a repeated execution location
+                                  that needs a rule/allowlist decision.
+  audit-block-candidate   (info)  : refinement candidates (aggregated per unique
+                                  FilePath, >= --min-repeat, default 2).
 
 Fail-closed:
-  - tanpa input sama sekali / XML tanpa <RuleCollection> / CSV tanpa
-    kolom FilePath -> exit 2 (tidak bisa disimpulkan apa-apa).
-  - baris CSV tanpa FilePath dihitung summary.csv_rows_skipped, tidak
-    dipendam.
-  - saringan deny-LOLBin dicatat di notes (nama yang dicari), bukan
-    diam-diam.
+  - no input at all / XML without <RuleCollection> / CSV without a
+    FilePath column -> exit 2 (nothing can be concluded).
+  - CSV rows without a FilePath are counted in summary.csv_rows_skipped, not
+    hidden.
+  - the deny-LOLBin filter is recorded in notes (the names searched for), not
+    silently.
 
-Exit: 0 bersih; 1 ada temuan >= --fail-on (default info, mengikuti
-yara_rule_lint/ids_rule_lint); 2 input tidak valid.
+Exit: 0 clean; 1 findings >= --fail-on (default info, following
+yara_rule_lint/ids_rule_lint); 2 invalid input.
 
-Pemakaian:
+Usage:
   python tools/applocker_policy_audit.py --policy policy.xml
   python tools/applocker_policy_audit.py --csv audit_blocked_exes.csv
   python tools/applocker_policy_audit.py --policy policy.xml \
-      --csv audit.csv --json hasil.json --fail-on medium
+      --csv audit.csv --json result.json --fail-on medium
 """
 from __future__ import annotations
 
@@ -74,12 +74,12 @@ from pathlib import Path
 
 SEV_ORDER = {"info": 0, "medium": 1, "high": 2}
 
-# LOLBin yang lazim di-deny utk standard users
+# LOLBins commonly denied for standard users
 LOLBIN_DENY_CANDIDATES = ("mshta.exe", "wscript.exe", "cscript.exe",
                           "regsvr32.exe", "certutil.exe", "msbuild.exe",
                           "installutil.exe", "rundll32.exe")
 
-# penanda direktori user-writable (case-insensitive, di path/lower)
+# user-writable directory markers (case-insensitive, in path/lower)
 USER_WRITABLE_TOKENS = ("%temp%", "%tmp%", "%appdata%", "%localappdata%",
                         "%userprofile%", "\\downloads", "c:\\users\\",
                         "\\desktop\\", "\\appdata\\", "\\temp\\",
@@ -94,26 +94,26 @@ def _is_user_writable(path: str) -> bool:
 
 
 def _rule_names_in_policy(xml_text: str, binary: str) -> bool:
-    """Apakah ada FilePathRule yang menyebut nama binary (path/attribute)."""
+    """Whether any FilePathRule mentions the binary name (path/attribute)."""
     pat = re.compile(re.escape(binary), re.IGNORECASE)
     return bool(pat.search(xml_text))
 
 
 def audit_policy(xml_text: str,
                  findings: list[dict], notes: list[str]) -> dict:
-    """Parse policy XML AppLocker -> cek policy-side. Fail-closed: raise
-    ValueError bila tidak ada RuleCollection."""
+    """Parse AppLocker policy XML -> policy-side checks. Fail-closed: raises
+    ValueError when there is no RuleCollection."""
     try:
         root = ET.fromstring(xml_text)
     except ET.ParseError as exc:
-        raise ValueError(f"policy XML tidak dapat diparse: {exc}") from exc
-    # cari RuleCollection di kedalaman berapa pun (AppLockerPolicy root
-    # berisi <RuleCollection> langsung; export tergabung bisa bersarang)
+        raise ValueError(f"policy XML cannot be parsed: {exc}") from exc
+    # find RuleCollections at any depth (the AppLockerPolicy root
+    # holds <RuleCollection> directly; merged exports may nest them)
     collections = [el for el in root.iter() if isinstance(el.tag, str)
                    and el.tag.lower().endswith("rulecollection")]
     if not collections:
-        raise ValueError("tidak ada <RuleCollection> di policy XML — bukan "
-                         "policy AppLocker yang valid")
+        raise ValueError("no <RuleCollection> in the policy XML — not "
+                         "a valid AppLocker policy")
 
     summary = {"collections": len(collections), "rules": 0,
                "modes": {}, "types": {}}
@@ -133,21 +133,21 @@ def audit_policy(xml_text: str,
             findings.append({
                 "check": "policy-audit-mode", "severity": "medium",
                 "subject": f"{ctype}:{mode}",
-                "message": f"RuleCollection {ctype} dalam mode {mode} — "
-                           "kebijakan tidak menegakkan (fase audit sah; "
-                           "catat status sebelum klaim kontrol aktif)",
+                "message": f"RuleCollection {ctype} in {mode} mode — "
+                           "the policy does not enforce (an audit phase is legitimate; "
+                           "record the status before claiming active control)",
             })
         if not rules:
             findings.append({
                 "check": "ruleset-empty", "severity": "medium",
                 "subject": ctype,
-                "message": f"RuleCollection {ctype} tanpa satu rule pun "
-                           f"(mode {mode}) — Enforce dgn 0 rule Exe "
-                           "memblokir SEMUA exe; AuditOnly = kontrol "
-                           "paling kosong",
+                "message": f"RuleCollection {ctype} without a single rule "
+                           f"(mode {mode}) — Enforce with 0 Exe rules "
+                           "blocks EVERY exe; AuditOnly = the emptiest "
+                           "control",
             })
 
-        # allow-rule ke direktori user-writable
+        # allow rules for user-writable directories
         for rule in rules:
             action = str(rule.get("Action") or "").lower()
             rname = str(rule.get("Name") or "?")
@@ -166,46 +166,46 @@ def audit_policy(xml_text: str,
                     findings.append({
                         "check": "allow-user-writable", "severity": "high",
                         "subject": f"{ctype}:{rname}",
-                        "message": f"rule Allow '{rname}' mengizinkan path "
-                                   f"user-writable: {p} — penyerang cukup "
-                                   "menaruh payload di situ",
+                        "message": f"Allow rule '{rname}' allows the user-writable "
+                                   f"path {p} — an attacker only needs to "
+                                   "drop a payload there",
                     })
 
     if not has_exe:
         findings.append({
             "check": "exe-collection-absent", "severity": "high",
             "subject": "Exe",
-            "message": "tidak ada RuleCollection Type=\"Exe\" — kontrol "
-                       "eksekusi EXE tidak dideklarasikan",
+            "message": "no RuleCollection Type=\"Exe\" — EXE execution "
+                       "control is not declared",
         })
 
-    # deny LOLBin: nama binary dicari di SELURUH teks XML ( FilePathRule
-    # deny yang menuliskan path %SYSTEM32%\mshta.exe dsb.)
+    # deny LOLBins: the binary name is searched across the WHOLE XML text (deny
+    # FilePathRules that write the path %SYSTEM32%\mshta.exe etc.)
     for binary in LOLBIN_DENY_CANDIDATES:
         if not _rule_names_in_policy(xml_text, binary):
             findings.append({
                 "check": "lolbin-deny-missing", "severity": "medium",
                 "subject": binary,
-                "message": f"tidak ada rule yang menyebut {binary} — "
-                           "LOLBin yang sering disalahguna tanpa deny "
-                           "untuk standard user",
+                "message": f"no rule mentions {binary} — "
+                           "a commonly abused LOLBin without a deny "
+                           "for standard users",
             })
-    notes.append("deny-LOLBin dicari utk: "
+    notes.append("deny-LOLBin searched for: "
                  + ", ".join(LOLBIN_DENY_CANDIDATES)
-                 + " (keberadaan rule yang menyebut nama; kebijakan yang "
-                   "sengaja mengizinkan utk admin sah = catat manual)")
+                 + " (the existence of a rule mentioning the name; policies that "
+                   "deliberately allow it for legitimate admins = record manually)")
     return summary
 
 
 def audit_events(csv_path: Path, findings: list[dict], notes: list[str],
                  hot: int, min_repeat: int) -> dict:
-    """Parse CSV event audit-mode -> agregasi kandidat blokir."""
+    """Parse an audit-mode event CSV -> aggregate block candidates."""
     with csv_path.open(encoding="utf-8-sig", newline="") as fh:
         reader = csv.reader(fh)
         try:
             header = next(reader)
         except StopIteration:
-            raise ValueError(f"{csv_path}: CSV kosong") from None
+            raise ValueError(f"{csv_path}: empty CSV") from None
         cols = {c.strip().lower(): i for i, c in enumerate(header)}
         idx_file = cols.get("filepath", cols.get("file path",
                                                 cols.get("path", -1)))
@@ -213,8 +213,8 @@ def audit_events(csv_path: Path, findings: list[dict], notes: list[str],
         idx_hash = cols.get("filehash", cols.get("hash", -1))
         idx_eid = cols.get("eventid", cols.get("event id", -1))
         if idx_file < 0:
-            raise ValueError(f"{csv_path}: kolom FilePath tidak ditemukan "
-                             f"(header: {header}) — tidak bisa dianalisis")
+            raise ValueError(f"{csv_path}: FilePath column not found "
+                             f"(header: {header}) — cannot be analysed")
 
     path_counter: Counter = Counter()
     dir_counter: Counter = Counter()
@@ -255,27 +255,27 @@ def audit_events(csv_path: Path, findings: list[dict], notes: list[str],
             findings.append({
                 "check": "audit-userwritable-exec", "severity": "high",
                 "subject": u["file"],
-                "message": f"eksekusi dari direktori user-writable "
-                           f"dicegah audit-mode: {u['file']} "
+                "message": f"execution from a user-writable directory "
+                           f"prevented by audit mode: {u['file']} "
                            f"(user={u['user'] or '?'}, hash={u['hash'][:16]})"
-                           " — jalur nyata di luar kebijakan",
+                           " — a real path outside the policy",
             })
     for parent, cnt in dir_counter.most_common():
         if cnt >= hot:
             findings.append({
                 "check": "audit-hot-dir", "severity": "medium",
                 "subject": parent,
-                "message": f"{cnt} event akan-diblokir dari direktori yang "
-                           f"sama ({parent}) — butuh keputusan rule baru "
-                           "atau allowlist terdokumentasi",
+                "message": f"{cnt} would-be-blocked events from the same "
+                           f"directory ({parent}) — needs a new rule decision "
+                           "or a documented allowlist",
             })
     for fpath, cnt in path_counter.most_common():
         if cnt >= min_repeat:
             findings.append({
                 "check": "audit-block-candidate", "severity": "info",
                 "subject": fpath,
-                "message": f"{cnt}x akan-diblokir — kandidat publisher/path "
-                           "rule bila aplikasi sah",
+                "message": f"{cnt}x would be blocked — a publisher/path "
+                           "rule candidate if the application is legitimate",
             })
     return {"csv_rows": sum(path_counter.values()) + skipped,
             "csv_rows_skipped": skipped,
@@ -287,28 +287,28 @@ def audit_events(csv_path: Path, findings: list[dict], notes: list[str],
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="applocker_policy_audit — audit OFFLINE kebijakan "
+        description="applocker_policy_audit — OFFLINE audit of AppLocker "
                     "AppLocker (XML) + CSV event audit-mode (fail-closed; "
-                    "LEAD, bukan bukti eksploitasi).")
+                    "LEAD, not proof of exploitation).")
     ap.add_argument("--policy", default=None, help="policy XML AppLocker")
     ap.add_argument("--csv", default=None,
-                    help="CSV export event audit-mode (kolom FilePath "
-                         "+User/FileHash/EventID opsional)")
+                    help="audit-mode event export CSV (FilePath column "
+                         "+ optional User/FileHash/EventID)")
     ap.add_argument("--json", default=None,
-                    help="tulis laporan JSON ke path ini (selain stdout)")
+                    help="write the JSON report to this path (in addition to stdout)")
     ap.add_argument("--hot", type=int, default=5,
-                    help="ambang event per direktori utk audit-hot-dir "
+                    help="events-per-directory threshold for audit-hot-dir "
                          "(default 5)")
     ap.add_argument("--min-repeat", type=int, default=2,
-                    help="ambang pengulangan file utk audit-block-candidate "
+                    help="file repetition threshold for audit-block-candidate "
                          "(default 2)")
     ap.add_argument("--fail-on", choices=sorted(SEV_ORDER), default="info",
-                    help="severity minimum yang memicu exit 1 "
+                    help="minimum severity that triggers exit 1 "
                          "(default info)")
     args = ap.parse_args(argv)
 
     if not args.policy and not args.csv:
-        print("error: minimal satu input diperlukan (--policy / --csv)",
+        print("error: at least one input is required (--policy / --csv)",
               file=sys.stderr)
         return 2
 
@@ -318,7 +318,7 @@ def main(argv: "list[str] | None" = None) -> int:
     if args.policy:
         p = Path(args.policy)
         if not p.is_file():
-            print(f"error: file tidak ada: {p}", file=sys.stderr)
+            print(f"error: file not found: {p}", file=sys.stderr)
             return 2
         try:
             summary["policy"] = audit_policy(p.read_text(encoding="utf-8"),
@@ -327,13 +327,13 @@ def main(argv: "list[str] | None" = None) -> int:
             print(f"error: {exc}", file=sys.stderr)
             return 2
     else:
-        notes.append("policy XML tidak diberikan — cek policy-side "
-                     "dilewati eksplisit (bukan disimpulkan bersih)")
+        notes.append("policy XML not given — policy-side checks "
+                     "explicitly skipped (not concluded as clean)")
 
     if args.csv:
         c = Path(args.csv)
         if not c.is_file():
-            print(f"error: file tidak ada: {c}", file=sys.stderr)
+            print(f"error: file not found: {c}", file=sys.stderr)
             return 2
         try:
             summary["events"] = audit_events(c, findings, notes,
@@ -342,8 +342,8 @@ def main(argv: "list[str] | None" = None) -> int:
             print(f"error: {exc}", file=sys.stderr)
             return 2
     else:
-        notes.append("CSV event tidak diberikan — cek audit-side dilewati "
-                     "eksplisit (bukan disimpulkan bersih)")
+        notes.append("event CSV not given — audit-side checks explicitly "
+                     "skipped (not concluded as clean)")
 
     report = {
         "kind": "applocker-policy-audit",
@@ -360,13 +360,13 @@ def main(argv: "list[str] | None" = None) -> int:
     counted = [f for f in findings
                if SEV_ORDER[f["severity"]] >= threshold]
     if counted:
-        print(f"-- {len(counted)} temuan >= {args.fail_on} "
+        print(f"-- {len(counted)} findings >= {args.fail_on} "
               f"(high={sum(1 for f in findings if f['severity'] == 'high')} "
               f"medium={sum(1 for f in findings if f['severity'] == 'medium')} "
               f"info={sum(1 for f in findings if f['severity'] == 'info')})",
               file=sys.stderr)
     else:
-        print(f"-- bersih: tidak ada temuan >= {args.fail_on}",
+        print(f"-- clean: no findings >= {args.fail_on}",
               file=sys.stderr)
     for n in notes:
         print(f"note: {n}", file=sys.stderr)

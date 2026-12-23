@@ -1,22 +1,23 @@
-"""[SAFETY: bounded-requests] entra-posture — inventori/paparan identity
-Microsoft Entra ID (Azure AD) / dependensi M365 dari target URL
-(POSTURE identity enterprise). Read-only, maks 3 GET ke
+"""[SAFETY: bounded-requests] entra-posture — inventory/exposure of
+Microsoft Entra ID (Azure AD) identity and M365 dependencies from a
+target URL (enterprise identity POSTURE). Read-only, at most 3 GETs to
 /.well-known/openid-configuration, /, /adfs/ls/idpinitiatedsignon.htm.
 
-Signature ketat (zero-FP): issuer di discovery berbasis
-login.microsoftonline.com / token eksplisit "Microsoft Entra"/"Azure
-Active Directory"/"AADSTS"/"Office 365" — frasa generik "cloud identity"
-TIDAK dihitung. Tenant id di path issuer dicatat sebagai fakta.
+Strict signature (zero-FP): a discovery issuer based on
+login.microsoftonline.com / the explicit tokens "Microsoft Entra"/"Azure
+Active Directory"/"AADSTS"/"Office 365" — the generic phrase "cloud
+identity" does NOT count. A tenant id in the issuer path is recorded as
+a fact.
 
-Sinyal:
-  - entra-issuer-detected : discovery issuer Entra (inventori verdict 0,
-    tenant id di evidence).
-  - entra-legacy-adfs     : path ADFS merespons dgn marker ADFS —
-    permukaan federasi legacy pada host (lead medium, verifikasi
-    endpoint konsumen manual).
-  - entra-dep-marker      : body halaman utama memuat referensi
-    login.microsoftonline.com / Office 365 (inventori).
-Fail-closed jaringan (tanpa klaim AMAN).
+Signals:
+  - entra-issuer-detected : Entra discovery issuer (inventory verdict 0,
+    tenant id in the evidence).
+  - entra-legacy-adfs     : an ADFS path responds with an ADFS marker —
+    a legacy federation surface on the host (medium lead, the consumer
+    endpoint must be verified manually).
+  - entra-dep-marker      : the home page body references
+    login.microsoftonline.com / Office 365 (inventory).
+Fail-closed on network errors (no CLEAR claim).
 """
 from __future__ import annotations
 
@@ -62,7 +63,7 @@ def _fetch(base: str, path: str) -> dict:
 
 
 def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
-    """Murni: hasil probe -> (rows, meta) kontrak."""
+    """Pure: probe results -> (rows, meta) contract."""
     base = url.rstrip("/")
     by = {r.get("path"): r for r in results}
     oconf = by.get("/.well-known/openid-configuration") or {}
@@ -92,12 +93,12 @@ def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
     if detected:
         rows.append(make_finding(
             tool="entra-posture",
-            title="Dependensi Microsoft Entra ID/M365 terdeteksi di %s" % base,
+            title="Microsoft Entra ID/M365 dependency detected on %s" % base,
             severity="info",
-            description="Issuer=%s%s; inventori identity surface — cek "
-                        "kebijakan conditional access, tenant health, dan "
-                        "konsolidasi aplikasi yang memercayai tenant."
-                        % (issuer or "(discovery tidak eksplisit)",
+            description="Issuer=%s%s; identity surface inventory — review "
+                        "conditional access policy, tenant health, and "
+                        "the set of applications that trust the tenant."
+                        % (issuer or "(discovery not explicit)",
                            " tenant=%s" % tenant if tenant else ""),
             target_url=base, evidence_kind="request-response",
             finding_class="posture", confidence=1.0, status="confirmed",
@@ -107,15 +108,15 @@ def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
     if adfs_lead:
         rows.append(make_finding(
             tool="entra-posture",
-            title="Endpoint ADFS terpapar di %s (federasi legacy)" % base,
+            title="ADFS endpoint exposed on %s (legacy federation)" % base,
             severity="medium",
-            description="Path idpinitiatedsignon merespons 200 dgn marker "
-                        "ADFS — permukaan federasi legacy tetap hidup di "
-                        "host (jalur serangan identity klasik: token "
-                        "signing, relay, ekspos endpoint).",
-            recommendation="Migrasi/retire ADFS ke Entra native; "
-                           "patch + audit ADFS per advisory; batasi "
-                           "eksplos endpoint federation publik.",
+            description="The idpinitiatedsignon path answers 200 with an "
+                        "ADFS marker — a legacy federation surface is "
+                        "still live on the host (classic identity attack "
+                        "paths: token signing, relay, endpoint exposure).",
+            recommendation="Migrate/retire ADFS to native Entra; patch + "
+                           "audit ADFS per advisory; limit public "
+                           "federation endpoint exposure.",
             target_url=base + "/adfs/ls/idpinitiatedsignon.htm",
             evidence_kind="request-response", finding_class="posture",
             confidence=0.8, status="confirmed", verdict=1,
@@ -124,17 +125,17 @@ def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
         net_fail = all(r.get("status") is None for r in results)
         rows.append(make_finding(
             tool="entra-posture",
-            title=("Gagal jaringan pada %s — tanpa klaim AMAN" if net_fail
-                   else "Tidak ada marker Entra/M365 di %s") % base,
+            title=("Network failure on %s — no CLEAR claim" if net_fail
+                   else "No Entra/M365 marker on %s") % base,
             severity="info",
-            description=("Semua GET gagal jaringan (fail-closed)."
-                         if net_fail else
-                         "Discovery/marker Entra/M365 tidak teramati "
-                         "(AMAN/inventaris — signature ketat)."),
+            description=("All GETs failed at the network level "
+                         "(fail-closed)." if net_fail else
+                         "No Entra/M365 discovery or marker observed "
+                         "(CLEAR/inventory — strict signature)."),
             target_url=base, evidence_kind="request-response",
             finding_class="posture", confidence=1.0, status="confirmed",
             verdict=0,
-            extra={"category": "AMAN", "safety_class": "bounded-requests",
+            extra={"category": "CLEAR", "safety_class": "bounded-requests",
                    "network_error": net_fail,
                    "error": (results[0].get("error") if results else "") or ""}))
 

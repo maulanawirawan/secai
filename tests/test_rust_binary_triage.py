@@ -1,4 +1,4 @@
-"""Nol jaringan — test rust_binary_triage (#0942, identifikasi biner Rust
+"""Zero network — test rust_binary_triage (#0942, identifikasi biner Rust
 + inventaris crate + kapabilitas).
 
 Fixtures = blob sintetis dibangun runtime (string runtime Rust, jalur

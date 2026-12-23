@@ -1,14 +1,14 @@
 """[SAFETY: read-only] Cookie scope audit — CWE-1004 (evidence-based).
 
-Berbeda dari cookie-flags-aggregate (Secure/HttpOnly/SameSite): skill ini
-menilai LINGKUPAN cookie — apakah Domain/Path lebih lebar dari yang
-dibutuhkan sehingga cookie sensitif ikut terbawa ke permukaan lain:
-  - atribut Domain diset (cookie ikut ke SEMUA subdomain) -> L1 lead
-  - Path=/ untuk cookie bernama sensitif (session/auth/token/sid) -> L1
-  - host-only (tanpa Domain) + path spesifik -> AMAN L0
-Fail-closed: tanpa Set-Cookie = AMAN L0 (bukan lead).
+Unlike cookie-flags-aggregate (Secure/HttpOnly/SameSite), this skill
+judges a cookie's SCOPE: whether Domain/Path is wider than needed, so a
+sensitive cookie travels to other surfaces too:
+  - Domain attribute set (the cookie goes to ALL subdomains) -> L1 lead
+  - Path=/ for a sensitively named cookie (session/auth/token/sid) -> L1
+  - host-only (no Domain) + a specific path -> CLEAR L0
+Fail-closed: no Set-Cookie = CLEAR L0 (not a lead).
 
-Pemakaian (evidence-based, 0 request):
+Usage (evidence-based, 0 requests):
   python skills/cookie_scope.py --url https://host/ \
       --from-raw <evidence.json> --out f.json
 """
@@ -27,8 +27,8 @@ SENSITIVE_NAMES = ("session", "sess", "auth", "token", "sid", "jwt",
 
 
 def _parse_set_cookie(sval: str) -> list[dict]:
-    """Satu header Set-Cookie bisa berisi beberapa cookie dipisah koma —
-    pemisahan naive (per '=name,' boundary) cukup untuk audit scope."""
+    """One Set-Cookie header can hold several comma-separated cookies:
+    a naive split (at the '=name,' boundary) is enough for a scope audit."""
     cookies: list[dict] = []
     chunks, cur = [], ""
     for part in sval.split(","):
@@ -60,11 +60,11 @@ def audit(url: str, headers: dict) -> tuple[list[dict], dict]:
         rows.append(make_finding(
             tool="cookie-scope", title=f"No Set-Cookie on {url}",
             severity="info",
-            description="Tidak ada cookie di evidence — tidak ada lingkup "
-                        "yang perlu dinilai (AMAN, bukan lead).",
+            description="No cookie in the evidence: no scope "
+                        "to judge (CLEAR, not a lead).",
             target_url=url, evidence_kind="header", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN", "safety_class": "read-only"}))
+            extra={"category": "CLEAR", "safety_class": "read-only"}))
         return rows, {"url": url, "requests": 0, "cookies": 0, "matched": False}
 
     from urllib.parse import urlparse
@@ -79,15 +79,15 @@ def audit(url: str, headers: dict) -> tuple[list[dict], dict]:
         if domain:
             rows.append(make_finding(
                 tool="cookie-scope",
-                title=f"Cookie '{c['name']}' memakai Domain eksplisit "
-                      f"({domain}) — lingkup lintas subdomain",
+                title=f"Cookie '{c['name']}' uses an explicit Domain "
+                      f"({domain}): cross-subdomain scope",
                 severity="low",
-                description="Atribut Domain membuat cookie ikut terkirim ke "
-                            "semua subdomain dalam lingkup itu — permukaan "
-                            "bocor meluas bila ada subdomain berisiko "
+                description="The Domain attribute sends the cookie to every "
+                            "subdomain in that scope: the leak surface "
+                            "widens if any subdomain is risky "
                             "(CWE-1004).",
-                recommendation="Hindari atribut Domain (host-only) kecuali "
-                               "sharing lintas subdomain memang dibutuhkan.",
+                recommendation="Avoid the Domain attribute (host-only) unless "
+                               "cross-subdomain sharing is really needed.",
                 cwe="CWE-1004", target_url=url,
                 response=f"name={c['name']} domain={domain}",
                 evidence_kind="header", finding_class="posture",
@@ -98,13 +98,13 @@ def audit(url: str, headers: dict) -> tuple[list[dict], dict]:
         if sensitive and path == "/":
             rows.append(make_finding(
                 tool="cookie-scope",
-                title=f"Cookie sensitif '{c['name']}' memakai Path=/",
+                title=f"Sensitive cookie '{c['name']}' uses Path=/",
                 severity="low",
-                description=f"Cookie bernama sensitif ({name_low}) terkirim "
-                            "ke SELURUH path aplikasi — permukaan terekspos "
-                            "meluas (CWE-1004).",
-                recommendation="Kunci Path ke prefix yang benar-benar "
-                               "membutuhkan cookie tsb.",
+                description=f"A sensitively named cookie ({name_low}) is sent "
+                            "to EVERY application path: the exposed surface "
+                            "widens (CWE-1004).",
+                recommendation="Lock Path to the prefix that really "
+                               "needs that cookie.",
                 cwe="CWE-1004", target_url=url,
                 response=f"name={c['name']} path=/",
                 evidence_kind="header", finding_class="posture",
@@ -115,15 +115,15 @@ def audit(url: str, headers: dict) -> tuple[list[dict], dict]:
     if leads == 0:
         rows.append(make_finding(
             tool="cookie-scope",
-            title=f"Cookie scope wajar on {url} ({len(cookies)} cookie)",
+            title=f"Cookie scope reasonable on {url} ({len(cookies)} cookie)",
             severity="info",
-            description="Semua cookie host-only dan tidak ada Path=/ pada "
-                        "nama sensitif — lingkup wajar (AMAN, bukan lead).",
+            description="Every cookie is host-only and no sensitive name "
+                        "uses Path=/: reasonable scope (CLEAR, not a lead).",
             target_url=url,
             response="; ".join(c["name"] for c in cookies)[:300],
             evidence_kind="header", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN", "safety_class": "read-only"}))
+            extra={"category": "CLEAR", "safety_class": "read-only"}))
     return rows, {"url": url, "requests": 0, "cookies": len(cookies),
                   "matched": leads > 0}
 
@@ -148,18 +148,18 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--url", required=True)
     ap.add_argument("--from-raw", required=True,
-                    help="file evidence headers (JSON dict)")
+                    help="headers evidence file (JSON dict)")
     ap.add_argument("--out", default="cookie_scope_findings.json")
     args = ap.parse_args()
     headers = _load_headers(args.from_raw)
     if headers is None:
-        print("cookie-scope: tidak ada bukti header (JSON dict di "
-              "--from-raw atau sibling .headers) -> tidak ada klaim "
+        print("cookie-scope: no header evidence (JSON dict in "
+              "--from-raw or the sibling .headers) -> no claim "
               "(fail-closed)", file=sys.stderr)
         return 2
     rows, meta = audit(args.url, headers)
     write_findings(args.out, rows, {**meta, "safety_class": "read-only"})
-    print(f"cookie-scope: {len(rows)} temuan ({meta.get('cookies', 0)} cookie) "
+    print(f"cookie-scope: {len(rows)} findings ({meta.get('cookies', 0)} cookie) "
           f"-> {args.out}")
     return 0
 

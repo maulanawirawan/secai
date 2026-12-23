@@ -1,56 +1,56 @@
-r"""[SAFETY: read-only] jwt_token_audit — audit OFFLINE konten token JWT
-(header + claims) yang diambil dari bukti triase: vektor header
-(alg=none beserta variannya, jku/x5u eksternal, jwk inline, kid
-injection) dan higiene klaim (exp hilang, exp mati, umur panjang). TANPA
-jaringan, TANPA verifikasi signature (butuh kunci/JWKS — live ops).
+r"""[SAFETY: read-only] jwt_token_audit — OFFLINE audit of JWT token content
+(header + claims) taken from triage evidence: header vectors
+(alg=none and its variants, external jku/x5u, inline jwk, kid
+injection) and claim hygiene (missing exp, expired exp, long lifetime). NO
+network, NO signature verification (needs keys/JWKS — live ops).
 
-Input -> mekanisme -> output:
-  - Input : --tokens FILE (satu token per baris, token = segmen
-            base64url dipisah '.'; baris kosong/# dilewati) ATAU
-            --token "..." (boleh diulang).
-  - Mekanisme: split segmen -> decode header/claims (base64url) ->
-            cek deterministik per token.
-  - Output: temuan {check, severity, token_index, ...} + stats +
-            notes; isi klaim sensitif TIDAK diecho penuh (hanya
-            iss/aud/sub terpotong, exp/iat numerik).
+Input -> mechanism -> output:
+  - Input : --tokens FILE (one token per line, token = base64url
+            segments separated by '.'; empty/# lines skipped) OR
+            --token "..." (repeatable).
+  - Mechanism: split segments -> decode header/claims (base64url) ->
+            deterministic per-token checks.
+  - Output: findings {check, severity, token_index, ...} + stats +
+            notes; sensitive claim content is NOT echoed in full (only
+            truncated iss/aud/sub, numeric exp/iat).
 
-Cek:
-  alg-none        (high)  : header alg hilang / bernilai none (varian
-                            None/NONE/nOnE) — verifikasi signature
-                            dilewati bila diterima server.
-  jwk-header      (high)  : header jwk/jwks berisi kunci inline dari
-                            token itu sendiri — vektor substitusi
-                            kunci (attacker-supplied key, pola CVE
-                            lama; kunci sah tidak pernah inline).
-  kid-injection   (high)  : kid berisi path traversal (../, %2e%2e),
-                            metakarakter SQL ('/UNION SELECT/--), atau
-                            URL (://) — kid dipakai lookup kunci di
+Checks:
+  alg-none        (high)  : header alg missing / set to none (variants
+                            None/NONE/nOnE) — signature verification
+                            is skipped if the server accepts it.
+  jwk-header      (high)  : a jwk/jwks header containing an inline key from
+                            the token itself — a key substitution vector
+                            (attacker-supplied key, an old CVE
+                            pattern; legitimate keys are never inline).
+  kid-injection   (high)  : kid contains path traversal (../, %2e%2e),
+                            SQL metacharacters ('/UNION SELECT/--), or
+                            URLs (://) — kid is used for key lookup on the
                             server.
-  jku-header      (medium): header jku (URL JWKS) — kunci bisa diarahkan
-                            ke host pihak ketiga; verifikasi host
-                            manual (offline tidak tahu daftar sah).
-  x5u-header      (medium): header x5u (URL sertifikat) — vektor sama.
-  alg-asym-surface (medium): alg asimetris (RS*/PS*/ES*/EdDSA) —
-                            permukaan alg-confusion HS256; kepastian
-                            server menerima HS256 = uji live playbook.
-  exp-missing     (medium): klaim exp tidak ada — token abadi.
-  signature-empty (low)   : token tanpa segmen signature (2 segmen
-                            atau segmen ketiga kosong).
-  exp-stale       (low)   : exp sudah lewat saat audit — token mati di
-                            bukti (higiene: token jangan menetap di
+  jku-header      (medium): a jku header (JWKS URL) — keys can be redirected
+                            to a third-party host; verify the host
+                            manually (offline does not know the legitimate list).
+  x5u-header      (medium): an x5u header (certificate URL) — the same vector.
+  alg-asym-surface (medium): asymmetric alg (RS*/PS*/ES*/EdDSA) —
+                            the HS256 alg-confusion surface; certainty that the
+                            server accepts HS256 = a live playbook test.
+  exp-missing     (medium): no exp claim — a token that never expires.
+  signature-empty (low)   : a token without a signature segment (2 segments
+                            or an empty third segment).
+  exp-stale       (low)   : exp already passed at audit time — a dead token in
+                            the evidence (hygiene: tokens should not linger in
                             log/evidence).
-  exp-long-lived  (low)   : umur token (exp - iat) > 365 hari.
+  exp-long-lived  (low)   : token lifetime (exp - iat) > 365 days.
 
 Fail-closed:
-  - file tidak ada / NOL token ter-parse / input kosong -> exit 2.
-  - token rusak dicatat di meta (maks 10 sampel), bukan dibuang diam.
+  - missing file / ZERO parsed tokens / empty input -> exit 2.
+  - broken tokens are recorded in meta (max 10 samples), not silently dropped.
 
-Exit: 0 bersih; 1 ada temuan >= --fail-on (default high); 2 error.
+Exit: 0 clean; 1 findings >= --fail-on (default high); 2 error.
 
-Pemakaian:
+Usage:
   python tools/jwt_token_audit.py --tokens evidence/jwt.txt
   python tools/jwt_token_audit.py --token "eyJhbGciOiJub25lIn0.eyJzdWIiOiJ4In0."
-  python tools/jwt_token_audit.py --tokens jwt.txt --fail-on medium --out hasil.json
+  python tools/jwt_token_audit.py --tokens jwt.txt --fail-on medium --out result.json
 """
 from __future__ import annotations
 
@@ -84,21 +84,21 @@ def _b64url_decode(seg: str) -> bytes:
 
 
 def parse_token(raw: str) -> dict:
-    """Split + decode token -> {header, claims, sig_len}; raise bila
-    struktur rusak."""
+    """Split + decode a token -> {header, claims, sig_len}; raises when the
+    structure is broken."""
     parts = raw.strip().split(".")
     if len(parts) < 2:
-        raise ValueError("kurang dari 2 segmen")
+        raise ValueError("fewer than 2 segments")
     header = json.loads(_b64url_decode(parts[0]))
     claims = json.loads(_b64url_decode(parts[1]))
     if not isinstance(header, dict) or not isinstance(claims, dict):
-        raise ValueError("header/claims bukan objek JSON")
+        raise ValueError("header/claims is not a JSON object")
     return {"header": header, "claims": claims,
             "sig_len": len(parts[2]) if len(parts) > 2 else 0}
 
 
 def audit_token(idx: int, tok: dict, now: float) -> list[dict]:
-    """Cek deterministik konten satu token -> daftar temuan."""
+    """Deterministic checks of one token's content -> list of findings."""
     findings: list[dict] = []
     h, c = tok["header"], tok["claims"]
     alg = str(h.get("alg", "") or "")
@@ -106,15 +106,15 @@ def audit_token(idx: int, tok: dict, now: float) -> list[dict]:
     if not alg or _NONE_RE.match(alg):
         findings.append({
             "check": "alg-none", "severity": "high", **base,
-            "alg": alg or "(hilang)",
-            "message": "alg none/varian atau hilang — signature "
-                       "verifikasi bisa dilewati bila server menerima",
+            "alg": alg or "(missing)",
+            "message": "alg none/variant or missing — signature "
+                       "verification can be skipped if the server accepts it",
         })
     if any(k in h for k in ("jwk", "jwks")):
         findings.append({
             "check": "jwk-header", "severity": "high", **base,
-            "message": "kunci inline di header (jwk/jwks) — vektor "
-                       "substitusi kunci attacker-supplied",
+            "message": "inline key in the header (jwk/jwks) — an "
+                       "attacker-supplied key substitution vector",
         })
     kid = str(h.get("kid", "") or "")
     if kid and (_KID_TRAV_RE.search(kid) or _KID_SQL_RE.search(kid)
@@ -122,32 +122,32 @@ def audit_token(idx: int, tok: dict, now: float) -> list[dict]:
         findings.append({
             "check": "kid-injection", "severity": "high", **base,
             "kid": kid[:MAX_EVIDENCE_CHARS],
-            "message": "kid berpola traversal/SQL/URL — kid dipakai "
-                       "lookup kunci server, verifikasi manual",
+            "message": "kid with a traversal/SQL/URL pattern — kid is used for "
+                       "server key lookup, verify manually",
         })
     for key, chk in (("jku", "jku-header"), ("x5u", "x5u-header")):
         if key in h:
             findings.append({
                 "check": chk, "severity": "medium", **base,
                 "url": str(h[key])[:MAX_EVIDENCE_CHARS],
-                "message": f"header {key} menunjuk URL eksternal — "
-                           "kunci bisa diganti host pihak ketiga, "
-                           "cocokkan dgn host JWKS sah",
+                "message": f"header {key} points to an external URL — "
+                           "keys can be replaced by a third-party host, "
+                           "match it against the legitimate JWKS host",
             })
     if alg in _ASYM_ALGS:
         findings.append({
             "check": "alg-asym-surface", "severity": "medium", **base,
             "alg": alg,
-            "message": "alg asimetris — permukaan alg-confusion HS256 "
-                       "(kepastian = uji live playbook)",
+            "message": "asymmetric alg — the HS256 alg-confusion surface "
+                       "(certainty = a live playbook test)",
         })
     exp = c.get("exp")
     iat = c.get("iat")
     if not isinstance(exp, (int, float)):
         findings.append({
             "check": "exp-missing", "severity": "medium", **base,
-            "message": "klaim exp tidak ada — token tidak pernah "
-                       "kedaluwarsa",
+            "message": "no exp claim — the token never "
+                       "expires",
         })
     else:
         if exp < now:
@@ -155,23 +155,23 @@ def audit_token(idx: int, tok: dict, now: float) -> list[dict]:
                 "check": "exp-stale", "severity": "low", **base,
                 "exp": int(exp),
                 "expired_days_ago": int((now - exp) / 86400),
-                "message": "token sudah kedaluwarsa saat audit — "
-                           "higiene: token mati jangan menetap di "
-                           "bukti/log",
+                "message": "the token has already expired at audit time — "
+                           "hygiene: dead tokens should not linger in "
+                           "evidence/logs",
             })
         if isinstance(iat, (int, float)) \
                 and exp - iat > 365 * 86400:
             findings.append({
                 "check": "exp-long-lived", "severity": "low", **base,
                 "age_days": int((exp - iat) / 86400),
-                "message": "umur token > 1 tahun — rotasi tidak "
-                           "teregaksi",
+                "message": "token lifetime > 1 year — rotation is not "
+                           "enforced",
             })
     if tok["sig_len"] == 0:
         findings.append({
             "check": "signature-empty", "severity": "low", **base,
-            "message": "token tanpa segmen signature (2 segmen / "
-                       "segmen kosong)",
+            "message": "token without a signature segment (2 segments / "
+                       "empty segment)",
         })
     return findings
 
@@ -194,7 +194,7 @@ def load_tokens(args: argparse.Namespace) -> tuple[list[str], str]:
     if args.tokens:
         p = Path(args.tokens)
         if not p.exists():
-            raise FileNotFoundError(f"{args.tokens}: file tidak ada")
+            raise FileNotFoundError(f"{args.tokens}: file not found")
         if p.stat().st_size > MAX_FILE_BYTES:
             raise ValueError(f"{args.tokens} > {MAX_FILE_BYTES} byte")
         text = p.read_text(encoding="utf-8", errors="replace")
@@ -209,22 +209,22 @@ def load_tokens(args: argparse.Namespace) -> tuple[list[str], str]:
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Audit OFFLINE konten token JWT (header/claims) "
-                    "utk vektor alg-none/jwk/jku/x5u/kid + higiene "
-                    "exp — nol jaringan, tanpa forge, read-only")
-    ap.add_argument("--tokens", help="file berisi token (1 token/"
-                                     "segmen per baris)")
+        description="OFFLINE audit of JWT token content (header/claims) "
+                    "for alg-none/jwk/jku/x5u/kid vectors + exp "
+                    "hygiene — zero network, no forging, read-only")
+    ap.add_argument("--tokens", help="file containing tokens (1 token/"
+                                     "segment per line)")
     ap.add_argument("--token", action="append",
-                    help="token langsung di argumen (boleh diulang)")
+                    help="token directly in the argument (repeatable)")
     ap.add_argument("--now", type=int, default=None,
-                    help="unix epoch referensi exp (default: sekarang)")
-    ap.add_argument("--out", help="tulis hasil JSON ke file ini")
+                    help="reference unix epoch for exp (default: now)")
+    ap.add_argument("--out", help="write the JSON result to this file")
     ap.add_argument("--fail-on", choices=["medium", "high"],
                     default="high")
     args = ap.parse_args(argv)
 
     if not args.tokens and not args.token:
-        print("ERROR: butuh --tokens atau --token", file=sys.stderr)
+        print("ERROR: need --tokens or --token", file=sys.stderr)
         return 2
     now = float(args.now) if args.now is not None else time.time()
 
@@ -244,7 +244,7 @@ def main(argv: "list[str] | None" = None) -> int:
                 broken.append(f"#{i}: {str(exc)[:60]} "
                               f"({raw[:20]}...)")
     if not parsed:
-        print("ERROR: nol token JWT ter-parse dari input",
+        print("ERROR: zero JWT tokens parsed from the input",
               file=sys.stderr)
         return 2
 
@@ -252,7 +252,7 @@ def main(argv: "list[str] | None" = None) -> int:
     alg_seen: dict[str, int] = {}
     for i, tok in parsed:
         findings.extend(audit_token(i, tok, now))
-        alg = str(tok["header"].get("alg", "(hilang)"))
+        alg = str(tok["header"].get("alg", "(missing)"))
         alg_seen[alg] = alg_seen.get(alg, 0) + 1
 
     stats = {
@@ -262,14 +262,14 @@ def main(argv: "list[str] | None" = None) -> int:
         "source": src,
     }
     notes: list[str] = [
-        "audit konten token BUKAN verifikasi signature — kepastian "
-        "eksploitasi (alg confusion diterima server, jku di-fetch "
-        "penyerang) = uji live JwtAlgConfusionPlaybook",
-        "isi klaim sensitif tidak diecho penuh (bukti terpotong)",
+        "token content audit is NOT signature verification — certainty of "
+        "exploitation (alg confusion accepted by the server, jku fetched by "
+        "the attacker) = a live JwtAlgConfusionPlaybook test",
+        "sensitive claim content is not echoed in full (truncated evidence)",
     ]
     if broken:
-        notes.append(f"{len(broken)} token rusak dicatat di meta "
-                     "(bukan dibuang diam)")
+        notes.append(f"{len(broken)} broken tokens recorded in meta "
+                     "(not silently dropped)")
     findings.sort(key=lambda f: (f["check"], f["token_index"]))
     order = {"high": 0, "medium": 1, "info": 2, "low": 3}
     result = {

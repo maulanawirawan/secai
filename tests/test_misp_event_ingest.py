@@ -1,4 +1,4 @@
-"""test_misp_event_ingest — ingest event JSON MISP, nol jaringan."""
+"""test_misp_event_ingest — ingest event JSON MISP, zero network."""
 from __future__ import annotations
 
 import gzip

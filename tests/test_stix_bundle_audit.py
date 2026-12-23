@@ -1,10 +1,10 @@
-"""Nol jaringan — test stix_bundle_audit (validasi bundle STIX 2.1 +
+"""Zero network — test stix_bundle_audit (validasi bundle STIX 2.1 +
 ekstraksi IOC).
 
 Fixture dibangun inline mengikuti struktur bundle STIX 2.1 sah dan
 berbagai bentuk tidak patuh (id bukan uuidv4, ref menggantung,
 modified < created, pattern rusak, type asing, versi stale).
-Tidak ada request jaringan; tidak memakai library stix2.
+No request jaringan; tidak memakai library stix2.
 """
 from __future__ import annotations
 
@@ -247,7 +247,7 @@ class TestMainContract(unittest.TestCase):
         self.assertEqual(rc, 2)
 
     def test_garbage_exit2(self):
-        b = _tmpfile("{{{{bukan json")
+        b = _tmpfile("{{{{not json")
         rc, _ = self._run(["--bundle", str(b)])
         self.assertEqual(rc, 2)
 

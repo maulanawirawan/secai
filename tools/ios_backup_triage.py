@@ -1,40 +1,40 @@
-r"""[SAFETY: read-only] ios_backup_triage — triase OFFLINE backup iPhone/iPad
-(folder backup Finder/iTunes/idevicebackup2 yang TIDAK terenkripsi, atau
-yang sudah didekripsi analis) untuk tanda spyware tentara bayaran dan
-konfigurasi berisiko. TANPA jaringan, tidak menulis ke folder backup.
+r"""[SAFETY: read-only] ios_backup_triage — OFFLINE triage of iPhone/iPad backups
+(UNENCRYPTED Finder/iTunes/idevicebackup2 backup folders, or ones
+already decrypted by an analyst) for signs of mercenary spyware and
+risky configuration. NO network, never writes to the backup folder.
 
-Ranah: pencocokan indikator memakai mesin spyware_ioc_triage; backup
-terenkripsi TIDAK didekripsi di sini (butuh kata sandi pemilik) — dicatat
-UNKNOWN, bukan "bersih".
+Scope: indicator matching uses the spyware_ioc_triage engine; encrypted
+backups are NOT decrypted here (needs the owner's password) — recorded as
+UNKNOWN, not "clean".
 
-Sumber (dipetakan lewat Manifest.db, file disimpan sebagai
+Sources (mapped through Manifest.db, files stored as
 <fileID[:2]>/<fileID>):
   Safari History.db        HomeDomain  Library/Safari/History.db
-  Pesan (iMessage/SMS)     HomeDomain  Library/SMS/sms.db
-  Pemakaian data per proses WirelessDomain Library/Databases/
+  Messages (iMessage/SMS)  HomeDomain  Library/SMS/sms.db
+  Per-process data usage   WirelessDomain Library/Databases/
                            DataUsage.sqlite (ZPROCESS.ZPROCNAME)
-  Profil konfigurasi       SysSharedContainerDomain-systemgroup.com.apple.
+  Configuration profiles   SysSharedContainerDomain-systemgroup.com.apple.
                            configurationprofiles .../ProfileTruth.plist|
-                           MCProfileEvents.plist + file profil *.stub
-  Info.plist / Manifest.plist (versi iOS, enkripsi)
+                           MCProfileEvents.plist + *.stub profile files
+  Info.plist / Manifest.plist (iOS version, encryption)
 
-Cek (verdict = LEAD):
-  ioc-safari-history   (tier) : URL/domain indikator di riwayat Safari
-  ioc-message-link     (tier) : URL/domain indikator di isi pesan
-  ioc-process          (tier) : nama proses indikator di DataUsage
-  config-profile       (medium): profil konfigurasi terpasang (MDM/VPN/
-                                proxy/sertifikat root bisa mengalihkan &
-                                membaca lalu lintas) — inventaris, cocokkan
-                                dgn yang diharapkan pemilik
-  ios-outdated         (medium): versi iOS di Info.plist < --min-ios
-  backup-encrypted     (info) : backup terenkripsi -> semua sumber UNKNOWN
+Checks (verdict = LEAD):
+  ioc-safari-history   (tier) : indicator URLs/domains in Safari history
+  ioc-message-link     (tier) : indicator URLs/domains in message bodies
+  ioc-process          (tier) : indicator process names in DataUsage
+  config-profile       (medium): installed configuration profiles (MDM/VPN/
+                                proxy/root certificates can redirect &
+                                read traffic) — inventory, compare
+                                with what the owner expects
+  ios-outdated         (medium): iOS version in Info.plist < --min-ios
+  backup-encrypted     (info) : encrypted backup -> all sources UNKNOWN
 
-Exit: 0 tanpa temuan >= --fail-on dan sumber wajib terbaca;
-      1 ada temuan >= --fail-on (default high);
-      3 tanpa temuan tetapi sumber wajib UNKNOWN (mis. terenkripsi);
-      2 error input.
+Exit: 0 no findings >= --fail-on and required sources readable;
+      1 findings >= --fail-on (default high);
+      3 no findings but required sources UNKNOWN (e.g. encrypted);
+      2 input error.
 
-Pemakaian:
+Usage:
   python tools/ios_backup_triage.py --dir ~/Backup/00008110-001A2B3C4D/
   python tools/ios_backup_triage.py --dir backup/ --min-ios 26.1 --out h.json
 """
@@ -91,7 +91,7 @@ class Backup:
     def open_manifest(self) -> None:
         db = self.root / "Manifest.db"
         if not db.is_file():
-            raise FileNotFoundError("Manifest.db tidak ada")
+            raise FileNotFoundError("Manifest.db is missing")
         copy = self.tmp / "Manifest.db"
         shutil.copy2(db, copy)
         con = sqlite3.connect(f"file:{copy}?mode=ro", uri=True)
@@ -144,7 +144,7 @@ def check_urls(rows, matcher: sit.Matcher, check: str, label: str,
             seen.add(key)
             findings.append(_f(check, sit.severity_for(ind.tier),
                                f"{ind.type} {ind.value} (tier {ind.tier}) "
-                               f"di {label}", evidence=value[:300],
+                               f"in {label}", evidence=value[:300],
                                ioc_source=ind.source))
     return n
 
@@ -162,17 +162,17 @@ def analyze(root: Path, matcher: sit.Matcher, min_ios: str | None
         coverage["info"] = f"checked (iOS {ver})"
         if min_ios and version_tuple(ver) < version_tuple(min_ios):
             findings.append(_f("ios-outdated", "medium",
-                               f"iOS {ver} < {min_ios}: rantai eksploit "
-                               "zero-click yang sudah ditambal masih "
-                               "berlaku", ios_version=ver))
+                               f"iOS {ver} < {min_ios}: already patched zero-click "
+                               "exploit chains still "
+                               "apply", ios_version=ver))
     else:
-        coverage["info"] = "UNKNOWN (Info.plist/Manifest.plist absen)"
+        coverage["info"] = "UNKNOWN (Info.plist/Manifest.plist missing)"
     if mani.get("IsEncrypted"):
         findings.append(_f("backup-encrypted", "info",
-                           "backup terenkripsi: dekripsi dulu dengan kata "
-                           "sandi pemilik; tidak ada sumber yang bisa dicek"))
+                           "encrypted backup: decrypt it first with the owner's "
+                           "password; no source could be checked"))
         for k in REQUIRED:
-            coverage[k] = "UNKNOWN (backup terenkripsi)"
+            coverage[k] = "UNKNOWN (encrypted backup)"
         return findings, coverage, notes
 
     with tempfile.TemporaryDirectory(prefix="secai-ios-") as td:
@@ -183,25 +183,25 @@ def analyze(root: Path, matcher: sit.Matcher, min_ios: str | None
         except (FileNotFoundError, OSError, sqlite3.Error) as exc:
             coverage["manifest"] = f"UNKNOWN ({exc})"
             for k in SOURCES:
-                coverage[k] = "UNKNOWN (Manifest.db tak terbaca)"
+                coverage[k] = "UNKNOWN (Manifest.db unreadable)"
             return findings, coverage, notes
         seen: set = set()
         for key, (domain, rel) in SOURCES.items():
             path = bk.locate(domain, rel)
             if not path:
-                coverage[key] = "UNKNOWN (tidak ada di backup)"
+                coverage[key] = "UNKNOWN (not in the backup)"
                 continue
             try:
                 con = bk.open_db(path)
                 if key == "safari_history":
                     n = check_urls(con.execute(
                         "SELECT url FROM history_items"), matcher,
-                        "ioc-safari-history", "riwayat Safari", findings,
+                        "ioc-safari-history", "Safari history", findings,
                         seen)
                 elif key == "sms":
                     n = check_urls(con.execute(
                         "SELECT text FROM message WHERE text IS NOT NULL"),
-                        matcher, "ioc-message-link", "pesan", findings, seen)
+                        matcher, "ioc-message-link", "messages", findings, seen)
                 else:
                     n = 0
                     for (proc,) in con.execute(
@@ -215,11 +215,11 @@ def analyze(root: Path, matcher: sit.Matcher, min_ios: str | None
                             seen.add(("ioc-process", name))
                             findings.append(_f(
                                 "ioc-process", sit.severity_for(hit.tier),
-                                f"proses {name} tercatat di DataUsage "
+                                f"process {name} recorded in DataUsage "
                                 f"(tier {hit.tier})", process=name,
                                 ioc_source=hit.source))
                 con.close()
-                coverage[key] = f"checked ({n} rekaman)"
+                coverage[key] = f"checked ({n} records)"
             except sqlite3.Error as exc:
                 coverage[key] = f"UNKNOWN ({exc})"
         profiles = [rel for _fid, rel in bk.list_domain(PROFILE_DOMAIN)
@@ -228,9 +228,9 @@ def analyze(root: Path, matcher: sit.Matcher, min_ios: str | None
         for rel in profiles:
             name = Path(rel).name
             findings.append(_f("config-profile", "medium",
-                               f"profil konfigurasi terpasang: {name} — "
-                               "pastikan pemilik mengenalinya (MDM/VPN/"
-                               "proxy/root CA bisa membaca lalu lintas)",
+                               f"installed configuration profile: {name} — "
+                               "make sure the owner recognises it (MDM/VPN/"
+                               "proxy/root CA can read traffic)",
                                path=rel))
         bk.manifest.close()
     return findings, coverage, notes
@@ -243,21 +243,21 @@ def main(argv: "list[str] | None" = None) -> int:
         except (AttributeError, ValueError):
             pass
     ap = argparse.ArgumentParser(
-        description="Triase OFFLINE backup iPhone untuk indikator spyware "
-                    "dan konfigurasi berisiko — read-only.")
+        description="OFFLINE triage of iPhone backups for spyware indicators "
+                    "and risky configuration — read-only.")
     ap.add_argument("--dir", type=Path, required=True,
-                    help="folder backup (berisi Manifest.db)")
+                    help="backup folder (containing Manifest.db)")
     ap.add_argument("--iocs", type=Path, action="append", default=[])
     ap.add_argument("--no-default-iocs", action="store_true")
-    ap.add_argument("--min-ios", help="versi iOS minimum yang dianggap "
-                                      "terkini, mis. 26.1")
+    ap.add_argument("--min-ios", help="minimum iOS version considered "
+                                      "current, e.g. 26.1")
     ap.add_argument("--fail-on", choices=["low", "medium", "high"],
                     default="high")
     ap.add_argument("--out", type=Path)
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args(argv)
     if not args.dir.is_dir():
-        print(f"error: folder tidak ada: {args.dir}", file=sys.stderr)
+        print(f"error: folder not found: {args.dir}", file=sys.stderr)
         return 2
     ioc_paths = list(args.iocs)
     if (not args.no_default_iocs or not ioc_paths) and \
@@ -272,16 +272,16 @@ def main(argv: "list[str] | None" = None) -> int:
                                         args.min_ios)
     if not any(v.startswith("checked") for v in coverage.values()) and \
             not any(f["check"] == "backup-encrypted" for f in findings):
-        print(f"error: {args.dir} bukan folder backup iOS yang dikenali",
+        print(f"error: {args.dir} is not a recognised iOS backup folder",
               file=sys.stderr)
         return 2
     missing = [k for k in REQUIRED
                if not coverage.get(k, "").startswith("checked")]
     if missing:
-        notes.append("sumber wajib tidak terbaca: " + ", ".join(missing))
+        notes.append("required sources unreadable: " + ", ".join(missing))
     notes = ioc_notes + notes + [
-        "tanpa temuan = tidak ada tanda DIKENAL di sumber yang terbaca; "
-        "untuk kecurigaan konkret, minta forensik ahli"]
+        "no findings = no KNOWN signs in the sources that could be read; "
+        "for concrete suspicions, ask for expert forensics"]
     verdict = "lead" if any(RANK[f["severity"]] >= RANK["medium"]
                             for f in findings) else (
         "incomplete" if missing else "no-known-indicators")
@@ -298,7 +298,7 @@ def main(argv: "list[str] | None" = None) -> int:
     else:
         for f in findings:
             print(f"[{f['severity'].upper():6}] {f['check']}: {f['message']}")
-        print(f"-- {len(findings)} temuan; verdict={verdict}")
+        print(f"-- {len(findings)} findings; verdict={verdict}")
         for n in notes:
             print(f"note: {n}")
     if any(RANK[f["severity"]] >= RANK[args.fail_on] for f in findings):

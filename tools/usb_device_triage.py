@@ -1,38 +1,38 @@
-r"""[SAFETY: read-only] usb_device_triage — wave-7 inventaris OFFLINE
-perangkat USB dari artefak host: ekspor registry USBSTOR / Enum\USB
-(.reg atau dump reg query) dan/atau log setupapi.dev.log (pola DFIR
-inventori removable storage; parser dibangun dari nol, stdlib murni,
-tanpa jaringan).
+r"""[SAFETY: read-only] usb_device_triage — wave-7 OFFLINE inventory of
+USB devices from host artefacts: USBSTOR / Enum\USB registry exports
+(.reg or reg query dumps) and/or the setupapi.dev.log log (DFIR
+removable-storage inventory pattern; parser built from scratch, pure stdlib,
+no network).
 
-Sumber artefak:
+Artefact sources:
   - [HKLM\SYSTEM\CurrentControlSet\Enum\USBSTOR\<dev>\<serial>\...]
-    dgn nilai FriendlyName; section-aware per HKEY_.
-  - setupapi.dev.log: blok "Device Install (Hardware initiated)" /
-    "Device Install (DiInstallDriver)" yang menyebut usb\vid_...&pid_...
+    with FriendlyName values; section-aware per HKEY_.
+  - setupapi.dev.log: "Device Install (Hardware initiated)" /
+    "Device Install (DiInstallDriver)" blocks mentioning usb\vid_...&pid_...
 
-Sinyal per artefak (semua deterministik dari data):
-  - usbstor-entry      : >= 1 entri USBSTOR — ada riwayat removable
-                         storage (inventori, low).
-  - usb-friendlyname   : FriendlyName ter-parse (evidence, low).
-  - setupapi-usb-install: blok install USB di setupapi (inventori,
-                         low) — dgn tanggal ter-parse bila ada.
-  - usb-install-recent : entri install USB dalam --days terakhir
-                         (default 30; acuan --now, default hari ini)
-                         — lead penggunaan terkini.
-  - usb-serial-many    : >= --many serial unik (default 8) — frekuensi
-                         tukar-cabut tinggi (lead).
-Skor = jumlah sinyal; >= 3 high, == 2 medium, == 1 low, 0 info.
-Dump registry tanpa USB sama sekali -> exit 2 (fail-closed), sehingga
-host tanpa riwayat USB TIDAK dilaporkan "bersih palsu".
+Signals per artefact (all deterministic from the data):
+  - usbstor-entry      : >= 1 USBSTOR entry — there is removable storage
+                         history (inventory, low).
+  - usb-friendlyname   : FriendlyName parsed (evidence, low).
+  - setupapi-usb-install: USB install blocks in setupapi (inventory,
+                         low) — with parsed dates when present.
+  - usb-install-recent : USB install entries within the last --days
+                         (default 30; reference --now, default today)
+                         — lead on recent use.
+  - usb-serial-many    : >= --many unique serials (default 8) —
+                         high plug/unplug frequency (lead).
+Score = number of signals; >= 3 high, == 2 medium, == 1 low, 0 info.
+A registry dump without any USB -> exit 2 (fail-closed), so a
+host without USB history is NOT reported as a "false clean".
 
-Fail-closed: artefak tanpa konteks USB (USBSTOR / usb\vid_ / setupapi
-Device Install) sama sekali -> exit 2; file tidak ada -> exit 2.
-Temuan = LEAD (penggunaan USB bisa kebijakan sah).
+Fail-closed: artefact without any USB context (USBSTOR / usb\vid_ / setupapi
+Device Install) -> exit 2; missing file -> exit 2.
+Findings = LEAD (USB use may be a legitimate policy).
 
-Pemakaian:
-  python tools/usb_device_triage.py --file usbstor.reg --out hasil.json
+Usage:
+  python tools/usb_device_triage.py --file usbstor.reg --out result.json
   python tools/usb_device_triage.py --file setupapi.dev.log --now 2026-11-18
-Exit: 0 sukses; 2 input error.
+Exit: 0 success; 2 input error.
 """
 from __future__ import annotations
 
@@ -92,13 +92,13 @@ def _parse_dates(chunk: str) -> "list[datetime.date]":
 
 def triage_text(text: str, *, now: "datetime.date | None" = None,
                 days: int = 30, many: int = 8) -> dict:
-    """Triase artefak USB -> dict hasil. Raise ValueError bila tanpa
-    konteks USB."""
+    """Triage USB artefacts -> result dict. Raises ValueError when there is no
+    USB context."""
     has_usbstor = _RE_USBSTOR_PATH.search(text)
     has_vid = _RE_USBVID.search(text)
     if not (has_usbstor or has_vid):
-        raise ValueError("artefak tidak mengandung konteks USB (USBSTOR/"
-                         "usb\\vid_) — bukan target triase ini")
+        raise ValueError("artefact contains no USB context (USBSTOR/"
+                         "usb\\vid_) — not a target for this triage")
 
     signals: "list[str]" = []
     evidence: dict[str, str] = {}
@@ -109,8 +109,8 @@ def triage_text(text: str, *, now: "datetime.date | None" = None,
         p = path.replace("/", "\\")
         if not _RE_USBSTOR_PATH.search(p):
             continue
-        # serial = komponen terakhir path USBSTOR yang mengandung & atau
-        # bentuk serial (bukan kunci nilai)
+        # serial = the last USBSTOR path component that contains & or
+        # has a serial shape (not a value key)
         parts = [x for x in p.split("\\") if x]
         if parts and parts[-1] not in ("Control", "Properties"):
             s = parts[-1]
@@ -180,9 +180,9 @@ def triage_text(text: str, *, now: "datetime.date | None" = None,
                        "signals": signals,
                        "evidence": evidence}] if score > 0 else []),
         "clean_count": 0 if score > 0 else 1,
-        "note": "penggunaan USB bisa kebijakan sah — nilai utama tool "
-                "adalah inventori perangkat utk investigasi exfil/"
-                "baselining; tanggal install bergantung akurasi log",
+        "note": "USB use may be a legitimate policy — the main value of this tool "
+                "is a device inventory for exfil investigation/"
+                "baselining; install dates depend on log accuracy",
         "read_only": True,
     }
 
@@ -195,18 +195,18 @@ def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--file", required=True,
                     help=".reg USBSTOR / dump reg query / setupapi.dev.log")
-    ap.add_argument("--now", help="tanggal acuan ISO YYYY-MM-DD "
-                                  "(default: hari ini)")
+    ap.add_argument("--now", help="ISO reference date YYYY-MM-DD "
+                                  "(default: today)")
     ap.add_argument("--days", type=int, default=30,
-                    help="ambang usb-install-recent (default 30)")
+                    help="usb-install-recent threshold (default 30)")
     ap.add_argument("--many", type=int, default=8,
-                    help="ambang usb-serial-many (default 8)")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="usb-serial-many threshold (default 8)")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     path = Path(args.file)
     if not path.is_file():
-        print(f"ERROR: file tidak ada: {path}", file=sys.stderr)
+        print(f"ERROR: file not found: {path}", file=sys.stderr)
         return 2
     text = path.read_text(encoding="utf-8", errors="replace")
     now = None
@@ -214,7 +214,7 @@ def main(argv: "list[str] | None" = None) -> int:
         try:
             now = datetime.date.fromisoformat(args.now)
         except ValueError:
-            print(f"ERROR: --now bukan format YYYY-MM-DD: {args.now}",
+            print(f"ERROR: --now is not in YYYY-MM-DD format: {args.now}",
                   file=sys.stderr)
             return 2
     try:

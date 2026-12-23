@@ -1,45 +1,45 @@
-r"""[SAFETY: read-only] lnk_triage — wave-5+7 triase OFFLINE file .lnk
-(Windows Shell Link) terhadap pola penyalahgunaan shortcut:
-target lolbin/scripting, argumen interpreter/encoded cradle, icon UNC
-(ikon dirender -> kredensial SMB bocor ke host jauh), dan target di
-share jaringan (pola penyamaran shortcut klasik; format di-parse dari
-nol per MS-SHLLINK, stdlib murni).
+r"""[SAFETY: read-only] lnk_triage — wave-5+7 OFFLINE triage of .lnk files
+(Windows Shell Link) against shortcut abuse patterns:
+lolbin/scripting targets, interpreter/encoded-cradle arguments, UNC icons
+(the icon is rendered -> SMB credentials leak to a remote host), and targets on
+network shares (classic shortcut disguise patterns; format parsed from
+scratch per MS-SHLLINK, pure stdlib).
 
-Enrichment (wave-7): TrackerDataBlock (signature 0xA0000003) di-parse —
-MachineID NetBIOS + droid GUID pembuat shortcut bocor dari mesin asal.
-Ini EVIDENCE IR, bukan sinyal penyalahgunaan (Explorer normal membuatnya)
-— field tracker_machine/tracker_droid di output, skor tidak berubah.
+Enrichment (wave-7): the TrackerDataBlock (signature 0xA0000003) is parsed —
+the NetBIOS MachineID + droid GUID of the shortcut creator leak from the origin machine.
+This is IR EVIDENCE, not an abuse signal (Explorer normally creates it)
+— tracker_machine/tracker_droid fields in the output, the score does not change.
 
-Sinyal per file (semua deterministik dari data):
-  - lolbin-target   : target/base path shortcut adalah interpreter/
+Signals per file (all deterministic from the data):
+  - lolbin-target   : the shortcut's target/base path is an interpreter/
                       lolbin (cmd, powershell, mshta, wscript, cscript,
                       rundll32, regsvr32, msiexec, certutil, bitsadmin,
-                      wmic) — shortcut yang menjalankan interpreter.
-  - args-lolbin     : command line arguments memuat interpreter/lolbin
-                      atau cradle unduhan (DownloadString/Invoke-
+                      wmic) — a shortcut that runs an interpreter.
+  - args-lolbin     : command line arguments contain an interpreter/lolbin
+                      or a download cradle (DownloadString/Invoke-
                       Expression/IEX/FromBase64String/WinHttp).
-  - encoded-args    : argumen memuat pola encoded (-enc/-e jGS/-nop
+  - encoded-args    : arguments contain encoded patterns (-enc/-e jGS/-nop
                       -w hidden/-W Hidden/[System.Convert]) — payload
-                      tersembunyi di argumen.
-  - icon-unc        : IconLocation di share UNC (\\host\share\...) —
-                      ikon dirender saat Explorer membuka folder ->
-                      NetNTLM kredensial terkirim; teknik penyalahgunaan
-                      shortcut klasik.
-  - target-unc      : base path target di share UNC (lateral/exec dari
+                      hidden in the arguments.
+  - icon-unc        : IconLocation on a UNC share (\\host\share\...) —
+                      the icon is rendered when Explorer opens the folder ->
+                      NetNTLM credentials are sent; a classic shortcut
+                      abuse technique.
+  - target-unc      : target base path on a UNC share (lateral/exec from a
                       share).
-  - icon-disguise   : icon location meminjam biner tampak-benar
-                      (mspaint/notepad/calc/explorer) PADAHAL ada sinyal
-                      lolbin/encoded lain — pola penyamaran ikon.
-Skor = jumlah sinyal; >= 3 high, == 2 medium, == 1 low, 0 info (shortcut
-normal: firefox.exe tanpa argumen, icon lokal — TIDAK dihitung;
+  - icon-disguise   : the icon location borrows an innocent-looking binary
+                      (mspaint/notepad/calc/explorer) WHILE other
+                      lolbin/encoded signals exist — an icon disguise pattern.
+Score = number of signals; >= 3 high, == 2 medium, == 1 low, 0 info (shortcut
+normal: firefox.exe without arguments, local icon — NOT counted;
 zero-FP).
 
-Fail-closed: file bukan LNK valid (header/CLSID salah) -> exit 2;
-file tidak ada -> exit 2. Temuan = LEAD untuk review manual.
+Fail-closed: not a valid LNK file (wrong header/CLSID) -> exit 2;
+missing file -> exit 2. Findings = LEAD for manual review.
 
-Pemakaian:
-  python tools/lnk_triage.py --file payload.lnk --out hasil.json
-Exit: 0 sukses; 2 input error.
+Usage:
+  python tools/lnk_triage.py --file payload.lnk --out result.json
+Exit: 0 success; 2 input error.
 """
 from __future__ import annotations
 
@@ -88,7 +88,7 @@ LOLBIN_NAMES = {
 
 
 def _read_string(data: bytes, off: int, unicode_: bool) -> "tuple[str, int] | None":
-    """Baca StringData: u16 count + karakter. None = struktur rusak."""
+    """Read StringData: u16 count + characters. None = broken structure."""
     if off + 2 > len(data):
         return None
     (count,) = struct.unpack_from("<H", data, off)
@@ -104,35 +104,35 @@ def _read_string(data: bytes, off: int, unicode_: bool) -> "tuple[str, int] | No
 
 
 def parse_lnk(data: bytes) -> dict:
-    """Parse Shell Link (MS-SHLLINK) -> field relevan.
+    """Parse a Shell Link (MS-SHLLINK) -> relevant fields.
 
-    Raise ValueError bila bukan LNK valid (fail-closed)."""
+    Raises ValueError when it is not a valid LNK (fail-closed)."""
     if len(data) < 76:
-        raise ValueError("terlalu pendek untuk header Shell Link (76 byte)")
+        raise ValueError("too short for a Shell Link header (76 bytes)")
     (hsize,) = struct.unpack_from("<I", data, 0)
     if hsize != HEADER_SIZE:
-        raise ValueError(f"HeaderSize bukan 0x4C: {hsize:#x}")
+        raise ValueError(f"HeaderSize is not 0x4C: {hsize:#x}")
     if data[4:20] != LINK_CLSID:
-        raise ValueError("LinkCLSID bukan Shell Link GUID")
+        raise ValueError("LinkCLSID is not the Shell Link GUID")
     (flags,) = struct.unpack_from("<I", data, 0x14)
     (attr,) = struct.unpack_from("<I", data, 0x18)
 
     off = HEADER_SIZE
     if flags & FLAG_IDLIST:
         if off + 2 > len(data):
-            raise ValueError("IDList terpotong")
+            raise ValueError("IDList truncated")
         (idlist_size,) = struct.unpack_from("<H", data, off)
         off += 2 + idlist_size
         if off > len(data):
-            raise ValueError("IDList size melebihi file")
+            raise ValueError("IDList size exceeds the file")
     if flags & FLAG_LINKINFO:
         if off + 4 > len(data):
-            raise ValueError("LinkInfo terpotong")
+            raise ValueError("LinkInfo truncated")
         (li_size,) = struct.unpack_from("<I", data, off)
-        li_size &= 0xFFFFFF  # 24-bit per spec; bit tinggi dipakai beberapa writer
+        li_size &= 0xFFFFFF  # 24-bit per spec; high bits are used by some writers
         off += 4 + max(li_size - 4, 0)
         if off > len(data):
-            raise ValueError("LinkInfo size melebihi file")
+            raise ValueError("LinkInfo size exceeds the file")
     strings: dict[str, str] = {}
     unicode_ = bool(flags & FLAG_UNICODE)
     for flag, key in ((FLAG_HAS_NAME, "name"), (FLAG_HAS_REL_PATH, "relpath"),
@@ -141,7 +141,7 @@ def parse_lnk(data: bytes) -> dict:
         if flags & flag:
             got = _read_string(data, off, unicode_)
             if got is None:
-                raise ValueError(f"StringData '{key}' terpotong")
+                raise ValueError(f"StringData '{key}' truncated")
             strings[key], off = got
 
     tracker = _parse_tracker(data, off)
@@ -149,11 +149,11 @@ def parse_lnk(data: bytes) -> dict:
 
 
 def _parse_tracker(data: bytes, off: int) -> dict:
-    """Jalan ExtraDataBlock best-effort: cari TrackerDataBlock
+    """Best-effort ExtraDataBlock walk: find the TrackerDataBlock
     (signature 0xA0000003) — MachineID (NetBIOS, 16 byte) + droid
-    GUIDs bocor dari mesin asal pembuat shortcut. Bukan sinyal
-    penyalahgunaan (blok ini normal dibuat Explorer) — enrichment
-    evidence IR. Block malformed/truncated -> diabaikan aman."""
+    GUIDs leak from the origin machine that created the shortcut. Not an
+    abuse signal (Explorer normally creates this block) — IR evidence
+    enrichment. Malformed/truncated blocks -> safely ignored."""
     machine = ""
     droid = ""
     while off + 8 <= len(data):
@@ -197,7 +197,7 @@ def triage_bytes(data: bytes) -> dict:
         signals.append("args-lolbin")
         evidence["args-interpreter"] = interp_m.group(0)[:80]
 
-    # target: nama executable pertama pada name/relpath
+    # target: the first executable name in name/relpath
     tgt = relpath or target
     tgt_name = tgt.rsplit("\\", 1)[-1].rsplit("/", 1)[-1].strip().lower()
     if tgt_name in LOLBIN_NAMES:
@@ -239,21 +239,21 @@ def triage_bytes(data: bytes) -> dict:
                        "signals": signals,
                        "evidence": evidence}] if score > 0 else []),
         "clean_count": 0 if score > 0 else 1,
-        "note": "triase heuristik penyalahgunaan shortcut — konfirmasi "
-                "target dan host ikon sebelum ditindak",
+        "note": "heuristic shortcut abuse triage — confirm the "
+                "target and icon host before acting",
         "read_only": True,
     }
 
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--file", required=True, help="file .lnk untuk ditriase")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+    ap.add_argument("--file", required=True, help=".lnk file to triage")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     path = Path(args.file)
     if not path.is_file():
-        print(f"ERROR: file tidak ada: {path}", file=sys.stderr)
+        print(f"ERROR: file not found: {path}", file=sys.stderr)
         return 2
     data = path.read_bytes()
     try:

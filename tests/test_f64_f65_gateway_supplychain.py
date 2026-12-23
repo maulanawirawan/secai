@@ -1,6 +1,6 @@
 """Test F64+F65 — vllm-posture, openwebui-posture, supplychain-check.
 
-NOL jaringan (urlopen di-mock; blocklist via tmp). Yang dikunci:
+ZERO network (urlopen mocked; blocklist via tmp). Locked in:
   - vllm-posture: metrik 'vllm:*' di /metrics = L1 + fakta versi;
     shape generik OpenAI /v1/models SAJA = BUKAN marker (anti-FP
     antar-gateway); tanpa marker = AMAN; gagal jaringan = tanpa klaim;
@@ -94,7 +94,7 @@ class VllmPostureTest(unittest.TestCase):
         self.assertFalse(meta["detected"])
         self.assertEqual(rows[0]["verdict"], 0)
 
-    def test_all_network_error_no_aman_claim(self):
+    def test_all_network_error_no_clear_claim(self):
         def fake_urlopen(req, timeout=None):
             raise OSError("conn refused")
         with patch.object(vp.urllib.request, "urlopen", fake_urlopen):
@@ -128,7 +128,7 @@ class OpenwebuiPostureTest(unittest.TestCase):
         self.assertFalse(meta["detected"])
         self.assertEqual(rows[0]["verdict"], 0)
 
-    def test_no_marker_is_aman(self):
+    def test_no_marker_is_clear(self):
         bodies = {"/api/config": "404", "/api/version": "404",
                   "/health": "404"}
         with _patch_urlopen(ow, bodies):

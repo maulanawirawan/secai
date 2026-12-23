@@ -1,64 +1,64 @@
-r"""[SAFETY: read-only] aws_config_audit — audit OFFLINE ekspor AWS Config
-(configuration-item / snapshot JSON) untuk temuan kepatuhan
-deterministik. TANPA jaringan, tanpa boto3.
+r"""[SAFETY: read-only] aws_config_audit — OFFLINE audit of AWS Config exports
+(configuration-item / snapshot JSON) for deterministic compliance
+findings. NO network, no boto3.
 
-Input -> mekanisme -> output:
-  - Input : file JSON AWS Config, salah satu bentuk:
+Input -> mechanism -> output:
+  - Input : an AWS Config JSON file, in one of these shapes:
               (a) invoking event  {"configurationItem": {...}}
               (b) snapshot        {"configurationItems": [...]}
               (c) array item      [ {...}, ... ]
-              (d) item tunggal    {..., "resourceType": "AWS::..."}
-  - Mekanisme: normalisasi daftar item -> dispatch per resourceType ->
-            evaluasi field configuration/supplementaryConfiguration.
-  - Output: temuan {check, severity, resource_type, resource_id, message}
+              (d) single item     {..., "resourceType": "AWS::..."}
+  - Mechanism: normalise the item list -> dispatch per resourceType ->
+            evaluate configuration/supplementaryConfiguration fields.
+  - Output: findings {check, severity, resource_type, resource_id, message}
             + summary + notes.
 
-Cek (semua verdict = LEAD — kebijakan organisasi bisa berbeda):
-  required-tags-missing (medium): tag wajib hilang (--require-tags,
-                                  default Environment,Owner) pada
+Checks (all verdicts = LEAD — organisation policies may differ):
+  required-tags-missing (medium): required tags missing (--require-tags,
+                                  default Environment,Owner) on
                                   EC2 Instance/RDS DBInstance/S3 Bucket.
-  s3-public-block       (high)  : publicAccessBlockConfiguration ada
-                                  field false (blockPublicAcls/
+  s3-public-block       (high)  : publicAccessBlockConfiguration has a
+                                  false field (blockPublicAcls/
                                   ignorePublicAcls/blockPublicPolicy/
                                   restrictPublicBuckets).
-  s3-pab-absent         (medium): S3 Bucket tanpa
-                                  publicAccessBlockConfiguration sama
-                                  sekali (tidak disimpulkan bersih).
-  s3-no-ssl-deny        (medium): bucketPolicy tanpa statement Deny
+  s3-pab-absent         (medium): S3 Bucket without any
+                                  publicAccessBlockConfiguration at
+                                  all (not concluded as clean).
+  s3-no-ssl-deny        (medium): bucketPolicy without a Deny statement for
                                   aws:SecureTransport=false (S3_BUCKET_
                                   SSL_REQUESTS_ONLY).
   s3-sse-absent         (medium): serverSideEncryptionConfiguration
-                                  kosong/absen (S3_BUCKET_SERVER_SIDE_
+                                  empty/missing (S3_BUCKET_SERVER_SIDE_
                                   ENCRYPTION_ENABLED).
-  root-access-key       (high)  : pengguna "<root_account>" dgn access
-                                  key aktif (IAM_ROOT_ACCESS_KEY_CHECK).
-  user-access-keys      (medium): pengguna IAM biasa dgn access key
-                                  aktif tanpa --allow-keys-user.
+  root-access-key       (high)  : the "<root_account>" user with an active
+                                  access key (IAM_ROOT_ACCESS_KEY_CHECK).
+  user-access-keys      (medium): ordinary IAM users with active access keys
+                                  without --allow-keys-user.
   password-policy       (medium): Require{Upper,Lower,Numbers,Symbols}
-                                  false atau MinimumPasswordLength <
-                                  --min-pw-len (default 14, CIS utk
-                                  akun privileged).
-  sg-open-port          (high)  : SecurityGroup ipPermissions mengizinkan
-                                  0.0.0.0/0 utk SSH 22 / RDP 3389
-                                  (restricted-ssh dsb.).
-  vpc-flow-logs-off     (medium): VPC tanpa FlowLog yang mereferensikan
-                                  vpcId-nya (VPC_FLOW_LOGS_ENABLED).
+                                  false or MinimumPasswordLength <
+                                  --min-pw-len (default 14, CIS for
+                                  privileged accounts).
+  sg-open-port          (high)  : SecurityGroup ipPermissions allow
+                                  0.0.0.0/0 for SSH 22 / RDP 3389
+                                  (restricted-ssh etc.).
+  vpc-flow-logs-off     (medium): VPCs without a FlowLog referencing
+                                  their vpcId (VPC_FLOW_LOGS_ENABLED).
   rds-unencrypted       (high)  : storageEncrypted false
                                   (RDS_STORAGE_ENCRYPTED).
   ebs-unencrypted       (medium): Volume encrypted false
                                   (ENCRYPTED_VOLUMES).
 
 Fail-closed:
-  - bukan JSON / tidak ada item / item tanpa resourceType -> exit 2.
-  - item tanpa field configuration dihitung items_without_configuration
-    (tidak dipendam), cek yang butuh field itu dilewati eksplisit.
-  - supplementaryConfiguration ber-JSON-string diparse; gagal parse
-    dicatat di notes.
+  - not JSON / no items / items without a resourceType -> exit 2.
+  - items without a configuration field are counted in items_without_configuration
+    (not hidden), checks that need that field are explicitly skipped.
+  - supplementaryConfiguration JSON strings are parsed; parse failures
+    are recorded in notes.
 
-Exit: 0 bersih; 1 ada temuan >= --fail-on (default info, mengikuti
-yara_rule_lint/ids_rule_lint); 2 input tidak valid.
+Exit: 0 clean; 1 findings >= --fail-on (default info, following
+yara_rule_lint/ids_rule_lint); 2 invalid input.
 
-Pemakaian:
+Usage:
   python tools/aws_config_audit.py --item config-item.json
   python tools/aws_config_audit.py --item snapshot.json \
       --require-tags Environment,Owner,CostCenter --fail-on medium
@@ -79,7 +79,7 @@ CIS_MIN_PW_LEN_DEFAULT = 14
 
 
 def _load_items(doc: object) -> list[dict]:
-    """Normalisasi bentuk input -> daftar configuration-item (dict)."""
+    """Normalise the input shape -> a list of configuration-items (dicts)."""
     if isinstance(doc, dict) and isinstance(doc.get("configurationItem"),
                                            dict):
         return [doc["configurationItem"]]
@@ -90,8 +90,8 @@ def _load_items(doc: object) -> list[dict]:
         return [x for x in doc if isinstance(x, dict)]
     if isinstance(doc, dict) and "resourceType" in doc:
         return [doc]
-    raise ValueError("bukan configuration-item/snapshot AWS Config yang "
-                     "dikenali (butuh configurationItem/configurationItems/"
+    raise ValueError("not a recognised AWS Config configuration-item/snapshot "
+                     "(needs configurationItem/configurationItems/"
                      "array item/resourceType)")
 
 
@@ -101,20 +101,20 @@ def _conf(item: dict) -> dict:
 
 
 def _supp(item: dict, key: str) -> object:
-    """Ambil supplementaryConfiguration[key]; bisa JSON-string ter-encode."""
+    """Take supplementaryConfiguration[key]; may be an encoded JSON string."""
     supp = item.get("supplementaryConfiguration")
     val = supp.get(key) if isinstance(supp, dict) else None
     if isinstance(val, str) and val.strip().startswith(("{", "[")):
         try:
             return json.loads(val)
         except json.JSONDecodeError:
-            return val  # gagal parse -> pemanggil notes utk catat
+            return val  # parse failure -> the caller records it in notes
     return val
 
 
 def _tags(conf: dict, supp_conf: object) -> dict:
     tags = conf.get("tags")
-    if isinstance(tags, list):  # bentuk list {key,value}
+    if isinstance(tags, list):  # {key,value} list form
         return {str(t.get("key")): str(t.get("value"))
                 for t in tags if isinstance(t, dict)}
     if isinstance(tags, dict):
@@ -130,8 +130,8 @@ def _tags(conf: dict, supp_conf: object) -> dict:
 
 
 def _iter_permissions(conf: dict, supp_conf: object):
-    """ipPermissions dari configuration; fallback supplementary
-    IpPermissions (JSON-string sudah di-parse _supp)."""
+    """ipPermissions from the configuration; fallback to supplementary
+    IpPermissions (JSON strings already parsed by _supp)."""
     perms = conf.get("ipPermissions")
     if isinstance(perms, list):
         yield from (p for p in perms if isinstance(p, dict))
@@ -143,7 +143,7 @@ def _iter_permissions(conf: dict, supp_conf: object):
 def audit_items(items: list[dict], require_tags: "list[str]",
                 min_pw_len: int, findings: list[dict],
                 notes: list[str]) -> dict:
-    """Evaluasi satu/lebih configuration-item -> temuan + summary."""
+    """Evaluate one/more configuration-items -> findings + summary."""
     summary: dict = {"items": len(items), "by_type": {},
                      "items_without_configuration": 0, "checks": {}}
     vpc_ids_seen: set[str] = set()
@@ -168,13 +168,13 @@ def audit_items(items: list[dict], require_tags: "list[str]",
             summary["items_without_configuration"] += 1
             continue
 
-        # --- required tags (konsep custom rule sumber) ---
+        # --- required tags (the source's custom rule concept) ---
         if rtype in TAGGED_TYPES:
             tags = _tags(conf, supp_tags)
             missing = [t for t in require_tags if t not in tags]
             if missing:
                 emit("required-tags-missing", "medium",
-                     f"tag wajib hilang: {', '.join(missing)}")
+                     f"required tags missing: {', '.join(missing)}")
 
         # --- S3 bucket ---
         if rtype == "AWS::S3::Bucket":
@@ -188,13 +188,13 @@ def audit_items(items: list[dict], require_tags: "list[str]",
                               "blockPublicPolicy", "restrictPublicBuckets"):
                     if pab.get(field) is not True:
                         emit("s3-public-block", "high",
-                             f"publicAccessBlock.{field} bukan true — "
-                             "blok akses publik S3 tidak penuh")
+                             f"publicAccessBlock.{field} is not true — "
+                             "S3 public access blocking is not complete")
                         break
             else:
                 emit("s3-pab-absent", "medium",
-                     "publicAccessBlockConfiguration tidak terekam — "
-                     "keadaan blok publik tidak bisa disimpulkan")
+                     "publicAccessBlockConfiguration not recorded — "
+                     "the public block state cannot be concluded")
             bp = conf.get("bucketPolicy")
             if isinstance(bp, str):
                 try:
@@ -207,17 +207,17 @@ def audit_items(items: list[dict], require_tags: "list[str]",
                         if isinstance(st, dict))
                     if not deny_ssl:
                         emit("s3-no-ssl-deny", "medium",
-                             "bucketPolicy tanpa Deny aws:SecureTransport"
-                             "=false — permintaan HTTP bisa dilayani")
+                             "bucketPolicy without a Deny aws:SecureTransport"
+                             "=false — HTTP requests may be served")
                 except json.JSONDecodeError:
-                    notes.append(f"{rid}: bucketPolicy gagal diparse "
-                                 "(fail-closed, cek SSL dilewati)")
+                    notes.append(f"{rid}: bucketPolicy failed to parse "
+                                 "(fail-closed, SSL check skipped)")
             sse = conf.get("serverSideEncryptionConfiguration") \
                 or _supp(item, "ServerSideEncryptionConfiguration")
             if not sse:
                 emit("s3-sse-absent", "medium",
-                     "serverSideEncryptionConfiguration kosong/absen — "
-                     "SSE default tidak terbukti dinyalakan")
+                     "serverSideEncryptionConfiguration empty/missing — "
+                     "default SSE is not proven to be enabled")
 
         # --- IAM ---
         if rtype == "AWS::IAM::User":
@@ -230,12 +230,12 @@ def audit_items(items: list[dict], require_tags: "list[str]",
             if uname == "<root_account>":
                 if active:
                     emit("root-access-key", "high",
-                         f"{len(active)} access key aktif pada akun root — "
-                         "root TIDAK boleh punya access key")
+                         f"{len(active)} active access keys on the root account — "
+                         "root must NOT have access keys")
             elif active:
                 emit("user-access-keys", "medium",
-                     f"{len(active)} access key aktif pada pengguna "
-                     f"{uname!r} — pertimbangkan role/per-token")
+                     f"{len(active)} active access keys on user "
+                     f"{uname!r} — consider a role/per-token approach")
         if rtype == "AWS::Account":
             pp = conf.get("passwordPolicy") or _supp(item, "PasswordPolicy")
             if isinstance(pp, dict):
@@ -244,7 +244,7 @@ def audit_items(items: list[dict], require_tags: "list[str]",
                              "requireNumbers", "requireSymbols"):
                     if pp.get(flag) is not True:
                         emit("password-policy", "medium",
-                             f"{flag} false — kebijakan password lemah")
+                             f"{flag} false — weak password policy")
                 length = pp.get("minimumPasswordLength")
                 if isinstance(length, int) and length < min_pw_len:
                     emit("password-policy", "medium",
@@ -264,8 +264,8 @@ def audit_items(items: list[dict], require_tags: "list[str]",
                     hi_num = hi if isinstance(hi, int) else 65535
                     if lo_num <= port <= hi_num and "0.0.0.0/0" in cidrs:
                         emit("sg-open-port", "high",
-                             f"{name} ({port}) terbuka ke 0.0.0.0/0 — "
-                             "admin service terekspos internet")
+                             f"{name} ({port}) open to 0.0.0.0/0 — "
+                             "admin service exposed to the internet")
 
         # --- VPC / FlowLog ---
         if rtype == "AWS::EC2::VPC":
@@ -282,14 +282,14 @@ def audit_items(items: list[dict], require_tags: "list[str]",
             enc = conf.get("storageEncrypted")
             if enc is False:
                 emit("rds-unencrypted", "high",
-                     "storageEncrypted false — storage RDS tanpa enkripsi")
+                     "storageEncrypted false — RDS storage without encryption")
         if rtype == "AWS::EC2::Volume":
             enc = conf.get("encrypted")
             if enc is False:
                 emit("ebs-unencrypted", "medium",
-                     "encrypted false — EBS tanpa enkripsi")
+                     "encrypted false — EBS without encryption")
 
-    # flow-log per VPC (setelah semua item terbaca)
+    # flow logs per VPC (after all items are read)
     for vpc in pending_vpcs:
         if vpc["conf_flow"]:
             continue
@@ -297,8 +297,8 @@ def audit_items(items: list[dict], require_tags: "list[str]",
             findings.append({
                 "check": "vpc-flow-logs-off", "severity": "medium",
                 "resource_type": "AWS::EC2::VPC", "resource_id": vpc["id"],
-                "message": "VPC tanpa FlowLog yang mereferensikannya — "
-                           "telemetri jaringan tidak terekam"})
+                "message": "VPC without a FlowLog referencing it — "
+                           "network telemetry is not recorded"})
             summary["checks"]["vpc-flow-logs-off"] = \
                 summary["checks"].get("vpc-flow-logs-off", 0) + 1
     return summary
@@ -306,21 +306,21 @@ def audit_items(items: list[dict], require_tags: "list[str]",
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="aws_config_audit — evaluasi OFFLINE ekspor AWS Config "
-                    "(configuration-item/snapshot) dgn rule kepatuhan "
-                    "deterministik (fail-closed; LEAD).")
+        description="aws_config_audit — OFFLINE evaluation of AWS Config exports "
+                    "(configuration-item/snapshot) with deterministic compliance "
+                    "rules (fail-closed; LEAD).")
     ap.add_argument("--item", required=True, nargs="+",
-                    help="satu/lebih file JSON configuration-item/snapshot")
+                    help="one/more configuration-item/snapshot JSON files")
     ap.add_argument("--require-tags", default=",".join(DEFAULT_TAGS),
-                    help="tag wajib utk EC2/RDS/S3, dipisah koma "
+                    help="required tags for EC2/RDS/S3, comma-separated "
                          "(default Environment,Owner)")
     ap.add_argument("--min-pw-len", type=int,
                     default=CIS_MIN_PW_LEN_DEFAULT,
-                    help="ambang minimumPasswordLength (default 14)")
+                    help="minimumPasswordLength threshold (default 14)")
     ap.add_argument("--json", default=None,
-                    help="tulis laporan JSON ke path ini (selain stdout)")
+                    help="write the JSON report to this path (in addition to stdout)")
     ap.add_argument("--fail-on", choices=sorted(SEV_ORDER), default="info",
-                    help="severity minimum yang memicu exit 1 (default "
+                    help="minimum severity that triggers exit 1 (default "
                          "info)")
     args = ap.parse_args(argv)
 
@@ -328,7 +328,7 @@ def main(argv: "list[str] | None" = None) -> int:
     errors: list[str] = []
     for path in map(Path, args.item):
         if not path.is_file():
-            print(f"error: file tidak ada: {path}", file=sys.stderr)
+            print(f"error: file not found: {path}", file=sys.stderr)
             return 2
         try:
             all_items.extend(_load_items(json.loads(
@@ -336,8 +336,8 @@ def main(argv: "list[str] | None" = None) -> int:
         except (OSError, json.JSONDecodeError, ValueError) as exc:
             errors.append(f"{path}: {exc}")
     if not all_items:
-        print("error: tidak ada configuration-item yang tervalidasi:\n  "
-              + "\n  ".join(errors or ["(tidak ada input)"]),
+        print("error: no validated configuration-items:\n  "
+              + "\n  ".join(errors or ["(no input)"]),
               file=sys.stderr)
         return 2
 
@@ -364,18 +364,18 @@ def main(argv: "list[str] | None" = None) -> int:
     counted = [f for f in findings
                if SEV_ORDER[f["severity"]] >= threshold]
     if counted:
-        print(f"-- {len(counted)} temuan >= {args.fail_on} "
+        print(f"-- {len(counted)} findings >= {args.fail_on} "
               f"(high={sum(1 for f in findings if f['severity'] == 'high')} "
               f"medium={sum(1 for f in findings if f['severity'] == 'medium')})",
               file=sys.stderr)
     else:
-        print(f"-- bersih: tidak ada temuan >= {args.fail_on}",
+        print(f"-- clean: no findings >= {args.fail_on}",
               file=sys.stderr)
     for n in notes:
         print(f"note: {n}", file=sys.stderr)
     if summary["items_without_configuration"]:
-        print(f"note: {summary['items_without_configuration']} item tanpa "
-              "field configuration — cek field-nya dilewati eksplisit",
+        print(f"note: {summary['items_without_configuration']} items without a "
+              "configuration field — checks on that field explicitly skipped",
               file=sys.stderr)
     return 1 if counted else 0
 

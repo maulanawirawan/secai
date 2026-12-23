@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
-// KONTRAK DEMO LIVE-VERIFY (analisis statis; BUKAN untuk deploy).
-// Versi diperbaiki dari SimpleRugToken.sol — pasokan tetap, tanpa
-// blacklist/fee-dinamis/batas-bisa-dimatikan/proxy/pair-setter, dan
-// TANPA klaim lock yang tidak bisa diverifikasi. Harus bersih (0 temuan)
-// pada tools/token_rug_scan.py.
+// LIVE-VERIFY DEMO CONTRACT (static analysis; NOT for deployment).
+// Fixed version of SimpleRugToken.sol — fixed supply, no
+// blacklist/dynamic-fee/disableable-limit/proxy/pair-setter, and
+// NO unverifiable lock claim. Must be clean (0 findings)
+// under tools/token_rug_scan.py.
 pragma solidity 0.8.24;
 
 contract SimpleSafeToken {
@@ -19,7 +19,7 @@ contract SimpleSafeToken {
 
     constructor() {
         owner = msg.sender;
-        // pasokan tetap: cetak SEKALI di constructor, tanpa fungsi mint
+        // fixed supply: minted ONCE in the constructor, no mint function
         uint256 total = 1_000_000e18;
         _totalSupply = total;
         _balances[msg.sender] = total;

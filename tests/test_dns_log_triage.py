@@ -1,5 +1,5 @@
 """test_dns_log_triage — triase log DNS utk eksfiltrasi (#0197),
-nol jaringan.
+zero network.
 
 Fixture = log Zeek dns.log TSV / BIND query log / format sederhana
 sintetis dari spesifikasi heuristik (panjang subdomain, entropi
@@ -42,7 +42,7 @@ def _tmp(tmp_path: Path, name: str, text: str) -> Path:
     return p
 
 
-# ---------- unit kecil ----------
+# ---------- small units ----------
 
 def test_entropy_basics():
     assert dlt._entropy("") == 0.0
@@ -207,7 +207,7 @@ def test_dga_entropy_route_only():
     dga = [x for x in f if x["type"] == "dga-candidate"]
     assert len(dga) == 1
     reason = list(dga[0]["evidence"]["sample"].values())[0]
-    assert "entropi" in reason
+    assert "entropy" in reason
 
 
 def test_beacon_candidate_regular_intervals():
@@ -262,7 +262,7 @@ def test_cli_out_file_and_schema(tmp_path):
     data = json.loads(outp.read_text(encoding="utf-8"))
     assert data["schema"] == "secai.dns-log-triage/1"
     assert data["read_only"] is True
-    assert data["note"].startswith("semua temuan = LEAD")
+    assert data["note"].startswith("all findings = LEAD")
     assert data["thresholds"]["subdomain_len"] == 50
 
 

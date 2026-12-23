@@ -1,74 +1,74 @@
-r"""[SAFETY: read-only] linux_persist_scan — audit OFFLINE lokasi
-persistensi Linux dari koleksi rootfs (salinan forensik/arsip tar):
+r"""[SAFETY: read-only] linux_persist_scan — OFFLINE audit of Linux
+persistence locations from a rootfs collection (forensic copy/tar archive):
 cron, unit systemd, rc.local, authorized_keys, ld.so.preload,
-modules-load, hook PAM, skrip shell profile. TANPA jaringan.
+modules-load, PAM hooks, shell profile scripts. NO network.
 
-Pembagian ranah (TIDAK diduplikasi):
-  - persistensi WINDOWS (Run key, service, task, WMI, startup, COM)
+Scope split (NOT duplicated):
+  - WINDOWS persistence (Run keys, services, tasks, WMI, startup, COM)
     -> win_persist_triage
-  - log eksekusi CRON/sudo yang SUDAH jalan -> linux_auth_triage
+  - logs of CRON/sudo executions that ALREADY ran -> linux_auth_triage
   - lolbin Windows -> lolbin_scan
-  - di sini: file konfigurasi persistensi Linux terkumpul.
+  - here: collected Linux persistence configuration files.
 
-Input -> mekanisme -> output:
-  - Input : --root DIR = direktori rootfs koleksi (struktur /etc,
-            /var/spool, /home, /root, /usr seperti host asal; boleh
-            subset). Baca-saja, NOL jaringan.
-  - Mekanisme: parse tiap lokasi persistensi dgn parser minimalis
-            (crontab 6/7 kolom + @reboot, INI unit systemd, format
-            authorized_keys option-keytype-base64-comment) dan tandai
-            pola: curl/wget ke URL, base64/openssl-enc/-c python,
+Input -> mechanism -> output:
+  - Input : --root DIR = the collected rootfs directory (/etc,
+            /var/spool, /home, /root, /usr structure like the origin host; may be a
+            subset). Read-only, ZERO network.
+  - Mechanism: parse each persistence location with minimal parsers
+            (6/7-column crontab + @reboot, systemd unit INI, the
+            authorized_keys option-keytype-base64-comment format) and flag
+            patterns: curl/wget to URLs, base64/openssl-enc/-c python,
             path /tmp //var/tmp //dev/shm, pam_exec/pam_script,
-            entri ld.so.preload, opsi command= pada authorized_keys,
-            tipe kunci ssh-dss.
+            ld.so.preload entries, the command= option in authorized_keys,
+            the ssh-dss key type.
   - Output: JSON {schema, stats, findings, notes}; finding =
             {check, severity, path, line, message}.
 
-Cek:
-  cron-downloader        (high): entri cron memanggil curl/wget ke URL.
-  unit-downloader        (high): ExecStart* unit systemd memanggil
-                         curl/wget ke URL.
+Checks:
+  cron-downloader        (high): cron entries calling curl/wget on a URL.
+  unit-downloader        (high): systemd unit ExecStart* calling
+                         curl/wget on a URL.
   cron-encoded-cmd       (medium): base64 -d / openssl enc / python -c.
   unit-encoded-cmd       (medium): idem di unit systemd.
-  cron-tmp-path          (medium): perintah merujuk /tmp//var/tmp/
+  cron-tmp-path          (medium): commands referencing /tmp//var/tmp/
                          /dev/shm.
   unit-tmp-path          (medium): idem di unit systemd.
-  rc-local-downloader/-encoded-cmd/-tmp-path : pola sama pada
+  rc-local-downloader/-encoded-cmd/-tmp-path : the same patterns in
                          /etc/rc.local (high/medium/medium).
-  profile-downloader/-encoded-cmd/-tmp-path  : pola sama pada skrip
+  profile-downloader/-encoded-cmd/-tmp-path  : the same patterns in shell
                          shell (profile.d, /root/.bashrc, /root/.profile,
                          /etc/bash.bashrc, /etc/profile).
-  authkey-forced-command (medium): authorized_keys dengan opsi
-                         command="..." (shell paksa saat kunci dipakai).
-  authkey-weak-type      (medium): kunci ssh-dss (DSA usang).
-  authkey-unparsed       (high): baris authorized_keys tak bisa
-                         diekstrak (fail-closed).
-  ld-preload-entry       (high): /etc/ld.so.preload berisi entri —
-                         vektor rootkit klasik, jarang sah.
+  authkey-forced-command (medium): authorized_keys with the
+                         command="..." option (a forced shell when the key is used).
+  authkey-weak-type      (medium): ssh-dss keys (obsolete DSA).
+  authkey-unparsed       (high): authorized_keys lines that cannot be
+                         extracted (fail-closed).
+  ld-preload-entry       (high): /etc/ld.so.preload has entries —
+                         a classic rootkit vector, rarely legitimate.
   pam-exec-hook          (medium): pam_exec.so / pam_script.so di
                          /etc/pam.d/*.
-  module-load-entry      (info): modul kustom via modules-load.d/*.conf
-                         atau /etc/modules.
-  cron-reboot-entry      (info): entri @reboot — sah tapi layak baseline.
-  file-unreadable        (medium): file lokasi tidak bisa dibaca —
-                         tidak pernah dianggap bersih.
-  collection-incomplete  (medium): TIDAK ADA lokasi persistensi yang
-                         ditemukan di root — koleksi kurang (fail-closed,
-                         bukan bersih).
+  module-load-entry      (info): custom modules via modules-load.d/*.conf
+                         or /etc/modules.
+  cron-reboot-entry      (info): @reboot entries — legitimate but worth a baseline.
+  file-unreadable        (medium): a location file cannot be read —
+                         never treated as clean.
+  collection-incomplete  (medium): NO persistence locations were
+                         found in the root — an incomplete collection (fail-closed,
+                         not clean).
 
 Fail-closed:
-  - --root tidak ada / bukan direktori -> exit 2.
-  - tidak ada satu lokasi pun ditemukan -> collection-incomplete.
-  - baris authorized_keys tak ter-parse -> authkey-unparsed.
-  - file tidak terbaca -> file-unreadable.
+  - --root missing / not a directory -> exit 2.
+  - not a single location found -> collection-incomplete.
+  - unparseable authorized_keys lines -> authkey-unparsed.
+  - unreadable files -> file-unreadable.
 
-Anti-FP: hanya baris non-komentar yang dievaluasi; downloader WAJIB
-berpasangan token curl/wget + skema URL; --allow-path PREFIX (boleh
-diulang) menyaring path sah (unit vendor) — jumlah saringan dicatat.
+Anti-FP: only non-comment lines are evaluated; downloaders MUST
+pair a curl/wget token + a URL scheme; --allow-path PREFIX (repeatable)
+filters legitimate paths (vendor units) — the filtered count is recorded.
 
-Exit: 0 bersih; 1 ada temuan >= --fail-on (default medium); 2 error input.
+Exit: 0 clean; 1 findings >= --fail-on (default medium); 2 input error.
 
-Pemakaian:
+Usage:
   python tools/linux_persist_scan.py --root /cases/host-rootfs \
       --out persist.json
   python tools/linux_persist_scan.py --root rootfs \
@@ -96,7 +96,7 @@ RE_ENCODED = re.compile(
 RE_TMP_PATH = re.compile(r"(?:^|[\s'\"=])/(?:tmp|var/tmp|dev/shm)/",
                          re.IGNORECASE)
 
-# (crontab /etc & cron.d = 6 kolom + user; spool user = 5 kolom)
+# (/etc crontab & cron.d = 6 columns + user; user spool = 5 columns)
 RE_TIME_FIELD = re.compile(r"^(?:[@\w,*\-/]+)(?:\s+[\w,*\-/]+){0,5}$")
 KEY_TYPES = {"ssh-rsa", "ssh-ed25519", "ecdsa-sha2-nistp256",
              "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521", "ssh-dss"}
@@ -111,7 +111,7 @@ MODULE_FILES = ("etc/modules",)
 
 
 def _read(root: Path, rel: str) -> "tuple[str, str] | None":
-    """Baca file koleksi; kembalikan (text, err) atau None bila absen."""
+    """Read a collection file; returns (text, err) or None when absent."""
     p = root / rel
     if not p.exists():
         return None
@@ -119,7 +119,7 @@ def _read(root: Path, rel: str) -> "tuple[str, str] | None":
         if p.is_dir():
             return None
         if p.stat().st_size > MAX_FILE_BYTES:
-            return "", f"file terlalu besar: {rel}"
+            return "", f"file too large: {rel}"
         return p.read_text(encoding="utf-8", errors="replace"), ""
     except OSError as exc:
         return "", str(exc)
@@ -130,7 +130,7 @@ def _is_comment(line: str) -> bool:
 
 
 def _cmd_flags(cmd: str) -> "list[str]":
-    """Klasifikasi perintah shell -> daftar flag pola."""
+    """Classify a shell command -> list of pattern flags."""
     flags = []
     if RE_DOWNLOADER.search(cmd) and RE_URL.search(cmd):
         flags.append("downloader")
@@ -153,19 +153,19 @@ def _flag_findings(check_prefix: str, flags: "list[str]", path: str,
     for fl in flags:
         kind, sev = FLAG_CHECKS[fl]
         msg = {
-            "downloader": f"{check_prefix} memanggil downloader ke URL — "
-                          "pola drop/pull payload; verifikasi tujuan.",
-            "encoded": f"{check_prefix} mengeksekusi payload "
-                       "ter-encode (base64/openssl/-c) — "
-                       "menyembunyikan perintah adalah pola "
-                       "persistensi.",
-            "tmp-path": f"{check_prefix} merujuk path tmp/dev-shm — "
-                        "staging umum payload.",
+            "downloader": f"{check_prefix} calls a downloader on a URL — "
+                          "a payload drop/pull pattern; verify the destination.",
+            "encoded": f"{check_prefix} executes an encoded "
+                       "payload (base64/openssl/-c) — "
+                       "hiding commands is a persistence "
+                       "pattern.",
+            "tmp-path": f"{check_prefix} references a tmp/dev-shm path — "
+                        "common payload staging.",
         }[fl]
         out.append({
             "check": f"{check_prefix}-{kind}",
             "severity": sev, "path": path, "line": line_no,
-            "message": f"{msg} [perintah: {cmd[:120]}]",
+            "message": f"{msg} [command: {cmd[:120]}]",
         })
 
 
@@ -183,8 +183,8 @@ class _PersistScan:
         self.findings.append({
             "check": "file-unreadable", "severity": "medium",
             "path": path, "line": 0,
-            "message": f"file tidak bisa dibaca ({err}) — tidak pernah "
-                       "dianggap bersih.",
+            "message": f"file cannot be read ({err}) — never "
+                       "treated as clean.",
         })
 
     # ---- cron -------------------------------------------------------
@@ -224,15 +224,15 @@ class _PersistScan:
                         self.findings.append({
                             "check": "cron-reboot-entry", "severity": "info",
                             "path": rel, "line": i,
-                            "message": f"entri @reboot: {s[:120]} — sah "
-                                       "tapi layak ada di baseline.",
+                            "message": f"@reboot entry: {s[:120]} — legitimate "
+                                       "but worth having in the baseline.",
                         })
                     continue
                 if len(toks) < 6:
-                    continue  # baris lanjutan/korup — bukan entry cron
+                    continue  # continuation/corrupt line — not a cron entry
                 self.stats["cron_entries"] += 1
-                # system (/etc/crontab, cron.d): 5 kolom waktu + user + cmd
-                # spool (user crontab): 5 kolom waktu + cmd
+                # system (/etc/crontab, cron.d): 5 time columns + user + cmd
+                # spool (user crontab): 5 time columns + cmd
                 if style == "system" and len(toks) >= 7:
                     cmd = toks[6]
                 else:
@@ -336,18 +336,18 @@ class _PersistScan:
                 if _is_comment(line):
                     continue
                 toks = line.split()
-                # token TIPE KUNCI menandai batas: sebelum = options
-                # (bisa multi-token karena spasi dalam kutip), sesudah
-                # = blob + komentar
+                # the KEY TYPE token marks the boundary: before = options
+                # (may be multi-token because of spaces in quotes), after
+                # = blob + comment
                 ki = next((j for j, t in enumerate(toks)
                            if t in KEY_TYPES), None)
                 if ki is None:
                     self.findings.append({
                         "check": "authkey-unparsed", "severity": "high",
                         "path": rel, "line": i,
-                        "message": "baris authorized_keys tak bisa "
-                                   "diekstrak tipe kuncinya (fail-closed) "
-                                   "— cek format/korupsi.",
+                        "message": "the authorized_keys line's key type "
+                                   "cannot be extracted (fail-closed) "
+                                   "— check the format/corruption.",
                     })
                     continue
                 self.stats["authkey_lines"] += 1
@@ -357,16 +357,16 @@ class _PersistScan:
                     self.findings.append({
                         "check": "authkey-forced-command",
                         "severity": "medium", "path": rel, "line": i,
-                        "message": "kunci dengan opsi command= — "
-                                   "shell PAKSA saat kunci dipakai; "
-                                   "verifikasi perintahnya.",
+                        "message": "a key with the command= option — "
+                                   "a FORCED shell when the key is used; "
+                                   "verify its command.",
                     })
                 if toks[ki] == "ssh-dss":
                     self.findings.append({
                         "check": "authkey-weak-type", "severity":
                             "medium", "path": rel, "line": i,
-                        "message": "kunci ssh-dss (DSA) usang — "
-                                   "migrasi ke ed25519/rsa>=3072.",
+                        "message": "obsolete ssh-dss (DSA) key — "
+                                   "migrate to ed25519/rsa>=3072.",
                     })
         if found_any:
             self.stats["locations_found"] += 1
@@ -388,9 +388,9 @@ class _PersistScan:
             self.findings.append({
                 "check": "ld-preload-entry", "severity": "high",
                 "path": "etc/ld.so.preload", "line": i,
-                "message": f"/etc/ld.so.preload berisi '{raw.strip()[:80]}' "
-                           "— vektor rootkit klasik; jarang ada yang sah, "
-                           "verifikasi asal library.",
+                "message": f"/etc/ld.so.preload contains '{raw.strip()[:80]}' "
+                           "— a classic rootkit vector; rarely legitimate, "
+                           "verify the library's origin.",
             })
 
     # ---- modules -------------------------------------------------------
@@ -417,8 +417,8 @@ class _PersistScan:
                 self.findings.append({
                     "check": "module-load-entry", "severity": "info",
                     "path": rel, "line": i,
-                    "message": f"modul kustom '{raw.strip()[:60]}' "
-                               "dimuat saat boot — baseline-kan.",
+                    "message": f"custom module '{raw.strip()[:60]}' "
+                               "loaded at boot — baseline it.",
                 })
         if found_any:
             self.stats["locations_found"] += 1
@@ -450,9 +450,9 @@ class _PersistScan:
                     self.findings.append({
                         "check": "pam-exec-hook", "severity": "medium",
                         "path": rel, "line": i,
-                        "message": "hook pam_exec/pam_script di konfigurasi "
-                                   f"PAM: {raw.strip()[:110]} — kode "
-                                   "jalan saat autentikasi; verifikasi.",
+                        "message": "pam_exec/pam_script hook in the PAM "
+                                   f"configuration: {raw.strip()[:110]} — code "
+                                   "runs at authentication; verify it.",
                     })
         if found_any:
             self.stats["locations_found"] += 1
@@ -500,24 +500,24 @@ def scan(root_dir: Path) -> "tuple[list[dict], dict]":
         sc.findings.append({
             "check": "collection-incomplete", "severity": "medium",
             "path": str(root_dir), "line": 0,
-            "message": "TIDAK ada lokasi persistensi (cron/systemd/rc."
+            "message": "NO persistence locations (cron/systemd/rc."
                        "local/authorized_keys/ld.so.preload/pam.d/"
-                       "profile) ditemukan di root koleksi — koleksi "
-                       "kurang; hasil TIDAK boleh dibaca 'bersih'.",
+                       "profile) found in the collection root — the collection "
+                       "is incomplete; the result must NOT be read as 'clean'.",
         })
     return sc.findings, sc.stats
 
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Audit lokasi persistensi Linux dari koleksi rootfs, "
-                    "nol jaringan.")
+        description="Audit Linux persistence locations from a rootfs collection, "
+                    "zero network.")
     ap.add_argument("--root", required=True,
-                    help="direktori rootfs koleksi forensik")
+                    help="forensic rootfs collection directory")
     ap.add_argument("--allow-path", action="append", default=[],
                     metavar="PREFIX",
-                    help="abaikan temuan pada path-prefix ini (bisa "
-                         "diulang); dicatat di stats")
+                    help="ignore findings under this path prefix (can be "
+                         "repeated); recorded in stats")
     ap.add_argument("--fail-on", default="medium",
                     choices=["info", "low", "medium", "high", "critical"])
     ap.add_argument("--out", default=None)
@@ -527,7 +527,7 @@ def main(argv: "list[str] | None" = None) -> int:
     if not root.is_dir():
         print(json.dumps({
             "schema": SCHEMA,
-            "error": f"root koleksi tidak ada/bukan direktori: {root}",
+            "error": f"collection root missing/not a directory: {root}",
         }), file=sys.stderr)
         return 2
 
@@ -551,18 +551,18 @@ def main(argv: "list[str] | None" = None) -> int:
            if SEV_ORDER.get(f["severity"], 0) >= threshold]
 
     notes = [
-        "audit STATIS koleksi rootfs — jalankan di salinan (tar/image), "
-        "bukan di host hidup; host hidup butuh alat respon insiden lain.",
-        "sisi Windows ranah win_persist_triage; log eksekusi yang SUDAH "
-        "jalan (CRON/sudo) ranah linux_auth_triage.",
-        "in-memory only (tanpa jejak disk) TIDAK tercakup — butuh "
-        "memori dump (cf. METHODS seksi memori-forensik).",
-        "koleksi tanpa lokasi persistensi dilaporkan eksplisit "
-        "(collection-incomplete), tidak pernah dibaca bersih.",
+        "STATIC audit of a rootfs collection — run it on a copy (tar/image), "
+        "not on a live host; live hosts need other incident response tools.",
+        "the Windows side is win_persist_triage's scope; logs of executions that ALREADY "
+        "ran (CRON/sudo) are linux_auth_triage's scope.",
+        "in-memory only (no disk trace) is NOT covered — needs a "
+        "memory dump (cf. the METHODS memory forensics section).",
+        "collections without persistence locations are reported explicitly "
+        "(collection-incomplete), never read as clean.",
     ]
     if stats.get("allowed_filtered"):
-        notes.append(f"{stats['allowed_filtered']} temuan disaring via "
-                     "--allow-path — saringan dicatat, tidak dipendam.")
+        notes.append(f"{stats['allowed_filtered']} findings filtered via "
+                     "--allow-path — the filter is recorded, not hidden.")
 
     report = {
         "schema": SCHEMA,

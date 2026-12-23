@@ -1,10 +1,10 @@
-"""Test cme_log_triage — NOL jaringan, output konsol di-mock.
+"""Test cme_log_triage — ZERO network, output konsol mocked.
 
-Kontrak yang dikunci:
+Contracts locked in:
   - output CME sukses + Pwn3d! + Dumped NTLM + SMB signing -> 4 sinyal
     (high); host sukses >= 3 -> cme-lateral-hosts;
   - zero-FP: output CME semua kegagalan [-] -> 0 sinyal clean;
-  - fail-closed: teks tanpa konteks CME/nxc -> exit 2; file hilang -> 2;
+  - fail-closed: teks tanpa konteks CME/nxc -> exit 2; missing file -> 2;
   - baris [-] tidak pernah menjadi temuan.
 """
 from __future__ import annotations

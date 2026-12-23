@@ -1,46 +1,46 @@
-r"""[SAFETY: read-only] rat_config_scan — triase OFFLINE sampel biner
-(sampel RAT/stealer/loader, artefak memory-image, dump konfigurasi) utk
-menemukan KONFIGURASI kanal ekstraksi & kandidat IOC: SMTP, FTP,
-Telegram bot, Discord webhook, assignment kredensial, endpoint HTTP/IP.
-TANPA jaringan, TANPA dekompilasi (lapisan string, bukan RE penuh).
+r"""[SAFETY: read-only] rat_config_scan — OFFLINE triage of binary samples
+(RAT/stealer/loader samples, memory-image artefacts, config dumps) to
+find exfiltration channel CONFIGURATION & IOC candidates: SMTP, FTP,
+Telegram bots, Discord webhooks, credential assignments, HTTP/IP endpoints.
+NO network, NO decompilation (the string layer, not full RE).
 
-Input -> mekanisme -> output:
-  - Input : satu file sampel apa pun (--file) atau direktori (--dir,
-            rekursif, abaikan file > batas).
-  - Mekanisme: (1) hash identitas md5/sha1/sha256; (2) ekstraksi run
-            ASCII + UTF-16LE dari bytes; (3) pencocokan taksonomi kanal
-            + kandidat IOC; (4) bucket IOC via extract_iocs (ioc_defang)
-            lalu di-defang utk output aman.
+Input -> mechanism -> output:
+  - Input : any one sample file (--file) or a directory (--dir,
+            recursive, files over the limit ignored).
+  - Mechanism: (1) md5/sha1/sha256 identity hashes; (2) extraction of
+            ASCII + UTF-16LE runs from the bytes; (3) channel taxonomy matching
+            + IOC candidates; (4) IOC buckets via extract_iocs (ioc_defang)
+            then defanged for safe output.
   - Output: {hashes, channels: [{type, iocs}], findings, ioc_candidates
-            (defanged), notes} — kandidat IOC generik TIDAK mengubah
-            exit (noise url update-endpoint wajar); hanya KANAL
-            ekstraksi/kredensial yang memicu exit 1.
+            (defanged), notes} — generic IOC candidates do NOT change the
+            exit (update-endpoint url noise is normal); only exfiltration/
+            credential CHANNELS trigger exit 1.
 
-Cek (channel = temuan; kandidat = laporan, bukan temuan):
-  smtp-channel   (high)   : host SMTP eksplisit (smtp.<host>) + email
-                            tujuan + port.
+Checks (channel = finding; candidate = report, not a finding):
+  smtp-channel   (high)   : an explicit SMTP host (smtp.<host>) + destination
+                            email + port.
   ftp-channel    (high)   : URL ftp://.
   telegram-bot   (high)   : format token bot Telegram (\d{8,10}:token35)
                             + chat_id.
   discord-webhook(high)   : URL webhook Discord.
-  cred-assignment(medium) : pass(word)?/pwd/user = nilai (lead; konteks
-                            konfigurasi, bukan bukti kredensial valid).
-  base64-blob    (medium) : run base64 panjang yang ter-dekode printable
-                            (umum disimpan konfig) — dicatat utk
-                            deep_decode manual, TIDAK dieksekusi.
+  cred-assignment(medium) : pass(word)?/pwd/user = value (lead; configuration
+                            context, not proof of valid credentials).
+  base64-blob    (medium) : long base64 runs that decode to printable text
+                            (commonly stored configs) — recorded for
+                            manual deep_decode, NOT executed.
 
 Fail-closed:
-  - File tidak terbaca / nol file valid -> exit 2.
-  - Base64 hanya DILAPORKAN (string ter-dekode tidak dieksekusi, tidak
-    di-follow URL-nya).
-  - Verdict selalu "teramati di sampel" (lead), bukan klaim kampanye —
-    konfirmasi CTI butuh korelasi (lihat METHODS seksi 35).
+  - Unreadable file / zero valid files -> exit 2.
+  - Base64 is only REPORTED (decoded strings are not executed, their
+    URLs are not followed).
+  - The verdict is always "observed in the sample" (lead), not a campaign claim —
+    CTI confirmation needs correlation (see METHODS section 35).
 
-Exit: 0 tidak ada indikator kanal; 1 ada kanal/kredensial; 2 error input.
+Exit: 0 no channel indicators; 1 channels/credentials present; 2 input error.
 
-Pemakaian:
-  python tools/rat_config_scan.py --file sampel.bin
-  python tools/rat_config_scan.py --dir quarantaine/ --out report.json
+Usage:
+  python tools/rat_config_scan.py --file sample.bin
+  python tools/rat_config_scan.py --dir quarantine/ --out report.json
 """
 from __future__ import annotations
 
@@ -59,7 +59,7 @@ SCHEMA = "secai.rat-config-scan/1"
 MAX_FILE_BYTES = 64 * 1024 * 1024
 MAX_RUNS = 200_000
 
-# ------------------------------------------------- taksonomi kanal
+# ------------------------------------------------- channel taxonomy
 _RE_SMTP_HOST = re.compile(
     rb"\bsmtp[\.\-][a-z0-9][a-z0-9\.\-]{2,60}\.[a-z]{2,15}\b", re.I)
 _RE_EMAIL = re.compile(
@@ -95,7 +95,7 @@ def _iter_samples(root: Path) -> "list[Path]":
 
 
 def _string_runs(data: bytes) -> "list[str]":
-    """Run ASCII + UTF-16LE -> teks (urut offset, tanpa dekompilasi)."""
+    """ASCII + UTF-16LE runs -> text (ordered by offset, no decompilation)."""
     chunks: "list[str]" = []
     for m in _RE_ASCII_RUN.finditer(data, 0, MAX_RUNS):
         chunks.append(m.group(0).decode("ascii", "replace"))
@@ -124,8 +124,8 @@ def _scan_one(path: Path) -> "dict":
             v = m.group(0).decode("utf-8", "replace")
             if v not in seen:
                 seen.append(v)
-        # UTF-16 string jangan lepas: cocokkan ulang atas run ASCII hasil
-        # decode UTF-16LE (data mentah sudah tercakup, run juga).
+        # do not lose UTF-16 strings: re-match over ASCII runs from the
+        # UTF-16LE decode (the raw data is already covered, runs too).
         return seen[:20]
 
     smtp_hosts = _find(_RE_SMTP_HOST)
@@ -157,7 +157,7 @@ def _scan_one(path: Path) -> "dict":
     if ports:
         report["channels"].append({"type": "port", "iocs": ports})
 
-    # Base64: dekode printable -> catat (bukan eksekusi).
+    # Base64: decode printable -> record (not execution).
     b64_hits: "list[str]" = []
     for m in _RE_B64.finditer(data):
         blob = m.group(0)
@@ -174,7 +174,7 @@ def _scan_one(path: Path) -> "dict":
         report["channels"].append({"type": "base64-decoded",
                                    "iocs": b64_hits})
 
-    # Kandidat IOC generik (tanpa memicu exit) dari teks run.
+    # Generic IOC candidates (without triggering exit) from the run text.
     joined = "\n".join(runs)
     buckets = extract_iocs(joined)
     ioc_candidates = {
@@ -184,68 +184,68 @@ def _scan_one(path: Path) -> "dict":
     }
     report["ioc_candidates"] = ioc_candidates
 
-    # Findings = kanal bernilai triase (anti-FP: generik tidak dihitung).
+    # Findings = channels with triage value (anti-FP: generic ones are not counted).
     channel_names = {c["type"] for c in report["channels"]}
     if {"smtp", "smtp-email"} & channel_names:
         report["findings"].append({
             "check": "smtp-channel", "severity": "high",
-            "message": "Kanal ekstraksi SMTP teramati di sampel "
-                       "(host/email/port di atas) — kredensial bisa "
-                       "direvokasi, host = IOC blocking.",
+            "message": "SMTP exfiltration channel observed in the sample "
+                       "(host/email/port above) — the credentials can be "
+                       "revoked, host = a blocking IOC.",
         })
     if "ftp" in channel_names:
         report["findings"].append({
             "check": "ftp-channel", "severity": "high",
-            "message": "Kanal ekstraksi FTP teramati di sampel.",
+            "message": "FTP exfiltration channel observed in the sample.",
         })
     if "telegram" in channel_names:
         report["findings"].append({
             "check": "telegram-bot", "severity": "high",
-            "message": "Token bot Telegram teramati — bot bisa dicabut "
+            "message": "Telegram bot token observed — the bot can be revoked "
                        "via BotFather, token = IOC.",
         })
     if "discord-webhook" in channel_names:
         report["findings"].append({
             "check": "discord-webhook", "severity": "high",
-            "message": "Webhook Discord teramati — webhook bisa dihapus "
-                       "di pengaturan channel.",
+            "message": "Discord webhook observed — the webhook can be deleted "
+                       "in the channel settings.",
         })
     if "cred-assignment" in channel_names:
         report["findings"].append({
             "check": "cred-assignment", "severity": "medium",
-            "message": "Assignment kredensial teramati (lead) — nilai "
-                       "butuh konfirmasi konteks konfigurasi.",
+            "message": "Credential assignment observed (lead) — the value "
+                       "needs configuration context confirmation.",
         })
     if "base64-decoded" in channel_names:
         report["findings"].append({
             "check": "base64-blob", "severity": "medium",
-            "message": "Blob base64 ter-dekode printable — lanjutkan "
-                       "triase manual (deep_decode), jangan eksekusi.",
+            "message": "Base64 blob decodes to printable text — continue "
+                       "manual triage (deep_decode), do not execute.",
         })
     return report
 
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Triase kanal ekstraksi & IOC dari sampel biner "
-                    "(offline, nol jaringan, tanpa eksekusi sampel).")
+        description="Exfiltration channel & IOC triage from binary samples "
+                    "(offline, zero network, no sample execution).")
     grp = ap.add_mutually_exclusive_group(required=True)
-    grp.add_argument("--file", help="satu file sampel")
-    grp.add_argument("--dir", help="direktori sampel (rekursif)")
+    grp.add_argument("--file", help="one sample file")
+    grp.add_argument("--dir", help="sample directory (recursive)")
     ap.add_argument("--out", default=None,
-                    help="tulis laporan JSON ke file (default stdout)")
+                    help="write the JSON report to a file (default stdout)")
     args = ap.parse_args(argv)
 
     root = Path(args.file or args.dir)
     if not root.exists():
         print(json.dumps({"schema": SCHEMA,
-                          "error": f"tidak ada: {root}"}),
+                          "error": f"not found: {root}"}),
               file=sys.stderr)
         return 2
     samples = _iter_samples(root)
     if not samples:
         print(json.dumps({"schema": SCHEMA,
-                          "error": "nol file valid"}), file=sys.stderr)
+                          "error": "zero valid files"}), file=sys.stderr)
         return 2
 
     reports = [_scan_one(p) for p in samples]
@@ -261,12 +261,12 @@ def main(argv: "list[str] | None" = None) -> int:
             for r in reports
         ],
         "notes": [
-            "analisis lapisan string: konfigurasi terenkripsi/ter-obfuskasi "
-            "di luar cakupan (dekompilasi .NET = ranah alat RE terpisah).",
-            "url/ip/hash di ioc_candidates adalah KANDIDAT (bisa endpoint "
-            "update sah) — bukan temuan; defanged utk dibaca aman.",
-            "sampel tidak dieksekusi; verifikasi dinamis = sandbox "
-            "terisolasi, bukan tool ini.",
+            "string-layer analysis: encrypted/obfuscated configs are "
+            "out of scope (.NET decompilation = a separate RE tool's domain).",
+            "url/ip/hash in ioc_candidates are CANDIDATES (may be legitimate update "
+            "endpoints) — not findings; defanged for safe reading.",
+            "the sample is not executed; dynamic verification = an isolated "
+            "sandbox, not this tool.",
         ],
     }
     text = json.dumps(result, ensure_ascii=False, indent=2)

@@ -1,4 +1,4 @@
-"""Test xxe_probe_check — NOL jaringan, POST di-mock.
+"""Test xxe_probe_check — ZERO network, POST mocked.
 
 Kontrak: canary echoed / parser-error diff -> lead; respons identik ->
 clean zero-FP; tanpa --lab -> DITOLAK exit 3; network fail -> fail-
@@ -51,7 +51,7 @@ class XxeProbeCheckTest(unittest.TestCase):
     def test_network_fail_fail_closed(self):
         rows, meta = xp.audit("https://t/xml", res(None, "", error="Err"),
                               res(None, "", error="Err"))
-        self.assertTrue(any("tanpa klaim AMAN" in r["title"] for r in rows))
+        self.assertTrue(any("no CLEAR claim" in r["title"] for r in rows))
 
     def test_lab_gate_refusal(self):
         # tanpa --lab dan env LAB tidak '1' -> exit 3 (fail-closed)
@@ -61,7 +61,7 @@ class XxeProbeCheckTest(unittest.TestCase):
             rc = xp.main(["--url", "https://t/xml",
                           "--out", str(Path("_unused_gate.json"))])
         self.assertEqual(rc, 3)
-        self.assertIn("DITOLAK", buf.getvalue())
+        self.assertIn("DENIED", buf.getvalue())
 
 
 if __name__ == "__main__":

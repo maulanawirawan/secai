@@ -1,40 +1,40 @@
-"""[SAFETY: read-only] html_smuggling_triage — wave-3 HTML: skor OFFLINE
-halaman/attachment HTML terhadap pola HTML smuggling (payload berbahaya
-diselundupkan lewat mekanisme download browser, bukan attachment klasik).
+"""[SAFETY: read-only] html_smuggling_triage — wave-3 HTML: OFFLINE scoring of
+HTML pages/attachments against HTML smuggling patterns (malicious payloads
+smuggled through the browser download mechanism, not a classic attachment).
 
-Sinyal per dokumen (semua deterministik dari data):
+Signals per document (all deterministic from the data):
   - ms-save-blob        : navigator.msSaveOrOpenBlob / msSaveBlob
-                          (smuggling IE/legacy klasik)
-  - create-object-url   : URL.createObjectURL (pembungkus payload jadi
-                          objek unduhan in-memory)
-  - anchor-download-data: <a download> yang href-nya data:/blob:
-                          (klik memicu unduh payload, bukan fetch file
-                          dari server)
-  - js-anchor-download : anchor dibuat via JS (document.createElement
+                          (classic IE/legacy smuggling)
+  - create-object-url   : URL.createObjectURL (wraps the payload into an
+                          in-memory download object)
+  - anchor-download-data: <a download> whose href is data:/blob:
+                          (a click triggers the payload download, not a file fetch
+                          from a server)
+  - js-anchor-download : anchor created via JS (document.createElement
                           + a.download= ... + a.href=) — smuggling
-                          modern yang tidak meninggalkan tag literal
-  - event-armed         : listener gerbang interaksi (mousemove/
-                          mouseover/ontouchstart/keydown) — pola
-                          "smuggling hanya menembak saat mouse bergerak"
-                          (menghindari crawler/sandbox tanpa simulasi)
+                          that leaves no literal tag
+  - event-armed         : interaction-gating listeners (mousemove/
+                          mouseover/ontouchstart/keydown) — the
+                          "smuggling only fires when the mouse moves" pattern
+                          (evades crawlers/sandboxes without simulation)
   - embedded-base64     : run base64 >= --min-b64 char (payload inline)
-  - hidden-iframe-data  : iframe display:none/hidden dengan
-                          srcdoc/data: (bootstrap dokumen jebakan)
-  - script-src-doc      : <script> berisi string base64 besar ATAU
-                          konstruktor Blob bertipe octet-stream
-Skor = jumlah sinyal; >= 3 high, == 2 medium, == 1 low, 0 info (halaman
-normal — zero-FP: link unduh biasa tanpa data:/blob: TIDAK dihitung).
+  - hidden-iframe-data  : display:none/hidden iframe with
+                          srcdoc/data: (bait document bootstrap)
+  - script-src-doc      : <script> containing a large base64 string OR
+                          a Blob constructor of type octet-stream
+Score = number of signals; >= 3 high, == 2 medium, == 1 low, 0 info (normal
+pages — zero-FP: ordinary download links without data:/blob: are NOT counted).
 
-Fail-closed: teks tanpa satu pun markup HTML -> exit 2. Temuan = LEAD
-untuk direview manual (buka file di sandbox, bukan di mesin kerja).
+Fail-closed: text without a single piece of HTML markup -> exit 2. Findings = LEAD
+for manual review (open the file in a sandbox, not on a work machine).
 
-Referensi konsep: entri "Improved HTML smuggling with mouse move
-eventlistener" (A-poc/RedTeam-Tools) — kode dibangun from scratch.
+Concept reference: the "Improved HTML smuggling with mouse move
+eventlistener" entry (A-poc/RedTeam-Tools) — code built from scratch.
 
-Pemakaian:
-  python tools/html_smuggling_triage.py --file page.html --out hasil.json
+Usage:
+  python tools/html_smuggling_triage.py --file page.html --out result.json
   python tools/html_smuggling_triage.py --file body.html --min-b64 2048
-Exit: 0 sukses; 2 input error.
+Exit: 0 success; 2 input error.
 """
 from __future__ import annotations
 
@@ -66,8 +66,8 @@ _RE_HIDDEN_IFRAME = re.compile(
 _RE_IFRAME_SRC = re.compile(
     r"<iframe\b[^>]*?(?:srcdoc|src\s*=\s*[\"'](data:|blob:))", re.I)
 _RE_B64_RUN = re.compile(r"[A-Za-z0-9+/=]{%d,}" % 64)
-# payload sering dipecah per-literal JS ("AA.." + "BB..") — gabungkan
-# fragmen literal berdekatan sebelum scan (deterministik)
+# payloads are often split into JS literals ("AA.." + "BB..") — join
+# adjacent literal fragments before scanning (deterministic)
 _RE_STR_CONCAT = re.compile(r"[\"']\s*\+\s*[\"']")
 _RE_BLOB_OCTET = re.compile(
     r"new\s+Blob\s*\(.{0,400}?octet-stream", re.I | re.S)
@@ -78,8 +78,8 @@ _TAG_RE = re.compile(r"<[a-zA-Z!/]")
 
 
 def _decode_b64_head(run: str, n: int = 24) -> bool:
-    """Coba decode head run base64; True kalau hasilnya biner/teks yang
-    valid-decodable (bukan kata acak ASCII panjang)."""
+    """Try to decode the head of a base64 run; True when the result is valid
+    decodable binary/text (not a long random ASCII word)."""
     pad = run[:n]
     try:
         raw = base64.b64decode(pad + "=" * (-len(pad) % 4), validate=True)
@@ -89,7 +89,7 @@ def _decode_b64_head(run: str, n: int = 24) -> bool:
 
 
 def audit_html(text: str, min_b64: int) -> dict | None:
-    """Skor satu dokumen HTML. None = bukan HTML (tanpa markup)."""
+    """Score one HTML document. None = not HTML (no markup)."""
     if not _TAG_RE.search(text):
         return None
     signals: list[str] = []
@@ -104,7 +104,7 @@ def audit_html(text: str, min_b64: int) -> dict | None:
     if _RE_HIDDEN_IFRAME.search(text) or _RE_IFRAME_SRC.search(text):
         signals.append("hidden-iframe-data")
 
-    # anchor download dengan href data:/blob: (inti smuggling modern)
+    # download anchors with a data:/blob: href (the core of modern smuggling)
     for tag_m in _RE_ANCHOR_TAG.finditer(text):
         tag = tag_m.group(0)
         if _RE_DL_ATTR.search(tag) and _RE_HREF_DATA.search(tag):
@@ -112,11 +112,11 @@ def audit_html(text: str, min_b64: int) -> dict | None:
             evidence["anchor_href"] = _RE_HREF_DATA.search(tag).group(1)[:160]
             break
 
-    # anchor dibangun via JS (createElement + a.download assignment)
+    # anchors built via JS (createElement + a.download assignment)
     if _RE_JS_ANCHOR_DL.search(text):
         signals.append("js-anchor-download")
 
-    # blob octet-stream + base64 run besar
+    # octet-stream blob + a large base64 run
     merged = _RE_STR_CONCAT.sub("", text)
     b64_runs = [r.group(0) for r in _RE_B64_RUN.finditer(merged)]
     big_runs = [r for r in b64_runs if len(r) >= min_b64]
@@ -126,7 +126,7 @@ def audit_html(text: str, min_b64: int) -> dict | None:
         evidence["max_b64_len"] = str(max((len(r) for r in b64_runs),
                                           default=0))
 
-    # dedupe jaga urutan
+    # dedupe, keeping the order
     seen: set[str] = set()
     signals = [s for s in signals if not (s in seen or seen.add(s))]
 
@@ -136,7 +136,7 @@ def audit_html(text: str, min_b64: int) -> dict | None:
 def triage_text(text: str, min_b64: int = _MIN_B64_DEFAULT) -> dict:
     res = audit_html(text, min_b64)
     if res is None:
-        raise ValueError("tidak ada markup HTML ditemukan — bukan dokumen HTML")
+        raise ValueError("no HTML markup found — not an HTML document")
     score = res["score"]
     severity = ("high" if score >= 3 else
                 "medium" if score == 2 else
@@ -155,8 +155,8 @@ def triage_text(text: str, min_b64: int = _MIN_B64_DEFAULT) -> dict:
                        "signals": res["signals"],
                        "evidence": res["evidence"]}] if score > 0 else []),
         "clean_count": 0 if score > 0 else 1,
-        "note": "skor heuristik pola smuggling — bukan keputusan malware "
-                "final; buka dokumen di sandbox, bukan di mesin kerja",
+        "note": "heuristic smuggling pattern score — not a final malware "
+                "decision; open the document in a sandbox, not on a work machine",
         "read_only": True,
     }
 
@@ -164,15 +164,15 @@ def triage_text(text: str, min_b64: int = _MIN_B64_DEFAULT) -> dict:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--file", required=True,
-                    help="dokumen HTML / saved page / body eml")
+                    help="HTML document / saved page / eml body")
     ap.add_argument("--min-b64", type=int, default=_MIN_B64_DEFAULT,
-                    help="batas panjang run base64 (default 2048)")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="base64 run length threshold (default 2048)")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     path = Path(args.file)
     if not path.is_file():
-        print(f"ERROR: file tidak ada: {path}", file=sys.stderr)
+        print(f"ERROR: file not found: {path}", file=sys.stderr)
         return 2
     text = path.read_text(encoding="utf-8", errors="replace")
     try:

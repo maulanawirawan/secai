@@ -1,26 +1,26 @@
-"""[SAFETY: read-only, NOL jaringan] ssrf_metadata_map — pemeta permukaan
-SSRF -> metadata cloud (IMDS) dari primitif SSRF yang SUDAH terkonfirmasi
-(CWE-918). TIDAK mengirim apa pun; hanya memetakan endpoint yang RELEVAN
-dengan kemampuan primitif yang diberikan.
+"""[SAFETY: read-only, ZERO network] ssrf_metadata_map — maps the
+SSRF -> cloud metadata (IMDS) surface from an ALREADY confirmed SSRF primitive
+(CWE-918). Sends NOTHING; it only maps the endpoints that are RELEVANT
+to the capability of the given primitive.
 
-Konsep SSRF->IMDS (AWS/GCP/Azure/DO/Alibaba/Oracle) — dibangun FROM SCRATCH,
-stdlib murni, offline.
+SSRF->IMDS concepts (AWS/GCP/Azure/DO/Alibaba/Oracle) — built FROM SCRATCH,
+pure stdlib, offline.
 
-Ceruk vs modul lain (anti-duplikasi):
-  - exploit_playbooks `SsrfCallback` = LIVE (kirim, tangkap OOB). `egress_
-    preflight` = kebijakan egress. Tool ini memetakan endpoint IMDS yang bisa
-    dicapai GIVEN kemampuan primitif, dengan GET persis sebagai lead.
+Niche vs other modules (anti-duplication):
+  - exploit_playbooks `SsrfCallback` = LIVE (sends, catches OOB). `egress_
+    preflight` = egress policy. This tool maps the IMDS endpoints that are
+    reachable GIVEN the primitive's capability, with the exact GET as a lead.
 
-"Kejar sampai verdict": endpoint yang BISA dicapai dengan kemampuan primitif
-=> L1 LEAD `lab_only` + GET persis (next-step = kirim via SSRF, baca kredensial).
-Endpoint yang BUTUH header sedangkan primitif tak bisa set header => L0
-(tak-tercapai dengan kemampuan ini — jujur, bukan klaim).
+"Chase to a verdict": endpoints REACHABLE with the primitive's capability
+=> L1 LEAD `lab_only` + exact GET (next step = send via SSRF, read credentials).
+Endpoints that NEED a header while the primitive cannot set headers => L0
+(unreachable with this capability — honest, not a claim).
 
-Input -> mekanisme -> output:
-  - Input : --provider aws|gcp|azure|digitalocean|alibaba|oracle (diulang /
-            `all`); --capability plain-get|header-control (apa yang bisa
-            dilakukan primitif SSRF); --target-url (konteks, opsional).
-  - Output: JSON kontrak; --out; --fail-on. Exit 0/1/2.
+Input -> mechanism -> output:
+  - Input : --provider aws|gcp|azure|digitalocean|alibaba|oracle (repeatable /
+            `all`); --capability plain-get|header-control (what the SSRF
+            primitive can do); --target-url (context, optional).
+  - Output: contract JSON; --out; --fail-on. Exit 0/1/2.
 """
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ from findings import make_finding, write_findings  # noqa: E402
 SCHEMA = "cyphron.ssrf-metadata-map/1"
 TOOL = "ssrf-metadata-map"
 
-# endpoint: (nama, metode, url, butuh_header, header, catatan)
+# endpoint: (name, method, url, needs_header, header, note)
 PROVIDERS = {
     "aws": [
         ("imdsv1-creds", "GET", "http://169.254.169.254/latest/meta-data/iam/security-credentials/",
@@ -72,14 +72,14 @@ PROVIDERS = {
 def analyze(providers: list[str], capability: str, target_url: str = "") -> dict:
     cap = (capability or "plain-get").strip().lower()
     if cap not in ("plain-get", "header-control"):
-        raise ValueError("capability harus plain-get|header-control")
+        raise ValueError("capability must be plain-get|header-control")
     if "all" in providers:
         providers = list(PROVIDERS)
     bad = [p for p in providers if p not in PROVIDERS]
     if bad:
-        raise ValueError("provider tak dikenal: %s" % ", ".join(bad))
+        raise ValueError("unknown provider: %s" % ", ".join(bad))
     if not providers:
-        raise ValueError("minimal satu --provider")
+        raise ValueError("at least one --provider")
     findings: list[dict] = []
     unreachable: list[str] = []
     for prov in providers:
@@ -151,7 +151,7 @@ def main(argv: list[str] | None = None) -> int:
                     choices=["none", "any", "high", "medium", "low"])
     args = ap.parse_args(argv)
     if not args.provider:
-        print("[ssrf-metadata-map] input error: minimal satu --provider", file=sys.stderr)
+        print("[ssrf-metadata-map] input error: at least one --provider", file=sys.stderr)
         return 2
     try:
         result = analyze(args.provider, args.capability, args.target_url)

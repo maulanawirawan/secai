@@ -124,7 +124,7 @@ class InfraConfigAuditTest(unittest.TestCase):
             ),
         })
         self.assertEqual(len(rows), 1)  # hanya yang hardcoded
-        self.assertIn("tertulis langsung", rows[0]["title"])
+        self.assertIn("written directly", rows[0]["title"])
 
     def test_privileged_and_host_network_flagged(self):
         rows, _ = self._audit({
@@ -149,7 +149,7 @@ class InfraConfigAuditTest(unittest.TestCase):
             ),
         })
         titles = " ".join(r["title"] for r in rows)
-        self.assertIn("TLS usang", titles)
+        self.assertIn("Outdated TLS", titles)
         self.assertIn("Strict-Transport-Security", titles)  # header hilang
         self.assertNotIn("X-Content-Type-Options tidak diatur", titles)
 

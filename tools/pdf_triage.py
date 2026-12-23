@@ -1,27 +1,27 @@
-"""[SAFETY: read-only] pdf_triage — triase statis PDF berbahaya.
+"""[SAFETY: read-only] pdf_triage — static triage of malicious PDFs.
 
-Mekanisme (pola hitung keyword ala pdfid + isi stream ala pdf-parser):
-  - hitung keyword aktif: /JavaScript /JS /OpenAction /AA /Launch
+Mechanism (pdfid-style keyword counting + pdf-parser-style stream content):
+  - counts active keywords: /JavaScript /JS /OpenAction /AA /Launch
     /EmbeddedFile /URI /RichMedia /SubmitForm /GoToE /XFA /AcroForm
-    /JBIG2Decode / Decrypt (objek terenkripsi)
-  - dekompresi stream FlateDecode lalu pindai ulang di dalamnya
-    (JS payload yang disembunyikan di stream terkompresi)
-  - /OpenAction atau /AA menunjuk JavaScript = vektor eksekusi otomatis
-  - hitung objek (obj/endobj), header %PDF, EOF marker
+    /JBIG2Decode / Decrypt (encrypted objects)
+  - decompresses FlateDecode streams and rescans inside them
+    (JS payloads hidden in compressed streams)
+  - /OpenAction or /AA pointing to JavaScript = automatic execution vector
+  - counts objects (obj/endobj), the %PDF header, EOF marker
 
 Verdict fail-closed:
-  - CLEAN           : header sah, nol keyword aktif (di dalam & luar stream).
-  - SUSPICIOUS      : >= 2 keyword aktif, ATAU keyword berisiko tinggi tunggal.
-  - MALICIOUS-LIKELY: OpenAction/AA + JavaScript bersama, ATAU >= 1 critical
-                      (Launch/EmbeddedFile dengan JS, RichMedia), ATAU
-                      >= 4 keyword aktif.
-  - INCONCLUSIVE    : PDF terenkripsi, header rusak, atau stream tak bisa
-                      didekompresi penuh — tidak pernah mengklaim CLEAN.
-  - Bukan PDF -> exit 2.
+  - CLEAN           : valid header, zero active keywords (inside & outside streams).
+  - SUSPICIOUS      : >= 2 active keywords, OR a single high-risk keyword.
+  - MALICIOUS-LIKELY: OpenAction/AA + JavaScript together, OR >= 1 critical
+                      (Launch/EmbeddedFile with JS, RichMedia), OR
+                      >= 4 active keywords.
+  - INCONCLUSIVE    : encrypted PDF, broken header, or streams that cannot be
+                      fully decompressed — never claims CLEAN.
+  - Not a PDF -> exit 2.
 
-Pemakaian:
-  python tools/pdf_triage.py --pdf lampiran.pdf --out triage.json
-  python tools/pdf_triage.py --pdf lampiran.pdf --fail-on SUSPICIOUS
+Usage:
+  python tools/pdf_triage.py --pdf attachment.pdf --out triage.json
+  python tools/pdf_triage.py --pdf attachment.pdf --fail-on SUSPICIOUS
 Exit: 0 verdict < fail-on; 1 verdict >= fail-on; 2 input error.
 """
 from __future__ import annotations
@@ -40,8 +40,8 @@ VERDICTS = ("CLEAN", "INCONCLUSIVE", "SUSPICIOUS", "MALICIOUS-LIKELY")
 MAX_EVIDENCE = 240
 MAX_STREAM_BYTES = 16 * 1024 * 1024
 
-# keyword -> risiko. critical = vektor eksekusi/sampah aktif yang nyaris
-# selalu hostile ketika dikombinasikan; high = perlu konteks; info.
+# keyword -> risk. critical = active execution/junk vectors that are almost
+# always hostile when combined; high = needs context; info.
 KEYWORDS: dict[str, str] = {
     "/JavaScript": "high",
     "/JS": "high",
@@ -56,8 +56,8 @@ KEYWORDS: dict[str, str] = {
     "/GoToR": "medium",
     "/XFA": "medium",
     "/AcroForm": "info",
-    "/JBIG2Decode": "high",   # sejarah CVE decoder JBIG2 (Ebola 2010)
-    "/Encrypt": "info",       # terenkripsi -> INCONCLUSIVE
+    "/JBIG2Decode": "high",   # JBIG2 decoder CVE history (Ebola 2010)
+    "/Encrypt": "info",       # encrypted -> INCONCLUSIVE
 }
 
 STREAM_RE = re.compile(rb"stream\r?\n(.*?)\r?\nendstream", re.S)
@@ -73,26 +73,26 @@ def _ev(text: str, limit: int = MAX_EVIDENCE) -> str:
 
 
 def _count_keywords(data: bytes) -> dict[str, int]:
-    """Hitung keyword ber-parameter (bukan komentar/di string tak relevan —
-    pendekatan pdfid: hitung kemunculan literal)."""
+    """Count parameterised keywords (not comments/irrelevant strings —
+    the pdfid approach: count literal occurrences)."""
     return {kw: len(re.findall(re.escape(kw.encode()) + rb"(?![A-Za-z0-9])",
                                data)) for kw in KEYWORDS}
 
 
 def _extract_flate(data: bytes) -> tuple[bytes, int]:
-    """Dekompresi semua stream FlateDecode; kembalikan (gabungan, gagal)."""
+    """Decompress all FlateDecode streams; returns (combined, failed)."""
     chunks: list[bytes] = []
     failed = 0
     for m in STREAM_RE.finditer(data[:MAX_STREAM_BYTES * 4]):
         body = m.group(1)
-        # hanya coba stream yang dekat dengan deklarasi FlateDecode
+        # only try streams close to a FlateDecode declaration
         head = data[max(0, m.start() - 512):m.start()]
         if not FLATE_RE.search(head):
             continue
         try:
             chunks.append(zlib.decompress(body))
         except zlib.error:
-            # beberapa stream pakai header RFC-1951 mentah
+            # some streams use a raw RFC-1951 header
             try:
                 chunks.append(zlib.decompressobj(-15).decompress(body))
             except zlib.error:
@@ -114,11 +114,11 @@ def _verdict(counts: dict[str, int], findings: list[dict],
              header_ok: bool) -> str:
     if decrypt:
         _add(findings, "pdf.encrypted", "info",
-             "PDF terenkripsi — isi tak bisa dianalisis (fail-closed)")
+             "PDF is encrypted — content cannot be analysed (fail-closed)")
         return "INCONCLUSIVE"
     if not header_ok:
         _add(findings, "pdf.header-invalid", "high",
-             "header %PDF tidak valid di awal file")
+             "invalid %PDF header at the start of the file")
         return "INCONCLUSIVE"
 
     active = {kw: n for kw, n in counts.items()
@@ -130,18 +130,18 @@ def _verdict(counts: dict[str, int], findings: list[dict],
     js = counts.get("/JavaScript", 0) + counts.get("/JS", 0)
     crit_combos: list[str] = []
     if (open_action or aa) and js > 0:
-        crit_combos.append("OpenAction/AA + JavaScript — eksekusi otomatis")
+        crit_combos.append("OpenAction/AA + JavaScript — automatic execution")
     if counts.get("/Launch", 0) > 0:
-        crit_combos.append("/Launch — launch eksternal dari PDF")
+        crit_combos.append("/Launch — external launch from a PDF")
     if counts.get("/RichMedia", 0) > 0:
-        crit_combos.append("/RichMedia — Flash/embedded media aktif")
+        crit_combos.append("/RichMedia — active Flash/embedded media")
 
     for combo in crit_combos:
         _add(findings, "pdf.critical-combo", "critical", combo)
     if failed_streams:
         _add(findings, "pdf.stream-undecodable", "info",
-             f"{failed_streams} stream FlateDecode gagal didekompresi "
-             "(fail-closed: isi tak diperiksa)")
+             f"{failed_streams} FlateDecode streams failed to decompress "
+             "(fail-closed: content not checked)")
 
     if crit_combos or total >= 4:
         return "MALICIOUS-LIKELY"
@@ -150,12 +150,12 @@ def _verdict(counts: dict[str, int], findings: list[dict],
     if total == 1:
         kw, n = max(active.items(), key=lambda kv: kv[1])
         _add(findings, "pdf.keyword-single", KEYWORDS[kw],
-             f"keyword aktif tunggal: {kw} x{n}")
+             f"single active keyword: {kw} x{n}")
         if KEYWORDS[kw] in ("critical", "high"):
             return "SUSPICIOUS"
         return "INCONCLUSIVE"
     if failed_streams:
-        # ada isi yang tak diperiksa — jangan klaim CLEAN
+        # there is unchecked content — do not claim CLEAN
         return "INCONCLUSIVE"
     return "CLEAN"
 
@@ -163,12 +163,12 @@ def _verdict(counts: dict[str, int], findings: list[dict],
 def triage(path: Path) -> dict:
     data = path.read_bytes()
     if data[:1024].find(b"%PDF-") == -1:
-        raise ValueError("bukan PDF (tidak ada header %PDF-)")
+        raise ValueError("not a PDF (no %PDF- header)")
 
     counts = _count_keywords(data)
     findings: list[dict] = []
 
-    # pindai isi stream terkompresi sekali, gabungkan hitungannya
+    # scan the compressed stream content once, merge the counts
     flat, failed = _extract_flate(data)
     flat_counts = _count_keywords(flat) if flat else {}
     for kw, n in flat_counts.items():
@@ -176,7 +176,7 @@ def triage(path: Path) -> dict:
             counts[kw] = counts.get(kw, 0) + n
             if kw in ("/JavaScript", "/JS"):
                 _add(findings, "pdf.js-in-stream", "high",
-                     "JavaScript ditemukan DI DALAM stream terkompresi",
+                     "JavaScript found INSIDE a compressed stream",
                      flat[max(0, flat.find(kw.encode()) - 40):]
                      .decode("latin-1", errors="replace")[:120])
 
@@ -205,16 +205,16 @@ def triage(path: Path) -> dict:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Triase statis PDF berbahaya (read-only, NOL jaringan)")
-    ap.add_argument("--pdf", required=True, help="path file PDF")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+        description="Static triage of malicious PDFs (read-only, ZERO network)")
+    ap.add_argument("--pdf", required=True, help="path to the PDF file")
+    ap.add_argument("--out", help="write the JSON result to a file")
     ap.add_argument("--fail-on", choices=VERDICTS, default="MALICIOUS-LIKELY",
-                    help="gate exit 1 bila verdict >= pilihan ini")
+                    help="gate exit 1 when verdict >= this choice")
     args = ap.parse_args(argv)
 
     path = Path(args.pdf)
     if not path.is_file():
-        print(f"ERROR: file tidak ada: {path}", file=sys.stderr)
+        print(f"ERROR: file not found: {path}", file=sys.stderr)
         return 2
     try:
         result = triage(path)

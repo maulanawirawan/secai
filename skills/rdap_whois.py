@@ -1,12 +1,12 @@
-"""[SAFETY: read-only] RDAP domain posture — satu query RDAP publik.
+"""[SAFETY: read-only] RDAP domain posture — one public RDAP query.
 
-Menggantikan WHOIS klasik (yang butuh server per-TLD) dengan RDAP —
-standar terbuka tanpa autentikasi. Yang dianalisis: registrar, masa
-berlaku domain (kedaluwarsa/<30 hari = lead), status serverTransferProhib
-(aman), nameserver.
+Replaces classic WHOIS (which needs a per-TLD server) with RDAP — an
+open standard without authentication. Analysed: registrar, domain
+validity (expired/<30 days = lead), serverTransferProhib status
+(clear), nameservers.
 
-Pemakaian:
-  python skills/rdap_whois.py --domain contoh.go.id --out f.json
+Usage:
+  python skills/rdap_whois.py --domain example.org --out f.json
 """
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ UA = user_agent()
 RDAP = "https://rdap.org/domain/{domain}"
 
 
-MAX_RESPONSE_BYTES = 262_144  # 256 KB — cap bukti; lebih besar = fail-closed
+MAX_RESPONSE_BYTES = 262_144  # 256 KB — evidence cap; larger = fail-closed
 
 
 def fetch_rdap(domain: str, timeout: float = 30.0) -> dict:
@@ -90,44 +90,44 @@ def audit(domain: str, doc: dict) -> tuple[list[dict], dict]:
         if days < 0:
             finding(f"Domain EXPIRED on {domain} ({-days:.0f} days ago)",
                     "high",
-                    "Domain sudah kedaluwarsa — risiko domain diambil "
-                    "pihak lain (domain hijacking) dan layanan email/web "
-                    "terputus.",
-                    rec="Perpanjang domain segera.",
+                    "The domain has expired — risk of someone else "
+                    "taking it (domain hijacking) and of email/web "
+                    "services going down.",
+                    rec="Renew the domain immediately.",
                     category="MISC", verdict=1)
         elif days < 30:
             finding(f"Domain expires in {days:.0f} days on {domain}", "low",
-                    "Masa berlaku domain mendekati habis.",
-                    rec="Perpanjang dan aktifkan auto-renew.",
+                    "The domain validity period is almost over.",
+                    rec="Renew it and enable auto-renew.",
                     category="MISC", verdict=1)
         else:
             finding(f"Domain validity OK on {domain} ({days:.0f} days left)",
-                    "info", "Masa berlaku domain sehat.",
-                    category="AMAN", verdict=0)
+                    "info", "Domain validity is healthy.",
+                    category="CLEAR", verdict=0)
 
     statuses = doc.get("status", [])
-    # FP-guard: registry menulis status dengan gaya berbeda —
+    # FP-guard: registries write the status in different styles —
     # "clientTransferProhibited" (camelCase), "client transfer
-    # prohibited" (PIR, spasi), "client_transfer_prohibited" —
-    # normalisasi sebelum cocok (temuan FP nyata 2026-10-18: PIR)
+    # prohibited" (PIR, spaces), "client_transfer_prohibited" —
+    # normalise before matching (real FP finding 2026-10-18: PIR)
     norm = [str(s).lower().replace(" ", "").replace("_", "")
             .replace("-", "") for s in statuses]
     if any("transferprohibited" in t for t in norm):
         finding(f"Domain transfer-locked on {domain}", "info",
-                f"Status {statuses} — transfer domain terkunci (perlindungan "
-                "baik terhadap pembajakan domain).",
-                category="AMAN", verdict=0)
+                f"Status {statuses} — domain transfer is locked (good "
+                "protection against domain hijacking).",
+                category="CLEAR", verdict=0)
     else:
         finding(f"Domain transfer NOT locked on {domain}", "low",
-                "Tidak ada status transferProhibited — transfer domain "
-                "lebih mudah bila akun registrar bocor.",
-                rec="Aktifkan transfer lock di registrar.",
+                "No transferProhibited status — transferring the domain "
+                "is easier if the registrar account leaks.",
+                rec="Enable the transfer lock at the registrar.",
                 category="MISC", verdict=1)
 
     finding(f"RDAP inventory on {domain}: registrar data + {len(ns)} "
             f"nameservers", "info",
-            f"Nameservers: {', '.join(ns[:6]) or '—'}. Data publik RDAP, "
-            "nol trafik ke target.",
+            f"Nameservers: {', '.join(ns[:6]) or '—'}. Public RDAP data, "
+            "zero traffic to the target.",
             category="SURFACE", verdict=0)
 
     return rows, {"domain": domain, "events": events, "nameservers": ns,
@@ -142,7 +142,7 @@ def main() -> int:
     doc = fetch_rdap(args.domain)
     rows, meta = audit(args.domain, doc)
     write_findings(args.out, rows, {**meta, "safety_class": "read-only"})
-    print(f"rdap-whois: {len(rows)} temuan -> {args.out}")
+    print(f"rdap-whois: {len(rows)} findings -> {args.out}")
     return 0
 
 

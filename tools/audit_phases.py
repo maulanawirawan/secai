@@ -1,35 +1,35 @@
-"""[AUDIT] audit_phases — orkestrator audit multi-fase, bukti di atas
-klaim.
+"""[AUDIT] audit_phases — multi-phase audit orchestrator, evidence over
+claims.
 
-Yang diambil konsepnya dan diadaptasi kontrak secai:
-  - fase audit berurutan yang bisa diaudit ulang;
-  - findings machine-readable (JSON) bukan prosa;
-  - kandidat tanpa bukti TIDAK PERNAH status confirmed (fail-closed);
-  - cakupan dihitung jujur — fase/playbook yang belum lari = gap yang
-    diberi label, laporan berlabel PARTIAL bukan COMPLETE.
+Concepts taken and adapted to the secai contract:
+  - sequential audit phases that can be re-audited;
+  - machine-readable findings (JSON), not prose;
+  - candidates without evidence NEVER get confirmed status (fail-closed);
+  - coverage is counted honestly — phases/playbooks that have not run = labelled
+    gaps, the report is labelled PARTIAL, not COMPLETE.
 
-Empat fase:
-  1. surface : GET baseline — bukti target hidup. Tanpa itu audit
-               berhenti (exit 2, report tetap ditulis).
-  2. probe   : playbook registry (tools/exploit_playbooks) dijalankan.
-               Default tier-1 saja; tier-2 butuh --allow-tier2; tier-3/
-               destructive tidak pernah dijalankan alat ini (NEVER-LIST
-               & tangga agresi engine tetap sumber kebenaran).
-  3. verify  : tiap finding diperiksa buktinya. confirmed TANPA
-               request/response/poc = diturunkan ke unconfirmed dan
-               verdict dibatasi L1 (SUSPECTED) — klaim tanpa bukti
-               tidak boleh lolos verifikasi (no proof, no report).
+Four phases:
+  1. surface : baseline GET — proof the target is alive. Without it the audit
+               stops (exit 2, the report is still written).
+  2. probe   : the playbook registry (tools/exploit_playbooks) is run.
+               Tier-1 only by default; tier-2 needs --allow-tier2; tier-3/
+               destructive is never run by this tool (the NEVER-LIST
+               & the engine's aggression ladder stay the source of truth).
+  3. verify  : each finding's evidence is checked. confirmed WITHOUT
+               request/response/poc = downgraded to unconfirmed and the
+               verdict capped at L1 (SUSPECTED) — claims without evidence
+               must not pass verification (no proof, no report).
   4. report  : findings.json + coverage-ledger.json + REPORT.md.
-               Playbook eligible tapi tak dijalankan / error = gap
-               tercatat; ada gap -> report PARTIAL.
+               Eligible playbooks that were not run / errored = recorded
+               gaps; any gap -> a PARTIAL report.
 
-Gerbang target (aturan repo: authorized targets only):
-  - hanya http(s);
-  - host non-loopback WAJIB --confirm-external, kalau tidak -> exit 2
-    SEBELUM request pertama.
+Target gate (repo rule: authorized targets only):
+  - http(s) only;
+  - non-loopback hosts REQUIRE --confirm-external, otherwise -> exit 2
+    BEFORE the first request.
 
-Pemakaian:
-  python tools/lab_target.py &                    # lawan uji lokal
+Usage:
+  python tools/lab_target.py &                    # local test opponent
   python tools/audit_phases.py --target http://127.0.0.1:8000 \
       --playbooks idor-orders,admin-access \
       --params-file params.json --credentials '{"username":"alice","password":"alicepass"}' \
@@ -53,18 +53,18 @@ for _p in ("tools", "core", "skills"):
 import redact  # noqa: E402
 from findings import validate_finding  # noqa: E402
 from ua import user_agent  # noqa: E402
-from exploit_engine import redact as _redact  # noqa: E402  (fungsi engine)
+from exploit_engine import redact as _redact  # noqa: E402  (engine function)
 
 import exploit_playbooks as ep  # noqa: E402
 
 SCHEMA = "secai.audit-phases/1"
-MAX_TIER_AUTOMATIC = 2  # tier-3/destructive tidak pernah otomatis
+MAX_TIER_AUTOMATIC = 2  # tier-3/destructive is never automatic
 
 
 class AuditContext:
-    """Kontrak ctx playbook (ala ExploitContext engine, versi audit):
-    request() tanpa follow-redirect (bukti 302 terlihat), cookie sid
-    dikelola manual, action log + redaksi kredensial di bukti."""
+    """The playbook ctx contract (like the engine's ExploitContext, audit version):
+    request() without redirect following (302 evidence stays visible), the sid cookie
+    is managed manually, action log + credential redaction in evidence."""
 
     def __init__(self, base_url: str, credentials: dict | None = None,
                  params: dict | None = None, out_dir: Path | None = None):
@@ -110,7 +110,7 @@ class AuditContext:
                 status = resp.status
                 headers_out = dict(resp.headers.items())
                 resp_body = resp.read(64_000).decode("utf-8", "replace")
-        except urllib.error.HTTPError as e:  # respons 4xx/5xx = bukti sah
+        except urllib.error.HTTPError as e:  # 4xx/5xx responses = valid evidence
             status = e.code
             headers_out = dict(e.headers.items())
             resp_body = e.read(64_000).decode("utf-8", "replace")
@@ -136,22 +136,22 @@ def _host_is_loopback(url: str) -> bool:
 
 
 def _select_playbooks(requested: list[str], allow_tier2: bool) -> list:
-    """Pilih playbook registry; tier di atas batas TIDAK pernah dipilih."""
+    """Select registry playbooks; tiers above the limit are NEVER selected."""
     chosen = []
     for name in requested:
         pb = ep.PLAYBOOKS.get(name)
         if pb is None:
-            continue  # tak dikenal = tercatat di ledger, bukan error keras
+            continue  # unknown = recorded in the ledger, not a hard error
         if pb.tier <= 1 or (pb.tier == 2 and allow_tier2):
             chosen.append(pb)
-        # tier-3+ = tidak pernah (fail-closed, tak dibuka flag)
+        # tier-3+ = never (fail-closed, no flag unlocks it)
     return chosen
 
 
 def _probe_one(pb, ctx: AuditContext, all_params: dict | None) -> tuple[list[dict], dict]:
-    """Jalankan satu playbook; exception = baris ledger error, audit lanjut.
+    """Run one playbook; exception = an error ledger row, the audit continues.
 
-    Params per-playbook (kontrak engine): ctx.params = params playbook itu.
+    Per-playbook params (engine contract): ctx.params = that playbook's params.
     """
     ctx.current_playbook = pb.name
     ctx.params = (all_params or {}).get(pb.name, {})
@@ -161,7 +161,7 @@ def _probe_one(pb, ctx: AuditContext, all_params: dict | None) -> tuple[list[dic
         meta = {"playbook": pb.name, "tier": pb.tier, "status": "run",
                 "findings": len(rows),
                 "duration_sec": round(time.time() - t0, 3)}
-    except Exception as exc:  # noqa: BLE001 — satu gagal tidak membunuh audit
+    except Exception as exc:  # noqa: BLE001 — one failure does not kill the audit
         rows = []
         meta = {"playbook": pb.name, "tier": pb.tier, "status": "error",
                 "error": repr(exc)[:200],
@@ -176,7 +176,7 @@ def _has_evidence(f: dict) -> bool:
 
 
 def _verify_phase(findings: list[dict]) -> list[dict]:
-    """Fail-closed: confirmed tanpa bukti = unconfirmed + verdict L1."""
+    """Fail-closed: confirmed without evidence = unconfirmed + verdict L1."""
     out = []
     for f in findings:
         if (f.get("status") == "confirmed"
@@ -188,8 +188,8 @@ def _verify_phase(findings: list[dict]) -> list[dict]:
                 f["verdict"] = min(int(f["verdict"]), 1)
             extra = dict(f.get("extra") or {})
             extra["audit_verify_note"] = (
-                "evidence kosong (request/response/poc tidak ada) — "
-                "diturunkan fase verify (fail-closed)")
+                "empty evidence (no request/response/poc) — "
+                "downgraded by the verify phase (fail-closed)")
             f["extra"] = extra
         out.append(f)
     return out
@@ -198,12 +198,12 @@ def _verify_phase(findings: list[dict]) -> list[dict]:
 def run_audit(base_url: str, playbooks: list[str], params: dict | None,
               credentials: dict | None, out_dir: Path,
               allow_tier2: bool = False) -> dict:
-    """Jalankan 4 fase. Return ringkasan machine-readable; report ditulis."""
+    """Run the 4 phases. Returns a machine-readable summary; the report is written."""
     out_dir.mkdir(parents=True, exist_ok=True)
     params = params or {}
     ctx = AuditContext(base_url, credentials, params, out_dir)
 
-    # fase 1: surface — bukti target hidup
+    # phase 1: surface — proof the target is alive
     surface_ok, surface_detail = False, ""
     try:
         r = ctx.request("GET", "/")
@@ -212,7 +212,7 @@ def run_audit(base_url: str, playbooks: list[str], params: dict | None,
     except Exception as exc:  # noqa: BLE001
         surface_detail = repr(exc)[:200]
 
-    # fase 2: probe
+    # phase 2: probe
     known = [n for n in playbooks if n in ep.PLAYBOOKS]
     unknown = [n for n in playbooks if n not in ep.PLAYBOOKS]
     eligible = {pb.name for pb in ep.PLAYBOOKS.values()
@@ -227,12 +227,12 @@ def run_audit(base_url: str, playbooks: list[str], params: dict | None,
     gaps = sorted(eligible - {pb.name for pb in selected})
     not_found = sorted(set(known) - {pb.name for pb in selected})
 
-    # fase 3: verify — fail-closed pada bukti
+    # phase 3: verify — fail-closed on evidence
     findings = _verify_phase(findings)
-    # validate_finding return list error — non-kosong = invalid
+    # validate_finding returns a list of errors — non-empty = invalid
     invalid = [f for f in findings if validate_finding(f)]
 
-    # fase 4: report
+    # phase 4: report
     (out_dir / "findings.json").write_text(
         json.dumps({"schema": SCHEMA, "target": base_url,
                     "findings": findings}, indent=2, ensure_ascii=False)
@@ -261,20 +261,20 @@ def run_audit(base_url: str, playbooks: list[str], params: dict | None,
         f"({'LIVE' if surface_ok else 'DOWN'})",
         f"- coverage: {coverage['status']} "
         f"({coverage['run']}/{coverage['eligible_total']} playbook tier"
-        f"<={coverage['eligible_tier_max']} dijalankan)", "",
-        "## Temuan terverifikasi (L3+)", "",
+        f"<={coverage['eligible_tier_max']} run)", "",
+        "## Verified findings (L3+)", "",
     ]
     lines += [f"- {f.get('title')} — verdict L{f.get('verdict')}"
-              for f in verified] or ["- (tidak ada)"]
+              for f in verified] or ["- (none)"]
     lines += ["", "## Coverage ledger", ""]
-    lines += [f"- {m['playbook']}: {m['status']} ({m.get('findings', 0)} baris)"
+    lines += [f"- {m['playbook']}: {m['status']} ({m.get('findings', 0)} rows)"
               for m in ledger]
     if gaps:
-        lines += ["", f"## Gap ({len(gaps)} playbook eligible tak dijalankan)",
+        lines += ["", f"## Gaps ({len(gaps)} eligible playbooks not run)",
                   ""]
         lines += [f"- {g}" for g in gaps]
-    lines += ["", "Fail-closed: temuan tanpa bukti diturunkan fase verify; "
-                  "laporan dengan gap berlabel PARTIAL.", ""]
+    lines += ["", "Fail-closed: findings without evidence are downgraded by the verify phase; "
+                  "reports with gaps are labelled PARTIAL.", ""]
     (out_dir / "REPORT.md").write_text("\n".join(lines), encoding="utf-8")
 
     return {"schema": SCHEMA, "target": base_url, "surface_live": surface_ok,
@@ -284,27 +284,27 @@ def run_audit(base_url: str, playbooks: list[str], params: dict | None,
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="audit_phases — audit multi-fase fail-closed "
+        description="audit_phases — fail-closed multi-phase audit "
                     "(surface/probe/verify/report).")
     ap.add_argument("--target", required=True, help="base URL target")
     ap.add_argument("--playbooks", default="",
-                    help="daftar playbook koma (default: tidak ada — "
-                         "audit permukaan saja)")
+                    help="comma-separated playbook list (default: none — "
+                         "surface audit only)")
     ap.add_argument("--params-file", help="JSON {playbook: {params}}")
     ap.add_argument("--credentials", help="JSON {username,password}")
     ap.add_argument("--allow-tier2", action="store_true",
-                    help="izinkan playbook tier-2 (canary; tier-3 tetap "
-                         "tidak pernah)")
+                    help="allow tier-2 playbooks (canaries; tier-3 still "
+                         "never)")
     ap.add_argument("--confirm-external", action="store_true",
-                    help="wajib untuk target non-loopback")
-    ap.add_argument("--out", default="audit-out", help="direktori output")
+                    help="required for non-loopback targets")
+    ap.add_argument("--out", default="audit-out", help="output directory")
     args = ap.parse_args(argv)
 
     if not args.target.startswith(("http://", "https://")):
-        print("[audit] base_url harus http(s)", file=sys.stderr)
+        print("[audit] base_url must be http(s)", file=sys.stderr)
         return 2
     if not _host_is_loopback(args.target) and not args.confirm_external:
-        print("[audit] target non-loopback butuh --confirm-external "
+        print("[audit] non-loopback targets need --confirm-external "
               "(authorized targets only — fail-closed)", file=sys.stderr)
         return 2
     try:
@@ -312,7 +312,7 @@ def main(argv: "list[str] | None" = None) -> int:
             encoding="utf-8")) if args.params_file else {}
         credentials = json.loads(args.credentials) if args.credentials else {}
     except (json.JSONDecodeError, OSError) as exc:
-        print(f"[audit] input tidak valid: {exc}", file=sys.stderr)
+        print(f"[audit] invalid input: {exc}", file=sys.stderr)
         return 2
 
     requested = [s.strip() for s in args.playbooks.split(",") if s.strip()]
@@ -321,16 +321,16 @@ def main(argv: "list[str] | None" = None) -> int:
     cov = result["coverage"]
     print(f"[audit] surface: {result['surface_detail']} "
           f"({'LIVE' if result['surface_live'] else 'DOWN'})")
-    print(f"[audit] probe: {cov['run']} playbook dijalankan, "
+    print(f"[audit] probe: {cov['run']} playbooks run, "
           f"coverage {cov['status']}")
     n_l3 = sum(1 for f in result["findings"]
                if f.get("status") == "confirmed"
                and int(f.get("verdict") or 0) >= 3)
-    print(f"[audit] findings: {len(result['findings'])} baris "
-          f"({n_l3} terverifikasi L3+); gap: {len(cov['gaps'])}")
+    print(f"[audit] findings: {len(result['findings'])} rows "
+          f"({n_l3} verified L3+); gaps: {len(cov['gaps'])}")
     if result["invalid_contract"]:
-        print(f"[audit] PERINGATAN: {len(result['invalid_contract'])} baris "
-              "gagal kontrak findings (tercatat)", file=sys.stderr)
+        print(f"[audit] WARNING: {len(result['invalid_contract'])} rows "
+              "failed the findings contract (recorded)", file=sys.stderr)
     if not result["surface_live"]:
         return 2
     return 0

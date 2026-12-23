@@ -1,57 +1,57 @@
-r"""[SAFETY: read-only] aide_change_triage — triase OFFLINE laporan `aide
---check` (file integrity monitoring Linux): klasifikasi added/
-removed/changed entries per kritisnya path dan jenis atribut berubah.
+r"""[SAFETY: read-only] aide_change_triage — OFFLINE triage of `aide
+--check` reports (Linux file integrity monitoring): classifies added/
+removed/changed entries by path criticality and the kind of attribute changed.
 
-Pembagian ranah (TIDAK diduplikasi):
-  - baseline kredensial/appArmor dsb. di Windows  -> mft_scan (B08)
-  - baseline sertifikat CT                       -> ct_baseline_diff (B10)
-  - di sini: laporan teks AIDE check.
+Scope split (NOT duplicated):
+  - credential/appArmor etc. baselines on Windows  -> mft_scan (B08)
+  - CT certificate baselines                     -> ct_baseline_diff (B10)
+  - here: AIDE check text reports.
 
-Input -> mekanisme -> output:
-  - Input : satu file teks output `aide --check` (format klasik
-            "Added/Removed/Changed entries:" ATAU gaya baru "added:/"
-            "removed:/changed:"), baca-saja.
-  - Mekanisme: pisahkan seksi berdasar header + garis pemisah, parse
-            tiap entry [tipe] path [attrs...], klasifikasikan:
-            path kritis (/bin,/sbin,/lib*,/boot) > /etc > /tmp & co >
-            lainnya; attrs hash (md5/sha256/sha1/sha512/dst.) berubah =
-            perubahan ISI (lebih tinggi), metadata saja = lebih rendah;
-            bandingkan jumlah ter-parse vs angka Summary (mismatch =
+Input -> mechanism -> output:
+  - Input : one `aide --check` text output file (the classic format
+            "Added/Removed/Changed entries:" OR the new style "added:/"
+            "removed:/changed:"), read-only.
+  - Mechanism: split sections on headers + separator lines, parse
+            each entry [type] path [attrs...], classify:
+            critical paths (/bin,/sbin,/lib*,/boot) > /etc > /tmp & co >
+            the rest; changed hash attrs (md5/sha256/sha1/sha512/etc.) =
+            a CONTENT change (higher), metadata only = lower;
+            compare the parsed count vs the Summary numbers (mismatch =
             fail-closed).
   - Output: JSON {schema, stats, findings, notes}; finding =
             {check, severity, kind, path, attrs, message}.
 
-Cek:
-  added-binary-path      (high): entry BARU di bin/sbin/lib*/boot.
-  removed-binary-path    (high): entry bin/sbin/lib*/boot DIHAPUS.
-  changed-binary-path    (high): perubahan di bin/sbin/lib*/boot.
-  changed-content-hash   (high): atribut hash berubah = isi berubah
-                         (bukan hanya metadata).
-  added-etc-path         (medium): file baru di /etc (drift config).
-  added-tmp-path         (medium): file baru di /tmp,/var/tmp,/dev/shm
-                         (staging umum).
-  changed-etc-path       (medium): perubahan /etc tanpa attr hash.
-  changed-metadata       (low)  : hanya metadata (mtime/perm/uid/inode).
-  added-path             (low)  : entry baru di luar kelas di atas.
-  removed-etc-path       (medium): entry /etc dihapus.
-  summary-mismatch       (medium): angka Summary != jumlah ter-parse
-                         (parser melewatkan sesuatu — fail-closed).
-  entry-unparsed         (high) : baris entry tak bisa diekstrak
-                         (fail-closed; TIDAK pernah dianggap bersih).
+Checks:
+  added-binary-path      (high): a NEW entry in bin/sbin/lib*/boot.
+  removed-binary-path    (high): a bin/sbin/lib*/boot entry DELETED.
+  changed-binary-path    (high): a change in bin/sbin/lib*/boot.
+  changed-content-hash   (high): a hash attribute changed = content changed
+                         (not just metadata).
+  added-etc-path         (medium): a new file in /etc (config drift).
+  added-tmp-path         (medium): a new file in /tmp,/var/tmp,/dev/shm
+                         (common staging).
+  changed-etc-path       (medium): an /etc change without a hash attr.
+  changed-metadata       (low)  : metadata only (mtime/perm/uid/inode).
+  added-path             (low)  : a new entry outside the classes above.
+  removed-etc-path       (medium): an /etc entry deleted.
+  summary-mismatch       (medium): the Summary numbers != the parsed count
+                         (the parser missed something — fail-closed).
+  entry-unparsed         (high) : entry lines that cannot be extracted
+                         (fail-closed; NEVER treated as clean).
 
 Fail-closed:
-  - file tidak ada / bukan teks -> exit 2.
-  - bukan output AIDE (tanpa header seksi dan tanpa Summary) -> exit 2.
-  - "Looks okay" -> bersih, exit 0 (laporan AIDE eksplisit).
-  - entry tanpa path -> entry-unparsed, tetap dievaluasi temuan lain.
+  - missing file / not text -> exit 2.
+  - not AIDE output (no section headers and no Summary) -> exit 2.
+  - "Looks okay" -> clean, exit 0 (an explicit AIDE report).
+  - entries without a path -> entry-unparsed, other findings are still evaluated.
 
-Anti-FP: --allow-path PREFIX (boleh diulang) menyaring entry yang
-berubah sah (window paket update; operator yang tahu konteksnya);
-jumlah saringan dicatat di stats.allowed_filtered — tidak dipendam.
+Anti-FP: --allow-path PREFIX (repeatable) filters legitimately changed
+entries (a package update window; an operator who knows the context);
+the filtered count is recorded in stats.allowed_filtered — not hidden.
 
-Exit: 0 bersih; 1 ada temuan >= --fail-on (default high); 2 error input.
+Exit: 0 clean; 1 findings >= --fail-on (default high); 2 input error.
 
-Pemakaian:
+Usage:
   python tools/aide_change_triage.py --report aide-check.txt --out triage.json
   python tools/aide_change_triage.py --report aide-check.txt \
       --allow-path /var/log --fail-on medium
@@ -75,7 +75,7 @@ BIN_PREFIXES = (
     "/usr/lib64/", "/usr/local/lib/", "/usr/local/lib64/",
     "/root/.ssh/",
 )
-# file langsung (bukan direktori) yang klasik kritis
+# individual files (not directories) that are classically critical
 BIN_FILES = ("/bin", "/sbin", "/boot", "/etc/passwd", "/etc/shadow",
              "/etc/sudoers", "/etc/group", "/etc/gshadow")
 ETC_PREFIX = "/etc/"
@@ -93,7 +93,7 @@ SECTION_HEADERS = {
 
 
 def _classify_kind(section: str, path: str, attrs: "set[str]") -> "tuple[str, int]":
-    """(check, severity-map-key) untuk satu entry."""
+    """(check, severity-map-key) for one entry."""
     p = path.rstrip("/") or "/"
     in_bin = p.startswith(BIN_PREFIXES) or p in BIN_FILES
     in_etc = p.startswith(ETC_PREFIX) or p in ("/etc",)
@@ -114,7 +114,7 @@ def _classify_kind(section: str, path: str, attrs: "set[str]") -> "tuple[str, in
         if in_etc:
             return "removed-etc-path", 2
         return "removed-path", 1
-    # changed: isi berubah (attr hash) = sinyal terkuat, di atas lokasi
+    # changed: content changed (hash attr) = the strongest signal, above location
     if hash_changed:
         return "changed-content-hash", 3
     if in_bin:
@@ -125,17 +125,17 @@ def _classify_kind(section: str, path: str, attrs: "set[str]") -> "tuple[str, in
 
 
 def _parse_entry_line(line: str) -> "tuple[str, set[str]] | None":
-    """Kembalikan (path, attrs) atau None bila tak bisa diekstrak."""
+    """Return (path, attrs) or None when it cannot be extracted."""
     tokens = line.split()
     if not tokens:
         return None
     idx = 0
     if len(tokens) >= 2 and len(tokens[0]) <= 2 and tokens[0].isalpha():
-        idx = 1  # token pertama = kode tipe AIDE (f/d/l/b/c/p/r/-)
+        idx = 1  # the first token = the AIDE type code (f/d/l/b/c/p/r/-)
     path = tokens[idx].rstrip(":")
     if not path.startswith("/"):
-        # format tanpa tipe & tanpa path absolut: tetap coba pakai token
-        # pertama bila tampak seperti path
+        # a format without a type & without an absolute path: still try the first
+        # token when it looks like a path
         if "/" in tokens[0]:
             path = tokens[0].rstrip(":")
             idx = 0
@@ -162,8 +162,8 @@ def triage_report(text: str) -> "tuple[list[dict], dict]":
     looks_okay = any("looks okay" in ln.lower() for ln in lines)
     stats["looks_okay"] = looks_okay
 
-    # angka Summary: header + ANGKA (klasik "Added entries:\t2",
-    # baru "added: 2"); header tanpa angka = penanda seksi (dibawah).
+    # Summary numbers: header + NUMBER (classic "Added entries:\t2",
+    # new "added: 2"); headers without a number = section markers (below).
     summary: "dict[str, int]" = {}
     for ln in lines:
         low = ln.strip().lower()
@@ -176,7 +176,7 @@ def triage_report(text: str) -> "tuple[list[dict], dict]":
                              for ln in lines)
     stats["summary_counts"] = summary
 
-    # seksi: header mengubah section aktif; baris entry dievaluasi per seksi
+    # sections: headers change the active section; entry lines are evaluated per section
     section: "str | None" = None
     seen_sections: "set[str]" = set()
 
@@ -186,10 +186,10 @@ def triage_report(text: str) -> "tuple[list[dict], dict]":
         if not line or line.startswith("#"):
             continue
         if set(line) <= {"-"}:
-            continue  # garis pemisah
+            continue  # separator line
         if re.match(r"(added|removed|changed)(?: entries)?:\s*(\d+)\s*$",
                     low):
-            continue  # baris angka Summary — bukan penanda seksi
+            continue  # a Summary number line — not a section marker
         matched = None
         for key, variants in SECTION_HEADERS.items():
             for v in variants:
@@ -205,15 +205,15 @@ def triage_report(text: str) -> "tuple[list[dict], dict]":
                            "found differences", "the properties of the")):
             continue
         if section is None:
-            continue  # baris di luar seksi: abaikan (header/banner)
+            continue  # lines outside sections: ignore (header/banner)
         parsed = _parse_entry_line(line)
         if parsed is None:
             stats["unparsed"] += 1
             findings.append({
                 "check": "entry-unparsed", "severity": "high",
                 "kind": section, "path": line[:120], "attrs": [],
-                "message": "baris entry tidak bisa diekstrak path-nya "
-                           "(fail-closed) — cek format laporan.",
+                "message": "the entry line's path cannot be extracted "
+                           "(fail-closed) — check the report format.",
             })
             continue
         path, attrs = parsed
@@ -221,35 +221,35 @@ def triage_report(text: str) -> "tuple[list[dict], dict]":
         check, sevkey = _classify_kind(section, path, attrs)
         sev = {1: "low", 2: "medium", 3: "high"}[sevkey]
         msg = {
-            "added-binary-path": "file BARU di direktori biner/boot/"
-                                 "lib — kandidat implant/lolbin baru.",
-            "removed-binary-path": "file biner/boot/lib DIHAPUS — bisa "
-                                   "tamparan integritas atau update "
-                                   "paket (verifikasi konteks).",
-            "removed-etc-path": "konfigurasi /etc DIHAPUS — bisa "
-                                "hardening sah atau penghilangan kontrol "
-                                "sekuriti (verifikasi konteks).",
-            "changed-binary-path": "entry biner/boot/lib berubah — "
-                                   "verifikasi hash vs paket manager.",
-            "changed-content-hash": "atribut HASH berubah = isi file "
-                                    "berubah (bukan cuma metadata).",
-            "added-etc-path": "file baru di /etc — drift konfigurasi; "
-                              "verifikasi sumber perubahan.",
-            "added-tmp-path": "file baru di tmp/dev-shm — staging umum "
-                              "payload (low-value tapi layak dicatat).",
-            "changed-etc-path": "konfigurasi /etc berubah tanpa perubahan "
-                                "hash yang tercatat.",
-            "changed-metadata": "hanya metadata berubah (mtime/perm/uid/"
-                                "inode) — biasanya higiene biasa.",
-            "added-path": "entry baru di luar kelas kritis.",
-            "removed-path": "entry dihapus di luar kelas kritis.",
+            "added-binary-path": "a NEW file in a binary/boot/"
+                                 "lib directory — a new implant/lolbin candidate.",
+            "removed-binary-path": "a binary/boot/lib file DELETED — could be "
+                                   "integrity tampering or a package "
+                                   "update (verify the context).",
+            "removed-etc-path": "/etc configuration DELETED — could be "
+                                "legitimate hardening or removal of a security "
+                                "control (verify the context).",
+            "changed-binary-path": "a binary/boot/lib entry changed — "
+                                   "verify the hash vs the package manager.",
+            "changed-content-hash": "the HASH attribute changed = the file content "
+                                    "changed (not just metadata).",
+            "added-etc-path": "a new file in /etc — configuration drift; "
+                              "verify the source of the change.",
+            "added-tmp-path": "a new file in tmp/dev-shm — common payload staging "
+                              "(low-value but worth recording).",
+            "changed-etc-path": "/etc configuration changed without a recorded "
+                                "hash change.",
+            "changed-metadata": "only metadata changed (mtime/perm/uid/"
+                                "inode) — usually ordinary hygiene.",
+            "added-path": "a new entry outside the critical classes.",
+            "removed-path": "an entry deleted outside the critical classes.",
         }[check]
         findings.append({
             "check": check, "severity": sev, "kind": section,
             "path": path, "attrs": sorted(attrs), "message": msg,
         })
 
-    # bandingkan Summary vs ter-parse (fail-closed)
+    # compare the Summary vs the parsed count (fail-closed)
     for key in ("added", "removed", "changed"):
         if key in summary and summary[key] != stats[key]:
             stats["mismatch"].append(
@@ -258,40 +258,40 @@ def triage_report(text: str) -> "tuple[list[dict], dict]":
             findings.append({
                 "check": "summary-mismatch", "severity": "medium",
                 "kind": key, "path": "(summary)", "attrs": [],
-                "message": f"Summary menyebut {summary[key]} entry "
-                           f"{key}, parser menemukan {stats[key]} — "
-                           "format laporan mungkin beda versi; TIDAK "
-                           "dianggap bersih (fail-closed).",
+                "message": f"the Summary mentions {summary[key]} {key} "
+                           f"entries, the parser found {stats[key]} — "
+                           "the report format may be a different version; NOT "
+                           "treated as clean (fail-closed).",
             })
 
     if not seen_sections and not summary and not has_summary_header \
             and not looks_okay:
-        # tidak ada penanda apa pun yang dikenali
+        # no recognisable markers at all
         stats["unrecognized"] = True
     return findings, stats
 
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Triase laporan 'aide --check' offline, nol jaringan.")
+        description="Offline triage of 'aide --check' reports, zero network.")
     ap.add_argument("--report", required=True,
-                    help="file teks output 'aide --check'")
+                    help="'aide --check' text output file")
     ap.add_argument("--allow-path", action="append", default=[],
                     metavar="PREFIX",
-                    help="abaikan entry dengan path-prefix ini (bisa "
-                         "diulang); dicatat di stats")
+                    help="ignore entries with this path prefix (can be "
+                         "repeated); recorded in stats")
     ap.add_argument("--fail-on", default="high",
                     choices=["low", "medium", "high", "critical"],
-                    help="severity minimum yang memicu exit 1 (default high)")
+                    help="minimum severity that triggers exit 1 (default high)")
     ap.add_argument("--out", default=None)
     args = ap.parse_args(argv)
 
     path = Path(args.report)
     try:
         if not path.is_file():
-            raise ValueError(f"file tidak ada: {path}")
+            raise ValueError(f"file not found: {path}")
         if path.stat().st_size > MAX_FILE_BYTES:
-            raise ValueError("file terlalu besar")
+            raise ValueError("file too large")
         text = path.read_text(encoding="utf-8", errors="replace")
     except ValueError as exc:
         print(json.dumps({"schema": SCHEMA, "error": str(exc)}),
@@ -302,9 +302,9 @@ def main(argv: "list[str] | None" = None) -> int:
     if stats.get("unrecognized"):
         print(json.dumps({
             "schema": SCHEMA,
-            "error": "file tidak berisi header seksi AIDE, Summary, "
-                     "angka 'added/removed/changed:', atau 'Looks okay' "
-                     "— kemungkinan bukan output `aide --check` "
+            "error": "the file contains no AIDE section headers, Summary, "
+                     "'added/removed/changed:' numbers, or 'Looks okay' "
+                     "— probably not `aide --check` output "
                      "(fail-closed)",
         }), file=sys.stderr)
         return 2
@@ -328,21 +328,21 @@ def main(argv: "list[str] | None" = None) -> int:
     hit = [f for f in findings
            if SEV_ORDER.get(f["severity"], 0) >= threshold]
     notes = [
-        "triase STATIS laporan AIDE — AIDE sendiri berjalan di host lab "
-        "(aide --init dulu utk baseline; baseline usang = semua temuan "
-        "menjadi noise, cf. METHODS seksi 70); alat ini mengklasifikasi "
-        "laporannya.",
-        "severity mengikuti kelas path: biner/boot/lib kritis, /etc "
-        "config, tmp staging; attr hash berubah > metadata saja.",
-        "entry tanpa path dan mismatch Summary TIDAK pernah dianggap "
-        "bersih (fail-closed).",
+        "STATIC triage of AIDE reports — AIDE itself runs on the lab host "
+        "(aide --init first for a baseline; a stale baseline = every finding "
+        "becomes noise, cf. METHODS section 70); this tool classifies "
+        "its report.",
+        "severity follows the path class: binary/boot/lib critical, /etc "
+        "config, tmp staging; changed hash attrs > metadata only.",
+        "entries without a path and Summary mismatches are NEVER treated as "
+        "clean (fail-closed).",
     ]
     if stats.get("looks_okay"):
-        notes.append("laporan menyebut 'Looks okay' — AIDE eksplisit "
-                     "menyatakan tidak ada perbedaan.")
+        notes.append("the report says 'Looks okay' — AIDE explicitly "
+                     "states there are no differences.")
     if stats.get("allowed_filtered"):
-        notes.append(f"{stats['allowed_filtered']} entry disaring via "
-                     "--allow-path — saringan dicatat, tidak dipendam.")
+        notes.append(f"{stats['allowed_filtered']} entries filtered via "
+                     "--allow-path — the filter is recorded, not hidden.")
 
     report = {
         "schema": SCHEMA,

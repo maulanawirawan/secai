@@ -1,6 +1,6 @@
 """Test F58 — KB php2shell (CVE-2026-109618/109619) + alias php.
 
-NOL jaringan. Yang dikunci:
+ZERO network. Locked in:
   - banner "PHP/8.2.34" -> 2 lead KB terikat versi (8.2.0 <= v < 8.2.35);
   - PHP/8.2.35 (patched) = TIDAK ADA klaim KB (zero-FP);
   - legacy <8.2 (7.4/8.0/8.1) = lead via entri legacy;

@@ -1,60 +1,60 @@
-"""[SAFETY: read-only] pe_import_scan — triase statis PE (Windows
-.exe/.dll/.sys): klasifikasi KEMAMPUAN dari import table (IAT), inspeksi
-resource ter-embed (embedded PE / entropi tinggi), overlay (data setelah
-section terakhir), dan anomali timestamp kompilasi. TANPA jaringan,
-read-only — file sumber tidak pernah ditulis.
+"""[SAFETY: read-only] pe_import_scan — static PE triage (Windows
+.exe/.dll/.sys): CAPABILITY classification from the import table (IAT), inspection
+of embedded resources (embedded PE / high entropy), overlay (data after
+the last section), and compile timestamp anomalies. NO network,
+read-only — the source file is never written.
 
-Ranah EKSPLISIT (pembagian dengan tool triase PE lain):
-  - packer_scan (#0229)  : deteksi PACKING (entropi section, nama section
-    packer, import minimal ala UPX) — di sini packing TIDAK dinilai ulang;
-  - pe_mitigation_scan (#0131): mitigasi biner (DEP/ASLR/CFG) — di sini
-    tidak disentuh;
-  - binary_strings_surface: ekstraksi string/IOC dari berkas apa pun —
-    di sini IOC string TIDAK diekstrak ulang;
-  - carve_scan (#0817)   : carve blob mentah format-agnostic — di sini
-    inspeksi SADAR-STRUKTUR PE (resource tree + overlay PE-nya sendiri).
+EXPLICIT domain (split with the other PE triage tools):
+  - packer_scan (#0229)  : PACKING detection (section entropy, packer
+    section names, UPX-style minimal imports) — packing is NOT re-assessed here;
+  - pe_mitigation_scan (#0131): binary mitigations (DEP/ASLR/CFG) — not
+    touched here;
+  - binary_strings_surface: string/IOC extraction from any file —
+    string IOCs are NOT re-extracted here;
+  - carve_scan (#0817)   : format-agnostic raw blob carving — here
+    PE STRUCTURE-AWARE inspection (resource tree + the PE's own overlay).
 
-Mekanisme:
-  1. Header DOS/PE/COFF/Optional (PE32 & PE32+), tabel section (untuk
-     pemetaan RVA -> offset file);
-  2. IMPORT TABLE: IMAGE_IMPORT_DESCRIPTOR chain -> nama DLL + fungsi
+Mechanism:
+  1. DOS/PE/COFF/Optional headers (PE32 & PE32+), section table (for
+     RVA -> file offset mapping);
+  2. IMPORT TABLE: IMAGE_IMPORT_DESCRIPTOR chain -> DLL names + functions
      (thunk PE32 4-b / PE32+ 8-b, ordinal flag 0x80000000/0x8000000000)
-     -> diklasifikasi ke klaster kemampuan (injection, evasion,
+     -> classified into capability clusters (injection, evasion,
      keylogger, persistence-registry, persistence-service, network-
-     download, network-socket, crypto) memakai tabel API ber-sinyal-
-     tinggi sendiri; SATU fungsi mencurigakan = info (banyak API sah
-     menyerupai), >=3 klaster berbeda = high-signal kombinasi dropper;
-     jumlah import < 4 TIDAK dihitung di sini (ranah packer_scan);
-  3. RESOURCE DIRECTORY (3 tingkat): entropi per resource + magic MZ di
-     resource = embedded-PE high (pola dropper #0902); entropi > 7.2
-     dengan ukuran >= 4 KB = payload-terenkripsi lead medium;
-  4. OVERLAY: byte setelah akhir raw section terakhir — ukuran dicatat;
-     magic terkenal di overlay (MZ/PK/Rar!/7z) = medium, overlay besar
-     ber-entropi tinggi = lead low;
-  5. TimeDateStamp: tahun < 2000 atau > tahun sekarang + 1 = low note
-     (timestamp mudah dipalsukan — TIDAK pernah jadi temuan berdiri
-     sendiri di atas low).
+     download, network-socket, crypto) using an in-house high-signal API
+     table; ONE suspicious function = info (many legitimate APIs
+     look alike), >=3 different clusters = high-signal dropper combination;
+     import counts < 4 are NOT counted here (packer_scan's domain);
+  3. RESOURCE DIRECTORY (3 levels): entropy per resource + MZ magic in a
+     resource = embedded-PE high (dropper pattern #0902); entropy > 7.2
+     with size >= 4 KB = encrypted-payload lead medium;
+  4. OVERLAY: bytes after the end of the last raw section — size recorded;
+     well-known magic in the overlay (MZ/PK/Rar!/7z) = medium, a large
+     high-entropy overlay = lead low;
+  5. TimeDateStamp: year < 2000 or > current year + 1 = low note
+     (timestamps are easy to forge — NEVER a standalone finding
+     above low).
 
-Anti-FP (disiplin NO-FP secai):
-  - klaster network umum (WSAStartup/connect/getaddrinfo) TIDAK masuk
-    tabel — hanya wininet/winhttp/URLDownloadToFile yang ber-sinyal;
-  - klaster crypto sah banyak di aplikasi DRM/backup — crypto sendirian
-    selalu info, bukan temuan;
-  - overlay info-size TIDAK ditemukan bila file teks kecil atau overlay
-    kosong; zero-temuan TIDAK diartikan "bersih" — output selalu bilang
-    "diperiksa N aspek".
+Anti-FP (secai NO-FP discipline):
+  - the common network cluster (WSAStartup/connect/getaddrinfo) is NOT in
+    the table — only wininet/winhttp/URLDownloadToFile carry signal;
+  - the crypto cluster is common in legitimate DRM/backup apps — crypto alone
+    is always info, not a finding;
+  - overlay info-size is NOT flagged for small text files or an empty
+    overlay; zero findings is NOT read as "clean" — the output always says
+    "checked N aspects".
 
 Fail-closed:
-  - bukan MZ, e_lfanew di luar file, PE signature rusak, section table
-    terpotong, import/resource directory RVA tak terpeta -> exit 2;
-  - file terlalu besar (default 64 MB) -> exit 2;
-  - ditemuan TIDAK memicu exit gagal otomatis; --fail-on <level|any>
-    mengembalikan 1 bila temuan setinggi itu ada.
+  - not MZ, e_lfanew outside the file, broken PE signature, truncated section
+    table, unmapped import/resource directory RVA -> exit 2;
+  - file too large (default 64 MB) -> exit 2;
+  - findings do NOT trigger a failing exit automatically; --fail-on <level|any>
+    returns 1 when a finding that high exists.
 
-Pemakaian:
+Usage:
   python tools/pe_import_scan.py --source sample.exe
-  python tools/pe_import_scan.py --source dir --out hasil.json --fail-on any
-Exit: 0 selesai; 1 temuan >= --fail-on; 2 input/parse error.
+  python tools/pe_import_scan.py --source dir --out results.json --fail-on any
+Exit: 0 done; 1 findings >= --fail-on; 2 input/parse error.
 """
 from __future__ import annotations
 
@@ -76,17 +76,17 @@ OPT_MAGIC_PE32 = 0x10B
 OPT_MAGIC_PE32PLUS = 0x20B
 ORDINAL_FLAG32 = 0x80000000
 ORDINAL_FLAG64 = 0x8000000000000000
-SECTION_LIMIT = 96          # spesifikasi max 96; lebih = tidak lazim
+SECTION_LIMIT = 96          # spec max 96; more = unusual
 DESCRIPTOR_LIMIT = 4096     # guard loop import descriptor
 RESOURCE_LIMIT = 8192       # guard total node resource tree
-OVERLAY_INFO_MIN = 64       # di bawah ini overlay dicatat sebagai info saja
-OVERLAY_BIG = 256 * 1024    # overlay besar = lead
+OVERLAY_INFO_MIN = 64       # below this the overlay is recorded as info only
+OVERLAY_BIG = 256 * 1024    # large overlay = lead
 RESOURCE_ENTROPY_HIGH = 7.2
 RESOURCE_ENTROPY_MIN_BYTES = 4096
-HIGH_ENTROPY = 7.0          # ambang section/resource umum (spesifikasi #0902)
+HIGH_ENTROPY = 7.0          # general section/resource threshold (spec #0902)
 
 SUSPICIOUS_API: dict[str, tuple[str, str]] = {
-    # api name (case-sensitive persis PE) -> (klaster, sinyal)
+    # api name (exact case-sensitive PE) -> (cluster, signal)
     "VirtualAllocEx": ("injection", "high"),
     "WriteProcessMemory": ("injection", "high"),
     "CreateRemoteThread": ("injection", "high"),
@@ -144,16 +144,16 @@ SUSPICIOUS_API: dict[str, tuple[str, str]] = {
 }
 
 CLUSTER_SIGNAL_WEIGHT = {"high": 3, "medium": 2, "low": 1}
-# kombinasi klaster yang secara historis ber-sinyal tinggi
+# cluster combinations that are historically high-signal
 DROPPER_COMBOS = (
     frozenset({"injection", "network-download"}),
     frozenset({"network-download", "service-persist"}),
     frozenset({"injection", "evasion", "keylogger"}),
 )
 MAGIC_PROBES = (
-    # minimal 4 byte — magic pendek (MZ/gzip) menimbulkan FP pada
-    # overlay acak berukuran besar; magic MZ di resource tetap
-    # diperiksa secara sadar-struktur (bukan probe overlay)
+    # at least 4 bytes — short magics (MZ/gzip) cause FPs on
+    # large random overlays; MZ magic in resources is still
+    # checked in a structure-aware way (not an overlay probe)
     ("zip", b"PK\x03\x04"),
     ("rar", b"Rar!\x1a\x07"),
     ("sevenzip", b"7z\xbc\xaf\x27\x1c"),
@@ -162,7 +162,7 @@ MAGIC_PROBES = (
 
 
 def shannon_entropy(data: bytes) -> float:
-    """Entropi Shannon byte 0..8.0 (fungsi sendiri, tanpa pefile)."""
+    """Shannon byte entropy 0..8.0 (in-house function, no pefile)."""
     if not data:
         return 0.0
     counts: list[int] = [0] * 256
@@ -178,7 +178,7 @@ def shannon_entropy(data: bytes) -> float:
 
 
 class PEFormatError(Exception):
-    """Struktur PE tidak valid/truncated — fail-closed."""
+    """Invalid/truncated PE structure — fail-closed."""
 
 
 class PEFile:
@@ -187,25 +187,25 @@ class PEFile:
     def __init__(self, data: bytes) -> None:
         self.data = data
         if len(data) < 64:
-            raise PEFormatError("file lebih pendek dari header DOS 64-b")
+            raise PEFormatError("file shorter than the 64-byte DOS header")
         if data[0:2] != b"MZ":
-            raise PEFormatError("magic MZ tidak ada — bukan PE")
+            raise PEFormatError("MZ magic missing — not a PE")
         (self.e_lfanew,) = struct.unpack_from("<I", data, 0x3C)
         if self.e_lfanew < 64 or self.e_lfanew + 24 > len(data):
-            raise PEFormatError(f"e_lfanew di luar file: {self.e_lfanew}")
+            raise PEFormatError(f"e_lfanew outside the file: {self.e_lfanew}")
         if struct.unpack_from("<I", data, self.e_lfanew)[0] != PE_SIGNATURE:
-            raise PEFormatError("signature PE tidak valid")
+            raise PEFormatError("invalid PE signature")
         coff_off = self.e_lfanew + 4
         if coff_off + 20 > len(data):
-            raise PEFormatError("COFF header terpotong")
+            raise PEFormatError("COFF header truncated")
         (self.machine, self.num_sections, self.timestamp, _p, _o,
          opt_size, _chars) = struct.unpack_from("<HHIIIHH", data, coff_off)
         if self.num_sections > SECTION_LIMIT:
-            raise PEFormatError(f"jumlah section tak lazim: "
+            raise PEFormatError(f"unusual section count: "
                                 f"{self.num_sections}")
         opt_off = coff_off + 20
         if opt_size == 0 or opt_off + opt_size > len(data):
-            raise PEFormatError("optional header tidak ada/terpotong")
+            raise PEFormatError("optional header missing/truncated")
         (self.opt_magic,) = struct.unpack_from("<H", data, opt_off)
         if self.opt_magic == OPT_MAGIC_PE32PLUS:
             dd_off = opt_off + 112
@@ -215,14 +215,14 @@ class PEFile:
             num_dd = (opt_size - 96) // 8
         else:
             raise PEFormatError(
-                f"optional header magic tak dikenal: {self.opt_magic:#x}")
+                f"unknown optional header magic: {self.opt_magic:#x}")
         if num_dd < 16 or dd_off + 16 * 8 > len(data):
-            raise PEFormatError("data directory kurang dari 16 entri")
+            raise PEFormatError("data directory has fewer than 16 entries")
         dd_values = struct.unpack_from("<16II", data, dd_off)
         self.datadir = list(zip(dd_values[0::2], dd_values[1::2]))
         sec_off = opt_off + opt_size
         if sec_off + self.num_sections * 40 > len(data):
-            raise PEFormatError("section table terpotong")
+            raise PEFormatError("section table truncated")
         self.sections: list[dict] = []
         for i in range(self.num_sections):
             off = sec_off + i * 40
@@ -236,35 +236,35 @@ class PEFile:
             })
 
     def rva_to_offset(self, rva: int) -> int | None:
-        """Pemetaan RVA -> offset file via section table (tanpa crafted
-        section yang saling menimpa menghasilkan offset palsu)."""
+        """RVA -> file offset mapping via the section table (without crafted
+        overlapping sections producing fake offsets)."""
         for s in self.sections:
             va = s["virtual_address"]
             span = max(s["virtual_size"], s["raw_size"])
             if va <= rva < va + span:
                 delta = rva - va
                 if delta >= s["raw_size"]:
-                    return None  # menunjuk area tanpa data di file
+                    return None  # points at an area with no data in the file
                 return s["raw_pointer"] + delta
         return None
 
     def read_at(self, off: int, size: int) -> bytes:
         if off < 0 or size < 0 or off + size > len(self.data):
-            raise PEFormatError("baca di luar batas file")
+            raise PEFormatError("read outside the file bounds")
         return self.data[off:off + size]
 
 
 def parse_imports(pe: PEFile) -> list[dict]:
     """IMAGE_IMPORT_DESCRIPTOR chain -> list {dll, functions[]}.
 
-    Fail-closed: RVA/offset di luar batas, chain tak berujung, atau
-    thunk loop -> PEFormatError (bukan senyap)."""
+    Fail-closed: RVA/offset out of bounds, endless chain or
+    thunk loop -> PEFormatError (not silent)."""
     imp_rva, imp_size = pe.datadir[1]
     if imp_rva == 0 or imp_size == 0:
         return []
     base = pe.rva_to_offset(imp_rva)
     if base is None:
-        raise PEFormatError("import directory RVA tidak terpeta ke file")
+        raise PEFormatError("import directory RVA does not map to the file")
     is64 = pe.opt_magic == OPT_MAGIC_PE32PLUS
     ordinal_flag = ORDINAL_FLAG64 if is64 else ORDINAL_FLAG32
     thunk_size = 8 if is64 else 4
@@ -273,27 +273,27 @@ def parse_imports(pe: PEFile) -> list[dict]:
     for i in range(DESCRIPTOR_LIMIT):
         desc_off = base + i * 20
         if desc_off + 20 > len(pe.data):
-            raise PEFormatError("import descriptor terpotong")
+            raise PEFormatError("import descriptor truncated")
         (oft_rva, _ts, _fc, name_rva,
          first_thunk_rva) = struct.unpack_from("<IIIII", pe.data, desc_off)
         if oft_rva == 0 and name_rva == 0 and first_thunk_rva == 0:
-            break  # terminator null — akhir chain yang sah
+            break  # null terminator — legitimate end of the chain
         name_off = pe.rva_to_offset(name_rva)
         if name_off is None:
             raise PEFormatError(
-                f"RVA nama DLL import tak terpeta: {name_rva:#x}")
+                f"import DLL name RVA not mapped: {name_rva:#x}")
         dll = pe.read_at(name_off, 256).split(b"\x00", 1)[0].decode(
             "ascii", errors="replace")
         thunk_rva = oft_rva or first_thunk_rva
         thunk_off = pe.rva_to_offset(thunk_rva)
         if thunk_off is None:
             raise PEFormatError(
-                f"thunk RVA import tak terpeta: {thunk_rva:#x}")
+                f"import thunk RVA not mapped: {thunk_rva:#x}")
         funcs: list[str] = []
         for j in range(DESCRIPTOR_LIMIT):
             toff = thunk_off + j * thunk_size
             if toff + thunk_size > len(pe.data):
-                raise PEFormatError("thunk array import terpotong")
+                raise PEFormatError("import thunk array truncated")
             (val,) = struct.unpack_from(thunk_fmt, pe.data, toff)
             if val == 0:
                 break
@@ -303,8 +303,8 @@ def parse_imports(pe: PEFile) -> list[dict]:
             hname_off = pe.rva_to_offset(val)
             if hname_off is None:
                 raise PEFormatError(
-                    f"RVA nama fungsi import tak terpeta: {val:#x}")
-            # IMAGE_IMPORT_BY_NAME: hint 2-b lalu nama ASCII
+                    f"import function name RVA not mapped: {val:#x}")
+            # IMAGE_IMPORT_BY_NAME: 2-byte hint then the ASCII name
             fname = pe.read_at(hname_off + 2, 256).split(b"\x00", 1)[0]
             funcs.append(fname.decode("ascii", errors="replace"))
         out.append({"dll": dll, "functions": funcs})
@@ -312,7 +312,7 @@ def parse_imports(pe: PEFile) -> list[dict]:
 
 
 def classify_imports(imports: list[dict]) -> dict:
-    """Klasifikasi fungsi import ke klaster kemampuan + temuan."""
+    """Classify imported functions into capability clusters + findings."""
     hits: list[dict] = []
     clusters: dict[str, list[str]] = {}
     best_signal: dict[str, str] = {}
@@ -338,17 +338,17 @@ def classify_imports(imports: list[dict]) -> dict:
         sig = best_signal[cluster]
         if combo and cluster in combo and len(cluster_set) >= 3:
             level = "high"
-            note = ("kombinasi kemampuan ber-sinyal-tinggi (pola dropper "
+            note = ("high-signal capability combination (dropper pattern "
                     f"{'+'.join(sorted(combo))})")
         elif sig == "high":
             level = "high"
-            note = "API kemampuan ber-sinyal-tinggi"
+            note = "high-signal capability API"
         elif sig == "medium":
             level = "medium"
-            note = "API klaster ini umum juga di software sah (lead)"
+            note = "APIs of this cluster are common in legitimate software too (lead)"
         else:
             level = "info"
-            note = "API di daftar pantau (banyak penggunaan sah)"
+            note = "API on the watch list (many legitimate uses)"
         findings.append({
             "id": f"iat-capability/{cluster}",
             "level": level,
@@ -364,34 +364,34 @@ def classify_imports(imports: list[dict]) -> dict:
 
 
 def parse_resources(pe: PEFile) -> list[dict]:
-    """Resource directory 3-tingkat -> daftar {type, id, lang, size,
-    entropy, embedded_pe} — bounds-checked penuh."""
+    """3-level resource directory -> list of {type, id, lang, size,
+    entropy, embedded_pe} — fully bounds-checked."""
     res_rva, res_size = pe.datadir[2]
     if res_rva == 0 or res_size == 0:
         return []
     root = pe.rva_to_offset(res_rva)
     if root is None:
-        raise PEFormatError("resource directory RVA tidak terpeta")
+        raise PEFormatError("resource directory RVA not mapped")
     resources: list[dict] = []
     seen: set[int] = set()
 
     def walk_dir(dir_off: int, level: int, path: list[int]) -> None:
         if dir_off in seen:
-            raise PEFormatError("resource directory cycle terdeteksi")
+            raise PEFormatError("resource directory cycle detected")
         seen.add(dir_off)
         if len(resources) + 1 > RESOURCE_LIMIT or len(seen) > RESOURCE_LIMIT:
-            raise PEFormatError("resource tree melebihi batas wajar")
+            raise PEFormatError("resource tree exceeds reasonable limits")
         if dir_off + 16 > len(pe.data):
-            raise PEFormatError("resource directory terpotong")
+            raise PEFormatError("resource directory truncated")
         _chars, _ts, _mj, _mn, n_name, n_id = struct.unpack_from(
             "<IIHHHH", pe.data, dir_off)
         count = n_name + n_id
         if count > 8192:
-            raise PEFormatError("jumlah entri resource tak lazim")
+            raise PEFormatError("unusual resource entry count")
         for i in range(count):
             ent_off = dir_off + 16 + i * 8
             if ent_off + 8 > len(pe.data):
-                raise PEFormatError("entri resource terpotong")
+                raise PEFormatError("resource entry truncated")
             (name_or_id, offset_field) = struct.unpack_from(
                 "<II", pe.data, ent_off)
             val = name_or_id & 0x7FFFFFFF
@@ -399,14 +399,14 @@ def parse_resources(pe: PEFile) -> list[dict]:
                 sub_off = root + (offset_field & 0x7FFFFFFF)
                 if level >= 2:
                     raise PEFormatError(
-                        "resource tree lebih dalam dari 3 tingkat")
+                        "resource tree deeper than 3 levels")
                 walk_dir(sub_off, level + 1, path + [val])
             else:
                 data_rva, data_size = struct.unpack_from(
                     "<II", pe.data, root + offset_field)
                 d_off = pe.rva_to_offset(data_rva)
                 if d_off is None or d_off + data_size > len(pe.data):
-                    raise PEFormatError("data resource di luar file")
+                    raise PEFormatError("resource data outside the file")
                 blob = pe.read_at(d_off, data_size)
                 resources.append({
                     "path": path + [val],
@@ -420,13 +420,13 @@ def parse_resources(pe: PEFile) -> list[dict]:
 
 
 def scan(source: Path) -> dict:
-    """Scan satu file PE -> dict hasil lengkap (raise PEFormatError)."""
+    """Scan one PE file -> full result dict (raises PEFormatError)."""
     raw = source.read_bytes()
     if len(raw) > MAX_FILE_BYTES:
-        raise PEFormatError(f"file terlalu besar (> {MAX_FILE_BYTES} byte)")
+        raise PEFormatError(f"file too large (> {MAX_FILE_BYTES} byte)")
     pe = PEFile(raw)
     if not pe.sections:
-        raise PEFormatError("PE tanpa section — tidak valid untuk triase")
+        raise PEFormatError("PE without sections — not valid for triage")
 
     findings: list[dict] = []
     imp = parse_imports(pe)
@@ -442,7 +442,7 @@ def scan(source: Path) -> dict:
             "level": "high",
             "resource_path": r["path"],
             "size": r["size"],
-            "note": "resource berisi image PE ter-embed (pola dropper)",
+            "note": "resource contains an embedded PE image (dropper pattern)",
         })
     for r in hot:
         if any(r["path"] == e["path"] for e in embedded):
@@ -453,11 +453,11 @@ def scan(source: Path) -> dict:
             "resource_path": r["path"],
             "size": r["size"],
             "entropy": r["entropy"],
-            "note": "resource ber-entropi tinggi (payload terenkripsi/"
-                    "terkompresi — lead)",
+            "note": "high-entropy resource (encrypted/compressed "
+                    "payload — lead)",
         })
 
-    # overlay: byte setelah akhir raw section terakhir
+    # overlay: bytes after the end of the last raw section
     raw_end = max((s["raw_pointer"] + s["raw_size"])
                   for s in pe.sections) if pe.sections else 0
     overlay = raw[raw_end:] if raw_end < len(raw) else b""
@@ -473,7 +473,7 @@ def scan(source: Path) -> dict:
                 "size": len(overlay),
                 "signature": overlay_sig["kind"],
                 "offset": raw_end + overlay_sig["at"],
-                "note": "signature berkas dikenal di overlay PE",
+                "note": "known file signature in the PE overlay",
             })
         elif len(overlay) >= OVERLAY_BIG and o_ent >= HIGH_ENTROPY:
             findings.append({
@@ -481,8 +481,8 @@ def scan(source: Path) -> dict:
                 "level": "low",
                 "size": len(overlay),
                 "entropy": round(o_ent, 3),
-                "note": "overlay besar ber-entropi tinggi (lead — bisa "
-                        "sah: katalog installer, tanda tangan)",
+                "note": "large high-entropy overlay (lead — may be "
+                        "legitimate: installer catalogue, signature)",
             })
         else:
             findings.append({
@@ -490,24 +490,24 @@ def scan(source: Path) -> dict:
                 "level": "info",
                 "size": len(overlay),
                 "entropy": round(o_ent, 3),
-                "note": "overlay ada — diperiksa tanpa signature dikenal",
+                "note": "overlay present — checked, no known signature",
             })
 
-    # timestamp anomaly: <2000 atau > tahun sekarang + 1 (mudah dipalsukan)
+    # timestamp anomaly: <2000 or > current year + 1 (easy to forge)
     year = 1970 + pe.timestamp // 31556926 if pe.timestamp else 1970
     now_year = dt.datetime.now(dt.timezone.utc).year
     if pe.timestamp == 0:
         findings.append({
             "id": "timestamp/zero", "level": "info",
             "timestamp": 0,
-            "note": "timestamp kompilasi nol — dihapus/dipalsukan",
+            "note": "zero compile timestamp — removed/forged",
         })
     elif year < 2000 or year > now_year + 1:
         findings.append({
-            "id": "timestamp/anomali", "level": "low",
+            "id": "timestamp/anomaly", "level": "low",
             "timestamp": pe.timestamp, "year": year,
-            "note": "timestamp kompilasi di luar rentang wajar "
-                    "(mudah dipalsukan — lead saja)",
+            "note": "compile timestamp outside a reasonable range "
+                    "(easy to forge — lead only)",
         })
 
     findings = findings + cls["findings"]
@@ -556,14 +556,14 @@ LEVEL_ORDER = {"high": 0, "medium": 1, "low": 2, "info": 3}
 
 def _parse_args(argv: "list[str] | None" = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(
-        description="pe_import_scan — triase statis PE: klasifikasi "
-                    "kemampuan IAT, resource ter-embed, overlay, timestamp "
-                    "(read-only, nol jaringan, fail-closed).")
+        description="pe_import_scan — static PE triage: IAT capability "
+                    "classification, embedded resources, overlay, timestamp "
+                    "(read-only, zero network, fail-closed).")
     ap.add_argument("--source", required=True,
-                    help="berkas PE atau direktori berisi PE")
+                    help="PE file or a directory containing PEs")
     ap.add_argument("--fail-on", choices=("any", "high", "medium", "low"),
-                    help="exit 1 bila ada temuan setinggi itu")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="exit 1 when a finding that high exists")
+    ap.add_argument("--out", help="write the JSON result to a file")
     return ap.parse_args(argv)
 
 
@@ -571,12 +571,12 @@ def main(argv: "list[str] | None" = None) -> int:
     args = _parse_args(argv)
     src = Path(args.source)
     if not src.exists():
-        print(f"[pe-import-scan] source tidak ada: {src}", file=sys.stderr)
+        print(f"[pe-import-scan] source does not exist: {src}", file=sys.stderr)
         return 2
     targets = ([src] if src.is_file()
                else sorted(p for p in src.iterdir() if p.is_file()))
     if not targets:
-        print("[pe-import-scan] tidak ada file untuk dipindai",
+        print("[pe-import-scan] no files to scan",
               file=sys.stderr)
         return 2
 
@@ -585,11 +585,11 @@ def main(argv: "list[str] | None" = None) -> int:
         try:
             results.append(scan(path))
         except PEFormatError as exc:
-            print(f"[pe-import-scan] {path.name}: BUKAN/bukan-PE valid: "
+            print(f"[pe-import-scan] {path.name}: NOT a valid PE: "
                   f"{exc}", file=sys.stderr)
             return 2
         except OSError as exc:
-            print(f"[pe-import-scan] {path.name}: gagal baca: {exc}",
+            print(f"[pe-import-scan] {path.name}: read failed: {exc}",
                   file=sys.stderr)
             return 2
 
@@ -605,15 +605,15 @@ def main(argv: "list[str] | None" = None) -> int:
                 for lv in LEVEL_ORDER
             },
         },
-        "note": "zero-temuan = diperiksa, bukan klaim bersih; timestamp "
-                "PE mudah dipalsukan (selalu lead).",
+        "note": "zero findings = checked, not a clean claim; PE "
+                "timestamps are easy to forge (always a lead).",
     }
     rendered = json.dumps(out, indent=2, ensure_ascii=False)
     if args.out:
         Path(args.out).write_text(rendered + "\n", encoding="utf-8")
     s = out["summary"]
     dist = ", ".join(f"{k}={v}" for k, v in s["by_level"].items())
-    print(f"[pe-import-scan] {len(results)} file, {s['total']} temuan "
+    print(f"[pe-import-scan] {len(results)} files, {s['total']} findings "
           f"({dist})")
     for res in results:
         for f in res["findings"]:

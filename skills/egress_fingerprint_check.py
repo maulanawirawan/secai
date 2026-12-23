@@ -1,17 +1,17 @@
-"""[SAFETY: 1-request] egress-fingerprint-check — self-check identitas
-jaringan run ini (pola "fingerprint konsisten lintas lapisan").
+"""[SAFETY: 1-request] egress-fingerprint-check: self-check of this run's
+network identity (the "consistent fingerprint across layers" pattern).
 
-Mode default: NOL request ke target — audit konfigurasi egress proses
-sendiri (pola ganti dari review bridge: konsistensi UA vs OS host,
-proxy env vs kemampuan stack, kredensial tercatat ter-redaksi).
+Default mode: ZERO requests to the target: audits the process's own egress
+configuration (the substitute pattern from the bridge review: UA vs host OS
+consistency, proxy env vs stack capability, credentials logged redacted).
 
---target (opsional): 1 GET ke endpoint echo milik sendiri (mis.
-httpbin-style /headers di lab sendiri); dibandingkan UA yang DIKIRIM
-vs UA yang DILIHAT server. Target yang tidak membalik header -> info
-unconfirmed (zero-FP: tidak ada klaim tanpa bukti echo).
+--target (optional): 1 GET to your own echo endpoint (e.g. an
+httpbin-style /headers in your own lab); compares the UA SENT
+vs the UA the server SEES. A target that does not echo headers back -> info
+unconfirmed (zero-FP: no claim without echo evidence).
 
-Tidak ada spoofing fingerprint TLS/device dan tidak ada rotasi —
-skill ini hanya MENGECEK apa yang sudah dikonfigurasi.
+No TLS/device fingerprint spoofing and no rotation: this
+skill only CHECKS what is already configured.
 """
 from __future__ import annotations
 import argparse, json, os, platform, sys, urllib.request
@@ -27,7 +27,7 @@ PROXY_KEYS = ("HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy",
               "ALL_PROXY", "all_proxy")
 VALID_SCHEMES = ("http://", "https://", "socks5://")
 
-# korespondensi token platform UA -> token yang diharapkan per OS host
+# mapping of UA platform tokens -> the tokens expected per host OS
 UA_PLATFORM_TOKENS = {
     "Windows": ("windows nt",),
     "Linux": ("linux", "x11", "android"),
@@ -36,9 +36,9 @@ UA_PLATFORM_TOKENS = {
 
 
 def active_proxies() -> dict[str, str]:
-    """Proxy env aktif (kedua casing), utuh — PEMANGGIL wajib redaksi
-    sebelum menulis ke output. Windows env case-insensitive: kunci
-    berbeda dengan NILAI sama dideduplikasi (satu proxy = satu baris)."""
+    """Active proxy env (both casings), unredacted: the CALLER must redact
+    before writing output. The Windows env is case-insensitive: keys
+    that differ but hold the SAME value are deduplicated (one proxy = one row)."""
     out: dict[str, str] = {}
     for k in PROXY_KEYS:
         v = os.environ.get(k, "").strip()
@@ -48,49 +48,48 @@ def active_proxies() -> dict[str, str]:
 
 
 def audit(target: str | None, echo_result: dict | None) -> tuple[list, dict]:
-    """Rows + meta. Selalu audit konfigurasi (0 request); tambah baris
-    echo bila echo_result diberikan (hasil 1 GET ke endpoint echo)."""
+    """Rows + meta. Always audits the configuration (0 requests); adds an
+    echo row when echo_result is given (the result of 1 GET to the echo endpoint)."""
     rows = []
     ua = user_agent()
     os_name = platform.system()
 
-    # 1. Inventaris identitas aktif (L0 — bukan klaim kerentanan)
+    # 1. Active identity inventory (L0: not a vulnerability claim)
     rows.append(make_finding(
         tool="egress-fingerprint-check",
-        title=f"Egress UA aktif: {ua[:80]}",
+        title=f"Active egress UA: {ua[:80]}",
         severity="info",
-        description=("Identitas jaringan yang dipakai run ini (dari "
-                     "skills/ua.py terpusat). Default = identitas alat "
-                     "jujur; --ua mengubahnya untuk black-box testing "
-                     "aset sendiri."),
+        description=("The network identity this run uses (from the "
+                     "central skills/ua.py). Default = an honest tool "
+                     "identity; --ua changes it for black-box testing of "
+                     "your own assets."),
         target_url=target, evidence_kind="self-check",
         finding_class="posture", confidence=1.0, status="confirmed",
         verdict=0,
         extra={"category": "EGRESS", "safety_class": "1-request",
                "ua_source": "ua.py"}))
 
-    # 2. Konsistensi lintas lapisan: profil 'browser' vs OS host
-    #    (UA bilang Windows tapi host Linux = kontradiksi yang bisa
-    #    jadi penanda otomatisasi — lead, bukan klaim kerentanan)
+    # 2. Consistency across layers: the 'browser' profile vs the host OS
+    #    (a UA that says Windows on a Linux host = a contradiction that can
+    #    mark automation: a lead, not a vulnerability claim)
     if ua == BROWSER_UA and os_name in UA_PLATFORM_TOKENS:
         tokens = UA_PLATFORM_TOKENS[os_name]
         if not any(t in ua.lower() for t in tokens):
             rows.append(make_finding(
                 tool="egress-fingerprint-check",
-                title=f"Profil UA 'browser' tidak cocok OS host ({os_name})",
+                title=f"The 'browser' UA profile does not match the host OS ({os_name})",
                 severity="low",
-                description=("UA Chrome memakai token platform berbeda "
-                             "dari OS host — kontradiksi lintas lapisan "
-                             "(UA vs sinyal lain) yang menonjolkan "
-                             "kecerdasan otomatis. Pilih profil UA yang "
-                             "konsisten dengan OS host."),
+                description=("The Chrome UA uses a platform token that differs "
+                             "from the host OS: a cross-layer contradiction "
+                             "(UA vs other signals) that makes automation "
+                             "stand out. Pick a UA profile that is "
+                             "consistent with the host OS."),
                 target_url=target, evidence_kind="self-check",
                 finding_class="posture", confidence=0.9,
                 status="confirmed", verdict=1,
                 extra={"category": "EGRESS", "safety_class": "1-request",
                        "os_host": os_name}))
-
-    # 3. Egress proxy: keberadaan, validitas, kemampuan stack
+    # 3. Egress proxy: presence, validity, stack capability
     proxies = active_proxies()
     proxy_meta = {k: redact_url(v) for k, v in proxies.items()}
     pysocks_ok = True
@@ -104,12 +103,12 @@ def audit(target: str | None, echo_result: dict | None) -> tuple[list, dict]:
         if not v.lower().startswith(VALID_SCHEMES):
             rows.append(make_finding(
                 tool="egress-fingerprint-check",
-                title=f"Proxy env {k} scheme tidak didukung",
+                title=f"Proxy env {k} scheme not supported",
                 severity="low",
-                description=(f"Nilai {red} bukan http:// https:// atau "
-                             "socks5:// — urllib mengabaikannya dan "
-                             "request jalan LANGSUNG dari IP asli tanpa "
-                             "kamu sadari (fail-loud diperlukan)."),
+                description=(f"The value {red} is not http://, https:// or "
+                             "socks5://: urllib ignores it and the "
+                             "requests go DIRECTLY from the real IP without "
+                             "you noticing (fail-loud is needed)."),
                 target_url=target, evidence_kind="self-check",
                 finding_class="posture", confidence=0.9,
                 status="confirmed", verdict=1,
@@ -120,12 +119,12 @@ def audit(target: str | None, echo_result: dict | None) -> tuple[list, dict]:
             socks_seen = True
         rows.append(make_finding(
             tool="egress-fingerprint-check",
-            title=f"Egress proxy aktif via {k}: {red}",
+            title=f"Egress proxy active via {k}: {red}",
             severity="info",
-            description=("Semua request skill proses ini lewat proxy "
-                         "tersebut (round-robin per skill ditangani "
-                         "orchestrator --proxies). Kredensial di-redaksi "
-                         "di output ini."),
+            description=("Every skill request of this process goes through that "
+                         "proxy (per-skill round-robin is handled by the "
+                         "orchestrator --proxies). Credentials are redacted "
+                         "in this output."),
             target_url=target, evidence_kind="self-check",
             finding_class="posture", confidence=1.0, status="confirmed",
             verdict=0,
@@ -134,18 +133,18 @@ def audit(target: str | None, echo_result: dict | None) -> tuple[list, dict]:
     if socks_seen and not pysocks_ok:
         rows.append(make_finding(
             tool="egress-fingerprint-check",
-            title="Egress socks5 tanpa PySocks — request jalan langsung",
+            title="Egress socks5 without PySocks: requests go direct",
             severity="medium",
-            description=("urllib bawaan tidak mendukung socks5; tanpa "
-                         "PySocks request TIDAK lewat proxy (IP asli "
-                         "terpakai) — bukan diam-diam, tapi operasional "
-                         "tidak sesuai rencana. pip install pysocks."),
+            description=("The built-in urllib does not support socks5; without "
+                         "PySocks requests do NOT go through the proxy (the real IP "
+                         "is used): not silent, but the operation does "
+                         "not go as planned. pip install pysocks."),
             target_url=target, evidence_kind="self-check",
             finding_class="posture", confidence=1.0, status="confirmed",
             verdict=1,
             extra={"category": "EGRESS", "safety_class": "1-request"}))
 
-    # 4. Echo (opsional, 1 request): UA dikirim vs UA dilihat server
+    # 4. Echo (optional, 1 request): UA sent vs UA seen by the server
     echo_meta = None
     if echo_result is not None:
         seen = echo_result.get("seen_ua")
@@ -154,12 +153,12 @@ def audit(target: str | None, echo_result: dict | None) -> tuple[list, dict]:
         if echo_result.get("error"):
             rows.append(make_finding(
                 tool="egress-fingerprint-check",
-                title=f"Echo target tidak bisa diverifikasi: {target}",
+                title=f"Echo target cannot be verified: {target}",
                 severity="info",
-                description=(f"{echo_result['error']} — endpoint echo "
-                             "wajib membalik header request (mis. "
-                             "/headers httpbin-style di lab sendiri); "
-                             "tanpa itu tidak ada klaim (zero-FP)."),
+                description=(f"{echo_result['error']}: the echo endpoint "
+                             "must echo the request headers back (e.g. "
+                             "an httpbin-style /headers in your own lab); "
+                             "without that there is no claim (zero-FP)."),
                 target_url=target, evidence_kind="self-check",
                 finding_class="posture", confidence=1.0,
                 status="unconfirmed", verdict=1,
@@ -167,12 +166,12 @@ def audit(target: str | None, echo_result: dict | None) -> tuple[list, dict]:
         elif seen is None:
             rows.append(make_finding(
                 tool="egress-fingerprint-check",
-                title=f"Respons target tidak memuat echo UA: {target}",
+                title=f"Target response carries no UA echo: {target}",
                 severity="info",
-                description=("Respons 200 tapi header/body tidak memuat "
-                             "User-Agent yang dikirim — endpoint bukan "
-                             "echo; pindahkan ke endpoint echo milik "
-                             "sendiri untuk verifikasi. Tanpa klaim."),
+                description=("A 200 response, but the header/body does not carry "
+                             "the User-Agent that was sent: the endpoint is not "
+                             "an echo; switch to your own echo endpoint "
+                             "to verify. No claim."),
                 target_url=target, evidence_kind="self-check",
                 finding_class="posture", confidence=1.0,
                 status="unconfirmed", verdict=1,
@@ -181,22 +180,22 @@ def audit(target: str | None, echo_result: dict | None) -> tuple[list, dict]:
         elif seen == ua:
             rows.append(make_finding(
                 tool="egress-fingerprint-check",
-                title="Server melihat UA sama dengan yang dikirim",
+                title="The server sees the same UA that was sent",
                 severity="info",
-                description="Identitas egress sampai utuh ke server.",
+                description="The egress identity reaches the server intact.",
                 target_url=target, evidence_kind="differential",
                 finding_class="posture", confidence=1.0,
                 status="confirmed", verdict=0,
-                extra={"category": "AMAN", "safety_class": "1-request"}))
+                extra={"category": "CLEAR", "safety_class": "1-request"}))
         else:
             rows.append(make_finding(
                 tool="egress-fingerprint-check",
-                title="UA yang sampai ke server BERBEDA dari yang dikirim",
+                title="The UA that reaches the server DIFFERS from the one sent",
                 severity="medium",
-                description=("Ada yang mengubah identitas di jalur "
-                             "(proxy transparan / middleware) — "
-                             "direproduksi lewat echo endpoint milik "
-                             "sendiri. Periksa rantai egress."),
+                description=("Something on the path changes the identity "
+                             "(a transparent proxy / middleware): "
+                             "reproduced via your own echo "
+                             "endpoint. Check the egress chain."),
                 target_url=target, evidence_kind="differential",
                 finding_class="posture", confidence=1.0,
                 status="confirmed", verdict=2,
@@ -214,8 +213,8 @@ def audit(target: str | None, echo_result: dict | None) -> tuple[list, dict]:
 
 
 def fetch_echo(target: str, timeout: float = 20.0) -> dict:
-    """1 GET ke endpoint echo milik sendiri; kembalikan UA yang server
-    lihat (dari header echo atau body). TANPA retry — satu request."""
+    """1 GET to your own echo endpoint; returns the UA the server
+    sees (from an echo header or the body). NO retries: one request."""
     ua = user_agent()
     try:
         req = urllib.request.Request(target, headers={"User-Agent": ua})
@@ -239,7 +238,7 @@ def main():
     ap = argparse.ArgumentParser(description="[SAFETY: 1-request] egress-fingerprint-check")
     ap.add_argument("--out", default="egress_fingerprint_check_findings.json")
     ap.add_argument("--target", default=None,
-                    help="URL endpoint echo milik sendiri (opsional, 1 request)")
+                    help="URL of your own echo endpoint (optional, 1 request)")
     args = ap.parse_args()
     target = (args.target or "").strip() or None
     echo = fetch_echo(target) if target else None
@@ -247,7 +246,7 @@ def main():
     meta["safety_class"] = "1-request"
     write_findings(args.out, rows, meta)
     n_req = meta["requests"]
-    print(f"egress-fingerprint-check: {len(rows)} temuan "
+    print(f"egress-fingerprint-check: {len(rows)} findings "
           f"({n_req} request) -> {args.out}")
     return 0
 

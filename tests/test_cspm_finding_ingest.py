@@ -1,9 +1,9 @@
-"""Nol jaringan — test cspm_finding_ingest (ingest temuan CSPM eksternal).
+"""Zero network — test cspm_finding_ingest (ingest temuan CSPM eksternal).
 
 Fixture dibangun inline mengikuti format Prowler flat JSON / Prowler OCSF
 JSONL / struktur laporan ScoutSuite; perilaku normalize-dedup-sort diuji
 terhadap kernel spesifikasi internal (id = sha256(resource|check), FAIL saja,
-urut severity). Tidak ada request jaringan.
+urut severity). No network requests.
 """
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ class TestNormalizeStatus(unittest.TestCase):
 
 
 class TestFlatIngest(unittest.TestCase):
-    def test_dedup_id_stabil(self):
+    def test_dedup_id_stable(self):
         f1 = _tmpfile(json.dumps([_flat(), _flat()]))
         try:
             findings, meta = cfi.ingest([f1])
@@ -60,7 +60,7 @@ class TestFlatIngest(unittest.TestCase):
         finally:
             f1.unlink()
 
-    def test_hanya_fail_yang_masuk(self):
+    def test_only_fail_gets_in(self):
         f1 = _tmpfile(json.dumps([_flat(), _flat(Status="PASS",
                                                  ResourceId="bucket-ok")]))
         try:
@@ -71,7 +71,7 @@ class TestFlatIngest(unittest.TestCase):
         finally:
             f1.unlink()
 
-    def test_severity_tak_dikenali_ditolak(self):
+    def test_unrecognised_severity_rejected(self):
         f1 = _tmpfile(json.dumps([_flat(Severity="TIDAK_ADA")]))
         try:
             findings, meta = cfi.ingest([f1])
@@ -80,7 +80,7 @@ class TestFlatIngest(unittest.TestCase):
         finally:
             f1.unlink()
 
-    def test_urutan_severity(self):
+    def test_severity_order(self):
         items = [_flat(Severity="low", CheckId="c-low"),
                  _flat(Severity="critical", CheckId="c-crit"),
                  _flat(Severity="medium", CheckId="c-med")]
@@ -92,7 +92,7 @@ class TestFlatIngest(unittest.TestCase):
         finally:
             f1.unlink()
 
-    def test_informational_map_ke_info(self):
+    def test_informational_map_to_info(self):
         f1 = _tmpfile(json.dumps([_flat(Severity="informational")]))
         try:
             findings, _ = cfi.ingest([f1])
@@ -119,7 +119,7 @@ class TestOcsfIngest(unittest.TestCase):
         finally:
             f1.unlink()
 
-    def test_ocsf_resolved_dihitung_pass(self):
+    def test_ocsf_resolved_counted_pass(self):
         line = json.dumps({"finding_info": {"title": "x"},
                            "severity_id": 3, "status_id": 4,
                            "resource": {"uid": "r1"}})
@@ -131,15 +131,15 @@ class TestOcsfIngest(unittest.TestCase):
         finally:
             f1.unlink()
 
-    def test_baris_rusak_dicatat_tidak_dipendam(self):
+    def test_broken_line_recorded_not_hidden(self):
         line = json.dumps({"finding_info": {"title": "x"},
                            "severity_id": 3, "status_id": 1,
                            "resource": {"uid": "r1"}})
-        f1 = _tmpfile(line + "\nbukan json\n", suffix=".jsonl")
+        f1 = _tmpfile(line + "\nnot json\n", suffix=".jsonl")
         try:
             findings, meta = cfi.ingest([f1])
             self.assertEqual(meta["emitted"], 1)
-            self.assertTrue(any("bukan JSON" in e for e in meta["file_errors"]))
+            self.assertTrue(any("JSON" in e for e in meta["file_errors"]))
         finally:
             f1.unlink()
 
@@ -169,15 +169,15 @@ class TestScoutSuite(unittest.TestCase):
 
 
 class TestFailClosed(unittest.TestCase):
-    def test_semua_file_gagal_exit_path(self):
-        f1 = _tmpfile("bukan json {{{")
+    def test_all_files_failed_exit_path(self):
+        f1 = _tmpfile("not json {{{")
         try:
             with self.assertRaises(ValueError):
                 cfi.ingest([f1])
         finally:
             f1.unlink()
 
-    def test_min_severity_tidak_sah(self):
+    def test_min_severity_invalid(self):
         with self.assertRaises(ValueError):
             cfi.ingest([], min_severity="bukan")
 
@@ -191,7 +191,7 @@ class TestFailClosed(unittest.TestCase):
 
 
 class TestKontrakFindings(unittest.TestCase):
-    def test_finding_lulus_validate_finding(self):
+    def test_finding_passes_validate_finding(self):
         f1 = _tmpfile(json.dumps([_flat()]))
         try:
             findings, _ = cfi.ingest([f1])

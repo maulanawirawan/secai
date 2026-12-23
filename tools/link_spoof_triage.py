@@ -1,38 +1,38 @@
-r"""[SAFETY: read-only] link_spoof_triage — wave-6 deteksi OFFLINE
-artefak HTML/JS phishing dgn teknik link spoofing: anchor click handler
-memanggil `event.preventDefault()` lalu mengarahkan navigasi ke URL
-BERBEDA dari href yang tampil (referensi teknik "Link spoofing with
-PreventDefault JavaScript method" dari pustaka referensi; kode dibangun
-dari nol, stdlib murni, tanpa jaringan).
+r"""[SAFETY: read-only] link_spoof_triage — wave-6 OFFLINE detection of
+HTML/JS phishing artefacts using link spoofing: an anchor click handler
+calls `event.preventDefault()` and then sends navigation to a URL
+DIFFERENT from the displayed href (technique reference "Link spoofing with
+PreventDefault JavaScript method" from a reference library; code built
+from scratch, pure stdlib, no network).
 
-Mekanisme: statik-konjunktif — sinyal inti HANYA ketika preventDefault
-dan mutasi navigasi ke URL ABSOLUT (string literal `http(s)://`)
-hadir bersamaan di artefak; navigasi relatif (router SPA/modul) TIDAK
-dianggap, sehingga pola SPA yang sah tidak tersentuh (zero-FP).
+Mechanism: static-conjunctive — the core signal ONLY when preventDefault
+and a navigation mutation to an ABSOLUTE URL (a `http(s)://` string literal)
+appear together in the artefact; relative navigation (SPA router/modules) is NOT
+considered, so legitimate SPA patterns are not touched (zero-FP).
 
-Sinyal per file (semua deterministik dari data):
-  - preventdefault-redirect : preventDefault() + mutasi navigasi URL
-    absolut (location[.href|]= / location.assign/replace / window.open)
-    — kombinasi inti teknik spoof.
-  - href-target-mismatch    : domain URL absolut tujuan TIDAK ada di
-    antara href anchor pada artefak yang sama (hanya dinilai saat
-    preventdefault-redirect ada — mencegah FP router/SPA).
-  - inline-onclick-nav      : atribut onclick pada <a> yang berisi
-    mutasi location/window.open langsung (tanpa href jujur).
-  - status-bar-spoof        : `window.status=` / `self.status=` diisi
-    URL absolut (spoof status bar gaya lama).
-Skor = jumlah sinyal; >= 3 high, == 2 medium, == 1 low, 0 info.
-Halaman dgn preventDefault untuk modal/form TANPA navigasi absolut ->
-0 sinyal (clean, zero-FP).
+Signals per file (all deterministic from the data):
+  - preventdefault-redirect : preventDefault() + navigation mutation to an absolute
+    URL (location[.href|]= / location.assign/replace / window.open)
+    — the core combination of the spoof technique.
+  - href-target-mismatch    : the destination absolute URL domain is NOT among
+    the anchor hrefs in the same artefact (only assessed when
+    preventdefault-redirect is present — prevents router/SPA FPs).
+  - inline-onclick-nav      : onclick attribute on <a> containing a direct
+    location/window.open mutation (without an honest href).
+  - status-bar-spoof        : `window.status=` / `self.status=` set to an
+    absolute URL (old-style status bar spoof).
+Score = number of signals; >= 3 high, == 2 medium, == 1 low, 0 info.
+Pages with preventDefault for modals/forms WITHOUT absolute navigation ->
+0 signals (clean, zero-FP).
 
-Fail-closed: file tanpa konteks sama sekali (tidak ada preventDefault,
-mutasi location, onclick, maupun anchor) -> exit 2; file tidak ada ->
-exit 2. Temuan = LEAD (redirect absolut sah ada di SSO/analytics —
-konfirmasi domain tujuan sebelum ditindak).
+Fail-closed: file without any context (no preventDefault,
+location mutation, onclick, or anchors) -> exit 2; missing file ->
+exit 2. Findings = LEAD (legitimate absolute redirects exist in SSO/analytics —
+confirm the destination domain before acting).
 
-Pemakaian:
-  python tools/link_spoof_triage.py --file page.html --out hasil.json
-Exit: 0 sukses; 2 input error.
+Usage:
+  python tools/link_spoof_triage.py --file page.html --out result.json
+Exit: 0 success; 2 input error.
 """
 from __future__ import annotations
 
@@ -67,11 +67,11 @@ def _url_domain(url: str) -> str:
 
 
 def triage_text(text: str) -> dict:
-    """Triase HTML/JS -> dict hasil. Raise ValueError bila tanpa
-    konteks (bukan artefak navigasi/handler)."""
+    """Triage HTML/JS -> result dict. Raises ValueError when there is no
+    context (not a navigation/handler artefact)."""
     if not _RE_CTX.search(text) or not _RE_ANCHOR.search(text):
-        raise ValueError("artefak tidak mengandung konteks handler/"
-                         "navigasi + anchor — bukan target triase ini")
+        raise ValueError("artefact contains no handler/"
+                         "navigation + anchor context — not a target for this triage")
 
     signals: "list[str]" = []
     evidence: dict[str, str] = {}
@@ -125,9 +125,9 @@ def triage_text(text: str) -> dict:
                        "signals": signals,
                        "evidence": evidence}] if score > 0 else []),
         "clean_count": 0 if score > 0 else 1,
-        "note": "redirect absolut sah ada di SSO/analytics/kampanye — "
-                "verifikasi domain tujuan dgn reputasi sebelum "
-                "ditindak; statik satu artefak, bukan analisa runtime",
+        "note": "legitimate absolute redirects exist in SSO/analytics/campaigns — "
+                "verify the destination domain's reputation before "
+                "acting; static single artefact, not a runtime analysis",
         "read_only": True,
     }
 
@@ -135,13 +135,13 @@ def triage_text(text: str) -> dict:
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--file", required=True,
-                    help="artefak HTML/JS (lampiran phishing, landing page)")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="HTML/JS artefact (phishing attachment, landing page)")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     path = Path(args.file)
     if not path.is_file():
-        print(f"ERROR: file tidak ada: {path}", file=sys.stderr)
+        print(f"ERROR: file not found: {path}", file=sys.stderr)
         return 2
     text = path.read_text(encoding="utf-8", errors="replace")
     try:

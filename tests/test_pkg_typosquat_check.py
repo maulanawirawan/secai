@@ -1,5 +1,5 @@
 """test_pkg_typosquat_check — deteksi OFFLINE nama paket typosquat
-(#0469 #0470), nol jaringan. Fixture manifest sintetis.
+(#0469 #0470), zero network. Fixture manifest sintetis.
 """
 from __future__ import annotations
 
@@ -130,14 +130,14 @@ def test_missing_file_exit2():
 
 def test_no_names_exit2():
     rc, out, err = _run("--ecosystem", "pypi")
-    assert rc == 2 and "tidak ada nama" in err
+    assert rc == 2 and "no package names" in err
 
 
 def test_invalid_json_exit2(tmp_path):
     f = tmp_path / "package.json"
-    f.write_text("{bukan json", encoding="utf-8")
+    f.write_text("{not json", encoding="utf-8")
     rc, out, err = _run("--file", str(f))
-    assert rc == 2 and "tidak valid" in err
+    assert rc == 2 and "invalid JSON" in err
 
 
 def test_meta_limitation_written():

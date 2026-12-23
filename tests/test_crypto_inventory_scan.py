@@ -1,4 +1,4 @@
-"""Test crypto_inventory_scan (#0746) — nol jaringan, fixture inline."""
+"""Test crypto_inventory_scan (#0746) — zero network, fixture inline."""
 
 import json
 import sys
@@ -44,7 +44,7 @@ class TestClassification(Base):
         self.assertEqual(f[0]["severity"], "medium")
         self.assertEqual(f[0]["line"], 2)
 
-    def test_sufiks_angka_dan_mode_kena(self):
+    def test_number_and_mode_suffix_hit(self):
         self._write("t.conf",
                     "groups = ML-KEM-768\n"
                     "cipher = aes-128-gcm\n"
@@ -56,14 +56,14 @@ class TestClassification(Base):
         self.assertEqual(rep["inventory"]["AES-128"]["class"],
                          "grover-note")
 
-    def test_dedup_per_file_dan_algoritma(self):
+    def test_dedup_per_file_and_algorithm(self):
         self._write("a.py", "rsa = 1\nrsa = 2\nrsa = 3\n")
         rc, rep = self._run()
         rsa = [x for x in rep["findings"] if x["field"] == "RSA"]
         self.assertEqual(len(rsa), 1, "dedup per (file, algoritma)")
         self.assertEqual(rep["summary"]["algorithms"], 1)
 
-    def test_jws_alg_names_dipetakan(self):
+    def test_jws_alg_names_mapped(self):
         self._write("auth.py", 'alg = "RS256"\nalg2 = "ES256"\n'
                                'mac = "HS256"\n')
         rc, rep = self._run()
@@ -82,7 +82,7 @@ class TestClassification(Base):
         self.assertEqual(checks, {"weak-legacy-token"})
         self.assertEqual(rep["summary"]["by_severity"]["medium"], 2)
 
-    def test_sufiks_mode_lemah(self):
+    def test_weak_mode_suffix(self):
         self._write("old.conf", "cipher = rc4-md5\ndigest = sha1\n")
         rc, rep = self._run()
         checks = {x["check"] for x in rep["findings"]}
@@ -91,13 +91,13 @@ class TestClassification(Base):
         fields = {x["field"] for x in rep["findings"]}
         self.assertEqual(fields, {"RC4", "MD5", "SHA-1"})
 
-    def test_sha1_dan_sha_dash_1_keduanya(self):
+    def test_sha1_and_sha_dash_1_both(self):
         self._write("h.go", "a := sha1.Sum(b)\n")
         rc, rep = self._run()
         self.assertEqual([x["field"] for x in rep["findings"]],
                          ["SHA-1"])
 
-    def test_pqc_tidak_menjadi_temuan(self):
+    def test_pqc_does_not_become_finding(self):
         self._write("new.py", "kem = ML-KEM-768\nsig = ML-DSA-65\n"
                               "group = X25519MLKEM768\n")
         rc, rep = self._run()
@@ -108,7 +108,7 @@ class TestClassification(Base):
         self.assertEqual(rep["inventory"]["ML-KEM (FIPS 203)"]["class"],
                          "pqc")
 
-    def test_grover_dicatat_bukan_temuan(self):
+    def test_grover_recorded_not_a_finding(self):
         self._write("c.py", "cipher = AES-128-GCM\nsum = sha256(x)\n"
                             "h = sha384(y)\naes256 = True\n")
         rc, rep = self._run()
@@ -121,25 +121,25 @@ class TestClassification(Base):
         self.assertIn("SHA-384", rep["inventory"])
         self.assertIn("AES-256", rep["inventory"])
 
-    def test_hybrid_tidak_salah_kemas_x25519(self):
+    def test_hybrid_not_mislabelled_x25519(self):
         # token hybrid utuh dikenali sbg pqc; x25519 telanjang tetap shor
         self._write("n.conf",
                     "ssl_ecdh_curve X25519MLKEM768:X25519:secp256r1;\n")
         rc, rep = self._run()
         fields = {x["field"] for x in rep["findings"]}
         self.assertNotIn("hybrid X25519MLKEM768", fields)
-        self.assertIn("X25519 (klasik, non-hybrid)", fields)
+        self.assertIn("X25519 (classic, non-hybrid)", fields)
         self.assertIn("secp256r1/P-256", fields)
 
 
 class TestAntiFP(Base):
-    def test_kata_bertempel_tidak_kena(self):
+    def test_glued_words_not_hit(self):
         self._write("w.py", "rsaparam = 1\necdhx = 2\nsha1hash = 3\n"
                             "md5sum_tool = 4\nbuckets = 5\n")
         rc, rep = self._run()
         self.assertEqual(rc, 0, "token harus kata-utuh")
 
-    def test_variabel_umum_tidak_kena(self):
+    def test_generic_variable_not_hit(self):
         self._write("clean.py", "diff = a - b\ncache = {}\n"
                                 "des_list = []\n"
                                 "idea_text = 'gagasan'\n"
@@ -148,7 +148,7 @@ class TestAntiFP(Base):
         self.assertEqual(rc, 0)
         self.assertEqual(rep["findings"], [])
 
-    def test_ukuran_kunci_aes_dengan_digit(self):
+    def test_aes_key_size_with_digits(self):
         self._write("c.conf", "cipher = AES256-GCM\n")
         rc, rep = self._run()
         # "AES256" bukan token tabel (aes-128/aes/aes128) — tak kena
@@ -156,7 +156,7 @@ class TestAntiFP(Base):
 
 
 class TestMosca(Base):
-    def test_prioritas_bila_lewat_garis(self):
+    def test_priority_when_past_the_line(self):
         self._write("a.py", "rsa = 1\n")
         rc, rep = self._run("--data-lifetime-years", "15",
                             "--crqc-years", "10",
@@ -164,43 +164,43 @@ class TestMosca(Base):
         self.assertTrue(rep["mosca"]["hndl_priority"])
         self.assertIn("HNDL", rep["notes"][0])
 
-    def test_tanpa_prioritas_tetap_dicatat(self):
+    def test_no_priority_still_recorded(self):
         self._write("a.py", "rsa = 1\n")
         rc, rep = self._run("--data-lifetime-years", "5")
         self.assertFalse(rep["mosca"]["hndl_priority"])
-        self.assertIn("jangan diabaikan", rep["notes"][0])
+        self.assertIn("do not ignore", rep["notes"][0])
 
-    def test_tanpa_argumen_catatan(self):
+    def test_no_argument_note(self):
         self._write("a.py", "rsa = 1\n")
         rc, rep = self._run()
         self.assertIsNone(rep["mosca"])
-        self.assertTrue(any("Mosca tidak dihitung" in n
+        self.assertTrue(any("Mosca not computed" in n
                             for n in rep["notes"]))
 
 
 class TestFileHandling(Base):
-    def test_biner_dilewati_dan_dihitung(self):
+    def test_binary_skipped_and_counted(self):
         self._write("bin.dat", "ok")
         (self.root / "bin.dat").write_bytes(b"\x00\x01\x02" + b"x" * 100)
         rc, rep = self._run()
         self.assertEqual(rep["summary"]["skipped_binary"], 1)
-        self.assertTrue(any("biner" in n for n in rep["notes"]))
+        self.assertTrue(any("binary" in n for n in rep["notes"]))
 
     def test_max_bytes(self):
         self._write("big.txt", "rsa = 1\n" * 400000)  # ~2.8MB
         rc, rep = self._run("--max-bytes", "1000")
         self.assertEqual(rep["summary"]["skipped_size"], 1)
         self.assertEqual(rep["summary"]["files_scanned"], 0)
-        self.assertTrue(any("BUKAN kebersihan" in n for n in rep["notes"]))
+        self.assertTrue(any("NOT cleanliness" in n for n in rep["notes"]))
 
-    def test_subdirektori_dijalankan(self):
+    def test_subdirectories_walked(self):
         self._write("sub/a.py", "sig = ecdsa.sign(msg)\n")
         self._write("sub/deep/b.py", "data = rc4(key, x)\n")
         rc, rep = self._run()
         self.assertEqual(rep["summary"]["files_scanned"], 2)
         self.assertEqual(rep["summary"]["findings"], 2)
 
-    def test_pem_key_diarahkan_bukan_temuan(self):
+    def test_pem_key_redirected_not_a_finding(self):
         self._write("key.pem",
                     "-----BEGIN RSA PRIVATE KEY-----\nMIIB\n"
                     "-----END RSA PRIVATE KEY-----\n")
@@ -210,11 +210,11 @@ class TestFileHandling(Base):
         self.assertTrue(any("repo_secret_scan" in n
                             for n in rep["notes"]))
 
-    def test_path_hilang_exit_2(self):
+    def test_missing_path_exit_2(self):
         rc = cis.main(["--scan", str(self.root / "nope")])
         self.assertEqual(rc, 2)
 
-    def test_tanpa_scan_exit_2(self):
+    def test_without_scan_exit_2(self):
         rc = cis.main([])
         self.assertEqual(rc, 2)
 

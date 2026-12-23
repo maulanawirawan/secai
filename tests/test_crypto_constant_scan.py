@@ -1,4 +1,4 @@
-"""Nol jaringan — test crypto_constant_scan (#0941/#0940, konstanta kripto
+"""Zero network — test crypto_constant_scan (#0941/#0940, konstanta kripto
 tertanam + API import PE + artefak terenkripsi).
 
 Fixtures = blob/PE sintetis dibangun byte-per-byte (konstanta dari

@@ -1,39 +1,39 @@
-r"""[SAFETY: read-only] carve_scan — pindai signature & ukur (carve) berkas
-ter-embed di blob mentah (image disk, dump unallocated, firmware, memori
-tertuang). NOL jaringan, read-only, stdlib murni.
+r"""[SAFETY: read-only] carve_scan — signature scanning & carving of embedded
+files in raw blobs (disk images, unallocated dumps, firmware, memory
+dumps). ZERO network, read-only, pure stdlib.
 
-Mekanisme:
-  1. SCAN   — cari magic header/footer pada tabel signature bawaan
-              (tepat byte, offset apa pun) + signature offset-tetap
-              (superblock ext 0xEF53 di 0x438, ISO9660 "CD001" di 0x8001).
-              Pasangan header->footer = CARVABLE; header tanpa footer =
-              UNCLOSed (dicatat, tidak diukur — anti-FP: tidak menebak
-              akhir berkas).
-  2. ENTROPY— profil entropi Shannon per blok (--block, default 4096):
-              >=7.0 terkompresi/terenkripsi, <=1.0 padding/kosong —
-              ala `binwalk -E`; menuntun triase region menarik.
-  3. CARVE  — ekstraksi pasangan header->footer ke direktori (--carve)
-              dgn batas ukuran (--min-size/--max-size, default 64 B
-              .. 50 MB) + SHA-256 tiap hasil; footer ZIP = EOCD +22 byte
-              agar berkas utuh. Header fuzzy (JFFS2 2-byte) dicatat dgn
-              confidence rendah, TIDAK diukur.
+Mechanism:
+  1. SCAN   — find header/footer magics from the built-in signature table
+              (exact bytes, any offset) + fixed-offset signatures
+              (ext superblock 0xEF53 at 0x438, ISO9660 "CD001" at 0x8001).
+              Header->footer pairs = CARVABLE; a header without a footer =
+              UNCLOSED (recorded, not carved — anti-FP: never guesses
+              the end of a file).
+  2. ENTROPY— Shannon entropy profile per block (--block, default 4096):
+              >=7.0 compressed/encrypted, <=1.0 padding/empty —
+              like `binwalk -E`; guides triage to interesting regions.
+  3. CARVE  — extracts header->footer pairs into a directory (--carve)
+              with size limits (--min-size/--max-size, default 64 B
+              .. 50 MB) + a SHA-256 for each result; the ZIP footer = EOCD +22 bytes
+              so the file is complete. Fuzzy headers (2-byte JFFS2) are recorded with
+              low confidence, NOT carved.
 
-Verdict: setiap hit adalah FAKTA STRUKTUR (offset bisa diverifikasi via
+Verdict: every hit is a STRUCTURAL FACT (the offset can be verified via a
 poc hexdump) -> status confirmed, evidence_kind "arithmetic", verdict L3
-DETERMINISTICALLY_VERIFIED. Tool ini INVENTARIS FORENSIK — tidak pernah
-mengklaim berkas jahat/kotor; konten hasil ukur dianalisis tool lain
+DETERMINISTICALLY_VERIFIED. This tool is a FORENSIC INVENTORY — it never
+claims a file is malicious/dirty; carved content is analysed by other tools
 (binary_strings_surface, packer_scan, maldoc_triage, ...).
 
-Fail-closed: file tidak ada / < 16 byte / --carve tidak bisa ditulis ->
-exit 2. Blob tanpa satu pun hit = meta terisi, temuan info nol (BUKAN
-dianggap "tidak ada apa-apa" secara diam-diam: meta.total_hits=0 eksplisit
-+ pesan).
+Fail-closed: missing file / < 16 bytes / --carve not writable ->
+exit 2. A blob without a single hit = meta filled in, zero info findings (NOT
+silently treated as "nothing there": meta.total_hits=0 is explicit
++ a message).
 
-Pemakaian:
+Usage:
   python tools/carve_scan.py --blob image.dd --out f.json
   python tools/carve_scan.py --blob fw.bin --block 8192 --out f.json
   python tools/carve_scan.py --blob image.dd --carve out_dir/ --out f.json
-Exit: 0 tanpa hit, 1 ada hit/temuan, 2 error input.
+Exit: 0 no hits, 1 hits/findings present, 2 input error.
 """
 from __future__ import annotations
 
@@ -48,11 +48,11 @@ sys.path.insert(0, str(ROOT / "core"))
 from findings import make_finding, write_findings  # noqa: E402
 
 SCHEMA = "secai.carve-scan/1"
-MAX_BLOB_BYTES = 4 * 1024 * 1024 * 1024  # 4 GB — baca penuh di memori
+MAX_BLOB_BYTES = 4 * 1024 * 1024 * 1024  # 4 GB — read fully into memory
 DEFAULT_MIN_CARVE = 64
 DEFAULT_MAX_CARVE = 50 * 1024 * 1024
 
-# header, footer (None = header-only), nama, fuzzy
+# header, footer (None = header-only), name, fuzzy
 SIGNATURES: list[tuple[bytes, bytes | None, str, bool]] = [
     (b"\x89PNG\r\n\x1a\n", b"IEND\xae\x42\x60\x82", "png", False),
     (b"\xff\xd8\xff", b"\xff\xd9", "jpeg", False),
@@ -69,11 +69,11 @@ SIGNATURES: list[tuple[bytes, bytes | None, str, bool]] = [
     (b"7z\xbc\xaf\x27\x1c", None, "7z", False),
     (b"Rar!\x1a\x07", None, "rar", False),
     (b"\x56\x19\x05\x27", None, "uboot-uimage", False),
-    # JFFS2 node magic 2-byte — sangat mudah FP, confidence rendah
+    # JFFS2 2-byte node magic — very FP-prone, low confidence
     (b"\x19\x85", None, "jffs2-node", True),
 ]
 
-# signature offset-tetap: (nama, offset, bytes)
+# fixed-offset signatures: (name, offset, bytes)
 FIXED_OFFSET: list[tuple[str, int, bytes]] = [
     ("ext234-superblock", 0x438, b"\x53\xef"),
     ("iso9660", 0x8001, b"CD001"),
@@ -81,11 +81,11 @@ FIXED_OFFSET: list[tuple[str, int, bytes]] = [
 
 ENTROPY_HIGH = 7.0
 ENTROPY_LOW = 1.0
-MAX_ENTROPY_BLOCKS = 512  # batas temuan entropi (blob besar = ringkas)
+MAX_ENTROPY_BLOCKS = 512  # limit on entropy findings (large blobs = summarised)
 
 
 def shannon_entropy(data: bytes) -> float:
-    """Entropi Shannon 0..8 per byte; data kosong = 0.0."""
+    """Shannon entropy 0..8 per byte; empty data = 0.0."""
     if not data:
         return 0.0
     counts: dict[int, int] = {}
@@ -100,7 +100,7 @@ def shannon_entropy(data: bytes) -> float:
 
 
 def scan_signatures(blob: bytes) -> dict[str, list[dict]]:
-    """Cari semua signature. Return {jenis: [hit]} — hit = offset+meta."""
+    """Find all signatures. Returns {kind: [hit]} — hit = offset+meta."""
     hits: dict[str, list[dict]] = {}
     for header, footer, name, fuzzy in SIGNATURES:
         lst: list[dict] = []
@@ -129,7 +129,7 @@ def scan_signatures(blob: bytes) -> dict[str, list[dict]]:
 
 
 def entropy_profile(blob: bytes, block: int) -> list[dict]:
-    """Entropi per blok; hanya blok menonjol yang dikembalikan."""
+    """Entropy per block; only notable blocks are returned."""
     out: list[dict] = []
     for i in range(0, len(blob), block):
         chunk = blob[i:i + block]
@@ -155,7 +155,7 @@ def hexdump_poc(blob: bytes, offset: int, width: int = 32) -> str:
 
 def carve_all(blob: bytes, hits: dict[str, list[dict]], out_dir: Path,
               min_size: int, max_size: int) -> tuple[list[dict], list[dict]]:
-    """Ukur semua pasangan header->footer. Return (hasil, dilewati)."""
+    """Carve all header->footer pairs. Returns (results, skipped)."""
     out_dir.mkdir(parents=True, exist_ok=True)
     carved: list[dict] = []
     skipped: list[dict] = []
@@ -167,8 +167,8 @@ def carve_all(blob: bytes, hits: dict[str, list[dict]], out_dir: Path,
             footer_sig_len = 0
             for header, footer, sig_name, _ in SIGNATURES:
                 if sig_name == name and footer is not None:
-                    # footer ZIP = awal EOCD; record EOCD utuh = 22 byte,
-                    # jadi ekstra = 22 - len(footer) = 18
+                    # the ZIP footer = the start of EOCD; a whole EOCD record = 22 bytes,
+                    # so extra = 22 - len(footer) = 18
                     extra = 18 if name == "zip" else 0
                     footer_sig_len = len(footer) + extra
                     break
@@ -195,35 +195,35 @@ def carve_all(blob: bytes, hits: dict[str, list[dict]], out_dir: Path,
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
-        description="[SAFETY: read-only] carve_scan — pindai signature & "
-                    "carve berkas ter-embed di blob mentah (NOL jaringan)")
-    ap.add_argument("--blob", required=True, help="file blob mentah")
+        description="[SAFETY: read-only] carve_scan — signature scanning & "
+                    "carving of files embedded in raw blobs (ZERO network)")
+    ap.add_argument("--blob", required=True, help="raw blob file")
     ap.add_argument("--out", default="carve_scan_findings.json")
     ap.add_argument("--carve", default=None,
-                    help="direktori hasil ukur (opsional)")
+                    help="carve output directory (optional)")
     ap.add_argument("--block", type=int, default=4096,
-                    help="ukuran blok entropi (default 4096)")
+                    help="entropy block size (default 4096)")
     ap.add_argument("--min-size", type=int, default=DEFAULT_MIN_CARVE)
     ap.add_argument("--max-size", type=int, default=DEFAULT_MAX_CARVE)
     args = ap.parse_args(argv)
 
     p = Path(args.blob)
     if not p.is_file():
-        print(f"[carve_scan] blob tidak ada: {p} (fail-closed)",
+        print(f"[carve_scan] blob not found: {p} (fail-closed)",
               file=sys.stderr)
         return 2
     size = p.stat().st_size
     if size > MAX_BLOB_BYTES:
-        print(f"[carve_scan] blob terlalu besar ({size} > {MAX_BLOB_BYTES}) "
+        print(f"[carve_scan] blob too large ({size} > {MAX_BLOB_BYTES}) "
               "(fail-closed)", file=sys.stderr)
         return 2
     if size < 16:
-        print(f"[carve_scan] blob terlalu kecil ({size} byte) "
+        print(f"[carve_scan] blob too small ({size} bytes) "
               "(fail-closed)", file=sys.stderr)
         return 2
     if args.block <= 0 or args.min_size < 0 or args.max_size < args.min_size:
         print("[carve_scan] parameter --block/--min-size/--max-size "
-              "tidak wajar (fail-closed)", file=sys.stderr)
+              "unreasonable (fail-closed)", file=sys.stderr)
         return 2
     blob = p.read_bytes()
 
@@ -237,7 +237,7 @@ def main(argv: list[str] | None = None) -> int:
             carved, skipped = carve_all(blob, hits, Path(args.carve),
                                         args.min_size, args.max_size)
         except OSError as exc:
-            print(f"[carve_scan] gagal menulis direktori ukur: {exc} "
+            print(f"[carve_scan] failed to write the carve directory: {exc} "
                   "(fail-closed)", file=sys.stderr)
             return 2
 
@@ -257,17 +257,17 @@ def main(argv: list[str] | None = None) -> int:
                 title=f"signature {name} @ {h['offset']:#x} ({kind})",
                 severity=sev,
                 description=(
-                    f"Magic {name} pada offset {h['offset']:#x} "
+                    f"Magic {name} at offset {h['offset']:#x} "
                     f"({h['offset']}) blob {p.name}"
                     + (f", footer @ {h['footer_offset']:#x}"
                        if h["footer_offset"] is not None else
-                       ", header-only (tanpa footer — tidak diukur)"
+                       ", header-only (no footer — not carved)"
                        if kind != "fixed-offset" else
-                       ", signature offset-tetap")),
+                       ", fixed-offset signature")),
                 recommendation=(
-                    "Analisis konten dengan tool lanjutan "
+                    "Analyse the content with follow-up tools "
                     "(binary_strings_surface / packer_scan / maldoc_triage); "
-                    "offset diverifikasi hexdump"),
+                    "offsets verified with a hexdump"),
                 file_path=str(p),
                 poc=hexdump_poc(blob, h["offset"]),
                 evidence_kind="arithmetic",
@@ -282,18 +282,18 @@ def main(argv: list[str] | None = None) -> int:
     for c in ent_blocks[:64]:
         findings.append(make_finding(
             tool="carve-scan",
-            title=f"blok entropi {c['class']} @ {c['offset']:#x} "
+            title=f"entropy block {c['class']} @ {c['offset']:#x} "
                   f"(H={c['entropy']})",
             severity="info",
             description=(
-                f"Blok {args.block} byte @ {c['offset']:#x} entropi "
+                f"Block of {args.block} bytes @ {c['offset']:#x} entropy "
                 f"{c['entropy']} — "
-                + ("terkompresi/terenkripsi kemungkinan besar" if
+                + ("most likely compressed/encrypted" if
                    c["class"] == "compressed-or-encrypted" else
-                   "padding/kosong")),
-            recommendation="Gunakan region ini utk memandu carve/rekayasa "
-                           "lanjutan; entropi tinggi BUKAN bukti enkripsi "
-                           "malisius (kompresi juga)",
+                   "padding/empty")),
+            recommendation="Use this region to guide further carving/reverse "
+                           "engineering; high entropy is NOT proof of malicious "
+                           "encryption (compression too)",
             file_path=str(p),
             evidence_kind="arithmetic",
             finding_class="observation",
@@ -315,18 +315,18 @@ def main(argv: list[str] | None = None) -> int:
         "entropy_blocks": args.block,
         "entropy_regions": len(ent_blocks),
         "entropy_max_reported": 64,
-        "note": "inventaris forensik struktural — bukan penilaian "
-                "malisius; hasil ukur dianalisis tool lain",
+        "note": "structural forensic inventory — not a maliciousness "
+                "assessment; carved results are analysed by other tools",
     }
     write_findings(args.out, findings, meta)
-    # exit code mengikuti SIGNATURE (tujuan utama); observasi entropi
-    # tetap ditulis tapi tidak mengubah exit code
+    # the exit code follows SIGNATURES (the main purpose); entropy observations
+    # are still written but do not change the exit code
     if total_hits:
-        print(f"[carve_scan] {total_hits} hit, {len(carved)} ter-ukur, "
-              f"{len(ent_blocks)} region entropi menonjol -> {args.out}")
+        print(f"[carve_scan] {total_hits} hits, {len(carved)} carved, "
+              f"{len(ent_blocks)} notable entropy regions -> {args.out}")
         return 1
-    print(f"[carve_scan] 0 hit pada {size} byte ({len(ent_blocks)} region "
-          f"entropi) — meta eksplisit total_hits=0 (bukan diam-diam) "
+    print(f"[carve_scan] 0 hits in {size} bytes ({len(ent_blocks)} entropy "
+          f"regions) — explicit meta total_hits=0 (not silent) "
           f"-> {args.out}")
     return 0
 

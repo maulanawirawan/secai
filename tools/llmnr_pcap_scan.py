@@ -1,36 +1,36 @@
-r"""[SAFETY: read-only] llmnr_pcap_scan — wave-5 deteksi OFFLINE indikasi
-name-resolution poisoning (Responder) dari capture Ethernet offline:
-pcap classic (stdlib murni) -> IPv4/UDP -> LLMNR (UDP 5355) dan NBT-NS
-(UDP 137). Referensi teknik "Check SMB firewall rules with Responder" /
-Responder dari pustaka referensi; parser dibangun dari nol (RFC 4795
-untuk LLMNR, RFC 1002 untuk NBT-NS) — tanpa jaringan.
+r"""[SAFETY: read-only] llmnr_pcap_scan — wave-5 OFFLINE detection of
+name-resolution poisoning indicators (Responder) from offline Ethernet captures:
+classic pcap (pure stdlib) -> IPv4/UDP -> LLMNR (UDP 5355) and NBT-NS
+(UDP 137). Technique references "Check SMB firewall rules with Responder" /
+Responder from a reference library; parser built from scratch (RFC 4795
+for LLMNR, RFC 1002 for NBT-NS) — no network.
 
-Mekanisme: query (QR=0) dipetakan per transaction ID -> nama; response
-(QR=1) dicocokkan balik per transaction ID (fallback: nama di-sektor
-pertama bila ada). Poisoning = SATU nama dijawab oleh >= 2 IP
-pengirim berbeda (owner sah hanya satu), ATAU satu IP menjawab sangat
-banyak nama berbeda (pola Responder menjawab semuanya).
+Mechanism: queries (QR=0) are mapped per transaction ID -> name; responses
+(QR=1) are matched back per transaction ID (fallback: the name in the first
+section when present). Poisoning = ONE name answered by >= 2 different
+sender IPs (there is only one legitimate owner), OR one IP answering very
+many different names (the Responder pattern of answering everything).
 
-Sinyal (verdict = LEAD indikator, bukan klaim kompromi):
+Signals (verdict = indicator LEAD, not a compromise claim):
   llmnr-multiple-responders (high) : >= --responders (default 2) IP
-                                     menjawab nama LLMNR yang sama.
-  llmnr-wildcard-claim      (high) : 1 IP menjawab >= --claim-threshold
-                                     (default 8) nama LLMNR berbeda.
-  nbtns-multiple-responders (high) : >= 2 IP menjawab nama NBT-NS sama.
-  nbtns-wildcard-claim      (high) : 1 IP menjawab >= --claim-threshold
-                                     nama NBT-NS berbeda.
-Zero-FP: satu query + satu responder (host pemilik nama menjawab) =
-CLEAN; capture tanpa satu pun paket LLMNR/NBT-NS -> exit 2 (bukan
-artefak relevan). Paket terpotong di akhir file dicatat (truncated).
-Nama never-claim umum (--allow-name, mis. wpad/lab hostname) tidak
-dikecualikan otomatis — allowlist lewat flag bila jaringanmu sah
-menjawab ganda.
+                                     answer the same LLMNR name.
+  llmnr-wildcard-claim      (high) : 1 IP answers >= --claim-threshold
+                                     (default 8) different LLMNR names.
+  nbtns-multiple-responders (high) : >= 2 IPs answer the same NBT-NS name.
+  nbtns-wildcard-claim      (high) : 1 IP answers >= --claim-threshold
+                                     different NBT-NS names.
+Zero-FP: one query + one responder (the name owner answering) =
+CLEAN; a capture without a single LLMNR/NBT-NS packet -> exit 2 (not a
+relevant artefact). Packets truncated at the end of the file are recorded (truncated).
+Common never-claim names (--allow-name, e.g. wpad/lab hostnames) are not
+excluded automatically — allowlist them via the flag when your network legitimately
+answers twice.
 
-Exit: 0 bersih; 1 ada temuan >= --fail-on (default high); 2 error input.
+Exit: 0 clean; 1 findings >= --fail-on (default high); 2 input error.
 
-Pemakaian:
+Usage:
   python tools/llmnr_pcap_scan.py --pcap capture.pcap
-  python tools/llmnr_pcap_scan.py --pcap capture.pcap --json --out hasil.json
+  python tools/llmnr_pcap_scan.py --pcap capture.pcap --json --out result.json
 """
 from __future__ import annotations
 
@@ -53,10 +53,10 @@ SEV_ORDER = {"high": 0, "medium": 1, "info": 2}
 
 
 def iter_pcap(data: bytes):
-    """Yield (ts, linktype, packet, truncated) per paket pcap classic.
-    Fail-closed: magic tidak dikenal -> ValueError."""
+    """Yield (ts, linktype, packet, truncated) per classic pcap packet.
+    Fail-closed: unknown magic -> ValueError."""
     if len(data) < 24:
-        raise ValueError("file terlalu pendek untuk header pcap (24 byte)")
+        raise ValueError("file too short for a pcap header (24 bytes)")
     magic = data[:4]
     if magic == b"\xd4\xc3\xb2\xa1":
         endian, nano = "<", False
@@ -67,7 +67,7 @@ def iter_pcap(data: bytes):
     elif magic == b"\xa1\xb2\x3c\x4d":
         endian, nano = ">", True
     else:
-        raise ValueError(f"magic pcap tidak dikenal: {magic.hex()}")
+        raise ValueError(f"unknown pcap magic: {magic.hex()}")
     _vmaj, _vmin, _tz, _sig, _snap, linktype = struct.unpack(
         endian + "HHiIII", data[4:24])
     off = 24
@@ -89,10 +89,10 @@ def ipv4_str(b: bytes) -> str:
 
 
 def parse_udp_frame(pkt: bytes):
-    """Ethernet -> IPv4 -> UDP. Return dict atau None (bukan UDP IPv4).
+    """Ethernet -> IPv4 -> UDP. Returns a dict or None (not UDP IPv4).
 
-    Fragmen non-pertama dilewati (None); VLAN tag tidak didukung
-    (dilewati — dicatat di stats)."""
+    Non-first fragments are skipped (None); VLAN tags are not supported
+    (skipped — recorded in stats)."""
     if len(pkt) < 14:
         return None
     ethertype = struct.unpack(">H", pkt[12:14])[0]
@@ -108,7 +108,7 @@ def parse_udp_frame(pkt: bytes):
         return None
     frag = struct.unpack(">H", ip[6:8])[0]
     if frag & 0x1FFF:
-        return None  # fragmen lanjutan tanpa header UDP
+        return None  # follow-up fragment without a UDP header
     src = ipv4_str(ip[12:16])
     udp = ip[ihl:]
     if len(udp) < 8:
@@ -119,7 +119,7 @@ def parse_udp_frame(pkt: bytes):
 
 
 def _read_name(payload: bytes, off: int) -> "tuple[str, int] | None":
-    """Baca nama berlabel (LLMNR/mDNS style). None = tak ter-parse."""
+    """Read a labelled name (LLMNR/mDNS style). None = unparseable."""
     labels: "list[str]" = []
     for _ in range(9):
         if off >= len(payload):
@@ -139,8 +139,8 @@ def _read_name(payload: bytes, off: int) -> "tuple[str, int] | None":
 
 
 def parse_llmnr(payload: bytes) -> "dict | None":
-    """RFC 4795: ID, Flags(QR=0x8000), QDCOUNT..ARCOUNT. Nama dari
-    question section bila ada."""
+    """RFC 4795: ID, Flags(QR=0x8000), QDCOUNT..ARCOUNT. Name from the
+    question section when present."""
     if len(payload) < 12:
         return None
     mid, flags = struct.unpack_from(">HH", payload, 0)
@@ -179,7 +179,7 @@ def parse_nbtns(payload: bytes) -> "dict | None":
 
 def scan(data: bytes, *, responders: int = 2, claim_threshold: int = 8,
          fail_on: str = "high") -> dict:
-    """Scan penuh byte pcap -> ringkasan + daftar temuan. Tanpa jaringan."""
+    """Full scan of pcap bytes -> summary + list of findings. No network."""
     total = 0
     truncated = False
     non_ip = 0
@@ -187,12 +187,12 @@ def scan(data: bytes, *, responders: int = 2, claim_threshold: int = 8,
     linktypes: Counter[int] = Counter()
     llmnr_queries = llmnr_responses = 0
     nbtns_queries = nbtns_responses = 0
-    # id -> set nama yang diklaim responder id tsb (per protokol)
+    # id -> set of names claimed by that responder id (per protocol)
     q_by_id: "dict[tuple[str, int], str]" = {}
-    # nama -> set IP responder
+    # name -> set of responder IPs
     llmnr_names: "dict[str, set[str]]" = {}
     nbtns_names: "dict[str, set[str]]" = {}
-    # responder IP -> set nama (per protokol) untuk wildcard-claim
+    # responder IP -> set of names (per protocol) for wildcard-claim
     llmnr_by_ip: "dict[str, set[str]]" = {}
     nbtns_by_ip: "dict[str, set[str]]" = {}
 
@@ -250,10 +250,10 @@ def scan(data: bytes, *, responders: int = 2, claim_threshold: int = 8,
                     "protocol": proto,
                     "name": name[:80],
                     "responders": sorted(ips),
-                    "message": f"nama {name!r} dijawab {len(ips)} IP "
-                               f"berbeda ({', '.join(sorted(ips))}) — "
-                               "indikasi poisoning (owner sah hanya "
-                               "satu).",
+                    "message": f"name {name!r} answered by {len(ips)} different "
+                               f"IPs ({', '.join(sorted(ips))}) — "
+                               "poisoning indicator (there is only one "
+                               "legitimate owner).",
                 })
         for ip, names in sorted(by_ip.items()):
             if len(names) >= claim_threshold:
@@ -263,9 +263,9 @@ def scan(data: bytes, *, responders: int = 2, claim_threshold: int = 8,
                     "protocol": proto,
                     "responder": ip,
                     "names_claimed": len(names),
-                    "message": f"IP {ip} menjawab {len(names)} nama "
-                               f"{proto.upper()} berbeda — pola Responder "
-                               "menjawab semua query.",
+                    "message": f"IP {ip} answers {len(names)} different "
+                               f"{proto.upper()} names — the Responder pattern "
+                               "of answering every query.",
                 })
 
     findings.sort(key=lambda f: (SEV_ORDER.get(f["severity"], 9),
@@ -288,32 +288,32 @@ def scan(data: bytes, *, responders: int = 2, claim_threshold: int = 8,
                           "nbtns": len(nbtns_names)},
         "findings": findings,
         "verdict": verdict,
-        "note": "read-only DFIR name-resolution; LLMNR/NBT-NS tanpa "
-                "autentikasi — temuan LEAD indikator (replikasi/round-"
-                "robin sah jarang menjawab ganda nama sama); konfirmasi "
-                "dengan owner jaringan sebelum tindakan.",
+        "note": "read-only name-resolution DFIR; LLMNR/NBT-NS have no "
+                "authentication — findings are indicator LEADs (legitimate replication/round-"
+                "robin rarely answers the same name twice); confirm "
+                "with the network owner before acting.",
     }
 
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="llmnr_pcap_scan — deteksi indikasi poisoning "
-                    "LLMNR/NBT-NS (Responder) dari pcap (read-only, "
-                    "nol jaringan).")
+        description="llmnr_pcap_scan — detects LLMNR/NBT-NS poisoning "
+                    "indicators (Responder) in a pcap (read-only, "
+                    "zero network).")
     ap.add_argument("--pcap", required=True, help="file pcap classic")
     ap.add_argument("--responders", type=int, default=2,
-                    help="ambang IP responder per nama (default 2)")
+                    help="responder IP threshold per name (default 2)")
     ap.add_argument("--claim-threshold", type=int, default=8,
-                    help="ambang nama berbeda per responder (default 8)")
+                    help="different-names threshold per responder (default 8)")
     ap.add_argument("--fail-on", choices=["high"], default="high",
-                    help="severity minimum utk exit 1 (default high)")
-    ap.add_argument("--json", action="store_true", help="keluaran JSON")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="minimum severity for exit 1 (default high)")
+    ap.add_argument("--json", action="store_true", help="JSON output")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     path = Path(args.pcap)
     if not path.is_file():
-        print(f"[llmnr] file tidak ada: {path}", file=sys.stderr)
+        print(f"[llmnr] file not found: {path}", file=sys.stderr)
         return 2
     data = path.read_bytes()
     try:
@@ -326,8 +326,8 @@ def main(argv: "list[str] | None" = None) -> int:
     relevant = (result["llmnr_queries"] + result["llmnr_responses"] +
                 result["nbtns_queries"] + result["nbtns_responses"])
     if relevant == 0:
-        print("ERROR: capture tidak memuat satu pun paket LLMNR/NBT-NS "
-              "— bukan artefak yang relevan", file=sys.stderr)
+        print("ERROR: the capture contains no LLMNR/NBT-NS packets at all "
+              "— not a relevant artefact", file=sys.stderr)
         return 2
 
     line = json.dumps(result, ensure_ascii=False)

@@ -1,4 +1,4 @@
-"""test_nosql_injection_analyzer — nol jaringan, fixture runtime. Mencakup:
+"""test_nosql_injection_analyzer — zero network, fixture runtime. Mencakup:
 bypass differential->L2, operator->L1, bersih->L0 (anti-FP), FP guard ("$5"),
 validasi kontrak, CLI exit-code, determinisme.
 """

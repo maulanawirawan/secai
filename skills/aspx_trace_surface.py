@@ -1,14 +1,14 @@
-"""[SAFETY: bounded-requests] aspx-trace-surface — deteksi artefak debug
-ASP.NET yang terpapar publik (trace.axd, ELMAH error log, header versi
-ASP.NET — kelas info-leak klasik). Read-only, maks 3 GET.
+"""[SAFETY: bounded-requests] aspx-trace-surface — detects publicly
+exposed ASP.NET debug artefacts (trace.axd, ELMAH error log, ASP.NET
+version headers — a classic info-leak class). Read-only, max 3 GETs.
 
-Marker ketat (zero-FP):
-  - /trace.axd : 200 + token "Application Trace" (halaman trace asli).
-  - /elmah.axd : 200 + token "ELMAH" (error log asli).
-  - header X-AspNet-Version / X-AspNetMvc-Version (inventori).
-Sinyal: aspx-trace-exposed (high — trace membocorkan request/session/
-querystring), elmah-exposed (high — error log berisi stacktrace +
-cookie), aspnet-version-header (info). Fail-closed jaringan.
+Strict markers (zero-FP):
+  - /trace.axd : 200 + token "Application Trace" (a real trace page).
+  - /elmah.axd : 200 + token "ELMAH" (a real error log).
+  - X-AspNet-Version / X-AspNetMvc-Version headers (inventory).
+Signals: aspx-trace-exposed (high — trace leaks request/session/
+querystring), elmah-exposed (high — the error log holds stacktraces +
+cookies), aspnet-version-header (info). Fail-closed on network errors.
 """
 from __future__ import annotations
 
@@ -48,7 +48,7 @@ def _fetch(base: str, path: str) -> dict:
 
 
 def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
-    """Murni: hasil probe -> (rows, meta) kontrak."""
+    """Pure: probe results -> (rows, meta) contract."""
     base = url.rstrip("/")
     by = {r.get("path"): r for r in results}
     trace = by.get("/trace.axd") or {}
@@ -66,13 +66,13 @@ def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
     if trace_ok:
         rows.append(make_finding(
             tool="aspx-trace-surface",
-            title="trace.axd terpapar di %s" % base,
+            title="trace.axd exposed on %s" % base,
             severity="high",
-            description="Halaman Application Trace merespons 200 — "
-                        "request terakhir (querystring, session, header) "
-                        "terbaca publik.",
-            recommendation="Matikan <trace> di web.config produksi; "
-                           "blokir path trace.axd.",
+            description="The Application Trace page answers 200 — the "
+                        "most recent requests (querystring, session, "
+                        "headers) are publicly readable.",
+            recommendation="Disable <trace> in the production web.config; "
+                           "block the trace.axd path.",
             target_url=base + "/trace.axd", evidence_kind="request-response",
             finding_class="posture", confidence=1.0, status="confirmed",
             verdict=1,
@@ -80,12 +80,13 @@ def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
     if elmah_ok:
         rows.append(make_finding(
             tool="aspx-trace-surface",
-            title="ELMAH error log terpapar di %s" % base,
+            title="ELMAH error log exposed on %s" % base,
             severity="high",
-            description="Halaman ELMAH merespons 200 — log error (stacktrace "
-                        "+ cookie/session) terbaca publik.",
-            recommendation="Require auth untuk elmah.axd; rotasi sesi "
-                           "yang terekspos.",
+            description="The ELMAH page answers 200 — the error log "
+                        "(stacktraces + cookies/sessions) is publicly "
+                        "readable.",
+            recommendation="Require auth for elmah.axd; rotate the "
+                           "exposed sessions.",
             target_url=base + "/elmah.axd", evidence_kind="request-response",
             finding_class="posture", confidence=1.0, status="confirmed",
             verdict=1,
@@ -93,10 +94,10 @@ def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
     if versions:
         rows.append(make_finding(
             tool="aspx-trace-surface",
-            title="Versi ASP.NET terungkap via header di %s" % base,
+            title="ASP.NET version disclosed via header on %s" % base,
             severity="info",
             description="X-AspNet-Version/X-AspNetMvc-Version: %s — "
-                        "inventori (bantu pemetaan versi)."
+                        "inventory (helps version mapping)."
                         % ", ".join(versions),
             target_url=base, evidence_kind="request-response",
             finding_class="posture", confidence=1.0, status="confirmed",
@@ -108,26 +109,27 @@ def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
     if not rows and not responded:
         rows.append(make_finding(
             tool="aspx-trace-surface",
-            title="Gagal jaringan pada %s — tanpa klaim AMAN" % base,
+            title="Network failure on %s — no CLEAR claim" % base,
             severity="info",
-            description="Semua GET gagal jaringan (fail-closed).",
+            description="All GETs failed at the network level "
+                        "(fail-closed).",
             target_url=base, evidence_kind="request-response",
             finding_class="posture", confidence=1.0, status="confirmed",
             verdict=0,
-            extra={"category": "AMAN", "safety_class": "bounded-requests",
+            extra={"category": "CLEAR", "safety_class": "bounded-requests",
                    "network_error": True,
                    "error": (results[0].get("error") if results else "") or ""}))
     elif not rows:
         rows.append(make_finding(
             tool="aspx-trace-surface",
-            title="Tidak ada artefak debug ASP.NET terpapar di %s" % base,
+            title="No ASP.NET debug artefacts exposed on %s" % base,
             severity="info",
-            description="Probe trace.axd/elmah.axd tidak memenuhi marker "
-                        "(AMAN/inventaris).",
+            description="The trace.axd/elmah.axd probes do not meet the "
+                        "markers (CLEAR/inventory).",
             target_url=base, evidence_kind="request-response",
             finding_class="posture", confidence=1.0, status="confirmed",
             verdict=0,
-            extra={"category": "AMAN", "safety_class": "bounded-requests"}))
+            extra={"category": "CLEAR", "safety_class": "bounded-requests"}))
 
     meta = {"url": base, "requests": len(results), "trace": trace_ok,
             "elmah": elmah_ok, "versions": versions}

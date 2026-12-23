@@ -1,4 +1,4 @@
-"""test_dmarc_report_triage — triase laporan agregat DMARC, nol jaringan.
+"""test_dmarc_report_triage — triase laporan agregat DMARC, zero network.
 
 Fixture = XML feedback DMARC sintetis (spesifikasi RFC 7489 aggregate
 report) + kontrol false-positive (pengirim alignment penuh tidak boleh
@@ -78,7 +78,7 @@ def _tmp(tmp_path: Path, name: str, data: bytes) -> Path:
     return p
 
 
-# ---------- unit kecil ----------
+# ---------- small units ----------
 
 def test_strip_doctype():
     raw = b'<?xml version="1.0"?><!DOCTYPE feedback [<!ENTITY x "y">]><feedback/>'

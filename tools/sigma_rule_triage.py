@@ -1,32 +1,32 @@
-r"""[SAFETY: read-only] sigma_rule_triage — wave-7 linter OFFLINE aturan
-deteksi format Sigma (YAML) — satu atau banyak dokumen (`---`) dalam
-satu file — untuk cacat yang membuat rule diam, rapuh, atau terlalu
-luas (lint berbasis struktur baris, bukan parser YAML umum; stdlib
-murni, tanpa jaringan; subset di luar pola -> diabaikan aman).
+r"""[SAFETY: read-only] sigma_rule_triage — wave-7 OFFLINE linter for Sigma
+(YAML) detection rules — one or many documents (`---`) in
+one file — for defects that make a rule silent, brittle, or too
+broad (line-structure-based lint, not a general YAML parser; pure
+stdlib, no network; subsets outside the patterns -> safely ignored).
 
-Sinyal per dokumen-rule (semua deterministik dari data):
-  - sigma-no-detection     : section detection: tidak ada.
-  - sigma-no-condition     : detection: ada tapi `condition:` hilang.
-  - sigma-condition-broad  : condition pola "1 of them"/"any of them"/
-                             "all of them" — match SEMUA selection.
-  - sigma-wildcard-value   : nilai field berupa wildcard tunggal
-                             (`field: '*'`) — match semua nilai.
+Signals per rule document (all deterministic from the data):
+  - sigma-no-detection     : no detection: section.
+  - sigma-no-condition     : detection: present but `condition:` missing.
+  - sigma-condition-broad  : condition pattern "1 of them"/"any of them"/
+                             "all of them" — matches ALL selections.
+  - sigma-wildcard-value   : a field value that is a single wildcard
+                             (`field: '*'`) — matches every value.
   - sigma-status-deprecated: status: deprecated / unsupported.
-  - sigma-no-level         : `level:` hilang pada rule yang punya title.
-  - sigma-no-logsource     : `logsource:` hilang (tidak bisa dinormalisasi
-                             ke backend).
-  - sigma-title-placeholder: title kosong / TODO / placeholder.
-Skor = jumlah sinyal pada rule TERBURUK; >= 3 high, == 2 medium,
-== 1 low, 0 info. Rule lengkap (condition spesifik, nilai konkrit,
-level+logsource ada) -> 0 sinyal (zero-FP).
+  - sigma-no-level         : `level:` missing on a rule that has a title.
+  - sigma-no-logsource     : `logsource:` missing (cannot be normalised
+                             to a backend).
+  - sigma-title-placeholder: empty / TODO / placeholder title.
+Score = number of signals on the WORST rule; >= 3 high, == 2 medium,
+== 1 low, 0 info. A complete rule (specific condition, concrete values,
+level+logsource present) -> 0 signals (zero-FP).
 
-Fail-closed: file tanpa field khas Sigma (detection:/title:/logsource:)
-sama sekali -> exit 2; file tidak ada -> exit 2. Temuan = LEAD
-(rule wide bisa disengaja; konfirmasi use-case).
+Fail-closed: file without any typical Sigma fields (detection:/title:/logsource:)
+-> exit 2; missing file -> exit 2. Findings = LEAD
+(a wide rule may be intentional; confirm the use case).
 
-Pemakaian:
-  python tools/sigma_rule_triage.py --file rules.yml --out hasil.json
-Exit: 0 sukses; 2 input error.
+Usage:
+  python tools/sigma_rule_triage.py --file rules.yml --out result.json
+Exit: 0 success; 2 input error.
 """
 from __future__ import annotations
 
@@ -56,7 +56,7 @@ _RE_PLACEHOLDER = re.compile(r"\b(?:todo|placeholder|xxx)\b", re.I)
 
 
 def _lint_doc(text: str) -> "list[str]":
-    """Lint satu dokumen Sigma (potongan teks). Return daftar sinyal."""
+    """Lint one Sigma document (a text chunk). Returns the list of signals."""
     sig: "list[str]" = []
     has_detection = bool(_RX["detection"].search(text))
     has_condition = bool(_RX["condition"].search(text))
@@ -97,11 +97,11 @@ def _lint_doc(text: str) -> "list[str]":
 
 
 def triage_text(text: str) -> dict:
-    """Triase file Sigma -> dict hasil. Raise ValueError bila tanpa
-    konteks."""
+    """Triage a Sigma file -> result dict. Raises ValueError when there is no
+    context."""
     if not (_RX["detection"].search(text) or _RX["title"].search(text) or
             _RX["logsource"].search(text)):
-        raise ValueError("file tidak mengandung field khas Sigma "
+        raise ValueError("file contains no typical Sigma fields "
                          "(detection:/title:/logsource:)")
 
     chunks = [c for c in _RE_DOC_SPLIT.split(text) if c.strip()]
@@ -138,9 +138,9 @@ def triage_text(text: str) -> dict:
                        "evidence": {"rules": str(len(per_rule))}}
                       ] if worst > 0 else []),
         "clean_count": 0 if worst > 0 else 1,
-        "note": "lint statik — rule broad bisa disengaja utk deteksi "
-                "wide; konfirmasi use-case; lint berbasis struktur "
-                "baris, bukan parser YAML lengkap",
+        "note": "static lint — a broad rule may be intentional for wide "
+                "detection; confirm the use case; line-structure-based "
+                "lint, not a full YAML parser",
         "read_only": True,
     }
 
@@ -148,13 +148,13 @@ def triage_text(text: str) -> dict:
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--file", required=True,
-                    help="file YAML Sigma (satu/lebih dokumen)")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="Sigma YAML file (one/more documents)")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     path = Path(args.file)
     if not path.is_file():
-        print(f"ERROR: file tidak ada: {path}", file=sys.stderr)
+        print(f"ERROR: file not found: {path}", file=sys.stderr)
         return 2
     text = path.read_text(encoding="utf-8", errors="replace")
     try:

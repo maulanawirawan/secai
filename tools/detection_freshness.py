@@ -1,16 +1,16 @@
-"""[F40] Detection freshness — jawaban atas "jangan sampai jadul".
+"""[F40] Detection freshness — the answer to "don't let it go stale".
 
-Satu perintah yang melaporkan SESEGAR APA cakupan deteksi produk:
-  - intel components (nuclei-templates, KEV): umur vs TTL, jumlah
-    file/entri vs manifest (drift terdeteksi = lead);
-  - saran aksi konkret (perintah refresh) per komponen basi.
+One command that reports HOW FRESH the product's detection coverage is:
+  - intel components (nuclei-templates, KEV): age vs TTL, number of
+    files/entries vs the manifest (drift detected = lead);
+  - concrete action advice (refresh command) per stale component.
 
-Bukan pengganti intel_sync — konsumen laporannya. Dengan --sync, intel
-disegarkan DULU baru diukur (alur: segarkan -> ukur -> lapor).
+Not a replacement for intel_sync — it consumes its report. With --sync, intel
+is refreshed FIRST and then measured (flow: refresh -> measure -> report).
 
-Pemakaian:
-  python tools/detection_freshness.py                 # lapor saja
-  python tools/detection_freshness.py --sync          # segarkan + lapor
+Usage:
+  python tools/detection_freshness.py                 # report only
+  python tools/detection_freshness.py --sync          # refresh + report
   python tools/detection_freshness.py --max-age-hours 48
 """
 from __future__ import annotations
@@ -32,8 +32,8 @@ from findings import make_finding, write_findings  # noqa: E402
 
 def freshness_report(manifest: dict, now_epoch: float | None = None,
                      max_age_hours: float = 24.0) -> tuple[list[dict], dict]:
-    """Murni: nilai umur tiap komponen intel vs ambang. Return
-    (rows, meta) — laporan dalam kontrak findings."""
+    """Pure: scores the age of each intel component vs the threshold. Returns
+    (rows, meta) — a report in the findings contract."""
     now = now_epoch if now_epoch is not None else time.time()
     rows: list[dict] = []
     comps = manifest.get("components", {}) or {}
@@ -44,11 +44,11 @@ def freshness_report(manifest: dict, now_epoch: float | None = None,
         if not synced_at:
             rows.append(make_finding(
                 tool="detection-freshness",
-                title=f"Intel '{name}' belum pernah di-sync",
+                title=f"Intel '{name}' has never been synced",
                 severity="medium",
-                description=f"Komponen intel '{name}' tidak ada di "
-                            "manifest — cakupan deteksi dari sumber ini "
-                            "NOL. Jalankan intel_sync untuk mengisi.",
+                description=f"Intel component '{name}' is missing from the "
+                            "manifest — detection coverage from this source is "
+                            "ZERO. Run intel_sync to populate it.",
                 recommendation=f"python tools/intel_sync.py --components {name}",
                 cwe="CWE-1104",
                 target_url="intel:manifest",
@@ -63,14 +63,14 @@ def freshness_report(manifest: dict, now_epoch: float | None = None,
             stale.append(name)
             rows.append(make_finding(
                 tool="detection-freshness",
-                title=f"Intel '{name}' stale: {age_h:.0f} jam "
-                      f"(TTL {ttl:.0f} jam)",
+                title=f"Intel '{name}' stale: {age_h:.0f} hours "
+                      f"(TTL {ttl:.0f} hours)",
                 severity="low",
-                description=f"Terakhir disinkron {age_h/24:.1f} hari lalu "
-                            f"(ambang {max_age_hours:.0f} jam) — cakupan "
-                            "deteksi dari sumber ini berhenti di titik "
-                            "itu; CVE/template baru setelah tanggalnya "
-                            "tidak tercakup.",
+                description=f"Last synced {age_h/24:.1f} days ago "
+                            f"(threshold {max_age_hours:.0f} hours) — detection "
+                            "coverage from this source stopped at that "
+                            "point; CVEs/templates newer than that date "
+                            "are not covered.",
                 recommendation=("python tools/intel_sync.py --components "
                                 + name),
                 cwe="CWE-1104",
@@ -83,8 +83,8 @@ def freshness_report(manifest: dict, now_epoch: float | None = None,
                 confidence=1.0, status="confirmed", verdict=1,
                 extra={"category": "INTEL-FRESHNESS", "component": name,
                        "age_hours": round(age_h, 1)}))
-    # drift: jumlah file/entri nyata vs manifest (verify_counts balik int;
-    # laporan konsolnya milik intel_sync — diamkan di sini)
+    # drift: real file/entry counts vs the manifest (verify_counts returns an int;
+    # its console report belongs to intel_sync — silence it here)
     import io
     import contextlib
     with contextlib.redirect_stdout(io.StringIO()):
@@ -92,14 +92,14 @@ def freshness_report(manifest: dict, now_epoch: float | None = None,
     if drift_count:
         rows.append(make_finding(
             tool="detection-freshness",
-            title=f"Intel drift: {drift_count} komponen tidak cocok "
+            title=f"Intel drift: {drift_count} components do not match the "
                   f"manifest",
             severity="medium",
-            description=f"{drift_count} komponen punya jumlah nyata di "
-                        "disk yang berbeda dari manifest; sync terakhir "
-                        "tidak bersih atau ada file yang "
-                        "hilang/tambahan.",
-            recommendation="python tools/intel_sync.py (re-sync penuh)",
+            description=f"{drift_count} components have a real count on "
+                        "disk that differs from the manifest; the last sync "
+                        "was not clean or files are "
+                        "missing/extra.",
+            recommendation="python tools/intel_sync.py (full re-sync)",
             cwe="CWE-1104",
             target_url="intel:manifest",
             evidence_kind="request-response", finding_class="posture",
@@ -111,13 +111,13 @@ def freshness_report(manifest: dict, now_epoch: float | None = None,
             tool="detection-freshness",
             title="Detection coverage FRESH",
             severity="info",
-            description=f"Semua komponen intel segar (<= {max_age_hours:.0f}"
-                        " jam), jumlah file/entri cocok dengan manifest "
-                        "(AMAN/inventaris).",
+            description=f"All intel components are fresh (<= {max_age_hours:.0f}"
+                        " hours), file/entry counts match the manifest "
+                        "(CLEAR/inventory).",
             target_url="intel:manifest",
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN"}))
+            extra={"category": "CLEAR"}))
     return rows, {"stale": stale, "drift": drift_count,
                   "components": {k: (v or {}).get("synced_at")
                                  for k, v in comps.items()}}
@@ -127,12 +127,12 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", default="findings/freshness.json")
     ap.add_argument("--sync", action="store_true",
-                    help="segarkan intel dulu (intel_sync) sebelum ukur")
+                    help="refresh intel first (intel_sync) before measuring")
     ap.add_argument("--max-age-hours", type=float, default=24.0)
     args = ap.parse_args()
 
     if args.sync:
-        print("[freshness] menyegarkan intel via intel_sync ...",
+        print("[freshness] refreshing intel via intel_sync ...",
               file=sys.stderr)
         r = subprocess.run(
             [sys.executable, str(ROOT / "tools" / "intel_sync.py"),
@@ -141,8 +141,8 @@ def main() -> int:
             capture_output=True, text=True, timeout=900)
         rc = r.returncode
         if rc != 0:
-            print("[freshness] peringatan: sync tidak sukses penuh — "
-                  "laporan tetap dibuat dari state terakhir",
+            print("[freshness] warning: the sync did not fully succeed — "
+                  "the report is still built from the last state",
                   file=sys.stderr)
 
     manifest = intel_sync.load_manifest()

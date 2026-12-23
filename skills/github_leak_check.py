@@ -1,10 +1,11 @@
-"""[SAFETY: bounded-requests; OPT-IN KETAT] github-leak-check — cari
-kode publik yang merujuk domain target bersama indikator secret
-(CWE-798/200). OPT-IN: tanpa token di env SECAI_GH_TOKEN skill
-MELEWATI (nol request, satu baris audit) — keputusan desain pola
-program-discovery. Bounded: 1 query search code, maks 5 hasil.
-Temuan = L1 lead faktual (tautan + path) — WAJIB verifikasi manual
-sebelum klaim; konten file TIDAK diambil (bukan ekstraksi).
+"""[SAFETY: bounded-requests; STRICT OPT-IN] github-leak-check — look
+for public code that references the target domain together with secret
+indicators (CWE-798/200). OPT-IN: without a token in the SECAI_GH_TOKEN
+env var the skill SKIPS (zero requests, one audit row) — a design
+decision of the program-discovery pattern. Bounded: 1 code search
+query, at most 5 results. A finding is a factual L1 lead (link + path)
+— manual verification is REQUIRED before any claim; file contents are
+NOT fetched (this is not extraction).
 """
 from __future__ import annotations
 
@@ -32,7 +33,7 @@ def probe(domain: str, token: str | None = None,
           timeout: float = 20.0) -> dict:
     token = token or os.environ.get("SECAI_GH_TOKEN", "").strip()
     if not token:
-        return {"skipped": "opt-in: tanpa token (SECAI_GH_TOKEN kosong)",
+        return {"skipped": "opt-in: no token (SECAI_GH_TOKEN empty)",
                 "items": []}
     q = f'"{domain}" ' + " OR ".join(f'"{h}"' for h in SECRET_HINTS[:3])
     req = urllib.request.Request(
@@ -62,11 +63,11 @@ def audit(domain: str, result: dict) -> tuple[list[dict], dict]:
     if result.get("skipped"):
         rows.append(make_finding(
             tool="github-leak-check",
-            title=f"GitHub leak check on {domain} — dilewati (opt-in)",
+            title=f"GitHub leak check on {domain} — skipped (opt-in)",
             severity="info",
-            description=f"{result['skipped']} — skill opt-in: isi env "
-                        "SECAI_GH_TOKEN untuk mengaktifkan (nol request "
-                        "tanpa itu, fail-closed).",
+            description=f"{result['skipped']} — opt-in skill: set the "
+                        "SECAI_GH_TOKEN env var to enable it (zero "
+                        "requests without it, fail-closed).",
             target_url=f"https://{domain}",
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="unconfirmed", verdict=1,
@@ -76,10 +77,10 @@ def audit(domain: str, result: dict) -> tuple[list[dict], dict]:
     if result.get("error"):
         rows.append(make_finding(
             tool="github-leak-check",
-            title=f"GitHub leak check on {domain} — gagal",
+            title=f"GitHub leak check on {domain} — failed",
             severity="info",
-            description=f"Query gagal ({result['error']}) — tidak dapat "
-                        "dinilai (tanpa klaim).",
+            description=f"Query failed ({result['error']}) — cannot be "
+                        "assessed (no claim).",
             target_url=f"https://{domain}",
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="unconfirmed", verdict=1,
@@ -92,13 +93,14 @@ def audit(domain: str, result: dict) -> tuple[list[dict], dict]:
             tool="github-leak-check",
             title=f"Public code references {domain} ({it.get('path')})",
             severity="low",
-            description=f"Kode publik merujuk '{domain}' dengan indikator "
-                        f"secret di path yang sama: {it.get('html_url')} "
-                        "(repo " + f"{it.get('repository')}). LEAD L1 — "
-                        "wajib verifikasi manual isi file sebelum klaim "
-                        "apa pun; tool ini TIDAK mengambil konten file.",
-            recommendation="Bila terbocori milik target: rotasi secret, "
-                           "lapor ke mekanisme VDP pemilik repo.",
+            description=f"Public code references '{domain}' with secret "
+                        f"indicators on the same path: {it.get('html_url')} "
+                        "(repo " + f"{it.get('repository')}). L1 LEAD — "
+                        "the file contents must be verified manually "
+                        "before any claim; this tool does NOT fetch file "
+                        "contents.",
+            recommendation="If the leak belongs to the target: rotate the "
+                           "secret and report via the repo owner's VDP.",
             cwe="CWE-798",
             target_url=it.get("html_url") or f"https://{domain}",
             response=json.dumps(it)[:300],
@@ -113,13 +115,13 @@ def audit(domain: str, result: dict) -> tuple[list[dict], dict]:
             tool="github-leak-check",
             title=f"GitHub leak check on {domain}: no public hits",
             severity="info",
-            description="Tidak ada hasil pencarian kode publik yang "
-                        "merujuk domain + indikator secret "
-                        "(AMAN/inventaris).",
+            description="No public code search result references the "
+                        "domain together with secret indicators "
+                        "(CLEAR/inventory).",
             target_url=f"https://{domain}",
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN", "safety_class": "bounded-requests"}))
+            extra={"category": "CLEAR", "safety_class": "bounded-requests"}))
     return rows, {"domain": domain, "hits": [it.get("html_url")
                                              for it in items],
                   "requests": 1}

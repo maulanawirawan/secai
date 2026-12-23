@@ -1,47 +1,47 @@
-"""[GATE: read-only pada repo target] patch_proof — pembuktian tiga-lengan
-perbaikan bug (baseline GAGAL -> patched LULUS -> control LULUS di keduanya).
+"""[GATE: read-only on the target repo] patch_proof — three-arm proof of a
+bug fix (baseline FAILS -> patched PASSES -> control PASSES in both).
 
-Konsep "three-arm proof" (representative wajib GAGAL di baseline dan LULUS
-di patched; control LULUS di kedua lengan; tiap lengan disimpan sebagai
-receipt) mengacu pada skill prove-patch di repo trailofbits/skills (8k+
-stars, CC-BY-SA-4.0) — dibangun from scratch TANPA kode dari repo itu.
-Lisensi secai: PolyForm NC.
+The "three-arm proof" concept (the representative must FAIL on the baseline and PASS
+on the patched version; the control PASSES in both arms; each arm is stored as a
+receipt) follows the prove-patch skill in the trailofbits/skills repo (8k+
+stars, CC-BY-SA-4.0) — built from scratch WITHOUT code from that repo.
+secai licence: PolyForm NC.
 
-Masalah yang dijawab: klaim "bug sudah diperbaiki" sering hanya diuji satu
-sisi (lulus sesudah patch) tanpa membuktikan lengan sebelumnya memang GAGAL
-— patch yang tidak pernah merah tidak membuktikan apa pun. patch_proof
-mengeksekusi harness yang SAMA di dua checkout bersih (git worktree) pada
-SHA baseline dan SHA patched, lalu memutuskan fail-closed.
+The problem answered: "the bug is fixed" claims are often tested on only one
+side (passes after the patch) without proving the previous arm really FAILED
+— a patch that was never red proves nothing. patch_proof
+runs the SAME harness in two clean checkouts (git worktree) at the
+baseline SHA and the patched SHA, then decides fail-closed.
 
-Kontrak harness (diberlakukan ketat; pelanggaran = INCONCLUSIVE):
-  - harness = satu file Python; dijalankan dengan interpreter yang sama,
-    cwd = worktree; tool tidak pernah mengubah harness.
-  - stdout berisi nol atau lebih baris `PATCH_CASE {json}` dengan field
-    wajib: id (str), role ("representative"|"control"), pass (bool).
-  - baris stdout non-kosong TERAKHIR harus persis `PATCH_REACHED` — bukti
-    harness mencapai titik vonis, bukan mati di tengah jalan.
-  - exit code: 0 = semua kasus lulus; non-nol = ada yang gagal.
+Harness contract (strictly enforced; violations = INCONCLUSIVE):
+  - harness = one Python file; run with the same interpreter,
+    cwd = the worktree; the tool never changes the harness.
+  - stdout contains zero or more `PATCH_CASE {json}` lines with the
+    required fields: id (str), role ("representative"|"control"), pass (bool).
+  - the LAST non-empty stdout line must be exactly `PATCH_REACHED` — proof
+    the harness reached the verdict point, not that it died halfway.
+  - exit code: 0 = all cases pass; non-zero = something failed.
 
-Putusan (fail-closed, diuji berurutan):
-  1. kegagalan operasional (worktree gagal, timeout, marker hilang,
-     PATCH_CASE rusak/melebihi batas)      -> INCONCLUSIVE
-  2. himpunan kasus (id+role) beda antar lengan -> NOT_PROVED
-  3. tanpa representative                   -> NOT_PROVED
-  4. control gagal di salah satu lengan      -> NOT_PROVED
-  5. representative LULUS di baseline        -> NOT_PROVED (bug tak reproduksi)
-  6. representative GAGAL di patched         -> NOT_PROVED (patch tak memperbaiki)
-  7. exit patched != 0 ATAU exit baseline == 0 -> NOT_PROVED (kontrak exit)
-  8. selain itu                              -> PROVED
+Verdicts (fail-closed, tested in order):
+  1. operational failures (worktree failed, timeout, missing marker,
+     broken/over-limit PATCH_CASE)         -> INCONCLUSIVE
+  2. the case set (id+role) differs between arms -> NOT_PROVED
+  3. no representative                     -> NOT_PROVED
+  4. a control fails in either arm          -> NOT_PROVED
+  5. a representative PASSES on the baseline -> NOT_PROVED (the bug does not reproduce)
+  6. a representative FAILS on patched      -> NOT_PROVED (the patch does not fix it)
+  7. exit patched != 0 OR exit baseline == 0 -> NOT_PROVED (exit contract)
+  8. otherwise                              -> PROVED
 
-Read-only terhadap repo target: checkout aktif tidak disentuh — pembuktian
-lewat `git worktree add --detach` terpisah yang selalu dibersihkan (finally).
-NOL jaringan. Output: bukti JSON (schema secai.patch-proof/1) + ringkasan.
+Read-only with respect to the target repo: the active checkout is not touched — the proof
+goes through separate `git worktree add --detach` worktrees that are always cleaned up (finally).
+ZERO network. Output: JSON proof (schema secai.patch-proof/1) + a summary.
 Exit: 0 PROVED; 1 NOT_PROVED; 2 input error; 3 INCONCLUSIVE.
 
-Pemakaian:
-  python tools/patch_proof.py --repo path/ke/repo --baseline <sha> \
-      --patched <sha> --harness path/ke/harness.py --out proof.json
-  python tools/patch_proof.py ... --timeout-sec 60    # per lengan
+Usage:
+  python tools/patch_proof.py --repo path/to/repo --baseline <sha> \
+      --patched <sha> --harness path/to/harness.py --out proof.json
+  python tools/patch_proof.py ... --timeout-sec 60    # per arm
 """
 from __future__ import annotations
 
@@ -69,29 +69,29 @@ EXIT_INCONCLUSIVE = 3
 
 
 class InputError(Exception):
-    """Input tidak valid -> exit 2."""
+    """Invalid input -> exit 2."""
 
 
 class Inconclusive(Exception):
-    """Kegagalan operasional -> fail-closed, exit 3. .record = receipt lengan."""
+    """Operational failure -> fail-closed, exit 3. .record = the arm receipt."""
 
     record: dict | None = None
 
 
 def _bail(rec: dict, msg: str) -> "Inconclusive":
-    """Bangun Inconclusive yang membawa receipt lengan parsial."""
+    """Build an Inconclusive carrying the partial arm receipt."""
     exc = Inconclusive(msg)
     exc.record = rec
     return exc
 
 
 def resolve_sha(repo: Path, ref: str) -> str:
-    """Resolve ref/SHA ke SHA commit penuh; gagal = input error."""
+    """Resolve a ref/SHA to a full commit SHA; failure = input error."""
     r = subprocess.run(
         ["git", "-C", str(repo), "rev-parse", "--verify", f"{ref}^{{commit}}"],
         capture_output=True, text=True, timeout=60)
     if r.returncode != 0:
-        raise InputError(f"ref tidak resolve ke commit: {ref!r} ({r.stderr.strip()[:120]})")
+        raise InputError(f"ref does not resolve to a commit: {ref!r} ({r.stderr.strip()[:120]})")
     return r.stdout.strip()
 
 
@@ -102,7 +102,7 @@ def _tail(text: str, limit: int = MAX_STREAM_CHARS) -> tuple[str, bool]:
 
 
 def parse_cases(stdout: str) -> tuple[list[dict], bool, list[str]]:
-    """Parse baris PATCH_CASE + marker PATCH_REACHED dari satu lengan.
+    """Parse PATCH_CASE lines + the PATCH_REACHED marker from one arm.
 
     Return (cases, reached, problems); cases = [{id, role, pass, line}].
     """
@@ -119,23 +119,23 @@ def parse_cases(stdout: str) -> tuple[list[dict], bool, list[str]]:
         try:
             obj = json.loads(raw)
         except json.JSONDecodeError:
-            problems.append(f"PATCH_CASE baris {i + 1}: bukan JSON valid")
+            problems.append(f"PATCH_CASE line {i + 1}: not valid JSON")
             continue
         if not isinstance(obj, dict):
-            problems.append(f"PATCH_CASE baris {i + 1}: bukan objek")
+            problems.append(f"PATCH_CASE line {i + 1}: not an object")
             continue
         cid, role, passed = obj.get("id"), obj.get("role"), obj.get("pass")
         if not isinstance(cid, str) or not cid:
-            problems.append(f"PATCH_CASE baris {i + 1}: field id wajib string non-kosong")
+            problems.append(f"PATCH_CASE line {i + 1}: the id field must be a non-empty string")
             continue
         if role not in ROLES:
-            problems.append(f"PATCH_CASE baris {i + 1}: role tidak dikenal: {role!r}")
+            problems.append(f"PATCH_CASE line {i + 1}: unknown role: {role!r}")
             continue
         if not isinstance(passed, bool):
-            problems.append(f"PATCH_CASE baris {i + 1}: field pass wajib bool")
+            problems.append(f"PATCH_CASE line {i + 1}: the pass field must be a bool")
             continue
         if len(cases) >= MAX_CASES:
-            problems.append(f"jumlah PATCH_CASE melebihi batas {MAX_CASES}")
+            problems.append(f"PATCH_CASE count exceeds the limit {MAX_CASES}")
             break
         cases.append({"id": cid, "role": role, "pass": passed, "line": i + 1})
     return cases, reached, problems
@@ -143,9 +143,9 @@ def parse_cases(stdout: str) -> tuple[list[dict], bool, list[str]]:
 
 def run_arm(repo: Path, sha: str, harness: Path, work_root: Path,
             timeout_sec: float) -> dict:
-    """Eksekusi satu lengan: worktree bersih pada `sha`, jalankan harness.
+    """Run one arm: a clean worktree at `sha`, run the harness.
 
-    Worktree selalu dibersihkan (finally). Kegagalan operasional -> Inconclusive.
+    The worktree is always cleaned up (finally). Operational failures -> Inconclusive.
     """
     arm_dir = work_root / f"arm-{sha[:12]}"
     rec: dict = {"sha": sha, "worktree": None, "command": None, "exit": None,
@@ -160,7 +160,7 @@ def run_arm(repo: Path, sha: str, harness: Path, work_root: Path,
             capture_output=True, text=True, timeout=60)
         if r.returncode != 0:
             raise Inconclusive(
-                f"worktree add gagal untuk {sha[:12]}: {r.stderr.strip()[:200]}")
+                f"worktree add failed for {sha[:12]}: {r.stderr.strip()[:200]}")
         added = True
         rec["worktree"] = str(arm_dir)
         cmd = [sys.executable, str(harness)]
@@ -180,8 +180,8 @@ def run_arm(repo: Path, sha: str, harness: Path, work_root: Path,
                 err = err.decode("utf-8", "replace")
             rec["stdout_tail"], rec["stdout_truncated"] = _tail(out)
             rec["stderr_tail"], rec["stderr_truncated"] = _tail(err)
-            raise _bail(rec, f"harness timeout di lengan {sha[:12]} "
-                             f"setelah {timeout_sec}s")
+            raise _bail(rec, f"harness timeout in arm {sha[:12]} "
+                             f"after {timeout_sec}s")
         rec["exit"] = run.returncode
         rec["duration_sec"] = round(time.monotonic() - start, 3)
         rec["stdout_tail"], rec["stdout_truncated"] = _tail(run.stdout)
@@ -191,13 +191,13 @@ def run_arm(repo: Path, sha: str, harness: Path, work_root: Path,
         rec["patch_reached"] = reached
         rec["parse_problems"] = problems
         if not reached:
-            raise _bail(rec, f"marker {REACHED_MARKER} tidak ada sebagai baris "
-                             f"terakhir di lengan {sha[:12]} — harness mati "
-                             "sebelum titik vonis")
+            raise _bail(rec, f"the {REACHED_MARKER} marker is not the last "
+                             f"line in arm {sha[:12]} — the harness died "
+                             "before the verdict point")
         if problems:
-            raise _bail(rec, f"kontrak harness dilanggar di lengan {sha[:12]}: "
+            raise _bail(rec, f"harness contract violated in arm {sha[:12]}: "
                              f"{problems[0]}"
-                             + (f" (+{len(problems) - 1} lain)" if len(problems) > 1
+                             + (f" (+{len(problems) - 1} more)" if len(problems) > 1
                                 else ""))
         return rec
     finally:
@@ -214,72 +214,72 @@ def _case_keys(cases: list[dict]) -> list[tuple[str, str]]:
 
 
 def decide(base: dict, patched: dict) -> tuple[str, list[str]]:
-    """Tangga putusan fail-closed (lihat docstring) -> (verdict, reasons)."""
+    """The fail-closed verdict ladder (see the docstring) -> (verdict, reasons)."""
     reasons: list[str] = []
     bcases, pcases = base["cases"], patched["cases"]
     if _case_keys(bcases) != _case_keys(pcases):
         reasons.append(
-            "himpunan kasus (id+role) berbeda antar lengan — harness tidak "
-            f"stabil (baseline={len(bcases)}, patched={len(pcases)})")
+            "the case set (id+role) differs between arms — the harness is not "
+            f"stable (baseline={len(bcases)}, patched={len(pcases)})")
         return "NOT_PROVED", reasons
     reps = [c for c in pcases if c["role"] == "representative"]
     ctrls = [c for c in pcases if c["role"] == "control"]
     if not reps:
-        reasons.append("tidak ada kasus representative — tidak ada diferensial "
-                       "yang bisa dibuktikan")
+        reasons.append("no representative cases — there is no differential "
+                       "that can be proven")
         return "NOT_PROVED", reasons
     bmap = {(c["id"], c["role"]): c["pass"] for c in bcases}
     for c in ctrls:
         if not c["pass"] or not bmap[(c["id"], c["role"])]:
             reasons.append(
-                f"control {c['id']!r} gagal di "
-                f"{'patched' if not c['pass'] else 'baseline'} — control wajib "
-                "lulus di keduanya")
+                f"control {c['id']!r} failed on "
+                f"{'patched' if not c['pass'] else 'baseline'} — controls must "
+                "pass on both")
             return "NOT_PROVED", reasons
     failed_base = [c["id"] for c in reps if not bmap[(c["id"], c["role"])]]
     if len(failed_base) != len(reps):
         reasons.append(
-            "representative tidak GAGAL di baseline: "
+            "representative did not FAIL on the baseline: "
             f"{[c['id'] for c in reps if bmap[(c['id'], c['role'])]]} — bug "
-            "tidak ter-reproduksi, tidak ada yang bisa dibuktikan")
+            "does not reproduce, there is nothing to prove")
         return "NOT_PROVED", reasons
     failed_patch = [c["id"] for c in reps if not c["pass"]]
     if failed_patch:
         reasons.append(
-            f"representative masih GAGAL di patched: {failed_patch} — patch "
-            "tidak memperbaiki")
+            f"representative still FAILS on patched: {failed_patch} — the patch "
+            "does not fix it")
         return "NOT_PROVED", reasons
     if patched["exit"] != 0:
         reasons.append(
-            f"exit patched = {patched['exit']} (kontrak: 0 saat semua lulus)")
+            f"exit patched = {patched['exit']} (contract: 0 when all pass)")
         return "NOT_PROVED", reasons
     if base["exit"] == 0:
         reasons.append(
-            "exit baseline = 0 padahal representative gagal (kontrak: non-nol) "
-            "— vonis harness tidak konsisten")
+            "exit baseline = 0 although a representative failed (contract: non-zero) "
+            "— the harness verdict is inconsistent")
         return "NOT_PROVED", reasons
     reasons.append(
-        f"{len(reps)} representative gagal di baseline dan lulus di patched; "
-        f"{len(ctrls)} control lulus di keduanya; kontrak exit terpenuhi")
+        f"{len(reps)} representatives fail on the baseline and pass on patched; "
+        f"{len(ctrls)} controls pass on both; the exit contract is satisfied")
     return "PROVED", reasons
 
 
 def run_proof(repo: Path, baseline_ref: str, patched_ref: str, harness: Path,
               timeout_sec: float) -> tuple[dict, int]:
-    """Jalankan pembuktian penuh -> (proof dict, exit code)."""
+    """Run the full proof -> (proof dict, exit code)."""
     if not repo.is_dir():
-        raise InputError(f"repo tidak ada: {repo}")
+        raise InputError(f"repo not found: {repo}")
     if not (repo / ".git").exists():
-        raise InputError(f"bukan repositori git: {repo}")
+        raise InputError(f"not a git repository: {repo}")
     if not harness.is_file():
-        raise InputError(f"harness tidak ada: {harness}")
+        raise InputError(f"harness not found: {harness}")
     harness = harness.resolve()
     base_sha = resolve_sha(repo, baseline_ref)
     patch_sha = resolve_sha(repo, patched_ref)
     if base_sha == patch_sha:
         raise InputError(
-            f"baseline == patched ({base_sha[:12]}) — tidak ada diferensial "
-            "yang bisa dibuktikan")
+            f"baseline == patched ({base_sha[:12]}) — there is no differential "
+            "that can be proven")
     work_root = Path(tempfile.mkdtemp(prefix="patch-proof-"))
     base: dict | None = None
     patched: dict | None = None
@@ -287,8 +287,8 @@ def run_proof(repo: Path, baseline_ref: str, patched_ref: str, harness: Path,
         base = run_arm(repo, base_sha, harness, work_root, timeout_sec)
         patched = run_arm(repo, patch_sha, harness, work_root, timeout_sec)
     except Inconclusive as e:
-        # fail-closed: kegagalan operasional TETAP menghasilkan bukti
-        # (receipt lengan yang sudah jalan/parsial), verdict INCONCLUSIVE.
+        # fail-closed: operational failures STILL produce a proof
+        # (receipts of arms that ran/partially ran), verdict INCONCLUSIVE.
         failed_arm = getattr(e, "record", None)
         if base is None:
             base = failed_arm
@@ -313,16 +313,16 @@ def run_proof(repo: Path, baseline_ref: str, patched_ref: str, harness: Path,
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
-        description="patch_proof — pembuktian tiga-lengan perbaikan bug "
-                    "(baseline GAGAL / patched LULUS / control LULUS keduanya)")
-    ap.add_argument("--repo", required=True, help="path repositori git target")
+        description="patch_proof — three-arm proof of a bug fix "
+                    "(baseline FAILS / patched PASSES / control PASSES in both)")
+    ap.add_argument("--repo", required=True, help="target git repository path")
     ap.add_argument("--baseline", required=True, help="SHA/ref baseline (S0)")
     ap.add_argument("--patched", required=True, help="SHA/ref patched (S1)")
     ap.add_argument("--harness", required=True,
-                    help="file harness Python (kontrak PATCH_CASE/PATCH_REACHED)")
-    ap.add_argument("--out", default=None, help="tulis bukti JSON ke file ini")
+                    help="Python harness file (PATCH_CASE/PATCH_REACHED contract)")
+    ap.add_argument("--out", default=None, help="write the JSON proof to this file")
     ap.add_argument("--timeout-sec", type=float, default=DEFAULT_TIMEOUT_SEC,
-                    help=f"timeout per lengan (default {DEFAULT_TIMEOUT_SEC})")
+                    help=f"timeout per arm (default {DEFAULT_TIMEOUT_SEC})")
     args = ap.parse_args(argv)
     try:
         proof, code = run_proof(Path(args.repo), args.baseline, args.patched,

@@ -1,13 +1,14 @@
-"""Atomic file write + single-writer lock (pola dari review bridge:
-state penting disimpan temp+rename agar tidak korup saat crash, dan
-dua penulis tidak boleh merusak file yang sama).
+"""Atomic file write + single-writer lock (pattern from the review
+bridge: important state is stored via temp+rename so it is not
+corrupted on a crash, and two writers must not damage the same file).
 
-- atomic_write_text/bytes: tulis ke file sementara DI FOLDER YANG SAMA,
-  fsync, lalu os.replace — pembaca lain tidak pernah melihat setengah
-  file. replace atomik di satu filesystem (temp harus sekolom).
-- single_writer_lock: kunci eksklusif non-blocking di file .lock —
-  Windows LockFileEx (msvcrt.locking), POSIX flock. Pemegang kedua
-  GAGAL CEPAT (fail-closed) dengan info pemegang, bukan antre diam.
+- atomic_write_text/bytes: write to a temp file IN THE SAME FOLDER,
+  fsync, then os.replace — other readers never see half a file.
+  replace is atomic within one filesystem (temp must be on it too).
+- single_writer_lock: non-blocking exclusive lock on a .lock file —
+  Windows LockFileEx (msvcrt.locking), POSIX flock. A second holder
+  FAILS FAST (fail-closed) with holder info, instead of queueing
+  silently.
 """
 from __future__ import annotations
 
@@ -29,11 +30,12 @@ def atomic_write_bytes(path: str | Path, data: bytes,
             f.write(data)
             f.flush()
             os.fsync(f.fileno())
-        # Windows: replace gagal bila pembaca lain masih memegang file
-        # (sharing violation) — retry singkat, pembaca CLI berumur pendek
+        # Windows: replace fails if another reader still holds the
+        # file (sharing violation) — short retry, CLI readers are
+        # short-lived
         for attempt in range(retries):
             try:
-                os.replace(tmp_name, p)  # atomik pada filesystem yang sama
+                os.replace(tmp_name, p)  # atomic on the same filesystem
                 break
             except PermissionError:
                 if attempt == retries - 1:
@@ -55,8 +57,8 @@ def atomic_write_text(path: str | Path, text: str,
 
 @contextmanager
 def single_writer_lock(lock_path: str | Path):
-    """Kunci eksklusif non-blocking. RuntimeError bila dipakai proses
-    lain — pemanggil memutuskan (skip / retry / fail)."""
+    """Non-blocking exclusive lock. RuntimeError when another process
+    holds it — the caller decides (skip / retry / fail)."""
     lp = Path(lock_path)
     lp.parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(str(lp), os.O_CREAT | os.O_RDWR)
@@ -70,8 +72,8 @@ def single_writer_lock(lock_path: str | Path):
                 import fcntl
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except (OSError, ImportError) as e:
-            # info pemegang ditulis mulai offset 1 — byte 0 dikunci dan
-            # di Windows tidak bisa dibaca lintas handle
+            # holder info is written from offset 1 — byte 0 is locked
+            # and on Windows cannot be read across handles
             existing = ""
             try:
                 with open(lp, "rb") as f:
@@ -80,7 +82,7 @@ def single_writer_lock(lock_path: str | Path):
             except OSError:
                 pass
             raise RuntimeError(
-                f"lock {lp} dipakai proses lain ({existing or e}) — "
+                f"lock {lp} held by another process ({existing or e}) — "
                 "fail-closed") from e
         try:
             os.write(fd, b" " + holder.encode())

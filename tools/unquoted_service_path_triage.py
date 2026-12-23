@@ -1,35 +1,35 @@
 """[SAFETY: read-only] unquoted_service_path_triage — wave-3 Windows:
-deteksi OFFLINE service path TIDAK TERKUTIP yang mengandung spasi
-(T1574.009 Unquoted Path — privesc/lateral klasik): Windows mencoba
-kandidat exe per-token sebelum path lengkap, jadi binary yang ditanam
-di satu token direktori teratas dieksekusi saat service start.
+OFFLINE detection of UNQUOTED service paths containing spaces
+(T1574.009 Unquoted Path — classic privesc/lateral): Windows tries
+candidate exes per token before the full path, so a binary planted
+in one top-level directory token is executed when the service starts.
 
-Format input yang didukung (deteksi otomatis):
+Supported input formats (auto-detected):
   - JSON array / object service  : field ImagePath / BinaryPathName +
-                                   (opsional) Name/ServiceName
-  - NDJSON                       : satu object JSON per baris
-  - teks dump                    : baris `KEY : value` / `KEY = value`
-                                   (sc qc: BINARY_PATH_NAME; ekspor
-                                   .reg/.txt: ImagePath/BinaryPathName)
-Sinyal:
-  - unquoted-space   : path tanpa kutip pembuka DAN mengandung spasi
-                       (kandidat exe per-token dihitung deterministik,
-                       maks --max-chain entri)
-  - expandable-path  : path memakai variabel %...% ber-spasi (tidak
-                       eksploitabel langsung — info, bukan temuan)
-Severity: unquoted-space = medium (offline tidak bisa memverifikasi
-writability direktori — LIMITASI JUJUR; konfirmasi dengan icacls di
-host). Path terkutip / tanpa spasi = zero-FP (bukan temuan).
+                                   (optional) Name/ServiceName
+  - NDJSON                       : one JSON object per line
+  - text dump                    : `KEY : value` / `KEY = value` lines
+                                   (sc qc: BINARY_PATH_NAME; .reg/.txt
+                                   exports: ImagePath/BinaryPathName)
+Signals:
+  - unquoted-space   : path without an opening quote AND containing spaces
+                       (candidate exes per token computed deterministically,
+                       max --max-chain entries)
+  - expandable-path  : path uses %...% variables with spaces (not directly
+                       exploitable — info, not a finding)
+Severity: unquoted-space = medium (offline cannot verify directory
+writability — HONEST LIMITATION; confirm with icacls on the
+host). Quoted paths / no spaces = zero-FP (not a finding).
 
-Fail-closed: tidak ada entri service terparse -> exit 2.
+Fail-closed: no parsed service entries -> exit 2.
 
-Referensi konsep: entri "Unquoted service paths without PowerUp"
-(A-poc/RedTeam-Tools) — kode dibangun from scratch.
+Concept reference: the "Unquoted service paths without PowerUp" entry
+(A-poc/RedTeam-Tools) — code built from scratch.
 
-Pemakaian:
+Usage:
   python tools/unquoted_service_path_triage.py --file svc.json --out f.json
   python tools/unquoted_service_path_triage.py --file scqc.txt
-Exit: 0 sukses; 2 input error.
+Exit: 0 success; 2 input error.
 """
 from __future__ import annotations
 
@@ -60,10 +60,10 @@ def _find_field(obj: dict, keys: tuple[str, ...]) -> str:
 
 
 def _parse_services(text: str) -> list[dict]:
-    """Kembalikan [{name, path}] dari JSON/NDJSON/teks."""
+    """Return [{name, path}] from JSON/NDJSON/text."""
     out: list[dict] = []
     stripped = text.strip()
-    # 1) JSON utuh (array atau object)
+    # 1) whole JSON (array or object)
     if stripped.startswith(("[", "{")):
         try:
             doc = json.loads(stripped)
@@ -100,7 +100,7 @@ def _parse_services(text: str) -> list[dict]:
                 nd += 1
     if nd:
         return out
-    # 3) teks key:value — kumpulkan berpasangan nama/path berurutan
+    # 3) key:value text — collect name/path pairs in order
     cur: dict = {}
     for line in text.splitlines():
         m = _TEXT_LINE.match(line)
@@ -119,9 +119,9 @@ def _parse_services(text: str) -> list[dict]:
 
 
 def _exe_chain(path: str, max_chain: int) -> list[str]:
-    """Kandidat exe yang dicoba Windows utk path unquoted (urut) —
-    berhenti di token yang berakhiran .exe (exe asli; sisanya argumen).
-    Kosong = exe token pertama langsung resolve (tidak eksploitabel)."""
+    """Candidate exes Windows tries for an unquoted path (in order) —
+    stops at the token ending in .exe (the real exe; the rest are arguments).
+    Empty = the first exe token resolves directly (not exploitable)."""
     parts = path.split()
     chain: list[str] = []
     for i in range(1, len(parts) + 1):
@@ -142,8 +142,8 @@ def audit_service(entry: dict, max_chain: int) -> dict | None:
     if quoted:
         return None
     if "%" in path:
-        # variabel lingkungan belum diekspansi — keputusan butuh nilai
-        # runtime; bukan temuan unquoted murni.
+        # environment variables not expanded yet — the decision needs runtime
+        # values; not a pure unquoted finding.
         if " " in path:
             return {"name": entry.get("name") or "", "path": path[:200],
                     "signal": "expandable-path", "severity": "info",
@@ -153,8 +153,8 @@ def audit_service(entry: dict, max_chain: int) -> dict | None:
         return None
     chain = _exe_chain(path.strip(), max_chain)
     if not chain:
-        # token pertama langsung berakhir .exe (mis. svchost.exe -k
-        # netsvcs): spasi hanya di argumen — tidak eksploitabel.
+        # the first token directly ends in .exe (e.g. svchost.exe -k
+        # netsvcs): spaces only in arguments — not exploitable.
         return None
     return {"name": entry.get("name") or "", "path": path[:200],
             "signal": "unquoted-space", "severity": "medium",
@@ -165,7 +165,7 @@ def triage_text(text: str, max_chain: int = _MAX_CHAIN_DEFAULT) -> dict:
     services = _parse_services(text)
     services = [s for s in services if s.get("path")]
     if not services:
-        raise ValueError("tidak ada entri service terparse dari input")
+        raise ValueError("no service entries parsed from the input")
     results = []
     for i, s in enumerate(services):
         res = audit_service(s, max_chain)
@@ -185,9 +185,9 @@ def triage_text(text: str, max_chain: int = _MAX_CHAIN_DEFAULT) -> dict:
         "findings": findings,
         "info_count": counts["info"],
         "clean_count": len(services) - len(results),
-        "note": "offline: writability direktori TIDAK diverifikasi — "
-                "unquoted-space = lead medium (T1574.009); konfirmasi "
-                "dengan icacls/accesschk di host",
+        "note": "offline: directory writability is NOT verified — "
+                "unquoted-space = medium lead (T1574.009); confirm "
+                "with icacls/accesschk on the host",
         "read_only": True,
     }
 
@@ -195,15 +195,15 @@ def triage_text(text: str, max_chain: int = _MAX_CHAIN_DEFAULT) -> dict:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--file", required=True,
-                    help="dump service (JSON/NDJSON/teks sc qc/.reg)")
+                    help="service dump (JSON/NDJSON/sc qc text/.reg)")
     ap.add_argument("--max-chain", type=int, default=_MAX_CHAIN_DEFAULT,
-                    help="batas kandidat exe per temuan (default 6)")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="limit of candidate exes per finding (default 6)")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     path = Path(args.file)
     if not path.is_file():
-        print(f"ERROR: file tidak ada: {path}", file=sys.stderr)
+        print(f"ERROR: file not found: {path}", file=sys.stderr)
         return 2
     text = path.read_text(encoding="utf-8", errors="replace")
     try:

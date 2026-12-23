@@ -1,4 +1,4 @@
-"""test_androidqf_triage — triase folder AndroidQF sintetis, nol jaringan.
+"""test_androidqf_triage — triase folder AndroidQF sintetis, zero network.
 Fixture: packages.json (app sistem, app Play, app sideload), settings,
 getprop, selinux, root_binaries, processes, dumpsys."""
 from __future__ import annotations

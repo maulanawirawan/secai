@@ -1,6 +1,6 @@
 """Test F75c — LANGKAH N: langkah verifikasi manual di laporan PDF.
 
-Yang dikunci:
+Locked in:
   - SETIAP lead (PERLU DICEK) dapat 3 langkah; proven/clean/unassessed
     tidak (bukan tempatnya);
   - kelas terkurasi memuat URL/setting persis + kriteria Lulus/Gagal
@@ -39,7 +39,7 @@ def lead(title, tool="t", verdict=1, target="https://contoh.example"):
 
 
 class ManualVerificationTest(unittest.TestCase):
-    def test_non_lead_kosong(self):
+    def test_non_lead_is_empty(self):
         self.assertEqual(rp.manual_verification(
             lead("x", verdict=0)), [])
         self.assertEqual(rp.manual_verification(
@@ -47,7 +47,7 @@ class ManualVerificationTest(unittest.TestCase):
         self.assertEqual(rp.manual_verification(
             {"verdict": 1, "status": "unconfirmed"}), [])
 
-    def test_header_absen_banner_posture(self):
+    def test_missing_header_banner_posture(self):
         steps = rp.manual_verification(lead(
             "Security header absent on https://contoh.example/: HSTS",
             tool="banner-posture"))
@@ -55,16 +55,16 @@ class ManualVerificationTest(unittest.TestCase):
         joined = "\n".join(steps)
         self.assertIn("curl -sI", joined)
         self.assertIn("Strict-Transport-Security", joined)
-        self.assertIn("Lulus:", joined)
-        self.assertIn("Gagal:", joined)
+        self.assertIn("Pass:", joined)
+        self.assertIn("Fail:", joined)
 
-    def test_semua_header_umum_terkurasi(self):
+    def test_all_common_headers_curated(self):
         for h in ("X-Frame-Options", "X-Content-Type-Options",
                   "Content-Security-Policy"):
             steps = rp.manual_verification(lead(
                 f"Security header absent on https://contoh.example/: {h}"))
             self.assertEqual(len(steps), 3, h)
-            self.assertIn("Lulus:", "\n".join(steps), h)
+            self.assertIn("Pass:", "\n".join(steps), h)
 
     def test_spf_dmarc_mtassts_caa(self):
         for kw, needle in (("No SPF record", "v=spf1"),
@@ -75,7 +75,7 @@ class ManualVerificationTest(unittest.TestCase):
                 f"{kw} on contoh.example", tool="email-sender-surface"))
             self.assertEqual(len(steps), 3, kw)
             self.assertIn(needle, "\n".join(steps), kw)
-            self.assertIn("Lulus:", "\n".join(steps), kw)
+            self.assertIn("Pass:", "\n".join(steps), kw)
 
     def test_security_txt(self):
         steps = rp.manual_verification(lead(
@@ -83,7 +83,7 @@ class ManualVerificationTest(unittest.TestCase):
         joined = "\n".join(steps)
         self.assertIn(".well-known/security.txt", joined)
         self.assertIn("Contact:", joined)
-        self.assertIn("Gagal:", joined)
+        self.assertIn("Fail:", joined)
 
     def test_xmlrpc_wp_login(self):
         steps = rp.manual_verification(lead(
@@ -97,28 +97,28 @@ class ManualVerificationTest(unittest.TestCase):
             tool="wp-posture"))
         joined2 = "\n".join(steps2)
         self.assertIn("/wp-login.php", joined2)
-        self.assertIn("Gagal:", joined2)
+        self.assertIn("Fail:", joined2)
 
-    def test_throttling_dan_determinisme_antibot(self):
+    def test_throttling_and_determinism_antibot(self):
         steps = rp.manual_verification(lead(
             "No throttling across 5 sequential GETs on "
             "https://contoh.example", tool="antibot-posture", verdict=2))
         joined = "\n".join(steps)
-        self.assertIn("10 GET", joined)
+        self.assertIn("10 quick sequential GETs", joined)
         self.assertIn("429", joined)
         steps2 = rp.manual_verification(lead(
             "Responses deterministic across repeated GETs on "
             "https://contoh.example", tool="antibot-posture"))
-        self.assertIn("dua kali", "\n".join(steps2))
+        self.assertIn("twice", "\n".join(steps2))
 
-    def test_fallback_generik_tetap_3_langkah(self):
+    def test_generic_fallback_still_3_steps(self):
         steps = rp.manual_verification(lead(
             "Kelas tak terkurasi apa pun", tool="tool-unknown"))
         self.assertEqual(len(steps), 3)
-        self.assertIn("Lulus:", "\n".join(steps))
+        self.assertIn("Pass:", "\n".join(steps))
         self.assertIn("Terapkan perbaikan", "\n".join(steps))
 
-    def test_build_data_membawa_langkah_hanya_untuk_check(self):
+    def test_build_data_carries_steps_only_for_check(self):
         doc = {"ok": True, "data": {"run": "x"}, "requests": 0,
                "findings": [
                    {"tool": "banner-posture", "severity": "low",
@@ -143,15 +143,15 @@ class ManualVerificationTest(unittest.TestCase):
         self.assertTrue(all(s.startswith(("1.", "2.", "3."))
                             for s in steps))
 
-    def test_bottom_line_sebut_3_langkah(self):
+    def test_bottom_line_mentions_3_steps(self):
         counts = {"proven": 1, "check": 2, "clean": 3, "unassessed": 0,
                   "filtered": 0}
         s = rp.plain_bottom_line(counts)
-        self.assertIn("3 langkah verifikasi manual", s)
+        self.assertIn("3 manual verification steps", s)
 
 
 @unittest.skipUnless(
-    TYPST_OK, "typst tidak tersedia (SECAI_TYPST / tools/bin / PATH)")
+    TYPST_OK, "typst not available (SECAI_TYPST / tools/bin / PATH)")
 class ManualVerificationRenderTest(trp.RenderTest):
     """Render end-to-end: blok 'Cara verifikasi manual' muncul di PDF
     (asersi dgn normalisasi whitespace — pelajaran F74: typst memotong
@@ -167,7 +167,7 @@ class ManualVerificationRenderTest(trp.RenderTest):
         d.close()
         self.assertIn("Cara verifikasi manual", txt)
         self.assertIn("3 langkah:", txt)
-        self.assertIn("Lulus:", txt)
+        self.assertIn("Pass:", txt)
 
 
 if __name__ == "__main__":

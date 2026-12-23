@@ -1,38 +1,38 @@
-r"""[SAFETY: read-only] scom_artifact_triage — wave-6 triase OFFLINE
-artefak System Center Operations Manager (SCOM) untuk indikasi
-kredensial yang dapat diekstrak/didekripsi offline (referensi tool
-"SCOMDecrypt" dari pustaka referensi — blob SecureData SCOM dapat
-didekripsi dengan kunci mesin; tool ini MENDETEKSI artefaknya, bukan
-mendekripsi; kode dibangun dari nol, stdlib murni, tanpa jaringan).
+r"""[SAFETY: read-only] scom_artifact_triage — wave-6 OFFLINE triage of
+System Center Operations Manager (SCOM) artefacts for signs of
+credentials that can be extracted/decrypted offline (tool reference
+"SCOMDecrypt" from a reference library — SCOM SecureData blobs can be
+decrypted with the machine key; this tool DETECTS the artefacts, it does not
+decrypt them; code built from scratch, pure stdlib, no network).
 
-Sumber artefak: XML Management Pack / ekspor registry / command line /
-log yang menyebut SCOM.
+Artefact sources: Management Pack XML / registry exports / command lines /
+logs that mention SCOM.
 
-Sinyal per file (semua deterministik dari data):
-  - scom-securedata-blob   : elemen <SecureData>/<SecureString>/
-    <SecureStorageId> pada XML MP — blob kredensial terenkripsi yang
-    jadi target dekripsi offline (perlu kunci mesin, di luar scope).
-  - scom-plaintext-password: field <Password>/<UserName> terisi teks
-    polos (tanpa enkripsi) di artefak — rahasia hidup, prioritas.
+Signals per file (all deterministic from the data):
+  - scom-securedata-blob   : <SecureData>/<SecureString>/
+    <SecureStorageId> elements in MP XML — encrypted credential blobs that
+    are offline decryption targets (needs the machine key, out of scope).
+  - scom-plaintext-password: <Password>/<UserName> fields filled with plain
+    text (no encryption) in the artefact — live secrets, priority.
   - scom-runas-registry    : path registry Microsoft Operations Manager
-    dengan komponen RunAs/SecureStorage.
-  - scom-decrypt-usage     : command/artefak yang MEMAKAI tool dekripsi
-    (SCOMDecrypt, Get-SCOMRunAsAccount + export) — konteks penyerang
-    atau operasi kredensial.
-  - scom-runas-mp          : elemen <RunAsAccount>/<RunAsProfile> pada
-    XML MP — MP memakai kredensial (konteks, bukan temuan berdiri).
-Skor = jumlah sinyal; >= 3 high, == 2 medium, == 1 low, 0 info. Teks
-SCOM (dok monitoring) TANPA artefak kredensial -> 0 sinyal (clean,
+    with a RunAs/SecureStorage component.
+  - scom-decrypt-usage     : commands/artefacts that USE a decryption tool
+    (SCOMDecrypt, Get-SCOMRunAsAccount + export) — attacker context
+    or credential operations.
+  - scom-runas-mp          : <RunAsAccount>/<RunAsProfile> elements in
+    MP XML — the MP uses credentials (context, not a standalone finding).
+Score = number of signals; >= 3 high, == 2 medium, == 1 low, 0 info. SCOM
+text (monitoring docs) WITHOUT credential artefacts -> 0 signals (clean,
 zero-FP).
 
-Fail-closed: file tanpa konteks SCOM ("scom" / "Microsoft Operations
-Manager" / "Operations Manager") sama sekali -> exit 2; file tidak
-ada -> exit 2. Temuan = LEAD (ekspor MP RunAs sah ada di pipeline
-deploy — konfirmasi pemilik artefak).
+Fail-closed: file without any SCOM context ("scom" / "Microsoft Operations
+Manager" / "Operations Manager") -> exit 2; missing
+file -> exit 2. Findings = LEAD (legitimate MP RunAs exports exist in deployment
+pipelines — confirm with the artefact owner).
 
-Pemakaian:
-  python tools/scom_artifact_triage.py --file mp.xml --out hasil.json
-Exit: 0 sukses; 2 input error.
+Usage:
+  python tools/scom_artifact_triage.py --file mp.xml --out result.json
+Exit: 0 success; 2 input error.
 """
 from __future__ import annotations
 
@@ -65,11 +65,11 @@ _RE_RUNAS_MP = re.compile(
 
 
 def triage_text(text: str) -> dict:
-    """Triase artefak SCOM -> dict hasil. Raise ValueError bila tanpa
-    konteks SCOM."""
+    """Triage SCOM artefacts -> result dict. Raises ValueError when there is no
+    SCOM context."""
     if not _RE_CTX.search(text):
-        raise ValueError("artefak tidak mengandung konteks SCOM — bukan "
-                         "target triase ini")
+        raise ValueError("artefact contains no SCOM context — not a "
+                         "target for this triage")
 
     signals: "list[str]" = []
     evidence: dict[str, str] = {}
@@ -83,7 +83,7 @@ def triage_text(text: str) -> dict:
     if m:
         signals.append("scom-plaintext-password")
         val = m.group(1)
-        evidence["plaintext-pw"] = ("<terisi %d char, isi tidak dicetak>"
+        evidence["plaintext-pw"] = ("<filled, %d chars, content not printed>"
                                     % len(val))
 
     if _RE_RUNAS_REG.search(text):
@@ -121,9 +121,9 @@ def triage_text(text: str) -> dict:
                        "signals": signals,
                        "evidence": evidence}] if score > 0 else []),
         "clean_count": 0 if score > 0 else 1,
-        "note": "blob SecureData butuh kunci mesin (DPAPI/registry host) "
-                "untuk dekripsi — tool ini hanya mendeteksi keberadaan "
-                "artefaknya; ekspor MP RunAs sah ada di pipeline deploy",
+        "note": "SecureData blobs need the machine key (DPAPI/host registry) "
+                "to decrypt — this tool only detects that the "
+                "artefacts exist; legitimate MP RunAs exports exist in deployment pipelines",
         "read_only": True,
     }
 
@@ -131,13 +131,13 @@ def triage_text(text: str) -> dict:
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--file", required=True,
-                    help="XML MP / ekspor registry / command log SCOM")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="MP XML / registry export / SCOM command log")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     path = Path(args.file)
     if not path.is_file():
-        print(f"ERROR: file tidak ada: {path}", file=sys.stderr)
+        print(f"ERROR: file not found: {path}", file=sys.stderr)
         return 2
     text = path.read_text(encoding="utf-8", errors="replace")
     try:

@@ -1,5 +1,5 @@
 """[SAFETY: read-only] form-csrf-checker — Form CSRF token presence — 0 request
-Nol request — hanya baca HTML evidence tersimpan.
+Zero requests: only reads stored HTML evidence.
 """
 from __future__ import annotations
 import argparse, json, sys, re
@@ -12,13 +12,13 @@ def audit(url, html):
     rows=[]
     forms=RE_FORM.findall(html) if html else []
     if not forms:
-        rows.append(make_finding(tool="form-csrf-checker", title=f"No form on {url}", severity="info", description="Tidak ada <form> — tidak relevan.", target_url=url, response="no form", evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=0, extra={"category":"AMAN","safety_class":"read-only"}))
+        rows.append(make_finding(tool="form-csrf-checker", title=f"No form on {url}", severity="info", description="No <form>: not applicable.", target_url=url, response="no form", evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=0, extra={"category":"CLEAR","safety_class":"read-only"}))
     else:
         has=bool(RE_CSRF.search(html or ""))
         if has:
-            rows.append(make_finding(tool="form-csrf-checker", title=f"CSRF guard present on {url}", severity="info", description="Form mengandung token CSRF — AMAN.", target_url=url, response=f"forms {len(forms)}", evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=0, extra={"category":"AMAN","safety_class":"read-only"}))
+            rows.append(make_finding(tool="form-csrf-checker", title=f"CSRF guard present on {url}", severity="info", description="Form carries a CSRF token: CLEAR.", target_url=url, response=f"forms {len(forms)}", evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=0, extra={"category":"CLEAR","safety_class":"read-only"}))
         else:
-            rows.append(make_finding(tool="form-csrf-checker", title=f"Form without CSRF token on {url}", severity="low", description="Form tanpa token CSRF terdeteksi (lead).", recommendation="Tambah CSRF token per form.", cwe="CWE-352", target_url=url, response=f"forms {len(forms)}", evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=1, extra={"category":"MISC","safety_class":"read-only"}))
+            rows.append(make_finding(tool="form-csrf-checker", title=f"Form without CSRF token on {url}", severity="low", description="Form without a CSRF token detected (lead).", recommendation="Add a CSRF token to each form.", cwe="CWE-352", target_url=url, response=f"forms {len(forms)}", evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=1, extra={"category":"MISC","safety_class":"read-only"}))
     return rows, {"url":url, "requests":0}
 def main():
     ap=argparse.ArgumentParser(description="[SAFETY: read-only] form-csrf-checker")
@@ -30,8 +30,8 @@ def main():
     rows,meta=audit(args.url, html)
     meta["safety_class"]="read-only"
     write_findings(args.out, rows, meta)
-    aman=sum(1 for r in rows if r.get("category")=="AMAN")
-    print(f"form-csrf-checker: {len(rows)} temuan ({aman} AMAN) (0 request) -> {args.out}")
+    clear=sum(1 for r in rows if r.get("category") in ("CLEAR","AMAN"))
+    print(f"form-csrf-checker: {len(rows)} findings ({clear} CLEAR) (0 request) -> {args.out}")
     return 0
 if __name__=="__main__":
     raise SystemExit(main())

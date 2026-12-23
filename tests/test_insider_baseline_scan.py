@@ -1,5 +1,5 @@
 """test_insider_baseline_scan — baseline perilaku insider dari CSV
-aktivitas file (#0421 #0423), nol jaringan.
+aktivitas file (#0421 #0423), zero network.
 
 Fixture = CSV sintetis: baseline 10 hari ~50 MB/hari, hari target
 lonjakan 3x+, off-hours, bulk, peer group. Verifikasi juga jalur
@@ -67,7 +67,7 @@ def test_missing_column_fails_closed(tmp_path):
     p.write_text("timestamp,user\n2026-03-11T08:30:00,bob\n",
                  encoding="utf-8")
     rc, out, err = _run("--log", str(p))
-    assert rc == 2 and out is None and "kolom wajib kurang" in err
+    assert rc == 2 and out is None and "missing required columns" in err
 
 
 def test_empty_file_fails_closed(tmp_path):
@@ -77,7 +77,7 @@ def test_empty_file_fails_closed(tmp_path):
     (tmp_path / "kosong.csv").write_text(
         "timestamp,user,bytes_transferred\n", encoding="utf-8")
     rc, out, err = _run("--log", str(tmp_path / "kosong.csv"))
-    assert rc == 2 and "nol baris" in err
+    assert rc == 2 and "zero valid activity rows" in err
 
 
 # ------------------------------------------------------- cek perilaku
@@ -107,7 +107,7 @@ def test_small_baseline_skipped_with_note(tmp_path):
     rc, out, _ = _run("--log", str(p))
     types = [f["type"] for f in out["findings"]]
     assert "volume-anomaly" not in types
-    assert any("baseline kecil" in n for n in out["notes"])
+    assert any("small baseline" in n for n in out["notes"])
 
 
 def test_zscore_needs_min_days(tmp_path):
@@ -122,7 +122,7 @@ def test_zscore_needs_min_days(tmp_path):
     rc, out, _ = _run("--log", str(p))
     types = [f["type"] for f in out["findings"]]
     assert "zscore-anomaly" not in types
-    assert any("z-score dilewati" in n for n in out["notes"])
+    assert any("z-score skipped" in n for n in out["notes"])
 
 
 def test_offhours_and_bulk(tmp_path):
@@ -187,7 +187,7 @@ def test_peer_deviation_needs_active_peers(tmp_path):
     rc, out, _ = _run("--log", str(p))
     types = [f["type"] for f in out["findings"]]
     assert "peer-deviation" not in types
-    assert any("< 3 peer" in n for n in out["notes"])
+    assert any("< 3" in n for n in out["notes"])
 
 
 def test_no_activity_target_day_note(tmp_path):
@@ -196,7 +196,7 @@ def test_no_activity_target_day_note(tmp_path):
     rc, out, _ = _run("--log", str(p), "--day", "2026-03-30")
     assert rc == 0
     assert out["findings"] == []
-    assert any("tidak ada aktivitas pada hari target" in n
+    assert any("no activity on the target day" in n
                for n in out["notes"])
 
 
@@ -217,7 +217,7 @@ def test_bad_rows_counted_not_silent(tmp_path):
                  + "bukan,baris,valid\n", encoding="utf-8")
     rc, out, _ = _run("--log", str(p))
     assert out["meta"]["bad_rows_count"] >= 1
-    assert any("TIDAK dianalisis" in n for n in out["notes"])
+    assert any("NOT analysed" in n for n in out["notes"])
 
 
 def test_deterministic_output_order(tmp_path):

@@ -1,4 +1,4 @@
-"""Nol jaringan — test pe_mitigation_scan (verifikasi mitigasi PE).
+"""Zero network — test pe_mitigation_scan (verifikasi mitigasi PE).
 
 Biner PE sintetis dibangun di memori dari layout spesifikasi PE/COFF:
 MZ -> e_lfanew -> PE\\0\\0 -> COFF (20B) -> optional header.
@@ -48,44 +48,44 @@ DEP_ASLR = pms.BIT_DEP | pms.BIT_ASLR
 
 
 class TestAssess(unittest.TestCase):
-    """Nol jaringan — semantik verdict fail-closed."""
+    """Zero network — semantik verdict fail-closed."""
 
-    def test_semua_mitigasi_mitigated(self):
+    def test_all_mitigations_mitigated(self):
         pe = pms.parse_dll_characteristics(build_pe(DEP_ASLR_HEVA_CFG,
                                                     load_config=0x2000))
         a = pms.assess(pe)
         self.assertEqual(a["verdict"], "MITIGATED")
         self.assertEqual(a["core_missing"], [])
 
-    def test_tanpa_dep_aslr_weak(self):
+    def test_without_dep_aslr_weak(self):
         pe = pms.parse_dll_characteristics(build_pe(0))
         a = pms.assess(pe)
         self.assertEqual(a["verdict"], "WEAK")
 
-    def test_dep_aslr_tanpa_cfg_partial(self):
+    def test_dep_aslr_without_cfg_partial(self):
         pe = pms.parse_dll_characteristics(build_pe(DEP_ASLR))
         a = pms.assess(pe)
         self.assertEqual(a["verdict"], "PARTIAL")
         self.assertEqual(a["core_missing"], ["CFG"])
 
-    def test_heva_tanpa_aslr_note(self):
+    def test_heva_without_aslr_note(self):
         pe = pms.parse_dll_characteristics(build_pe(pms.BIT_HEVA))
         a = pms.assess(pe)
         self.assertTrue(any("HEVA" in n for n in a["notes"]))
 
-    def test_cfg_bit_tanpa_load_config_note(self):
+    def test_cfg_bit_without_load_config_note(self):
         pe = pms.parse_dll_characteristics(build_pe(DEP_ASLR_HEVA_CFG,
                                                     load_config=0))
         a = pms.assess(pe)
-        self.assertTrue(any("meragukan" in n for n in a["notes"]))
+        self.assertTrue(any("doubtful" in n for n in a["notes"]))
 
-    def test_cfg_bit_dengan_load_config_bersih(self):
+    def test_cfg_bit_with_load_config_clean(self):
         pe = pms.parse_dll_characteristics(build_pe(DEP_ASLR_HEVA_CFG,
                                                     load_config=0x2000))
         a = pms.assess(pe)
         self.assertFalse([n for n in a["notes"] if "CFG" in n])
 
-    def test_pe32_dan_pe32plus_sama_offset_dllchars(self):
+    def test_pe32_and_pe32plus_same_offset_dllchars(self):
         for plus in (False, True):
             pe = pms.parse_dll_characteristics(
                 build_pe(DEP_ASLR, pe32plus=plus))
@@ -94,32 +94,32 @@ class TestAssess(unittest.TestCase):
 
 
 class TestParseFailClosed(unittest.TestCase):
-    """Nol jaringan — input rusak TIDAK boleh jadi verdict aman."""
+    """Zero network — input rusak TIDAK boleh jadi verdict aman."""
 
-    def test_bukan_pe(self):
+    def test_not_pe(self):
         with self.assertRaises(pms.PEFail):
             pms.parse_dll_characteristics(b"ini bukan binary MZ" * 4)
 
-    def test_optional_header_terpotong(self):
+    def test_optional_header_truncated(self):
         data = build_pe(DEP_ASLR)[:0x40 + 4 + 20 + 30]
         with self.assertRaises(pms.PEFail):
             pms.parse_dll_characteristics(data)
 
-    def test_magic_asing(self):
+    def test_foreign_magic(self):
         data = bytearray(build_pe(DEP_ASLR))
         off = struct.unpack_from("<I", data, 0x3C)[0] + 24
         struct.pack_into("<H", data, off, 0x999)
         with self.assertRaises(pms.PEFail):
             pms.parse_dll_characteristics(bytes(data))
 
-    def test_scan_file_hilang_inconclusive(self):
+    def test_scan_missing_file_inconclusive(self):
         r = pms.scan_file(Path("Z:/tidak/ada/biner.exe"))
         self.assertEqual(r["verdict"], "INCONCLUSIVE")
-        self.assertIn("tidak bisa dibaca", r["reason"])
+        self.assertIn("cannot be read", r["reason"])
 
 
 class TestMain(unittest.TestCase):
-    """Nol jaringan — CLI, gate --require, exit code."""
+    """Zero network — CLI, gate --require, exit code."""
 
     def _write(self, d, name, data):
         p = d / name
@@ -139,14 +139,14 @@ class TestMain(unittest.TestCase):
             self.assertEqual(doc["files"][0]["verdict"], "MITIGATED")
             self.assertEqual(doc["summary"]["mitigated"], 1)
 
-    def test_gate_require_gagal_exit1(self):
+    def test_gate_require_failed_exit1(self):
         with tempfile.TemporaryDirectory() as td:
             d = Path(td)
             exe = self._write(d, "weak.exe", build_pe(DEP_ASLR))
             rc = pms.main([str(exe), "--require", "DEP,ASLR,CFG"])
             self.assertEqual(rc, 1)
 
-    def test_gate_require_lolos_exit0(self):
+    def test_gate_require_passes_exit0(self):
         with tempfile.TemporaryDirectory() as td:
             d = Path(td)
             exe = self._write(d, "good.exe", build_pe(DEP_ASLR_HEVA_CFG,
@@ -161,14 +161,14 @@ class TestMain(unittest.TestCase):
             rc = pms.main([str(exe)])
             self.assertEqual(rc, 2)
 
-    def test_require_tak_kenal_exit2(self):
+    def test_require_unknown_exit2(self):
         with tempfile.TemporaryDirectory() as td:
             d = Path(td)
             exe = self._write(d, "good.exe", build_pe(DEP_ASLR))
             rc = pms.main([str(exe), "--require", "DEP,MAGIC"])
             self.assertEqual(rc, 2)
 
-    def test_blok_campur_inconclusive_dominan(self):
+    def test_mixed_block_inconclusive_dominates(self):
         with tempfile.TemporaryDirectory() as td:
             d = Path(td)
             good = self._write(d, "good.exe",

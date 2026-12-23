@@ -1,4 +1,4 @@
-"""Test suite skill email-sender-surface v2 — DoH di-mock, NOL jaringan.
+"""Test suite skill email-sender-surface v2 — DoH mocked, ZERO network.
 
 Regresi utama (FP-class):
   - F1: "No DMARC pada subdomain" TIDAK boleh medium bila org domain
@@ -38,14 +38,14 @@ DMARC_REJECT_BOTH = ("v=DMARC1;p=reject;rua=mailto:admin@example.go.id;"
 
 class OrgDomainTest(unittest.TestCase):
     def test_apex_none(self):
-        self.assertIsNone(ess.org_domain("contoh.id"))
+        self.assertIsNone(ess.org_domain("example.id"))
 
     def test_multi_label(self):
         self.assertEqual(ess.org_domain("mail.example.go.id"), "example.go.id")
 
 
 class AuditApexTest(unittest.TestCase):
-    def test_dmarc_reject_aman(self):
+    def test_dmarc_reject_clear(self):
         with patch.object(ess, "doh", mock_doh({
             f"txt.{APEX}": [],
             APEX: [(16, '"v=spf1 include:spf.ess.barracudanetworks.com ~all"')],
@@ -55,7 +55,7 @@ class AuditApexTest(unittest.TestCase):
             rows, _gets = ess.audit(APEX, mta_sts=False)
         dmarc = [r for r in rows if "DMARC" in r["title"] and "enforcement" in r["title"]]
         self.assertEqual(len(dmarc), 1)
-        self.assertEqual(dmarc[0]["category"], "AMAN")
+        self.assertEqual(dmarc[0]["category"], "CLEAR")
         self.assertEqual(dmarc[0]["verdict"], 0)
         soft = [r for r in rows if "~all" in r["title"]]
         self.assertEqual(len(soft), 1)
@@ -92,7 +92,7 @@ class SubdomainInheritanceTest(unittest.TestCase):
         r = dmarc[0]
         self.assertEqual(r["severity"], "info")     # bukan medium (F1)
         self.assertEqual(r["verdict"], 0)
-        self.assertEqual(r["category"], "AMAN")
+        self.assertEqual(r["category"], "CLEAR")
         self.assertIn("sp=reject", r["title"])
         self.assertIn(APEX, r["description"])
 
@@ -118,7 +118,7 @@ class SubdomainInheritanceTest(unittest.TestCase):
         spf = [r for r in rows if r["title"].startswith("No SPF")]
         self.assertEqual(len(spf), 1)
         self.assertEqual(spf[0]["severity"], "low")  # dimitigasi sp=reject
-        self.assertIn("dimitigasi", spf[0]["description"])
+        self.assertIn("mitigated", spf[0]["description"])
 
     def test_no_spf_subdomain_medium_without_org_reject(self):
         with patch.object(ess, "doh", mock_doh({SUB: []})), \
@@ -174,13 +174,13 @@ class DoHFailureTest(unittest.TestCase):
         self.assertIn("No SPF", titles)
         self.assertIn("No DMARC", titles)
         self.assertIn("inconclusive", titles)
-        self.assertEqual([r for r in rows if r["category"] == "AMAN"], [])
+        self.assertEqual([r for r in rows if r["category"] == "CLEAR"], [])
 
 
 class MtaStsSubcheckTest(unittest.TestCase):
     """F18 — sub-check MTA-STS (dulu mta-sts-checker): 1 GET per domain."""
 
-    def test_golden_valid_policy_is_aman(self):
+    def test_golden_valid_policy_is_clear(self):
         body = "version: STSv1\nmode: enforce\nmx: mail.example.go.id\n"
         with patch.object(ess, "doh", mock_doh({})), \
                 patch.object(ess, "doh_doc", lambda *a, **k: None), \
@@ -189,7 +189,7 @@ class MtaStsSubcheckTest(unittest.TestCase):
             rows, gets = ess.audit(APEX, mta_sts=True)
         valid = [r for r in rows if "MTA-STS valid" in r["title"]]
         self.assertEqual(len(valid), 1)
-        self.assertEqual(valid[0]["category"], "AMAN")
+        self.assertEqual(valid[0]["category"], "CLEAR")
         self.assertEqual(valid[0]["verdict"], 0)
         self.assertEqual(gets, 1, "satu GET ke target per domain")
 
@@ -247,13 +247,13 @@ class MtaStsSubcheckTest(unittest.TestCase):
 class DnssecCaaSubcheckTest(unittest.TestCase):
     """F18 — sub-check DNSSEC (flag AD) + CAA (type 257)."""
 
-    def test_golden_dnssec_ad_true_is_aman(self):
+    def test_golden_dnssec_ad_true_is_clear(self):
         with patch.object(ess, "doh", mock_doh({})), \
                 patch.object(ess, "doh_doc", lambda *a, **k: {"AD": True}):
             rows, _ = ess.audit(APEX, mta_sts=False)
         f = [r for r in rows if "DNSSEC validated" in r["title"]]
         self.assertEqual(len(f), 1)
-        self.assertEqual(f[0]["category"], "AMAN")
+        self.assertEqual(f[0]["category"], "CLEAR")
 
     def test_dnssec_doh_fail_is_inconclusive_not_claim(self):
         with patch.object(ess, "doh", mock_doh({})), \
@@ -271,14 +271,14 @@ class DnssecCaaSubcheckTest(unittest.TestCase):
         self.assertEqual(f[0]["cwe"], "CWE-306")
         self.assertEqual(f[0]["verdict"], 1)
 
-    def test_caa_present_is_aman(self):
+    def test_caa_present_is_clear(self):
         with patch.object(ess, "doh", mock_doh({
                 APEX: [(257, '0 issue "letsencrypt.org"')]})), \
                 patch.object(ess, "doh_doc", lambda *a, **k: None):
             rows, _ = ess.audit(APEX, mta_sts=False)
         f = [r for r in rows if "CAA present" in r["title"]]
         self.assertEqual(len(f), 1)
-        self.assertEqual(f[0]["category"], "AMAN")
+        self.assertEqual(f[0]["category"], "CLEAR")
 
 
 class ContractTest(unittest.TestCase):

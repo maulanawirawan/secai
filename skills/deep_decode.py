@@ -1,12 +1,12 @@
-"""[SAFETY: read-only] Deep decode & deobfuscation — berlapis hingga 8 lapis.
+"""[SAFETY: read-only] Deep decode & deobfuscation, up to 8 layers deep.
 
-F14 — membongkar payload/secret/teks ter-enkode untuk debugging dan
-verifikasi temuan (analisis data yang ada; tidak ada trafik). Mendukung:
-base64 (termasuk nested), hex, URL-encode, gzip+base64, unicode escape,
+F14: unpacks encoded payloads/secrets/text for debugging and finding
+verification (analysis of existing data; no traffic). Supports:
+base64 (including nested), hex, URL-encode, gzip+base64, unicode escape,
 octal escape, charCode array (String.fromCharCode), HTML entity, ROT13,
-JWT (header.payload.signature) tanpa verifikasi.
+JWT (header.payload.signature) without verification.
 
-Pemakaian:
+Usage:
   python skills/deep_decode.py --input "aGVsbG8=" --out f.json
   python skills/deep_decode.py --file obfuscated.js --out f.json
 """
@@ -105,9 +105,9 @@ def _layers(s: str, rot13: bool = False) -> list[tuple[bool, str, str]]:
              chr(int(x)) for x in m.group(1).split(",")), s), "charcode"),
         ("&#" in s or "&x" in s, html.unescape(s), "html-entity"),
     ]
-    # rot13 TIDAK bisa dideteksi dari bentuknya (selalu "cocok") —
-    # auto-chain rot13 membajak semua lapisan dengan teks sampah.
-    # Maka rot13 hanya opt-in via flag.
+    # rot13 can NOT be detected from its shape (it always "matches"):
+    # auto-chaining rot13 hijacks every layer with garbage text.
+    # So rot13 is opt-in only, via a flag.
     if rot13:
         layers.append(_try_rot13(s))
     return layers
@@ -123,12 +123,12 @@ def decode_jwt(token: str) -> dict:
         except Exception as exc:
             out[name] = f"__decode_error__ {exc}"
     out["signature"] = parts[2] if len(parts) > 2 else ""
-    out["_note"] = "TIDAK diverifikasi — hanya didekode (analisis)"
+    out["_note"] = "NOT verified: decoded only (analysis)"
     return out
 
 
 def deep_decode(data: str, rot13: bool = False) -> dict:
-    """Pecahkan berlapis sampai tak ada yang bisa didekode (maks 8 lapis)."""
+    """Peel layers until nothing more can be decoded (max 8 layers)."""
     layers = []
     current = data.strip()
     for depth in range(MAX_DEPTH):
@@ -153,8 +153,8 @@ def audit(data: str, source: str, rot13: bool = False) -> tuple[list[dict], dict
         tool="deep-decode",
         title=f"Decoded {result['depth_reached']} layer(s) from {source}",
         severity="info",
-        description="Analisis dekode/deobfuscasi berlapis (read-only). "
-                    "Lapisan & hasil akhir tersimpan sebagai bukti.",
+        description="Layered decode/deobfuscation analysis (read-only). "
+                    "The layers and the final result are kept as evidence.",
         response=json.dumps(result["layers"])[:400],
         evidence_kind="arithmetic", finding_class="posture",
         confidence=1.0, status="confirmed", verdict=0,
@@ -166,10 +166,10 @@ def audit(data: str, source: str, rot13: bool = False) -> tuple[list[dict], dict
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--input", default=None, help="string yang dianalisis")
-    ap.add_argument("--file", default=None, help="file yang dianalisis")
+    ap.add_argument("--input", default=None, help="string to analyse")
+    ap.add_argument("--file", default=None, help="file to analyse")
     ap.add_argument("--rot13", action="store_true",
-                    help="aktifkan rot13 (opt-in — tak terdeteksi otomatis)")
+                    help="enable rot13 (opt-in: not auto-detected)")
     ap.add_argument("--out", default="decode_findings.json")
     args = ap.parse_args()
     if args.file:
@@ -178,13 +178,13 @@ def main() -> int:
     elif args.input:
         data, source = args.input, "stdin-arg"
     else:
-        print("butuh --input atau --file", file=sys.stderr)
+        print("needs --input or --file", file=sys.stderr)
         return 2
     rows, result = audit(data, source, rot13=args.rot13)
     write_findings(args.out, rows, {"source": source,
                                     "safety_class": "read-only",
                                     "result": result})
-    print(f"deep-decode: {result['depth_reached']} lapis -> {args.out}")
+    print(f"deep-decode: {result['depth_reached']} layers -> {args.out}")
     return 0
 
 

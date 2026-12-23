@@ -1,43 +1,43 @@
-r"""[SAFETY: read-only] win_logon_triage — triase OFFLINE log Windows
-Security (XML) untuk pola brute force logon (RDP/NLA/network): Event
-4625 (gagal) + Event 4624 (sukses), T1110.001/T1110.003. TANPA jaringan.
+r"""[SAFETY: read-only] win_logon_triage — OFFLINE triage of Windows
+Security (XML) logs for logon brute force patterns (RDP/NLA/network): Event
+4625 (failure) + Event 4624 (success), T1110.001/T1110.003. NO network.
 
-Input -> mekanisme -> output:
-  - Input : file XML ekspor Windows Security berisi Event 4625/4624,
-            atau --dir berisi beberapa file.
-  - Mekanisme: kumpulkan gagal (4625) & sukses (4624) dgn LogonType
-            dalam cakupan (default RDP/NLA/network: 10/3/7) -> window
-            geser deterministik per IP sumber.
-  - Output: temuan {check, severity, ip, ...} + stats + notes.
+Input -> mechanism -> output:
+  - Input : a Windows Security XML export file containing Events 4625/4624,
+            or --dir containing several files.
+  - Mechanism: collect failures (4625) & successes (4624) with in-scope
+            LogonTypes (default RDP/NLA/network: 10/3/7) -> deterministic
+            sliding window per source IP.
+  - Output: findings {check, severity, ip, ...} + stats + notes.
 
-Cek (verdict = LEAD "teramati di log"; dugaan kompromi butuh bukti
-tambahan):
-  brute-force       (high)   : >= --threshold kegagalan dari satu IP
-                               dalam window --window detik (sliding).
-  username-spray    (high)   : >= --spray-accounts akun BERBEDA dari
-                               satu IP dalam window (password spray).
-  success-after-fail(high)   : 4624 sukses dari IP yang sama SETELAH
-                               >= --threshold kegagalan (kandidat
-                               kompromi — dicatat juga akunnya).
-  account-not-found (low)    : substatus 0xC0000064 dominan pada IP
-                               yang gagal (enumerasi nama akun).
-  failed-logon      (info)   : kegagalan di bawah ambang dicatat
-                               sebagai inventaris IP per failure
-                               count (tanpa severity high).
+Checks (verdict = LEAD "observed in the log"; a compromise suspicion needs
+additional evidence):
+  brute-force       (high)   : >= --threshold failures from one IP
+                               within a --window seconds window (sliding).
+  username-spray    (high)   : >= --spray-accounts DIFFERENT accounts from
+                               one IP within the window (password spray).
+  success-after-fail(high)   : a successful 4624 from the same IP AFTER
+                               >= --threshold failures (compromise
+                               candidate — the account is recorded too).
+  account-not-found (low)    : substatus 0xC0000064 dominates for an IP
+                               that failed (account name enumeration).
+  failed-logon      (info)   : failures below the threshold are recorded
+                               as an inventory of IPs per failure
+                               count (no high severity).
 
-Notes telemetri (fail-closed): bila log tidak berisi 4625 sama sekali,
-deteksi brute force tidak dapat dinilai — dicatat, tidak disimpulkan
-"bersih". Log tanpa 4624 = deteksi success-after-fail tidak dapat
-dinilai.
+Telemetry notes (fail-closed): when the log contains no 4625 at all,
+brute force detection cannot be assessed — recorded, not concluded as
+"clean". A log without 4624 = success-after-fail detection cannot be
+assessed.
 
-Exit: 0 bersih; 1 ada temuan >= --fail-on (default high); 2 error input
-(file tak ada, XML tak valid, nol event 4625/4624 ter-parse).
+Exit: 0 clean; 1 findings >= --fail-on (default high); 2 input error
+(missing file, invalid XML, zero 4625/4624 events parsed).
 
-Pemakaian:
+Usage:
   python tools/win_logon_triage.py --log security.xml
   python tools/win_logon_triage.py --dir exports/ --threshold 20
   python tools/win_logon_triage.py --log security.xml --logon-types 10
-Exit: lihat di atas.
+Exit: see above.
 """
 from __future__ import annotations
 
@@ -78,8 +78,8 @@ def _norm_ip(val: str) -> str:
 
 
 def _norm_sub(val: str) -> str:
-    """SubStatus ke bentuk 0x-normal lowercase; nilai desimal tak
-    dikonversi (dibiarkan apa adanya, tidak pernah diekuivalenkan)."""
+    """SubStatus to a normal lowercase 0x form; decimal values are not
+    converted (left as-is, never treated as equivalent)."""
     v = (val or "").strip().lower()
     if v.startswith("0x"):
         return v
@@ -87,7 +87,7 @@ def _norm_sub(val: str) -> str:
 
 
 def parse_events(xml_text: str, src: str) -> list[dict]:
-    """Parse XML -> daftar event 4624/4625 terurut waktu (stabil)."""
+    """Parse XML -> list of 4624/4625 events sorted by time (stable)."""
     wrapped = xml_text
     if not wrapped.lstrip().startswith("<?xml") and "<Event" in wrapped \
             and "<Events" not in wrapped and "<root" not in wrapped:
@@ -95,7 +95,7 @@ def parse_events(xml_text: str, src: str) -> list[dict]:
     try:
         root = ET.fromstring(wrapped)
     except ET.ParseError as exc:
-        raise ValueError(f"{src}: XML tidak valid ({exc})") from None
+        raise ValueError(f"{src}: invalid XML ({exc})") from None
 
     events: list[dict] = []
     for ev in root.iter():
@@ -131,8 +131,8 @@ def parse_events(xml_text: str, src: str) -> list[dict]:
             "substatus": _norm_sub(data.get("SubStatus", "")),
         })
     if not events:
-        raise ValueError(f"{src}: nol event logon (4624/4625) "
-                         "ter-parse")
+        raise ValueError(f"{src}: zero logon events (4624/4625) "
+                         "parsed")
     events.sort(key=lambda e: (e["time"] is None,
                                e["time"] or datetime.min.replace(
                                    tzinfo=timezone.utc)))
@@ -141,8 +141,8 @@ def parse_events(xml_text: str, src: str) -> list[dict]:
 
 def _max_failures_in_window(times: list[datetime],
                             window: timedelta) -> int:
-    """Sliding window deterministik: max gagal oleh satu IP dalam
-    window W. O(n) dua-pointer; times harus terurut."""
+    """Deterministic sliding window: max failures by one IP within
+    window W. O(n) two-pointer; times must be sorted."""
     best = 0
     left = 0
     for right in range(len(times)):
@@ -165,7 +165,7 @@ def triage(events: list[dict], logon_types: frozenset[int],
 
     wins = timedelta(seconds=window_s)
 
-    # agregat per IP
+    # aggregate per IP
     ip_stats: dict[str, dict] = {}
     for ip, evs in fails.items():
         times = [e["time"] for e in evs if e["time"]]
@@ -186,34 +186,34 @@ def triage(events: list[dict], logon_types: frozenset[int],
         if s["burst"] >= threshold:
             findings.append({
                 "check": "brute-force", "severity": "high", "ip": ip,
-                "message": f"{s['burst']} kegagalan logon dalam "
-                           f"{int(window_s)}s (>= ambang {threshold})",
+                "message": f"{s['burst']} logon failures within "
+                           f"{int(window_s)}s (>= threshold {threshold})",
                 **base,
             })
         if len(s["accounts"]) >= spray_accounts:
             findings.append({
                 "check": "username-spray", "severity": "high", "ip": ip,
-                "message": f"{len(s['accounts'])} akun berbeda dari "
-                           f"satu IP (>= ambang {spray_accounts})",
+                "message": f"{len(s['accounts'])} different accounts from "
+                           f"one IP (>= threshold {spray_accounts})",
                 **base,
             })
         if s["failures"] >= threshold and \
                 s["account_not_found"] * 2 >= s["failures"]:
             findings.append({
                 "check": "account-not-found", "severity": "low", "ip": ip,
-                "message": "mayoritas kegagalan 0xC0000064 (akun tak "
-                           "ada) — enumerasi nama akun",
+                "message": "most failures are 0xC0000064 (account does not "
+                           "exist) — account name enumeration",
                 **base,
             })
         elif 0 < s["failures"] < threshold:
             findings.append({
                 "check": "failed-logon", "severity": "info", "ip": ip,
-                "message": f"{s['failures']} kegagalan (di bawah "
-                           f"ambang {threshold})",
+                "message": f"{s['failures']} failures (below "
+                           f"the {threshold} threshold)",
                 **base,
             })
 
-    # sukses setelah kegagalan dari IP yang sama
+    # success after failures from the same IP
     has_success = any(e["eid"] == EID_SUCCESS for e in in_scope)
     succ_after: set[str] = set()
     if has_success:
@@ -230,9 +230,9 @@ def triage(events: list[dict], logon_types: frozenset[int],
                     findings.append({
                         "check": "success-after-fail", "severity": "high",
                         "ip": ip,
-                        "message": "logon SUKSES dari IP dengan >= "
-                                   f"{threshold} kegagalan sebelumnya — "
-                                   "kandidat kompromi akun "
+                        "message": "SUCCESSFUL logon from an IP with >= "
+                                   f"{threshold} prior failures — "
+                                   "account compromise candidate "
                                    f"({ev['user']})",
                         "account": ev["user"],
                         "failures": len(evs), "burst": ip_stats[ip]["burst"],
@@ -250,11 +250,11 @@ def triage(events: list[dict], logon_types: frozenset[int],
     }
     notes: list[str] = []
     if stats["failed_4625"] == 0:
-        notes.append("tidak ada Event 4625 di log — deteksi brute "
-                     "force tidak dapat dinilai dari telemetri ini")
+        notes.append("no Event 4625 in the log — brute "
+                     "force detection cannot be assessed from this telemetry")
     if stats["failed_4625"] > 0 and not has_success:
-        notes.append("tidak ada Event 4624 di log — deteksi "
-                     "success-after-fail tidak dapat dinilai")
+        notes.append("no Event 4624 in the log — "
+                     "success-after-fail detection cannot be assessed")
     findings.sort(key=lambda f: (f["check"], f["ip"]))
     return findings, stats, notes
 
@@ -266,32 +266,32 @@ def _iter_files(args: argparse.Namespace) -> list[Path]:
         files = sorted(p for p in Path(args.dir).iterdir()
                        if p.suffix.lower() == ".xml" and p.is_file())
         if not files:
-            raise FileNotFoundError(f"tidak ada file .xml di {args.dir}")
+            raise FileNotFoundError(f"no .xml files in {args.dir}")
         return files
-    raise FileNotFoundError("wajib --log atau --dir")
+    raise FileNotFoundError("--log or --dir is required")
 
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Triase OFFLINE log Windows Security XML utk brute "
-                    "force logon RDP/NLA (4625/4624) — nol jaringan")
-    ap.add_argument("--log", help="file XML ekspor Windows Security")
-    ap.add_argument("--dir", help="direktori berisi file .xml")
+        description="OFFLINE Windows Security XML log triage for RDP/NLA "
+                    "logon brute force (4625/4624) — zero network")
+    ap.add_argument("--log", help="Windows Security XML export file")
+    ap.add_argument("--dir", help="directory containing .xml files")
     ap.add_argument("--logon-types", default="10,3,7",
-                    help="LogonType dalam cakupan, dipisah koma "
+                    help="in-scope LogonTypes, comma-separated "
                          "(default 10=RemoteInteractive,3=Network,7="
                          "Unlock)")
     ap.add_argument("--threshold", type=int, default=10,
-                    help="ambang kegagalan per IP dalam window "
+                    help="failure threshold per IP within the window "
                          "(default 10)")
     ap.add_argument("--spray-accounts", type=int, default=5,
-                    help="ambang akun berbeda per IP utk spray "
+                    help="different-accounts threshold per IP for spray "
                          "(default 5)")
     ap.add_argument("--window", type=float, default=600.0,
-                    help="window geser detik (default 600)")
+                    help="sliding window in seconds (default 600)")
     ap.add_argument("--fail-on", choices=["medium", "high"],
                     default="high")
-    ap.add_argument("--out", help="tulis hasil JSON ke file ini")
+    ap.add_argument("--out", help="write the JSON result to this file")
     args = ap.parse_args(argv)
 
     try:
@@ -299,7 +299,7 @@ def main(argv: "list[str] | None" = None) -> int:
             int(x) for x in args.logon_types.split(",") if x.strip())
         assert logon_types
     except (ValueError, AssertionError):
-        print("ERROR: --logon-types tidak valid", file=sys.stderr)
+        print("ERROR: invalid --logon-types", file=sys.stderr)
         return 2
 
     try:

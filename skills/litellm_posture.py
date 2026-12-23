@@ -1,15 +1,15 @@
-"""[SAFETY: bounded-requests] litellm-posture — deteksi proxy LiteLLM
-dari target URL (F56; latar: gelombang CVE LiteLLM 2026 — RCE unauth
-CVE-2026-42271 masuk CISA KEV, SQLi pre-auth CVE-2026-42208 rentan
-v1.81.16-<1.83.7, SSRF CVE-2026-59823, PyPI 1.82.7/1.82.8 beracun).
+"""[SAFETY: bounded-requests] litellm-posture: detects a LiteLLM proxy
+from the target URL (F56; background: the 2026 LiteLLM CVE wave: unauth RCE
+CVE-2026-42271 is in CISA KEV, pre-auth SQLi CVE-2026-42208 affects
+v1.81.16-<1.83.7, SSRF CVE-2026-59823, poisoned PyPI 1.82.7/1.82.8).
 
-Bounded MAKS 3 GET ke path /version, /health/liveliness, /v1/models.
-Deteksi zero-FP: L1 lead HANYA bila ada token eksplisit "litellm" di
-header ATAU body respons (tanpa token = AMAN, tanpa tebakan). Versi
-eksplicit (regex "version": "x.y.z") dicatat sebagai fakta — baris ini
-menjadi sumber fakta utk cve-matcher (KB operator + KEV BerriAI ::
-LiteLLM). Bukan eksploitasi — deteksi postur infrastruktur LLM milik
-sendiri/program terotorisasi.
+Bounded to MAX 3 GETs to the paths /version, /health/liveliness, /v1/models.
+Zero-FP detection: an L1 lead ONLY when there is an explicit "litellm" token in
+the response header OR body (no token = CLEAR, no guessing). An explicit
+version (regex "version": "x.y.z") is recorded as a fact: this row is the
+fact source for cve-matcher (operator KB + KEV BerriAI :: LiteLLM). Not
+exploitation: posture detection of LLM infrastructure that is our own or
+in an authorised program.
 """
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ _RE_VERSION = re.compile(
 
 
 def audit(url: str) -> tuple[list[dict], dict]:
-    """Murni(ish): 3 GET (bounded) -> (rows, meta) kontrak."""
+    """Pure(ish): 3 GETs (bounded) -> (rows, meta) contract."""
     base = url.rstrip("/")
     if base and not base.startswith(("http://", "https://")):
         base = "https://" + base
@@ -60,9 +60,9 @@ def audit(url: str) -> tuple[list[dict], dict]:
             continue
         blob = body + " " + " ".join(f"{k}: {v}" for k, v in headers.items())
         vm = _RE_VERSION.search(blob)
-        # marker eksplisit: token "litellm" ATAU shape endpoint /version
-        # milik proxy litellm (JSON dgn status+version bersama) —
-        # kombinasi keduanya = kandidat kuat, tetap L1 (verifikasi manual)
+        # explicit marker: a "litellm" token OR the /version endpoint shape
+        # of a litellm proxy (JSON with status+version together);
+        # both together = a strong candidate, still L1 (manual verification)
         shape_ok = (path == "/version" and '"status"' in body
                     and '"version"' in body and vm)
         marker = bool(_RE_MARKER.search(blob)) or shape_ok
@@ -75,39 +75,39 @@ def audit(url: str) -> tuple[list[dict], dict]:
     rows: list[dict] = []
     if detected:
         paths = ", ".join(p["path"] for p in detected)
-        ver_s = (f" versi eksplisit: {', '.join(versions)}"
+        ver_s = (f" explicit version: {', '.join(versions)}"
                  if versions else
-                 " versi TIDAK terdeteksi eksplisit (verifikasi manual)")
+                 " version NOT explicitly detected (verify manually)")
         rows.append(make_finding(
             tool="litellm-posture",
-            title=f"Proxy LiteLLM terdeteksi di {base} ({paths})",
+            title=f"LiteLLM proxy detected on {base} ({paths})",
             severity="medium",
-            description=f"Token eksplisit 'litellm' di respons "
-                        f"{paths}.{ver_s}. Keluarga LiteLLM 2026 punya "
-                        "CVE aktif: RCE unauth CVE-2026-42271 (CISA "
+            description=f"Explicit 'litellm' token in the "
+                        f"{paths} response.{ver_s}. The 2026 LiteLLM family has "
+                        "active CVEs: RCE unauth CVE-2026-42271 (CISA "
                         "KEV), SQLi pre-auth CVE-2026-42208 (<1.83.7), "
                         "SSRF CVE-2026-59823; PyPI 1.82.7/1.82.8 "
-                        "beracun. L1 lead — verifikasi versi + paparan "
-                        "manual.",
-            recommendation="Upgrade LiteLLM >= 1.83.7 (hindari "
-                           "1.82.7/1.82.8), jangan ekspos proxy ke "
-                           "internet tanpa auth, cek panduan KEV CISA.",
+                        "is poisoned. L1 lead: verify the version + exposure "
+                        "manually.",
+            recommendation="Upgrade LiteLLM >= 1.83.7 (avoid "
+                           "1.82.7/1.82.8), do not expose the proxy to the "
+                           "internet without auth, check the CISA KEV guidance.",
             cwe=None, target_url=base,
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=1,
             extra={"category": "AI", "safety_class": "bounded-requests",
                    "probe_paths": [p["path"] for p in detected],
                    "versions": versions}))
-        # fakta utk cve-matcher (tool ini ada di ALLOWED_SOURCE_TOOLS):
+        # fact for cve-matcher (this tool is in ALLOWED_SOURCE_TOOLS):
         rows.append(make_finding(
             tool="litellm-posture",
-            title=f"litellm {versions[0]} proxy terdeteksi di {base}"
+            title=f"litellm {versions[0]} proxy detected on {base}"
                   if versions else
-                  f"litellm proxy kandidat di {base} (versi belum eksplisit)",
+                  f"litellm proxy candidate on {base} (version not explicit yet)",
             severity="info",
             description=f"litellm {versions[0]} proxy"
                         if versions else
-                        "litellm proxy (versi tidak eksplisit)",
+                        "litellm proxy (version not explicit)",
             target_url=base,
             evidence_kind="file-manifest", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
@@ -116,15 +116,15 @@ def audit(url: str) -> tuple[list[dict], dict]:
     else:
         rows.append(make_finding(
             tool="litellm-posture",
-            title=f"Tidak ada marker LiteLLM pada {base}",
+            title=f"No LiteLLM marker on {base}",
             severity="info",
-            description=f"{MAX_GETS} GET ke {', '.join(PROBES)} tanpa "
-                        "token eksplisit 'litellm' di header/body "
-                        "(AMAN/inventaris, signature ketat).",
+            description=f"{MAX_GETS} GETs to {', '.join(PROBES)} without an "
+                        "explicit 'litellm' token in the header/body "
+                        "(CLEAR/inventory, strict signature).",
             target_url=base,
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN", "safety_class":
+            extra={"category": "CLEAR", "safety_class":
                    "bounded-requests"}))
     meta = {"url": base, "requests": len(probes),
             "detected": bool(detected), "versions": versions}

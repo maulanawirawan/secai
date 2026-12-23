@@ -10,10 +10,6 @@ says it works, CI has just checked that it does.
 git clone https://github.com/maulanawirawan/secai && cd secai
 ```
 
-> **Output language:** status lines are partly Indonesian:
-> `temuan` = findings, `AMAN` = clear/safe, `bukti` = evidence,
-> `tidak ada klaim` = no claim. Findings files are plain JSON.
-
 ---
 
 ## 1. See the evidence ladder (60 seconds)
@@ -23,7 +19,7 @@ Start the bundled practice target in one terminal — it binds
 
 ```bash
 python tools/lab_target.py
-# lab target aktif: http://127.0.0.1:8777
+# lab target active: http://127.0.0.1:8777
 ```
 
 In a second terminal: collect evidence with **one** request, judge it
@@ -32,7 +28,7 @@ with **zero** requests, then check the result against the contract.
 <!-- example:quickstart -->
 ```bash
 python skills/banner_posture.py --url http://127.0.0.1:8777/ --save-raw evidence.html --out banner.json
-python skills/http_security_headers.py --url http://127.0.0.1:8777/ --from-raw evidence.html --out headers.json   # expect: 8 temuan (2 AMAN) (0 request)
+python skills/http_security_headers.py --url http://127.0.0.1:8777/ --from-raw evidence.html --out headers.json   # expect: 8 findings (2 CLEAR) (0 request)
 python secai.py validate headers.json   # expect: 8 findings valid
 ```
 <!-- /example -->
@@ -40,8 +36,8 @@ python secai.py validate headers.json   # expect: 8 findings valid
 Real output:
 
 ```console
-banner-posture: 1 temuan (0 AMAN) (1 request) -> banner.json
-http-security-headers: 8 temuan (2 AMAN) (0 request) -> headers.json
+banner-posture: 1 findings (0 CLEAR) (1 request) -> banner.json
+http-security-headers: 8 findings (2 CLEAR) (0 request) -> headers.json
 [OK      ] headers.json: 8 findings valid against the contract
 ```
 
@@ -69,12 +65,12 @@ scanners would report five "missing headers" here. secai refuses:
 
 <!-- example:no-evidence -->
 ```bash
-python skills/http_security_headers.py --url http://127.0.0.1:8777/ --from-raw never-captured.html --out nothing.json   # -> exit 2 | expect: tidak ada klaim
+python skills/http_security_headers.py --url http://127.0.0.1:8777/ --from-raw never-captured.html --out nothing.json   # -> exit 2 | expect: no claim
 ```
 <!-- /example -->
 
 ```console
-http-security-headers: tidak ada bukti header (.headers) -> tidak ada klaim (fail-closed; ...)
+http-security-headers: no header evidence (.headers) -> no claim (fail-closed; ...)
 ```
 
 Exit code 2, no output file, no findings. A test runs **every**

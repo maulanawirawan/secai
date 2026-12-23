@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
-// KONTRAK DEMO LIVE-VERIFY (analisis statis; BUKAN untuk deploy).
-// Contoh realistis karya sendiri untuk secai W2 — memuat pola-pola
-// buruk yang seharusnya tertangkap tools/solidity_static_audit.py
-// (10 kelas lead). Sengaja TIDAK dideploy & tidak perlu dikompilasi:
-// pipeline tool ini murni analisis teks/struktur.
+// LIVE-VERIFY DEMO CONTRACT (static analysis; NOT for deployment).
+// Realistic original example for secai W2 — contains the bad
+// patterns that tools/solidity_static_audit.py should catch
+// (10 lead classes). Deliberately NOT deployed and not compiled:
+// this tool pipeline is pure text/structure analysis.
 pragma solidity ^0.7.6;
 
 interface IPriceFeed {
@@ -26,11 +26,11 @@ contract SimpleVulnerableVault {
     IPriceFeed public feed;
 
     constructor(IPriceFeed _feed) {
-        owner = tx.origin;                       // (2) tx.origin sebagai identitas
+        owner = tx.origin;                       // (2) tx.origin as identity
         feed = _feed;
     }
 
-    // (7) fungsi inisialisasi publik tanpa guard apa pun
+    // (7) public initialization function without any guard
     function initialize(address newOwner) external {
         owner = newOwner;
     }
@@ -41,19 +41,19 @@ contract SimpleVulnerableVault {
 
     function withdraw(uint256 amount) external {
         require(balances[msg.sender] >= amount, "insufficient");
-        // (1) external call SEBELUM update state -> jendela reentrancy
+        // (1) external call BEFORE state update -> reentrancy window
         (bool ok, ) = msg.sender.call{value: amount}("");
         ok;
         balances[msg.sender] -= amount;
     }
 
-    // (7) tanpa guard + (3) return send diabaikan + menguras pool bersama
+    // (7) no guard + (3) send return ignored + drains the shared pool
     function emergencyWithdrawAll() external {
         payable(msg.sender).send(address(this).balance);
         balances[msg.sender] = 0;
     }
 
-    // (4) delegatecall dengan target dari parameter
+    // (4) delegatecall with target taken from a parameter
     function adminExecute(address target, bytes memory data) external {
         target.delegatecall(data);
     }
@@ -63,19 +63,19 @@ contract SimpleVulnerableVault {
         selfdestruct(payable(owner));
     }
 
-    // (8) oracle tanpa cek staleness / harga positif
+    // (8) oracle without staleness / positive price check
     function collateralValue() external view returns (uint256) {
         (, int256 price, , , ) = feed.latestRoundData();
         return uint256(price) * balances[msg.sender];
     }
 
-    // (9) amountOutMin = 0 (posisi argumen kedua)
+    // (9) amountOutMin = 0 (second argument position)
     function exitToEth(address router, address[] memory path) external {
         IRouter(router).swapExactTokensForETH(
             balances[msg.sender], 0, path, msg.sender, block.timestamp + 15);
     }
 
-    // (2) tx.origin dipakai untuk otorisasi
+    // (2) tx.origin used for authorization
     function changeOwner(address next) external {
         require(tx.origin == owner, "not authorized");
         owner = next;

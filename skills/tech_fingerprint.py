@@ -1,7 +1,7 @@
 """[SAFETY: read-only] tech fingerprint from HTML evidence
 
 Regex for WordPress/Joomla/Drupal/Zimbra/Nextcloud/Outlook via meta generator + script src.
-Nol request â€” hanya membaca HTML evidence tersimpan.
+Zero requests: only reads stored HTML evidence.
 
 Emits SURFACE info verdict 0 findings.
 """
@@ -47,7 +47,7 @@ def audit(url: str, html: str) -> tuple[list[dict], dict]:
             tool="tech-fingerprint",
             title=f"Tech fingerprint on {url}: {', '.join(sorted(detected))}",
             severity="info",
-            description=f"Teknologi terdeteksi dari HTML evidence (meta generator + script src): {', '.join(sorted(detected))} â€” inventaris SURFACE, bukan klaim kerentanan.",
+            description=f"Technology detected in the HTML evidence (meta generator + script src): {', '.join(sorted(detected))}: SURFACE inventory, not a vulnerability claim.",
             target_url=url,
             response=json.dumps({"detected": sorted(detected), "scripts": scripts[:10]}, ensure_ascii=False)[:500],
             evidence_kind="header",
@@ -62,7 +62,7 @@ def audit(url: str, html: str) -> tuple[list[dict], dict]:
             tool="tech-fingerprint",
             title=f"No tech fingerprint on {url} (no WordPress/Joomla/Drupal/Zimbra/Nextcloud/Outlook marker)",
             severity="info",
-            description="Tidak ada penanda WordPress/Joomla/Drupal/Zimbra/Nextcloud/Outlook di meta generator atau script src â€” permukaan tidak memaparkan tech tersebut (SURFACE observation).",
+            description="No WordPress/Joomla/Drupal/Zimbra/Nextcloud/Outlook marker in the meta generator or script src: the surface does not expose that tech (SURFACE observation).",
             target_url=url,
             response=f"scripts: {len(scripts)} found",
             evidence_kind="header",
@@ -78,19 +78,19 @@ def audit(url: str, html: str) -> tuple[list[dict], dict]:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="[SAFETY: read-only] tech fingerprint from HTML evidence")
-    ap.add_argument("--url", required=True, help="target URL (label temuan)")
-    ap.add_argument("--from-raw", required=True, help="path HTML evidence tersimpan (0 request)")
+    ap.add_argument("--url", required=True, help="target URL (finding label)")
+    ap.add_argument("--from-raw", required=True, help="stored HTML evidence path (0 request)")
     ap.add_argument("--out", default="tech_findings.json", help="path output findings JSON")
     args = ap.parse_args()
     if not Path(args.from_raw).is_file():
-        print("tech-fingerprint: bukti --from-raw tidak ada: %s -> tidak ada klaim "
+        print("tech-fingerprint: --from-raw evidence missing: %s -> no claim "
               "(fail-closed)" % args.from_raw, file=sys.stderr)
         return 2
     html = Path(args.from_raw).read_text(encoding="utf-8-sig", errors="replace")
     rows, meta = audit(args.url, html)
     meta["safety_class"] = "read-only"
     write_findings(args.out, rows, meta)
-    print(f"tech-fingerprint: {len(rows)} temuan (SURFACE) (0 request) -> {args.out}")
+    print(f"tech-fingerprint: {len(rows)} findings (SURFACE) (0 request) -> {args.out}")
     return 0
 
 

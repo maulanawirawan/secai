@@ -1,7 +1,7 @@
 """Test F45 — lapisan pengetahuan di orkestrator (nightrun/report_pack).
 
-NOL jaringan: scan disimulasikan (pola F23); KEV + katalog CWE dari
-FIXTURE (bukan intel nyata — pelajaran F40). Yang dikunci:
+ZERO network: scan disimulasikan (pola F23); KEV + katalog CWE dari
+FIXTURE (bukan intel nyata — pelajaran F40). Locked in:
   - enrich_findings_doc: salinan + baris CVE-MATCH, doc asli UTUH
     (state scan & drift stabil);
   - nightrun: findings-knowledge.json + summary cve_matches; state
@@ -177,7 +177,7 @@ class KnowledgeOrchestratorTest(unittest.TestCase):
         self.assertNotIn("cwe_check", summary)
         self.assertNotIn("cve_matches", summary["programs"][0])
 
-    def test_clean_audit_single_aman(self):
+    def test_clean_audit_single_clear(self):
         (self.tmp / "skills" / "a.py").write_text('x = "CWE-125"\n',
                                                   encoding="utf-8")
         out = self._run([{"id": "a", "domain": "a.example", "budget": 10}],

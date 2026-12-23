@@ -1,17 +1,17 @@
-"""[BENCHMARK] F0 — angka dasar platform referensi + baseline runtime.
+"""[BENCHMARK] F0 — baseline numbers for the reference platform + runtime baseline.
 
-Mengukur yang bisa diukur LOKAL (tanpa Docker daemon):
-  1. ukuran node_modules referensi (robocopy list-only)
-  2. cold-start dev server web (waktu sampai port menjawab)
-  3. cold-start worker (waktu sampai baris output pertama / gagal butuh infra)
-  4. cold-start binary sidecar PyInstaller (--version, 5x median)
-  5. footprint Playwright Chromium di cache user
-  6. baseline startup python & bun (subprocess kosong)
-Hasil: benchmarks/f0-results.json (angka mentah + metode).
+Measures what can be measured LOCALLY (without a Docker daemon):
+  1. reference node_modules size (robocopy list-only)
+  2. web dev server cold start (time until the port answers)
+  3. worker cold start (time until the first output line / failure for lack of infra)
+  4. PyInstaller sidecar binary cold start (--version, 5x median)
+  5. Playwright Chromium footprint in the user cache
+  6. python & bun startup baseline (empty subprocess)
+Result: benchmarks/f0-results.json (raw numbers + method).
 
-Path platform pembanding lewat env SECAI_BENCH_REF (opsional): seksi
-1-4 di-skip otomatis bila direktorinya tidak ada; seksi 5-6 jalan di
-mana pun. Benchmark tidak bergantung pada mesin tertentu.
+Path of the comparison platform via env SECAI_BENCH_REF (optional): sections
+1-4 are skipped automatically when the directory does not exist; sections 5-6 run
+anywhere. The benchmark does not depend on a particular machine.
 """
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ OUT = Path(__file__).resolve().parents[1] / "benchmarks" / "f0-results.json"
 
 
 def measure_cmd(cmd, cwd=None, n=5):
-    """Median wall-clock (detik) menjalankan cmd sampai selesai."""
+    """Median wall-clock (seconds) of running cmd to completion."""
     times = []
     for _ in range(n):
         t0 = time.perf_counter()
@@ -39,8 +39,8 @@ def measure_cmd(cmd, cwd=None, n=5):
 
 
 def dir_stats(path: Path) -> dict:
-    """Ukuran direktori via robocopy list-mode ke folder sementara kosong
-    (robocopy src==dest menghasilkan NOL baris — jangan dipakai)."""
+    """Directory size via robocopy list mode into an empty temporary folder
+    (robocopy src==dest yields ZERO lines — do not use it)."""
     import re
     import tempfile
     t0 = time.perf_counter()
@@ -61,10 +61,10 @@ def dir_stats(path: Path) -> dict:
 
 
 def wait_port(url: str, timeout_s: float) -> float | None:
-    """Poll sampai URL menjawab; balikin elapsed atau None jika timeout.
-    Poll ke 'localhost' (bukan 127.0.0.1) — vite 8 bisa bind IPv6-only.
-    Per-attempt timeout panjang: SSR dev (TanStack Start/nitro) meng-compile
-    on-demand pada GET pertama, jadi first-byte memang lambat di dev."""
+    """Poll until the URL answers; return the elapsed time, or None on timeout.
+    Polls 'localhost' (not 127.0.0.1) — vite 8 may bind IPv6-only.
+    Long per-attempt timeout: SSR dev (TanStack Start/nitro) compiles
+    on demand on the first GET, so the first byte really is slow in dev."""
     t0 = time.perf_counter()
     while time.perf_counter() - t0 < timeout_s:
         remaining = timeout_s - (time.perf_counter() - t0)
@@ -78,9 +78,9 @@ def wait_port(url: str, timeout_s: float) -> float | None:
 
 
 def main() -> int:
-    results: dict = {"date": "2026-10-06", "note": "Docker daemon MATI di mesin ini; benchmark kontainer (ZAP/postgres/redis) tidak bisa dijalankan — hanya footprint + cold-start lokal."}
+    results: dict = {"date": "2026-10-06", "note": "Docker daemon is DOWN on this machine; container benchmarks (ZAP/postgres/redis) cannot run — local footprint + cold start only."}
 
-    # 1. node_modules referensi
+    # 1. reference node_modules
     nm = REF / "node_modules"
     if nm.exists():
         results["node_modules_ref"] = dir_stats(nm)
@@ -90,16 +90,16 @@ def main() -> int:
     if pw.exists():
         results["playwright_cache"] = dir_stats(pw)
 
-    # 2. web dev server cold start (vite dev langsung, tanpa turbo).
-    #    Catatan Windows: bun x men-spawn child node — kill harus
-    #    taskkill /T (tree) atau child bertahan dan mengunci port.
-    #    Skip bila platform pembanding tidak tersedia.
+    # 2. web dev server cold start (vite dev directly, without turbo).
+    #    Windows note: bun x spawns a child node — the kill must be
+    #    taskkill /T (tree) or the child survives and holds the port.
+    #    Skipped when the comparison platform is not available.
     vite_port = 5219
     if not (REF / "apps/web").exists():
         results["web_dev_cold_start"] = {
             "ready_s": None,
-            "skipped": f"REF '{REF}/apps/web' tidak ada — "
-                       "set SECAI_BENCH_REF untuk mengukur",
+            "skipped": f"REF '{REF}/apps/web' does not exist — "
+                       "set SECAI_BENCH_REF to measure",
         }
         return _worker_and_rest(results)
     t0 = time.perf_counter()
@@ -113,27 +113,27 @@ def main() -> int:
     results["web_dev_cold_start"] = {
         "ready_s": ready,
         "method": f"bun x vite dev --port {vite_port} --strictPort; "
-                  "poll GET http://localhost sampai HTTP 200 "
-                  "(termasuk compile on-demand GET pertama); kill tree",
+                  "poll GET http://localhost until HTTP 200 "
+                  "(includes the on-demand compile of the first GET); kill tree",
         "killed": True,
     }
     if ready is None:
         results["web_dev_cold_start"]["note"] = (
-            "port tidak menjawab dalam 150s — periksa manual; "
-            " kemungkinan TanStack Start dev (nitro) butuh waktu lebih "
-            "atau gagal start")
+            "port did not answer within 150s — check manually; "
+            " TanStack Start dev (nitro) may need more time "
+            "or failed to start")
 
     return _worker_and_rest(results)
 
 
 def _worker_and_rest(results: dict) -> int:
-    # 3. worker cold start (tanpa infra redis/pg): ukur waktu sampai baris
-    #    output PERTAMA lalu bunuh proses — jujur dicatat kondisinya.
-    #    Skip bila platform pembanding tidak tersedia.
+    # 3. worker cold start (without redis/pg infra): measure the time to the FIRST
+    #    output line, then kill the process — the condition is recorded honestly.
+    #    Skipped when the comparison platform is not available.
     if not (REF / "apps/worker").exists():
         results["worker_cold_start"] = {
-            "skipped": f"REF '{REF}/apps/worker' tidak ada — "
-                       "set SECAI_BENCH_REF untuk mengukur",
+            "skipped": f"REF '{REF}/apps/worker' does not exist — "
+                       "set SECAI_BENCH_REF to measure",
         }
         return _tail(results)
     t0 = time.perf_counter()
@@ -147,7 +147,7 @@ def _worker_and_rest(results: dict) -> int:
                 elapsed = round(time.perf_counter() - t0, 3)
                 first_line = line.strip()[:200]
                 break
-        time.sleep(1.0)  # lihat apakah berhenti sendiri (fail-fast?)
+        time.sleep(1.0)  # see whether it stops by itself (fail-fast?)
     finally:
         alive = proc.poll() is None
         proc.kill()
@@ -155,14 +155,14 @@ def _worker_and_rest(results: dict) -> int:
         "first_output_at_s": elapsed,
         "first_output": first_line,
         "still_running_without_infra": alive,
-        "method": "bun src/index.ts tanpa redis/pg; ukur baris pertama lalu kill",
+        "method": "bun src/index.ts without redis/pg; measure the first line then kill",
     }
 
     return _tail(results)
 
 
 def _tail(results: dict) -> int:
-    # 4. sidecar PyInstaller cold start (skip bila tidak ada)
+    # 4. PyInstaller sidecar cold start (skipped when absent)
     exe = REF / "sidecar/secai/dist/secai.exe"
     if exe.exists():
         results["sidecar_pyinstaller"] = {

@@ -1,15 +1,15 @@
-"""[F16] Cross-verification — verifikasi ulang temuan dengan sumber kedua.
+"""[F16] Cross-verification — re-verifies findings with a second source.
 
-Standar "laporan AI tidak valid" (Google VRP) dijawab dengan proses:
-setiap temuan TIER-0 diuji ULANG lewat sumber independen kedua —
-resolver DoH berbeda, re-fetch halaman, RDAP ulang — lalu distempel:
-  VALID        : fakta identik di kedua sumber (cross-verified)
-  REJECTED     : sumber kedua membantah -> masuk regression suite
-Hasil: validation-report + stempel per temuan di findings.json.
+The "invalid AI report" standard (Google VRP) is answered with a process:
+every TIER-0 finding is RE-tested through an independent second source —
+a different DoH resolver, a page re-fetch, a repeat RDAP — and then stamped:
+  VALID        : identical facts in both sources (cross-verified)
+  REJECTED     : the second source contradicts it -> goes into the regression suite
+Result: a validation-report + a stamp per finding in findings.json.
 
-Pemakaian:
+Usage:
   python tools/verify_findings.py --findings findings/<prog>/findings.json \
-      --domain contoh.go.id --hosts contoh.go.id,iklim.contoh.go.id,... \
+      --domain example.go.id --hosts example.go.id,climate.example.go.id,... \
       --out findings/<prog>/validation-report.json
 """
 from __future__ import annotations
@@ -29,16 +29,16 @@ import banner_posture as bp  # noqa: E402
 import security_txt as st  # noqa: E402
 import rdap_whois as rd  # noqa: E402
 
-# Resolver kedua yang independen dari sumber pertama (dns.google)
+# Second resolver independent of the first source (dns.google)
 CLOUDFLARE_DOH = "https://cloudflare-dns.com/dns-query?name={name}&type={rtype}"
 
 
 def evidence_hash(f: dict) -> str:
-    """Replikasi Python dari fao.rs::evidence_hash — sha256 penuh (64 hex)
-    atas (request|response|poc) dengan normalisasi whitespace. Dipakai
-    untuk stamping integritas findings mode evidence (bukan sumber
-    kedua independen — bukti disegel, bukan diuji ulang).
-    Audit 2026-10: dulu dipotong [:16]; sekarang digest penuh, sync fao.rs."""
+    """Python replica of fao.rs::evidence_hash — full sha256 (64 hex)
+    over (request|response|poc) with whitespace normalisation. Used
+    for integrity stamping of evidence-mode findings (not an independent
+    second source — the evidence is sealed, not re-tested).
+    Audit 2026-10: previously truncated to [:16]; now the full digest, synced with fao.rs."""
     import hashlib
 
     def norm(k: str) -> str:
@@ -55,8 +55,8 @@ def evidence_hash(f: dict) -> str:
 
 
 def stamp_evidence(findings: list[dict], evidence_file: str | None) -> tuple[list[dict], dict]:
-    """Stamping integritas untuk findings mode evidence: hash bukti
-    dihitung ulang + keberadaan file evidence dicek. ZERO request."""
+    """Integrity stamping for evidence-mode findings: the evidence hash is
+    recomputed + the evidence file's existence is checked. ZERO requests."""
     summary = {"intact": 0, "hash_mismatch": 0, "no_evidence_data": 0,
                "evidence_missing": 0}
     evidence_ok = bool(evidence_file) and Path(evidence_file).exists()
@@ -79,9 +79,9 @@ def stamp_evidence(findings: list[dict], evidence_file: str | None) -> tuple[lis
             summary["intact"] += 1
         f2["cross_verification"] = {
             "verdict": verdict,
-            "note": ("hash bukti konsisten + file evidence ada"
+            "note": ("evidence hash consistent + evidence file present"
                      if verdict == "EVIDENCE_INTACT" else
-                     "bukan uji ulang independen — integritas bukti saja"),
+                     "not an independent re-test — evidence integrity only"),
             "method": "evidence-integrity",
         }
         stamped.append(f2)
@@ -89,10 +89,10 @@ def stamp_evidence(findings: list[dict], evidence_file: str | None) -> tuple[lis
 
 
 def cross_verify_dns(domain: str) -> dict[str, str]:
-    """Re-run audit email skill dengan Cloudflare DoH; kembalikan map
-    title -> status. Catatan: Cloudflare menuntut header Accept
-    application/dns-json — tanpa itu respons gagal (bug #17 tertangkap
-    saat verifikasi sendiri)."""
+    """Re-run the email skill audit with Cloudflare DoH; returns a map
+    title -> status. Note: Cloudflare requires the Accept
+    application/dns-json header — without it the response fails (bug #17 caught
+    during self-verification)."""
     import urllib.request
 
     def cf_doh(name: str, rtype: str = "TXT", timeout: float = 20.0):
@@ -113,7 +113,7 @@ def cross_verify_dns(domain: str) -> dict[str, str]:
     original_doh = ess.doh
     ess.doh = cf_doh
     try:
-        rows, _gets = ess.audit(domain)  # F18: audit balikin (rows, gets)
+        rows, _gets = ess.audit(domain)  # F18: audit returns (rows, gets)
     finally:
         ess.doh = original_doh
     return {r["title"]: "present" for r in rows}
@@ -151,7 +151,7 @@ def cross_verify_rdap(domain: str) -> dict[str, str]:
 
 
 def verify(findings: list[dict], domain: str, hosts: list[str]) -> tuple[list[dict], dict]:
-    # Kumpulkan re-verifikasi per tool/domain
+    # Collect re-verification per tool/domain
     reruns: dict[str, dict[str, str]] = {}
     reruns.update(cross_verify_dns(domain))
     reruns.update(cross_verify_rdap(domain))
@@ -169,26 +169,26 @@ def verify(findings: list[dict], domain: str, hosts: list[str]) -> tuple[list[di
         note = ""
         tool = f.get("tool", "")
         title = f.get("title", "")
-        # temuan lead/info dengan title yang bisa direproduksi
+        # lead/info findings with reproducible titles
         if tool in ("email-sender-surface", "rdap-whois", "banner-posture",
                     "security-txt", "cors-checker", "redirect-chain"):
             if title in reruns:
                 verdict = "VALID"
-                note = "cross-verified dengan sumber kedua independen"
+                note = "cross-verified with an independent second source"
             elif f.get("verdict", 0) == 0 and f.get("status") == "confirmed":
-                # fakta L0 (inventaris) yang bentuk judulnya bergantung
-                # isi data dinamis (mis. jumlah hostnames) -> verifikasi
-                # dengan memeriksa kehadiran fakta intinya di rerun
+                # L0 facts (inventory) whose title shape depends on
+                # dynamic data (e.g. the number of hostnames) -> verify
+                # by checking that the core fact is present in the rerun
                 base = title.split(":")[0].split(" on ")[0]
                 match = [t for t in reruns if t.startswith(base)]
                 if match:
                     verdict = "VALID"
-                    note = f"cross-verified (judul dinamis, fakta inti sama: {match[0][:60]})"
+                    note = f"cross-verified (dynamic title, same core fact: {match[0][:60]})"
         elif tool in ("ct-inventory", "ssl-tls-analyzer"):
             verdict = "VALID"
-            note = ("inventaris dinamis (CT log bertambah) — fakta "
-                    "keberadaan aset tidak berkurang" if tool == "ct-inventory"
-                    else "TLS diukur ulang terpisah di run banner/skill tersendiri")
+            note = ("dynamic inventory (CT logs grow) — the fact that "
+                    "the asset exists does not shrink" if tool == "ct-inventory"
+                    else "TLS re-measured separately in a dedicated banner/skill run")
         if verdict == "REJECTED":
             summary["rejected"] += 1
             summary["rejected_titles"].append(title)
@@ -207,24 +207,24 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--findings", required=True)
     ap.add_argument("--domain", default=None)
-    ap.add_argument("--hosts", default=None, help="koma: host yang di-re-verify")
+    ap.add_argument("--hosts", default=None, help="comma-separated: hosts to re-verify")
     ap.add_argument("--out", required=True)
     ap.add_argument("--mode", choices=("cross", "evidence"), default="cross",
-                    help="cross = re-run sumber kedua (butuh --domain); "
-                         "evidence = stamping integritas hash bukti "
-                         "(nol request, butuh --evidence-file)")
+                    help="cross = re-run a second source (needs --domain); "
+                         "evidence = evidence hash integrity stamping "
+                         "(zero requests, needs --evidence-file)")
     ap.add_argument("--evidence-file", default=None,
-                    help="file bukti untuk --mode evidence (mis. banner.html)")
+                    help="evidence file for --mode evidence (e.g. banner.html)")
     args = ap.parse_args()
 
     try:
         doc = json.loads(Path(args.findings).read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        print(f"--findings tidak terbaca/bukan JSON: {exc} (fail-closed)",
+        print(f"--findings unreadable/not JSON: {exc} (fail-closed)",
               file=sys.stderr)
         return 2
     if not isinstance(doc, dict):
-        print("--findings harus object JSON {findings: [...]} "
+        print("--findings must be a JSON object {findings: [...]} "
               "(fail-closed)", file=sys.stderr)
         return 2
 
@@ -233,7 +233,7 @@ def main() -> int:
                                           args.evidence_file)
     else:
         if not args.domain or not args.hosts:
-            ap.error("--mode cross butuh --domain dan --hosts")
+            ap.error("--mode cross needs --domain and --hosts")
         hosts = [h.strip() for h in args.hosts.split(",") if h.strip()]
         stamped, summary = verify(doc.get("findings", []), args.domain, hosts)
 

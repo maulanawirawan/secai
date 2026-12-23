@@ -1,12 +1,12 @@
 {
-  "note": "Blocklist paket/ecosystem beracun — kurasi operator, SEMUA entri wajib sumber publik terverifikasi (laporan vendor/vendor resmi). Dipakai tools/supplychain_check.py (NOL request). Entri tanpa ecosystem/package/versions/source_url ditolak fail-closed.",
+  "note": "Blocklist of poisoned packages/ecosystems — operator-curated, EVERY entry requires a verified public source (vendor/official vendor report). Used by tools/supplychain_check.py (ZERO requests). Entries without ecosystem/package/versions/source_url are rejected fail-closed.",
   "entries": [
     {
       "ecosystem": "pypi",
       "package": "litellm",
       "versions": ["1.82.7", "1.82.8"],
       "campaign": "PyPI poisoned release (2026)",
-      "note": "Rilis PyPI beracun; jangan instal; gunakan versi bersih di atasnya",
+      "note": "Poisoned PyPI release; do not install; use a clean version above it",
       "source_url": "https://docs.litellm.ai/blog/security-incident-oct-21-2026",
       "added": "2026-10-26"
     },
@@ -15,7 +15,7 @@
       "package": "litellm",
       "versions": ["1.107.0"],
       "campaign": "TeamPCP — release pipeline compromise (21 Okt 2026)",
-      "note": "v1.107.0 DIKOMPROMIKAN di PyPI + Docker Hub: malware pencuri kredensial + loader RCE; master key bocor -> token GitHub dicuri -> pipa release dibajak",
+      "note": "v1.107.0 COMPROMISED on PyPI + Docker Hub: credential-stealing malware + RCE loader; leaked master key -> stolen GitHub token -> hijacked release pipeline",
       "source_url": "https://docs.litellm.ai/blog/security-incident-oct-21-2026",
       "added": "2026-10-26"
     },
@@ -24,7 +24,7 @@
       "package": "@tensorlake/tensorlake",
       "versions": ["0.5.144"],
       "campaign": "Tensorlake npm worm (9 Okt 2026)",
-      "note": "SDK 0.5.144 ber-worm self-spreading: mencuri kredensial npm/GitHub/cloud + 'hostage token' (mesin di-wipe bila token dicabut); dibangun dari infrastruktur proyek sendiri. Cek juga nama tanpa scope 'tensorlake'",
+      "note": "SDK 0.5.144 carries a self-spreading worm: steals npm/GitHub/cloud credentials + a 'hostage token' (the machine is wiped if the token is revoked); built from the project's own infrastructure. Also check the unscoped name 'tensorlake'",
       "source_url": "https://www.stepsecurity.io/blog/tensorlake-npm-compromised-hostage-token-worm",
       "added": "2026-10-26"
     }

@@ -1,4 +1,4 @@
-"""test_cors_poc_gen — nol jaringan. reflection+creds->L1, wildcard+creds->L0,
+"""test_cors_poc_gen — zero network. reflection+creds->L1, wildcard+creds->L0,
 locked origin->L0 (anti-FP), reflection no-creds->L1 low, validasi, CLI, determinisme.
 """
 from __future__ import annotations

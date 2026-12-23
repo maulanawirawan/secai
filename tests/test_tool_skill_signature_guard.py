@@ -9,7 +9,7 @@ email_sender_surface.audit() berubah di F18. Pelajarannya dua:
      signature audit() modul skill via inspect.signature.bind()
      (dummy None — bind hanya cek arity/nama, bukan tipe).
 
-Statis via AST — nol eksekusi kode tools, nol jaringan.
+Statis via AST — nol eksekusi kode tools, zero network.
 """
 from __future__ import annotations
 

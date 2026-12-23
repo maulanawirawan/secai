@@ -1,4 +1,4 @@
-r"""[SAFETY: read-only, NOL jaringan] taint_engine — source-to-sink taint
+r"""[SAFETY: read-only, ZERO network] taint_engine — source-to-sink taint
 analysis of a source tree to find UNKNOWN injection bugs before an
 attacker does (zero-day discovery in code you own or are authorized to
 review). Reads files only; never imports or executes the target code.

@@ -1,24 +1,24 @@
-"""[SAFETY: read-only] deauth_pcap_scan — analisis forensik frame
-deauthentication/disassociation 802.11 dari file pcap (CWE-754/ laporan
-insiden nirkabel), nol jaringan.
+"""[SAFETY: read-only] deauth_pcap_scan — forensic analysis of 802.11
+deauthentication/disassociation frames from a pcap file (CWE-754/ wireless
+incident reports), zero network.
 
 Input : file pcap classic (magic a1b2c3d4 / d4c3b2a1 / nano), linktype
-        127 (radiotap) atau 105 (802.11 murni).
-Parse : radiotap di-skip via length header; frame control 802.11 →
+        127 (radiotap) or 105 (plain 802.11).
+Parse : radiotap skipped via the length header; 802.11 frame control →
         type=0 (management), subtype 0xC = deauth, 0xA = disassoc;
-        addr2 = transmitter (pengirim frame — kandidat penyerang bila
-        bukan AP sah), addr3 = BSSID; reason code 2-byte setelah header
+        addr2 = transmitter (frame sender — attacker candidate when it is
+        not the legitimate AP), addr3 = BSSID; 2-byte reason code after the
         MAC management (offset 24).
-Analisis (fail-closed, hanya menghitung yang terbukti dari data):
-  - agregasi per transmitter/BSSID, hitung broadcast (DA ff:ff:ff:ff:ff:ff)
-  - storm alert: >= --storm-count frame dari transmitter sama dalam
-    --storm-window detik (default 10 frame / 10 detik)
-  - reason code dihitung (mis. 2=prev-auth-invalid, 3=leaving,
-    7=class-3, 15=handshake-timeout) — tanpa interpretasi berlebih
-  - status PMF TIDAK bisa dipastikan dari pcap saja — dicatat eksplisit
-    (tanpa klaim palsu "aman")
-Exit: 0 hasil (+ JSON bila --out); 2 file/magic/linktype tidak didukung;
-      3 file terpotong di tengah packet (ditandai truncated, tetap 0).
+Analysis (fail-closed, only counts what is proven by the data):
+  - aggregation per transmitter/BSSID, broadcast count (DA ff:ff:ff:ff:ff:ff)
+  - storm alert: >= --storm-count frames from the same transmitter within
+    --storm-window seconds (default 10 frames / 10 seconds)
+  - reason codes counted (e.g. 2=prev-auth-invalid, 3=leaving,
+    7=class-3, 15=handshake-timeout) — without over-interpretation
+  - PMF status can NOT be determined from the pcap alone — recorded explicitly
+    (no false "clear" claim)
+Exit: 0 result (+ JSON with --out); 2 unsupported file/magic/linktype;
+      3 file truncated mid-packet (flagged truncated, still 0).
 """
 from __future__ import annotations
 
@@ -50,9 +50,9 @@ def mac_str(b: bytes) -> str:
 
 
 def iter_pcap_packets(data: bytes):
-    """Yield (ts_float, payload) tiap packet pcap classic. Fail-closed."""
+    """Yield (ts_float, payload) for each classic pcap packet. Fail-closed."""
     if len(data) < 24:
-        raise ValueError("file terlalu pendek untuk header pcap (24 byte)")
+        raise ValueError("file too short for a pcap header (24 bytes)")
     magic = data[:4]
     if magic == b"\xd4\xc3\xb2\xa1":
         endian, nano = "<", False
@@ -63,7 +63,7 @@ def iter_pcap_packets(data: bytes):
     elif magic == b"\xa1\xb2\x3c\x4d":
         endian, nano = ">", True
     else:
-        raise ValueError(f"magic pcap tidak dikenal: {magic.hex()}")
+        raise ValueError(f"unknown pcap magic: {magic.hex()}")
     _vmaj, _vmin, _tz, _sig, _snap, linktype = struct.unpack(
         endian + "HHiIII", data[4:24])
     off = 24
@@ -81,20 +81,20 @@ def iter_pcap_packets(data: bytes):
 
 
 def strip_radiotap(pkt: bytes) -> bytes:
-    """Buang header radiotap via length field (present+pad)."""
+    """Strip the radiotap header via its length field (present+pad)."""
     if len(pkt) < 4:
-        raise ValueError("radiotap terlalu pendek")
+        raise ValueError("radiotap too short")
     rt_len = struct.unpack("<H", pkt[2:4])[0]
     if rt_len < 4 or rt_len > len(pkt):
-        raise ValueError(f"panjang radiotap tak wajar: {rt_len}")
+        raise ValueError(f"unreasonable radiotap length: {rt_len}")
     return pkt[rt_len:]
 
 
 def parse_mgmt_frame(pkt80211: bytes) -> "tuple[int, int, str, str, str, int | None] | None":
-    """Parse frame control + address + reason utk management frame.
+    """Parse frame control + addresses + reason for a management frame.
 
-    Return (type, subtype, addr1, addr2, addr3, reason|None) atau None
-    jika bukan frame yang kita pedulikan / terlalu pendek.
+    Returns (type, subtype, addr1, addr2, addr3, reason|None) or None
+    when it is not a frame we care about / too short.
     """
     if len(pkt80211) < 10:
         return None
@@ -116,7 +116,7 @@ def parse_mgmt_frame(pkt80211: bytes) -> "tuple[int, int, str, str, str, int | N
 
 def scan(data: bytes, storm_count: int = 10,
          storm_window: float = 10.0) -> dict:
-    """Scan penuh byte pcap → ringkasan + alert. Tanpa I/O jaringan."""
+    """Full scan of pcap bytes → summary + alerts. No network I/O."""
     total = 0
     truncated = False
     linktypes: Counter[int] = Counter()
@@ -176,7 +176,7 @@ def scan(data: bytes, storm_count: int = 10,
                     "from_ts": window[0],
                     "to_ts": window[-1],
                 })
-                break  # satu alert per transmitter cukup
+                break  # one alert per transmitter is enough
 
     verdict = "MALICIOUS_PATTERN_DETECTED" if alerts or (
         broadcast >= storm_count) else (
@@ -195,32 +195,32 @@ def scan(data: bytes, storm_count: int = 10,
         "by_bssid": dict(by_bssid.most_common(20)),
         "alerts": alerts,
         "verdict": verdict,
-        "note": "read-only DFIR; PMF (802.11w) tidak dapat dipastikan "
-                "dari pcap saja — verdict bukan klaim keamanan menyeluruh.",
+        "note": "read-only DFIR; PMF (802.11w) cannot be determined "
+                "from the pcap alone — the verdict is not a full security claim.",
     }
 
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="deauth_pcap_scan — deteksi serangan deauth/disassoc "
-                    "dari capture nirkabel (read-only, nol jaringan).")
+        description="deauth_pcap_scan — detects deauth/disassoc attacks "
+                    "from wireless captures (read-only, zero network).")
     ap.add_argument("--pcap", required=True, help="file pcap classic")
     ap.add_argument("--storm-count", type=int, default=10,
-                    help="ambang storm: N frame dari TX sama (default 10)")
+                    help="storm threshold: N frames from the same TX (default 10)")
     ap.add_argument("--storm-window", type=float, default=10.0,
-                    help="jendela storm detik (default 10)")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="storm window in seconds (default 10)")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     path = Path(args.pcap)
     if not path.is_file():
-        print(f"[deauth] file tidak ada: {path}", file=sys.stderr)
+        print(f"[deauth] file not found: {path}", file=sys.stderr)
         return 2
     data = path.read_bytes()
     try:
         result = scan(data, args.storm_count, args.storm_window)
     except ValueError as exc:
-        print(f"[deauth] pcap tidak valid (fail-closed): {exc}",
+        print(f"[deauth] invalid pcap (fail-closed): {exc}",
               file=sys.stderr)
         return 2
 

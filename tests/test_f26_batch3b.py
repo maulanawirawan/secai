@@ -39,7 +39,7 @@ class HstsShortMaxAgeTest(unittest.TestCase):
         rows, _ = hsts.audit(URL, {"Strict-Transport-Security":
                                    "max-age=86400"})
         self.assertIsNotNone(one(rows, "HSTS preload not ready"))
-        f = one(rows, "max-age pendek")
+        f = one(rows, "Short HSTS max-age")
         self.assertIsNotNone(f)
         self.assertEqual(f["verdict"], 1)
         self.assertFalse(f["reportable"])
@@ -49,45 +49,45 @@ class HstsShortMaxAgeTest(unittest.TestCase):
         rows, _ = hsts.audit(URL, {"Strict-Transport-Security":
                                    "max-age=31536000; includeSubDomains; "
                                    "preload"})
-        self.assertIsNone(one(rows, "max-age pendek"))
+        self.assertIsNone(one(rows, "Short HSTS max-age"))
         rows, _ = hsts.audit(URL, {})
-        self.assertIsNone(one(rows, "max-age pendek"))
+        self.assertIsNone(one(rows, "Short HSTS max-age"))
         # max-age panjang tapi belum preload-ready -> tidak ada row pendek
         rows, _ = hsts.audit(URL, {"Strict-Transport-Security":
                                    "max-age=31536000"})
-        self.assertIsNone(one(rows, "max-age pendek"))
+        self.assertIsNone(one(rows, "Short HSTS max-age"))
 
 
 class CookiePrefixTest(unittest.TestCase):
     def test_host_prefix_without_secure_is_lead(self):
         rows, _ = ckf.audit(URL, {"Set-Cookie": "__Host-sid=abc; Path=/"})
-        f = one(rows, "dilanggar")
+        f = one(rows, "violated")
         self.assertIsNotNone(f)
         self.assertEqual(f["verdict"], 1)
-        self.assertIn("Secure hilang", "; ".join(f["violations"]))
+        self.assertIn("Secure missing", "; ".join(f["violations"]))
 
     def test_host_prefix_correct_is_not_flagged(self):
         rows, _ = ckf.audit(URL, {"Set-Cookie":
                                   "__Host-sid=abc; Secure; Path=/"})
-        self.assertIsNone(one(rows, "dilanggar"))
+        self.assertIsNone(one(rows, "violated"))
 
     def test_host_prefix_with_domain_is_lead(self):
         rows, _ = ckf.audit(URL, {"Set-Cookie":
                                   "__Host-sid=abc; Secure; "
                                   "Domain=example.com; Path=/"})
-        f = one(rows, "dilanggar")
+        f = one(rows, "violated")
         self.assertIsNotNone(f)
         self.assertIn("Domain", "; ".join(f["violations"]))
 
     def test_secure_prefix_without_secure_is_lead(self):
         rows, _ = ckf.audit(URL, {"Set-Cookie": "__Secure-t=1; Path=/"})
-        f = one(rows, "dilanggar")
+        f = one(rows, "violated")
         self.assertIsNotNone(f)
         self.assertEqual(f["cwe"], "CWE-614")
 
     def test_plain_cookie_has_no_prefix_row(self):
         rows, _ = ckf.audit(URL, {"Set-Cookie": "sid=abc; Path=/"})
-        self.assertIsNone(one(rows, "dilanggar"))
+        self.assertIsNone(one(rows, "violated"))
         self.assertIsNotNone(one(rows, "Cookie flags missing"))
 
 

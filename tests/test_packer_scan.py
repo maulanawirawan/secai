@@ -1,4 +1,4 @@
-"""test_packer_scan — deteksi packer PE (#0229), nol jaringan.
+"""test_packer_scan — deteksi packer PE (#0229), zero network.
 
 Fixtures = PE sintetis dibangun byte-per-byte (spesifikasi PE/COFF
 Microsoft terbuka): DOS header + PE + COFF + optional PE32 + section

@@ -1,63 +1,63 @@
-r"""[AUDIT: read-only] brand_lookalike_scan — klasifikasi OFFLINE domain
-lookalike/impersonasi merek dari daftar domain TERAMATI vs watchlist
-merek (T1583.001 / T1593 — sisi klasifikasi nama, bukan klaim phishing).
+r"""[AUDIT: read-only] brand_lookalike_scan — OFFLINE classification of brand
+lookalike/impersonation domains from a list of OBSERVED domains vs a brand
+watchlist (T1583.001 / T1593 — the name classification side, not a phishing claim).
 
-Ranah eksplisit (kontras tool lain):
-  - skills/typosquat_watch : pemantauan CT 1-seed + GENERATOR kandidat
-    (perm untuk satu domain) — output-nya jadi input bagus tool ini.
-  - tools/eml_phish_triage : lookalike HANYA pada domain From email.
-  - tools/pkg_typosquat_check : nama PAKET npm/PyPI, bukan domain.
-  - skills/rdap_enrichment + rdap-whois : verifikasi kepemilikan/umur
-    REGISTRASI live — langkah lanjutan setelah tool ini mengklasifikasi.
-Gap yang diisi: klasifikasi DAFTAR domain teramati apa pun (ekspor CT
-log, feed registrar, output dnstwist, hasil scan) terhadap DAFTAR merek.
+Explicit domain (contrast with other tools):
+  - skills/typosquat_watch : 1-seed CT monitoring + candidate GENERATOR
+    (permutations for one domain) — its output makes good input for this tool.
+  - tools/eml_phish_triage : lookalikes ONLY on the email From domain.
+  - tools/pkg_typosquat_check : npm/PyPI PACKAGE names, not domains.
+  - skills/rdap_enrichment + rdap-whois : live REGISTRATION ownership/age
+    verification — the next step after this tool classifies.
+Gap filled: classify ANY list of observed domains (CT log exports,
+registrar feeds, dnstwist output, scan results) against a LIST of brands.
 
-Input -> mekanisme -> output:
-  - Input : --observed FILE (domain teramati: teks 1 domain/baris ATAU
-            JSON array string ATAU array objek dgn kunci "domain" +
-            metadata opsional "created" (ISO tanggal) dan "mx" (bool)
-            — metadata hanya dipakai kalau ADA, tidak pernah diasumsikan),
+Input -> mechanism -> output:
+  - Input : --observed FILE (observed domains: text, 1 domain/line OR
+            a JSON string array OR an array of objects with a "domain" key +
+            optional metadata "created" (ISO date) and "mx" (bool)
+            — metadata is only used when PRESENT, never assumed),
             --brands FILE (JSON {"brands":[{name, domains, keywords}]})
-            ATAU --brand domain (repeatable, quick path).
-  - Mekanisme: normalisasi (lowercase, NFKC, buang trailing dot/wildcard,
-            dekode label punycode xn--, skel confusable) -> klasifikasi
-            per kandidat vs tiap merek, urutan paling spesifik menang:
+            OR --brand domain (repeatable, quick path).
+  - Mechanism: normalisation (lowercase, NFKC, drop trailing dot/wildcard,
+            decode xn-- punycode labels, confusable skeleton) -> classification
+            per candidate vs each brand, most specific wins:
             subdomain-embed (brand.com.evil.io), homoglyph/punycode
-            (skeleton sama, raw beda), typo-distance-1 dgn kelas operasi
+            (same skeleton, different raw), typo-distance-1 with an operation class
             (omission/insertion/transposition/substitution/repetition),
-            exact-other-tld (core sama, TLD beda), brand-plus-token
-            (core merek + token curiga: login/secure/verify/pay/...),
-            typo-distance-2. Faktor risiko dari metadata input: registrasi
-            baru (created <= 90 hari) dan mx=true menaikkan severity satu
-            tingkat (cap high) — TANPA metadata, tidak ada uplift dan
-            itu dicatat (fail-closed, bukan dianggap aman).
-  - Output: findings.json kontrak secai (status confirmed, verdict L2
-            REPRODUCED — fakta aritmetika klasifikasi; klaim
-            "impersonasi/phishing" TIDAK dibuat di sini) + meta
-            (hitungan per teknik, excluded legit, idn-unparseable,
-            dedup, keterbatasan).
+            exact-other-tld (same core, different TLD), brand-plus-token
+            (brand core + suspicious token: login/secure/verify/pay/...),
+            typo-distance-2. Risk factors from input metadata: a new
+            registration (created <= 90 days) and mx=true raise severity one
+            level (cap high) — WITHOUT metadata there is no uplift and
+            that is recorded (fail-closed, not treated as safe).
+  - Output: secai findings.json contract (status confirmed, verdict L2
+            REPRODUCED — arithmetic classification fact; an
+            "impersonation/phishing" claim is NOT made here) + meta
+            (counts per technique, excluded legit, idn-unparseable,
+            dedup, limitations).
 
-Keterbatasan (jujur, ditulis di meta):
-  - Public Suffix List TIDAK di-bundle: cukup suffix multi-label umum
-    (co.uk/com.au/co.id/...) — TLD aneh di luar daftar bisa salah potong.
-  - Tidak ada jaringan: kepemilikan domain TIDAK diperiksa (registrasi
-    pertahanan merek seperti acme.net sah pun masuk kandidat — verifikasi
-    via rdap-whois/rdap_enrichment sebelum tindakan takedown).
-  - Klasifikasi bukan niat: temuan = kandidat lookalike, bukan bukti
-    phishing (setara kelas pkg_typosquat_check: korpus terbatas).
+Limitations (honest, written in meta):
+  - The Public Suffix List is NOT bundled: only common multi-label suffixes
+    (co.uk/com.au/co.id/...) — odd TLDs outside the list may be cut wrongly.
+  - No network: domain ownership is NOT checked (brand defensive
+    registrations such as a legitimate acme.net still become candidates — verify
+    via rdap-whois/rdap_enrichment before any takedown action).
+  - Classification is not intent: a finding = a lookalike candidate, not proof
+    of phishing (same class as pkg_typosquat_check: limited corpus).
 
-Fail-closed: --observed tidak ada / nol domain ter-parse -> exit 2;
-tanpa watchlist merek (--brands dan --brand kosong) -> exit 2; label
-IDN gagal dekode dicatat di meta (idn-unparseable) dan kandidatnya
-tetap dilaporkan sbg punycode-unparsed (tidak dibuang diam-diam);
-duplikat didedup dan dihitung; baris sampah dicetak di meta (maks 20).
+Fail-closed: --observed missing / zero domains parsed -> exit 2;
+no brand watchlist (--brands and --brand empty) -> exit 2; IDN
+labels that fail to decode are recorded in meta (idn-unparseable) and the candidate
+is still reported as punycode-unparsed (not silently dropped);
+duplicates are dedup'd and counted; junk lines are printed in meta (max 20).
 
-Pemakaian:
+Usage:
   python tools/brand_lookalike_scan.py --observed ct_names.txt \
       --brands watchlist.json --out f.json
   python tools/brand_lookalike_scan.py --observed d.json \
       --brand acme.com --brand acme.co.id --fail-on medium
-Exit: 0 bersih; 1 ada temuan >= --fail-on; 2 error input.
+Exit: 0 clean; 1 findings >= --fail-on; 2 input error.
 """
 from __future__ import annotations
 
@@ -81,9 +81,9 @@ MAX_BRANDS = 50
 MAX_JUNK_SAMPLES = 20
 RECENT_REGISTRATION_DAYS = 90
 
-# Suffix multi-label umum (subset PSL yang sering muncul di korporat/
-# Indonesia) — dipakai untuk memotong registrable domain. BUKAN PSL
-# penuh (keterbatasan ditulis di meta).
+# Common multi-label suffixes (PSL subset that often shows up in corporate/
+# Indonesian contexts) — used to cut the registrable domain. NOT the full
+# PSL (limitation written in meta).
 MULTI_PART_SUFFIX = frozenset({
     "co.uk", "org.uk", "ac.uk", "gov.uk",
     "com.au", "net.au", "org.au",
@@ -96,9 +96,9 @@ MULTI_PART_SUFFIX = frozenset({
     "co.za", "com.ar", "com.hk", "co.kr",
 })
 
-# Kamus confusable -> huruf kanonik ASCII (ditulis sendiri; kelas yang
-# sama dipakai typosquat/eml triase: Latin-Greek-Cyrillic + digit +
-# fullwidth via NFKC). Skeleton = bentuk setelah normalisasi ini.
+# Confusable dictionary -> canonical ASCII letter (written in-house; the same
+# class is used by typosquat/eml triage: Latin-Greek-Cyrillic + digits +
+# fullwidth via NFKC). Skeleton = the form after this normalisation.
 _CONFUSABLE = {
     "а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "у": "y",
     "х": "x", "і": "i", "ѕ": "s", "ԁ": "d", "ɡ": "g", "һ": "h",
@@ -124,7 +124,7 @@ SEV_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
 
 
 def _uplift(severity: str, steps: int) -> str:
-    """Naikkan severity `steps` tingkat menuuk critical, cap high."""
+    """Raise severity by `steps` levels towards critical, cap high."""
     order = ["low", "medium", "high"]
     if severity not in order:
         return severity
@@ -133,16 +133,16 @@ def _uplift(severity: str, steps: int) -> str:
 
 
 def skeleton(text: str) -> str:
-    """Skeleton confusable: NFKC + peta confusable + bigram rn->m."""
+    """Confusable skeleton: NFKC + confusable map + rn->m bigram."""
     out = unicodedata.normalize("NFKC", text.lower())
-    # bigram dulu: "rn" dan "vv" sering dipakai meniru "m"/"w"
+    # bigrams first: "rn" and "vv" are often used to imitate "m"/"w"
     out = out.replace("rn", "m").replace("vv", "w")
     return "".join(_CONFUSABLE.get(ch, ch) for ch in out)
 
 
 def damerau_osa(a: str, b: str) -> int:
-    """Jarak Damerau-Levenshtein (OSA — transposisi tetangga, tanpa
-    loop forbidden). Implementasi sendiri, stdlib murni."""
+    """Damerau-Levenshtein distance (OSA — adjacent transposition, no
+    forbidden loop). In-house implementation, pure stdlib."""
     la, lb = len(a), len(b)
     if la == 0:
         return lb
@@ -164,19 +164,19 @@ def damerau_osa(a: str, b: str) -> int:
 
 
 def distance_ops(a: str, b: str) -> str | None:
-    """Kelas operasi utk jarak-1 (omission/insertion/transposition/
-    substitution/repetition); None bila jarak != 1."""
+    """Operation class for distance 1 (omission/insertion/transposition/
+    substitution/repetition); None when the distance != 1."""
     if damerau_osa(a, b) != 1:
         return None
     if len(a) == len(b):
         diffs = [(x, y) for x, y in zip(a, b) if x != y]
         if len(diffs) == 1:
             return "substitution"
-        return "transposition"  # pasangan tertukar = 2 posisi beda
+        return "transposition"  # swapped pair = 2 differing positions
     short, long_ = (a, b) if len(a) < len(b) else (b, a)
-    # insertion ke short / omission dari long_; huruf ganda (repetition)
-    # dideteksi di SEMUA posisi sebelum fallback (urutan posisi jangan
-    # menutupi kelas 'repetition' — "acmee" vs "acme" = repetition).
+    # insertion into short / omission from long_; doubled letters (repetition)
+    # are detected at ALL positions before the fallback (position order must not
+    # mask the 'repetition' class — "acmee" vs "acme" = repetition).
     for i in range(len(long_)):
         if (i > 0 and long_[i] == long_[i - 1]
                 and long_[:i] + long_[i + 1:] == short):
@@ -184,16 +184,16 @@ def distance_ops(a: str, b: str) -> str | None:
     for i in range(len(long_)):
         if long_[:i] + long_[i + 1:] == short:
             if len(a) > len(b):
-                return "omission"  # a lebih panjang: huruf hilang di a
+                return "omission"  # a is longer: a letter is missing in a
             return "insertion"
     return "omission"
 
 
 def decode_domain(raw: str) -> tuple[str, bool, bool]:
-    """Lowercase + NFKC + buang trailing dot/wildcard/scheme; dekode
+    """Lowercase + NFKC + drop trailing dot/wildcard/scheme; decode
     label punycode. Return (domain, idn_ok, had_punycode)."""
     dom = unicodedata.normalize("NFKC", raw.strip().lower())
-    dom = dom.split("//")[-1]  # buang scheme bila ada
+    dom = dom.split("//")[-1]  # drop the scheme when present
     dom = dom.split("/")[0].split("@")[-1]
     dom = dom.split(":")[0]  # port
     dom = dom.strip(".")
@@ -219,8 +219,8 @@ def decode_domain(raw: str) -> tuple[str, bool, bool]:
 
 
 def registrable(domain: str) -> str:
-    """Registrable domain heuristik: 2 label terakhir, 3 bila suffix
-    multi-label dikenal. Tanpa PSL penuh (lihat keterbatasan)."""
+    """Heuristic registrable domain: last 2 labels, 3 when a known
+    multi-label suffix applies. No full PSL (see limitations)."""
     parts = domain.split(".")
     if len(parts) >= 3 and ".".join(parts[-2:]) in MULTI_PART_SUFFIX:
         return ".".join(parts[-3:])
@@ -228,76 +228,76 @@ def registrable(domain: str) -> str:
 
 
 def label_core(domain: str) -> str:
-    """Label kiri registrable domain (brand 'core')."""
+    """Left label of the registrable domain (brand 'core')."""
     reg = registrable(domain)
     return reg.rsplit(".", 2)[0] if reg.count(".") >= 2 else reg.split(".")[0]
 
 
 def classify(candidate: str, brand: dict, had_puny: bool = False) -> \
         dict | None:
-    """Klasifikasi satu kandidat vs satu merek. Return dict teknik atau
-    None (bukan kandidat / sah). Kandidat sudah ter-dekode."""
+    """Classify one candidate vs one brand. Returns a technique dict or
+    None (not a candidate / legitimate). The candidate is already decoded."""
     c_core = label_core(candidate)
     c_reg = registrable(candidate)
     b_core = brand["core"]
     b_regs = set(brand["registrables"])
     if candidate in b_regs or c_reg in b_regs:
-        return None  # domain merek sendiri / subdomainnya — sah
-    # homoglyph: skeleton kandidat == skeleton core merek, raw beda
+        return None  # the brand's own domain / its subdomain — legitimate
+    # homoglyph: candidate skeleton == brand core skeleton, raw differs
     sk_c, sk_b = skeleton(c_core), skeleton(b_core)
     raw_nonascii = any(ord(ch) > 127 for ch in c_core) or had_puny
     if sk_c == sk_b and c_core != b_core:
         tech = "homoglyph" if raw_nonascii else "homoglyph-ascii"
         return {"technique": tech, "severity": "high",
-                "detail": f"skeleton '{sk_c}' identik dengan core "
-                          f"merek '{b_core}' setelah normalisasi "
-                          f"confusable (raw '{c_core}')"}
+                "detail": f"skeleton '{sk_c}' identical to brand core "
+                          f"'{b_core}' after confusable "
+                          f"normalisation (raw '{c_core}')"}
     if c_core == b_core:
         return {"technique": "exact-other-tld", "severity": "medium",
-                "detail": f"core '{b_core}' sama persis di TLD lain "
-                          f"({c_reg}) — bisa registrasi pertahanan "
-                          f"merek; verifikasi kepemilikan"}
-    # subdomain-embed: domain merek utuh jadi PREFIX host lain
-    # (acme.com.evil.io) — remainder multi-label, BUKAN satu TLD
-    # (acme.com.br = exact-other-tld, sudah tertangani di atas)
+                "detail": f"core '{b_core}' exactly equal on another TLD "
+                          f"({c_reg}) — may be a brand defensive "
+                          f"registration; verify ownership"}
+    # subdomain-embed: the whole brand domain becomes a PREFIX of another host
+    # (acme.com.evil.io) — a multi-label remainder, NOT a single TLD
+    # (acme.com.br = exact-other-tld, already handled above)
     for r in sorted(b_regs):
         if candidate.startswith(r + ".") and "." in \
                 candidate[len(r) + 1:]:
             return {"technique": "subdomain-embed", "severity": "medium",
-                    "detail": f"domain merek {r} di-hosting di bawah "
-                              f"suffix lain ({candidate})"}
-    # brand-plus-token: core/keyword menyusup di label dgn token curiga;
-    # sisa >= 3 char (sisa pendek = typo kelas distance, bukan combo)
+                    "detail": f"brand domain {r} hosted under "
+                              f"another suffix ({candidate})"}
+    # brand-plus-token: core/keyword embedded in a label with a suspicious token;
+    # remainder >= 3 chars (a short remainder = distance typo class, not a combo)
     for kw in {b_core, *brand["keywords"]}:
         if kw and kw in c_core and c_core != kw:
             remainder = c_core.replace(kw, "", 1)
             if len(remainder) < 3:
-                continue  # "acmee"/"acmes" = kelas typo, cek distance
+                continue  # "acmee"/"acmes" = typo class, check distance
             hit = [t for t in SUSPICIOUS_TOKENS
                    if t in remainder.replace("-", "") and t not in kw]
             if hit:
                 return {"technique": "brand-plus-token", "severity": "high",
-                        "detail": f"'{kw}' + token curiga {hit[:3]} "
-                                  f"di '{c_core}'"}
+                        "detail": f"'{kw}' + suspicious tokens {hit[:3]} "
+                                  f"in '{c_core}'"}
             return {"technique": "brand-plus-token", "severity": "medium",
-                    "detail": f"'{kw}' menyusup di '{c_core}' tanpa "
-                              f"token curiga jelas"}
+                    "detail": f"'{kw}' embedded in '{c_core}' without a "
+                              f"clear suspicious token"}
     dist = damerau_osa(sk_c, sk_b)
     if dist == 1:
         return {"technique": "typo-distance-1", "severity": "high",
                 "op": distance_ops(sk_c, sk_b),
-                "detail": f"skeleton '{sk_c}' jarak-1 dari '{sk_b}' "
+                "detail": f"skeleton '{sk_c}' distance-1 from '{sk_b}' "
                           f"({distance_ops(sk_c, sk_b)})"}
     if dist == 2:
         return {"technique": "typo-distance-2", "severity": "low",
-                "detail": f"skeleton '{sk_c}' jarak-2 dari '{sk_b}'"}
+                "detail": f"skeleton '{sk_c}' distance-2 from '{sk_b}'"}
     return None
 
 
 def parse_observed(path: Path) -> tuple[list[dict], dict, list[str]]:
-    """Parse file domain teramati: teks per baris / JSON array string /
-    JSON array objek dgn kunci 'domain'. Metadata (created/mx) hanya
-    dipakai bila ada. Return (entries, meta, junk_samples)."""
+    """Parse the observed domain file: text per line / JSON string array /
+    JSON object array with a 'domain' key. Metadata (created/mx) only
+    used when present. Returns (entries, meta, junk_samples)."""
     text = path.read_text(encoding="utf-8", errors="replace")
     entries: list[dict] = []
     junk: list[str] = []
@@ -346,9 +346,9 @@ def _looks_like_domain_line(s: str) -> bool:
 
 def load_brands(brands_path: Path | None,
                 brand_args: list[str]) -> tuple[list[dict], dict]:
-    """Muat watchlist merek: JSON file ATAU --brand (repeatable).
-    Return (brands, meta). Setiap brand: core (label kiri registrable
-    pertama), registrables (set), keywords (list)."""
+    """Load the brand watchlist: JSON file OR --brand (repeatable).
+    Returns (brands, meta). Each brand: core (left label of the first
+    registrable), registrables (set), keywords (list)."""
     brands: list[dict] = []
     if brands_path:
         data = json.loads(brands_path.read_text(encoding="utf-8",
@@ -385,8 +385,8 @@ def load_brands(brands_path: Path | None,
 
 
 def days_since(date_str: str) -> float | None:
-    """Umur registrasi (hari) dari string tanggal ISO; None bila tak
-    terurai — TIDAK pernah diasumsikan."""
+    """Registration age (days) from an ISO date string; None when
+    unparsable — NEVER assumed."""
     s = str(date_str).strip().replace("Z", "+00:00")
     try:
         dt = datetime.fromisoformat(s)
@@ -399,26 +399,26 @@ def days_since(date_str: str) -> float | None:
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Klasifikasi OFFLINE domain lookalike merek dari "
-                    "daftar domain teramati — nol jaringan (#0783)")
+        description="OFFLINE classification of brand lookalike domains from "
+                    "a list of observed domains — zero network (#0783)")
     ap.add_argument("--observed", required=True,
-                    help="file domain teramati (teks/JSON/dnstwist-ish)")
-    ap.add_argument("--brands", help="JSON watchlist merek "
+                    help="observed domain file (text/JSON/dnstwist-ish)")
+    ap.add_argument("--brands", help="JSON brand watchlist "
                                      "{'brands':[{name,domains,keywords}]}")
     ap.add_argument("--brand", action="append", default=[],
-                    help="domain merek tunggal (repeatable, quick path)")
+                    help="single brand domain (repeatable, quick path)")
     ap.add_argument("--legit", action="append", default=[],
-                    help="domain sah tambahan (repeatable) — dikecualikan")
+                    help="additional legitimate domains (repeatable) — excluded")
     ap.add_argument("--fail-on", choices=["high", "medium", "low"],
                     default="medium",
-                    help="ambang exit-1: temuan >= severity ini "
-                         "(semantik sama dgn pkg_typosquat_check)")
+                    help="exit-1 threshold: findings >= this severity "
+                         "(same semantics as pkg_typosquat_check)")
     ap.add_argument("--out", default="findings.json")
     args = ap.parse_args(argv)
 
     obs_path = Path(args.observed)
     if not obs_path.exists():
-        print(f"ERROR: {args.observed}: file tidak ada", file=sys.stderr)
+        print(f"ERROR: {args.observed}: file does not exist", file=sys.stderr)
         return 2
     if obs_path.stat().st_size > MAX_FILE_BYTES:
         print(f"ERROR: {args.observed} > {MAX_FILE_BYTES} byte",
@@ -428,15 +428,15 @@ def main(argv: "list[str] | None" = None) -> int:
     if args.brands:
         brands_path = Path(args.brands)
         if not brands_path.exists():
-            print(f"ERROR: {args.brands}: file tidak ada", file=sys.stderr)
+            print(f"ERROR: {args.brands}: file does not exist", file=sys.stderr)
             return 2
         if brands_path.stat().st_size > MAX_FILE_BYTES:
             print(f"ERROR: {args.brands} > {MAX_FILE_BYTES} byte",
                   file=sys.stderr)
             return 2
     if not brands_path and not args.brand:
-        print("[brand_lookalike_scan] tanpa watchlist merek (--brands/"
-              "--brand) tidak ada pembanding -> tidak ada kesimpulan "
+        print("[brand_lookalike_scan] without a brand watchlist (--brands/"
+              "--brand) there is nothing to compare against -> no conclusion "
               "(fail-closed)", file=sys.stderr)
         return 2
 
@@ -446,7 +446,7 @@ def main(argv: "list[str] | None" = None) -> int:
         print(f"ERROR: {args.observed}: {exc}", file=sys.stderr)
         return 2
     if not entries:
-        print("[brand_lookalike_scan] nol domain ter-parse dari "
+        print("[brand_lookalike_scan] zero domains parsed from "
               "--observed (fail-closed)", file=sys.stderr)
         return 2
 
@@ -456,11 +456,11 @@ def main(argv: "list[str] | None" = None) -> int:
         print(f"ERROR: --brands: {exc}", file=sys.stderr)
         return 2
     if not brands:
-        print("[brand_lookalike_scan] watchlist merek kosong "
+        print("[brand_lookalike_scan] brand watchlist empty "
               "(fail-closed)", file=sys.stderr)
         return 2
     if len(brands) > MAX_BRANDS:
-        print(f"ERROR: watchlist > {MAX_BRANDS} merek (potong di sumber)",
+        print(f"ERROR: watchlist > {MAX_BRANDS} brands (trim at the source)",
               file=sys.stderr)
         return 2
 
@@ -490,7 +490,7 @@ def main(argv: "list[str] | None" = None) -> int:
             continue
         seen.add(dom)
         if registrable(dom) in legit:
-            continue  # suffix milik domain sah yang dikenal (anti-FP)
+            continue  # suffix belongs to a known legitimate domain (anti-FP)
         for brand in brands:
             res = classify(dom, brand, had_puny=had_puny)
             if res is None:
@@ -502,27 +502,27 @@ def main(argv: "list[str] | None" = None) -> int:
             steps = 0
             if age is not None and age <= RECENT_REGISTRATION_DAYS:
                 steps += 1
-                uplift_note += " registrasi-baru"
+                uplift_note += " new-registration"
             if ent.get("mx") is True:
                 steps += 1
-                uplift_note += " mx-aktif"
+                uplift_note += " mx-active"
             if steps and sev != "high":
                 sev = _uplift(sev, steps)
                 uplift_note = f"(uplift:{uplift_note.strip()} -> {sev})"
             elif steps:
-                uplift_note = f"(faktor risiko:{uplift_note.strip()})"
+                uplift_note = f"(risk factors:{uplift_note.strip()})"
             tech_counts[res["technique"]] = \
                 tech_counts.get(res["technique"], 0) + 1
             findings.append(make_finding(
                 tool="brand_lookalike_scan",
                 title=f"Lookalike {res['technique']}: {dom} ~ {brand['name']}",
                 severity=sev,
-                description=f"{dom} diklasifikasi '{res['technique']}' "
-                            f"terhadap merek {brand['name']} — "
+                description=f"{dom} classified as '{res['technique']}' "
+                            f"against brand {brand['name']} — "
                             f"{res['detail']}{uplift_note}",
-                recommendation="Verifikasi kepemilikan via rdap-whois/"
-                               "rdap_enrichment sebelum tindakan; "
-                               "klasifikasi nama BUKAN klaim phishing.",
+                recommendation="Verify ownership via rdap-whois/"
+                               "rdap_enrichment before acting; "
+                               "name classification is NOT a phishing claim.",
                 cwe="CWE-290",
                 target_url=dom,
                 param=res["technique"],
@@ -539,7 +539,7 @@ def main(argv: "list[str] | None" = None) -> int:
                        "age_days": round(age, 1) if age is not None else None,
                        "mx": ent.get("mx")},
             ))
-            break  # teknik paling spesifik pertama yang menang
+            break  # the first most specific technique wins
 
     meta = {
         "schema": SCHEMA,
@@ -554,19 +554,19 @@ def main(argv: "list[str] | None" = None) -> int:
         "junk_samples": junk[:MAX_JUNK_SAMPLES],
         "recent_registration_days": RECENT_REGISTRATION_DAYS,
         "limitations": [
-            "PSL subset (MULTI_PART_SUFFIX) — TLD aneh bisa salah potong",
-            "tanpa jaringan: kepemilikan/tanggal registrasi nyata tidak "
-            "dicek (verifikasi rdap; metadata hanya bila ada di input)",
-            "klasifikasi nama = kandidat, bukan klaim phishing",
+            "PSL subset (MULTI_PART_SUFFIX) — odd TLDs may be cut wrongly",
+            "no network: real ownership/registration dates are not "
+            "checked (verify via rdap; metadata only when present in the input)",
+            "name classification = candidate, not a phishing claim",
         ],
     }
     write_findings(args.out, findings, meta)
 
     threshold = SEV_RANK[args.fail_on]
     hits = [f for f in findings if SEV_RANK[f["severity"]] <= threshold]
-    print(f"[brand_lookalike_scan] teramati={len(entries)} "
-          f"unik={len(seen)} merek={len(brands)} "
-          f"temuan={len(findings)} (>= {args.fail_on}: {len(hits)})")
+    print(f"[brand_lookalike_scan] observed={len(entries)} "
+          f"unique={len(seen)} brands={len(brands)} "
+          f"findings={len(findings)} (>= {args.fail_on}: {len(hits)})")
     return 1 if hits else 0
 
 

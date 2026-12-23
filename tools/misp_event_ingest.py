@@ -1,27 +1,27 @@
-"""[SAFETY: read-only] misp_event_ingest — ingest OFFLINE event JSON MISP
-(menuju triase IOC) lalu cocokkan ke file scope milik sendiri.
+"""[SAFETY: read-only] misp_event_ingest — OFFLINE ingest of MISP event JSON
+(towards IOC triage), then matched against your own scope file.
 
-Format input yang dikenali:
-  - JSON Event MISP export ({"Event": {..., "Attribute": [...]}}) atau
-    object event langsung; .json / .json.gz diterima.
-  - scope (opsional): file JSON {"ips": [], "domains": [], "emails": []}
-    — IOC yang cocok dengan scope dinaikkan severity-nya.
+Recognised input formats:
+  - MISP JSON Event export ({"Event": {..., "Attribute": [...]}}) or
+    a bare event object; .json / .json.gz accepted.
+  - scope (optional): JSON file {"ips": [], "domains": [], "emails": []}
+    — IOCs that match the scope get a higher severity.
 
-Mekanisme (semua lead berbasis bukti):
-  - ioc-in-scope  : atribut (ip-dst/ip-src/domain/hostname/url/email)
-                    yang cocok dengan scope -> high
-  - ioc-notable   : atribut bertag malware-family/mitre/priority:high
+Mechanisms (all evidence-based leads):
+  - ioc-in-scope  : attributes (ip-dst/ip-src/domain/hostname/url/email)
+                    that match the scope -> high
+  - ioc-notable   : attributes tagged malware-family/mitre/priority:high
                     -> medium
-  - ioc-catalog   : IOC lain dikatalogkan (info, low) utk korelasi
-  - event-summary : atribut tak ter-parse dilaporkan (jenis tak dikenal)
+  - ioc-catalog   : other IOCs are catalogued (info, low) for correlation
+  - event-summary : unparsed attributes are reported (unknown types)
 
-Fail-closed: file kosong/tidak ada atribut valid -> exit 2. Temuan = LEAD
-intel, bukan klaim kompromi.
+Fail-closed: empty file/no valid attributes -> exit 2. Findings = intel
+LEAD, not a compromise claim.
 
-Pemakaian:
+Usage:
   python tools/misp_event_ingest.py --event event.json --out ioc.json
   python tools/misp_event_ingest.py --event ev.json.gz --scope scope.json
-Exit: 0 sukses; 2 input error.
+Exit: 0 success; 2 input error.
 """
 from __future__ import annotations
 
@@ -49,13 +49,13 @@ def load_event(path: Path) -> dict:
     if raw[:2] == b"\x1f\x8b" or path.suffix.lower() == ".gz":
         raw = gzip.decompress(raw)
     if len(raw) > _MAX_BYTES:
-        raise ValueError(f"file terlalu besar: {path}")
+        raise ValueError(f"file too large: {path}")
     data = json.loads(raw.decode("utf-8", errors="replace"))
     if isinstance(data, dict) and isinstance(data.get("Event"), dict):
         return data["Event"]
     if isinstance(data, dict) and "Attribute" in data:
         return data
-    raise ValueError("bukan JSON Event MISP (kunci Event/Attribute tidak ada)")
+    raise ValueError("not a MISP JSON Event (Event/Attribute key missing)")
 
 
 def _split_val(t: str, v: str) -> tuple[str, str]:
@@ -123,7 +123,7 @@ def analyze(event: dict, scope: dict | None) -> list[dict]:
             in_scope += 1
             findings.append({
                 "type": "ioc-in-scope", "severity": "high",
-                "detail": f"[{t}] {val} cocok dengan scope",
+                "detail": f"[{t}] {val} matches the scope",
                 "evidence": {"misp_event": event_id, "attr_type": t,
                              "value": val[:160], "tags": tags[:160],
                              "category": a.get("category", "")},
@@ -132,7 +132,7 @@ def analyze(event: dict, scope: dict | None) -> list[dict]:
             notable += 1
             findings.append({
                 "type": "ioc-notable", "severity": "medium",
-                "detail": f"[{t}] {val} bertag penting ({tags[:80]})",
+                "detail": f"[{t}] {val} has notable tags ({tags[:80]})",
                 "evidence": {"misp_event": event_id, "attr_type": t,
                              "value": val[:160], "tags": tags[:160]},
             })
@@ -144,14 +144,14 @@ def analyze(event: dict, scope: dict | None) -> list[dict]:
     if catalog:
         findings.append({
             "type": "ioc-catalog", "severity": "info",
-            "detail": (f"{len(catalog)} IOC dikatalogkan dari event "
+            "detail": (f"{len(catalog)} IOCs catalogued from event "
                        f"#{event_id} ({event_info})"),
             "evidence": {"iocs": catalog[:50], "count": len(catalog)},
         })
     if unknown_types:
         findings.append({
             "type": "event-summary", "severity": "info",
-            "detail": (f"jenis atribut tak terkatalog: "
+            "detail": (f"uncatalogued attribute types: "
                        f"{sorted(unknown_types.items(), key=lambda kv: -kv[1])[:6]}"),
             "evidence": {"unknown_types": unknown_types},
         })
@@ -174,25 +174,25 @@ def triage(path: Path, scope_path: Path | None) -> dict:
         "finding_count": len(findings),
         "findings": findings,
         "scope_used": bool(scope_path),
-        "note": "ingest intel pasif — temuan = LEAD, bukan klaim kompromi",
+        "note": "passive intel ingest — findings = LEAD, not a compromise claim",
         "read_only": True,
     }
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Ingest event JSON MISP + cocokkan scope "
-                    "(read-only, NOL jaringan)")
+        description="Ingest MISP event JSON + match the scope "
+                    "(read-only, ZERO network)")
     ap.add_argument("--event", required=True,
                     help="file event JSON MISP (.json/.json.gz)")
     ap.add_argument("--scope", help="JSON scope {'ips':[], 'domains':[], "
                                     "'emails':[]}")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     path = Path(args.event)
     if not path.is_file():
-        print(f"ERROR: file tidak ada: {path}", file=sys.stderr)
+        print(f"ERROR: file not found: {path}", file=sys.stderr)
         return 2
     try:
         result = triage(path, Path(args.scope) if args.scope else None)

@@ -1,4 +1,4 @@
-"""Nol jaringan — test token_rug_scan (postur rug dari sumber kontrak;
+"""Zero network — test token_rug_scan (postur rug dari sumber kontrak;
 lead maks L2 + note LP-lock jujur; fail-closed; tanpa klaim harga/likuiditas).
 
 Fixture kontrak ditulis runtime ke tmp (inline di file ini) — tanpa
@@ -114,7 +114,7 @@ def _run_main(tmp: Path, target: Path, *extra: str):
 
 
 class DeteksiVektorRug(unittest.TestCase):
-    def test_delapan_vektor_terdeteksi(self) -> None:
+    def test_eight_vectors_detected(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
             (tmp / "RugToken.sol").write_text(RUG_TOKEN, encoding="utf-8")
@@ -128,7 +128,7 @@ class DeteksiVektorRug(unittest.TestCase):
                 self.assertTrue(res["vectors"][vektor],
                                 f"vektor {vektor} tidak terdeteksi")
 
-    def test_mint_tanpa_cap_tapi_cap_tertandai_rendah(self) -> None:
+    def test_mint_with_cap_marked_low(self) -> None:
         # mint DENGAN cap -> hanya lead low "verifikasi kelengkapan"
         capped = RUG_TOKEN.replace(
             "function mint(address to, uint256 amount) external {",
@@ -144,7 +144,7 @@ class DeteksiVektorRug(unittest.TestCase):
             self.assertTrue(mint_fns)
             self.assertTrue(all(f["severity"] == "low" for f in mint_fns))
 
-    def test_note_lp_lock_jujur_l0(self) -> None:
+    def test_honest_lp_lock_note_l0(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
             (tmp / "RugToken.sol").write_text(RUG_TOKEN, encoding="utf-8")
@@ -156,11 +156,11 @@ class DeteksiVektorRug(unittest.TestCase):
             self.assertEqual(note["verdict"], 0)
             # tag dari satu pintu core: L0 lead ber-sufiks - LEAD
             self.assertEqual(note["verdict_tag"], "L0 OBSERVED - LEAD")
-            self.assertIn("TAK TERVERIFIKASI", note["title"])
-            self.assertIn("bukti on-chain", note["rationale"] +
+            self.assertIn("NOT VERIFIED", note["title"])
+            self.assertIn("on-chain proof", note["rationale"] +
                           note["note"])
 
-    def test_kontrak_bersih_nol_temuan(self) -> None:
+    def test_clean_contract_zero_findings(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
             (tmp / "CleanToken.sol").write_text(CLEAN_TOKEN, encoding="utf-8")
@@ -169,7 +169,7 @@ class DeteksiVektorRug(unittest.TestCase):
             self.assertEqual(res["summary"]["total"], 0)
             self.assertFalse(any(res["vectors"].values()))
 
-    def test_transfer_standar_tidak_dianggap_mint(self) -> None:
+    def test_standard_transfer_not_treated_as_mint(self) -> None:
         # _balances[to] += di transfer standar BUKAN manipulasi langsung
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
@@ -180,7 +180,7 @@ class DeteksiVektorRug(unittest.TestCase):
 
 
 class KontrakVerdict(unittest.TestCase):
-    def test_semua_temuan_lead_maks_l2_dan_ber_eviden(self) -> None:
+    def test_all_findings_lead_max_l2_with_evidence(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
             (tmp / "RugToken.sol").write_text(RUG_TOKEN, encoding="utf-8")
@@ -197,7 +197,7 @@ class KontrakVerdict(unittest.TestCase):
                 if f["verdict"] >= 1:
                     self.assertTrue(f["snippet"].strip())
 
-    def test_id_deterministik_dan_unik(self) -> None:
+    def test_deterministic_and_unique_id(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
             (tmp / "RugToken.sol").write_text(RUG_TOKEN, encoding="utf-8")
@@ -208,23 +208,23 @@ class KontrakVerdict(unittest.TestCase):
             self.assertEqual(ida, idb)
             self.assertEqual(len(ida), len(set(ida)))
 
-    def test_batas_offline_ditulis_eksplisit(self) -> None:
+    def test_offline_limits_written_explicitly(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
             (tmp / "RugToken.sol").write_text(RUG_TOKEN, encoding="utf-8")
             _, res = _run_main(tmp, tmp / "RugToken.sol")
             joined = " ".join(res["offline_limits"]).lower()
-            self.assertIn("harga", joined)
-            self.assertIn("likuiditas", joined)
+            self.assertIn("price", joined)
+            self.assertIn("liquidity", joined)
             self.assertIn("on-chain", joined)
 
 
 class FailClosed(unittest.TestCase):
-    def test_target_tidak_ada_exit_2(self) -> None:
+    def test_missing_target_exit_2(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             self.assertEqual(trs.main([str(Path(td) / "absent.sol")]), 2)
 
-    def test_dir_tanpa_sol_exit_2(self) -> None:
+    def test_dir_without_sol_exit_2(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
             (tmp / "notes.txt").write_text("bukan kontrak")
@@ -237,14 +237,14 @@ class FailClosed(unittest.TestCase):
             self.assertEqual(trs.main([str(tmp / "RugToken.sol"),
                                        "--fail-on", "high"]), 1)
 
-    def test_fail_on_any_pada_bersih_exit_0(self) -> None:
+    def test_fail_on_any_on_clean_exit_0(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
             (tmp / "CleanToken.sol").write_text(CLEAN_TOKEN, encoding="utf-8")
             self.assertEqual(trs.main([str(tmp / "CleanToken.sol"),
                                        "--fail-on", "any"]), 0)
 
-    def test_komentar_teknis_tidak_memicu_vektor(self) -> None:
+    def test_technical_comment_does_not_trigger_vector(self) -> None:
         anti = """\
 pragma solidity 0.8.24;
 contract Anti {

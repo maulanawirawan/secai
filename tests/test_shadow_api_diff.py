@@ -1,5 +1,5 @@
 """test_shadow_api_diff — diff OFFLINE endpoint teramati vs
-terdokumentasi OpenAPI utk shadow/zombie API (#0458), nol jaringan.
+terdokumentasi OpenAPI utk shadow/zombie API (#0458), zero network.
 """
 from __future__ import annotations
 
@@ -82,7 +82,7 @@ def test_parse_log_unparsed_recorded(tmp_path):
     try:
         sad.parse_log("baris sampah\n", "x")
     except ValueError as exc:
-        assert "nol baris" in str(exc)
+        assert "zero access log lines" in str(exc)
     else:
         raise AssertionError("harusnya ValueError (fail-closed)")
 
@@ -187,7 +187,7 @@ def test_missing_log_exit2(tmp_path):
 def test_no_spec_or_paths_exit2(tmp_path):
     log = _log_file(tmp_path, [_clf("1.1.1.1", "GET", "/x")])
     rc, out, err = _run("--log", str(log))
-    assert rc == 2 and "wajib --spec" in err
+    assert rc == 2 and "--spec or --paths is required" in err
 
 
 def test_spec_no_paths_exit2(tmp_path):
@@ -203,7 +203,7 @@ def test_zero_parsed_log_exit2(tmp_path):
     p.write_text("sampah\nsampah2\n", encoding="utf-8")
     rc, out, err = _run("--spec", str(_spec_file(tmp_path)),
                         "--log", str(p))
-    assert rc == 2 and "nol baris" in err
+    assert rc == 2 and "zero access log lines" in err
 
 
 def test_paths_file_alternative(tmp_path):

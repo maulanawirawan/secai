@@ -1,31 +1,31 @@
-"""[SAFETY: read-only] dep_confusion_check — deteksi risiko dependency
-confusion / namespace attack dari manifest & konfigurasi registry.
+"""[SAFETY: read-only] dep_confusion_check — detects dependency
+confusion / namespace attack risk from manifests & registry configuration.
 
-Pemeriksaan (offline, NOL jaringan secara default):
-  npm   — package.json: dependency @scope tanpa pemetaan
-          '@scope:registry=' di .npmrc  -> HIGH (fallback ke publik);
-          nama internal (--internal) yang unscoped di deps -> HIGH;
-          package-lock.json/yarn.lock: host 'resolved' tercampur -> MEDIUM.
-  pip   — requirements.txt: '--index-url' + '--extra-index-url' bersamaan
-          -> MEDIUM (resolusi bisa memilih index publik); nama internal
-          dari --internal yang tidak ter-pin di multi-index -> HIGH.
-  NuGet — NuGet.config: >= 2 <packageSources> tanpa <packageSourceMapping>
-          -> HIGH (feed dipilih berurutan, tanpa mapping per-paket).
+Checks (offline, ZERO network by default):
+  npm   — package.json: @scope dependency without a
+          '@scope:registry=' mapping in .npmrc  -> HIGH (falls back to public);
+          internal names (--internal) unscoped in deps -> HIGH;
+          package-lock.json/yarn.lock: mixed 'resolved' hosts -> MEDIUM.
+  pip   — requirements.txt: '--index-url' + '--extra-index-url' together
+          -> MEDIUM (resolution may pick the public index); internal names
+          from --internal not pinned in a multi-index file -> HIGH.
+  NuGet — NuGet.config: >= 2 <packageSources> without <packageSourceMapping>
+          -> HIGH (feeds chosen in order, no per-package mapping).
 
---internal FILE: daftar nama paket internal (satu per baris, '#'
-komentar). Tanpa daftar ini, cek nama-spesifik dilewati (offline tidak
-ada cara membedakan nama internal vs publik — fail-closed, tidak
-mengklaim aman).
+--internal FILE: list of internal package names (one per line, '#'
+comments). Without this list, name-specific checks are skipped (offline there is
+no way to tell internal names from public ones — fail-closed, it does not
+claim safe).
 
---verify-registry (OPT-IN, jaringan): nama internal dicek ke registry
-publik (registry.npmjs.org / pypi.org) — 1 GET per nama. Tidak ditemukan
-= belum terklaim (lead naik ke HIGH dengan detail). Gagal jaringan =
-catat 'unverified' — TIDAK dianggap aman (fail-closed).
+--verify-registry (OPT-IN, network): internal names are checked against the public
+registries (registry.npmjs.org / pypi.org) — 1 GET per name. Not found
+= not yet claimed (lead raised to HIGH with details). Network failure =
+recorded 'unverified' — NOT treated as safe (fail-closed).
 
-Exit: 0 = file terurai (lead tetap dilaporkan); 1 = gate --fail-on
-tercapai (default --fail-on HIGH); 2 = input error (file hilang/rusak).
+Exit: 0 = files parsed (leads still reported); 1 = --fail-on gate
+reached (default --fail-on HIGH); 2 = input error (file missing/broken).
 
-Pemakaian:
+Usage:
   python tools/dep_confusion_check.py --file package.json --file .npmrc
   python tools/dep_confusion_check.py --file requirements.txt \
       --internal internal-names.txt --verify-registry --out dc.json
@@ -48,11 +48,11 @@ SEVERITY_ORDER = {"INFO": 0, "LOW": 1, "MEDIUM": 2, "HIGH": 3}
 
 
 class InputError(Exception):
-    """File input tidak bisa diurai — fail-closed: exit 2."""
+    """Input file cannot be parsed — fail-closed: exit 2."""
 
 
 class Lead:
-    """Satu temuan risiko konfigurasi (bukan bukti eksploitasi)."""
+    """One configuration risk finding (not proof of exploitation)."""
 
     def __init__(self, severity: str, ecosystem: str, file: str,
                  detail: str, recommendation: str, line: int | None = None,
@@ -69,15 +69,15 @@ def _read_lines(path: Path) -> "tuple[list[str] | None, str | None]":
         return path.read_text(encoding="utf-8",
                               errors="strict").splitlines(), None
     except (OSError, UnicodeDecodeError) as exc:
-        return None, f"tidak bisa dibaca: {exc}"
+        return None, f"cannot be read: {exc}"
 
 
 # --- npm ----------------------------------------------------------------
 
 def load_internal_names(path: Path) -> dict[str, list[str]]:
-    """--internal -> {'npm': [...], 'pypi': [...]}. Baris 'npm:x' /
-    'pypi:x' eksplisit; nama telanjang masuk keduanya (dicek di
-    ekosistem yang relevan di manifest)."""
+    """--internal -> {'npm': [...], 'pypi': [...]}. Lines 'npm:x' /
+    'pypi:x' are explicit; bare names go to both (checked in the
+    relevant ecosystem of the manifest)."""
     lines, err = _read_lines(path)
     if err:
         raise InputError(f"{path}: {err}")
@@ -98,13 +98,13 @@ def load_internal_names(path: Path) -> dict[str, list[str]]:
 
 def check_npm_package_json(path: Path, leads: list[Lead],
                            internal: dict[str, list[str]]) -> dict:
-    """Kumpulkan dep names + scopes; flag scope tanpa pemetaan .npmrc
-    dan nama internal unscoped."""
+    """Collect dep names + scopes; flag scopes without an .npmrc mapping
+    and unscoped internal names."""
     info: dict = {"scopes": set(), "unscoped": set(), "raw": None}
     try:
         doc = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise InputError(f"{path}: package.json tidak bisa diurai: {exc}")
+        raise InputError(f"{path}: package.json cannot be parsed: {exc}")
     info["raw"] = doc
     for section in ("dependencies", "devDependencies",
                     "optionalDependencies"):
@@ -116,27 +116,27 @@ def check_npm_package_json(path: Path, leads: list[Lead],
                 info["scopes"].add(name[1:].split("/", 1)[0])
             else:
                 info["unscoped"].add(name)
-    # scope tanpa pemetaan ditandai nanti di check_npmrc (butuh .npmrc)
+    # scopes without a mapping are flagged later in check_npmrc (needs .npmrc)
     for name in sorted(internal.get("npm", [])):
         if name in info["unscoped"]:
             leads.append(Lead(
                 "HIGH", "npm", str(path), package=name,
-                detail=(f"nama internal '{name}' unscoped di "
-                        "package.json — jika npm dikonfigurasi ke "
-                        "registry default publik, nama ini bisa "
-                        "diklaim penyerang (dependency confusion)"),
-                recommendation=("scope-kan paket internal "
-                                "(@corp/nama) DAN petakan "
-                                "'@corp:registry=<privat>' di .npmrc")))
+                detail=(f"internal name '{name}' unscoped in "
+                        "package.json — if npm is configured with the "
+                        "public default registry, this name can be "
+                        "claimed by an attacker (dependency confusion)"),
+                recommendation=("scope internal packages "
+                                "(@corp/name) AND map "
+                                "'@corp:registry=<private>' in .npmrc")))
     return info
 
 
 def check_npmrc(path: Path, leads: list[Lead],
                 pkg_info: dict) -> None:
-    """@scope yang dipakai package.json harus dipetakan eksklusif."""
+    """@scopes used by package.json must be mapped exclusively."""
     lines, err = _read_lines(path)
     if err:
-        raise InputError(f"{path}: .npmrc tidak bisa dibaca: {err}")
+        raise InputError(f"{path}: .npmrc cannot be read: {err}")
     mapped: set[str] = set()
     for i, raw in enumerate(lines, 1):
         s = raw.strip()
@@ -147,12 +147,12 @@ def check_npmrc(path: Path, leads: list[Lead],
         if scope not in mapped:
             leads.append(Lead(
                 "HIGH", "npm", str(path), package=f"@{scope}",
-                detail=(f"scope '@{scope}' dipakai di manifest tapi "
-                        "tidak ada pemetaan '@scope:registry=' — "
-                        "instalasi bisa jatuh ke registry publik"),
-                recommendation=("petakan '@scope:registry=' ke "
-                                "registry privat + 'always-auth=true'")))
-    # registry default privat TANPA always-auth -> LOW (token tak terkirim)
+                detail=(f"scope '@{scope}' used in the manifest but "
+                        "there is no '@scope:registry=' mapping — "
+                        "installation can fall through to the public registry"),
+                recommendation=("map '@scope:registry=' to the "
+                                "private registry + 'always-auth=true'")))
+    # private default registry WITHOUT always-auth -> LOW (token not sent)
     default_reg = None
     for raw in lines:
         m = re.match(r"^registry\s*=\s*(\S+)", raw.strip())
@@ -164,10 +164,10 @@ def check_npmrc(path: Path, leads: list[Lead],
         if not has_auth:
             leads.append(Lead(
                 "LOW", "npm", str(path),
-                detail=("registry default bukan npmjs.org tapi "
-                        "'always-auth' tidak true"),
-                recommendation=("set 'always-auth=true' agar kredensial "
-                                "konsisten dikirim ke registry privat")))
+                detail=("default registry is not npmjs.org but "
+                        "'always-auth' is not true"),
+                recommendation=("set 'always-auth=true' so credentials "
+                                "are consistently sent to the private registry")))
 
 
 def _host_of(url: str) -> str | None:
@@ -176,11 +176,11 @@ def _host_of(url: str) -> str | None:
 
 
 def check_npm_lock(path: Path, leads: list[Lead]) -> None:
-    """package-lock.json: sumber 'resolved' tercampur publik vs lain."""
+    """package-lock.json: 'resolved' sources mixed public vs other."""
     try:
         doc = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise InputError(f"{path}: lockfile tidak bisa diurai: {exc}")
+        raise InputError(f"{path}: lockfile cannot be parsed: {exc}")
     packages = doc.get("packages") or {}
     hosts: dict[str, list[str]] = {}
     for name, meta in packages.items():
@@ -192,18 +192,18 @@ def check_npm_lock(path: Path, leads: list[Lead]) -> None:
     if non_default and any(h in NPM_DEFAULT_HOSTS for h in hosts):
         leads.append(Lead(
             "MEDIUM", "npm", str(path),
-            detail=("lockfile mencampur registry publik dan "
-                    f"non-publik: {','.join(sorted(non_default)[:5])}"
+            detail=("lockfile mixes the public registry and "
+                    f"non-public ones: {','.join(sorted(non_default)[:5])}"
                     + ("..." if len(non_default) > 5 else "")),
-            recommendation=("pastikan semua paket internal ter-resolve "
-                            "EKSklusif dari registry privat; semak "
-                            "resolved URL tidak wajar")))
+            recommendation=("make sure every internal package resolves "
+                            "EXCLUSIVELY from the private registry; review "
+                            "unusual resolved URLs")))
 
 
 def check_yarn_lock(path: Path, leads: list[Lead]) -> None:
     lines, err = _read_lines(path)
     if err:
-        raise InputError(f"{path}: yarn.lock tidak bisa dibaca: {err}")
+        raise InputError(f"{path}: yarn.lock cannot be read: {err}")
     hosts: set[str] = set()
     for raw in lines:
         m = re.search(r'resolved\s+"https?://([^/]+)/', raw)
@@ -213,10 +213,10 @@ def check_yarn_lock(path: Path, leads: list[Lead]) -> None:
     if non_default and any(h in NPM_DEFAULT_HOSTS for h in hosts):
         leads.append(Lead(
             "MEDIUM", "npm", str(path),
-            detail=("yarn.lock mencampur registry publik dan "
-                    f"non-publik: {','.join(sorted(non_default)[:5])}"),
-            recommendation=("pastikan paket internal ter-resolve "
-                            "eksklusif dari registry privat")))
+            detail=("yarn.lock mixes the public registry and "
+                    f"non-public ones: {','.join(sorted(non_default)[:5])}"),
+            recommendation=("make sure internal packages resolve "
+                            "exclusively from the private registry")))
 
 
 # --- pip ----------------------------------------------------------------
@@ -225,7 +225,7 @@ def check_requirements(path: Path, leads: list[Lead],
                        internal: dict[str, list[str]]) -> None:
     lines, err = _read_lines(path)
     if err:
-        raise InputError(f"{path}: requirements tidak bisa dibaca: {err}")
+        raise InputError(f"{path}: requirements cannot be read: {err}")
     index_urls: list[tuple[int, str]] = []
     extra_urls: list[tuple[int, str]] = []
     unpinned: list[str] = []
@@ -249,23 +249,23 @@ def check_requirements(path: Path, leads: list[Lead],
     if index_urls and extra_urls:
         leads.append(Lead(
             "MEDIUM", "pypi", str(path), line=extra_urls[0][0],
-            detail=("--extra-index-url dipakai bersama --index-url — "
-                    "pip menyelesaikan paket dari SEMUA index; versi "
-                    "tertinggi di index publik bisa menang"),
-            recommendation=("hindari multi-index; kalau wajib, pin "
-                            "==versi + --hash untuk paket internal")))
+            detail=("--extra-index-url used together with --index-url — "
+                    "pip resolves packages from ALL indexes; the highest "
+                    "version on the public index can win"),
+            recommendation=("avoid multiple indexes; if required, pin "
+                            "==version + --hash for internal packages")))
         internal_set = {n.lower().replace("_", "-")
                         for n in internal.get("pypi", [])}
         for name in unpinned:
             if name in internal_set:
                 leads.append(Lead(
                     "HIGH", "pypi", str(path), package=name,
-                    detail=(f"nama internal '{name}' tidak ter-pin di "
-                            "file multi-index — nama ini bisa "
-                            "diperebutkan di index publik dengan "
-                            "versi lebih tinggi"),
-                    recommendation=("pin versi + hash, atau pindahkan "
-                                    "ke index tunggal privat")))
+                    detail=(f"internal name '{name}' not pinned in "
+                            "a multi-index file — this name can be "
+                            "contested on the public index with "
+                            "a higher version"),
+                    recommendation=("pin version + hash, or move "
+                                    "to a single private index")))
 
 
 # --- NuGet --------------------------------------------------------------
@@ -274,7 +274,7 @@ def check_nuget_config(path: Path, leads: list[Lead]) -> None:
     try:
         root = ET.parse(str(path)).getroot()
     except (OSError, ET.ParseError) as exc:
-        raise InputError(f"{path}: NuGet.config tidak bisa diurai: {exc}")
+        raise InputError(f"{path}: NuGet.config cannot be parsed: {exc}")
     sources = []
     for el in root.iter():
         tag = el.tag.lower()
@@ -287,20 +287,20 @@ def check_nuget_config(path: Path, leads: list[Lead]) -> None:
         names = ",".join(k for k, _ in sources[:5])
         leads.append(Lead(
             "HIGH", "nuget", str(path),
-            detail=(f"{len(sources)} feed tanpa <packageSourceMapping>: "
-                    f"{names} — NuGet memilih feed berurutan; paket "
-                    "internal di feed pertama bisa 'ditangkap' feed "
-                    "publik berikutnya"),
-            recommendation=("tambahkan <packageSourceMapping> yang "
-                            "memetakan paket internal eksklusif ke "
-                            "feed privat")))
+            detail=(f"{len(sources)} feeds without <packageSourceMapping>: "
+                    f"{names} — NuGet picks feeds in order; an internal "
+                    "package in the first feed can be 'captured' by a later "
+                    "public feed"),
+            recommendation=("add a <packageSourceMapping> that "
+                            "maps internal packages exclusively to the "
+                            "private feed")))
 
 
-# --- verifikasi registry (opt-in) ---------------------------------------
+# --- registry verification (opt-in) ---------------------------------------
 
 def http_get_status(url: str, timeout: float = 10.0) -> int | None:
-    """1 GET — kembalikan HTTP status; None = gagal jaringan
-    (fail-closed: None TIDAK diartikan 'aman')."""
+    """1 GET — return the HTTP status; None = network failure
+    (fail-closed: None is NOT interpreted as 'safe')."""
     req = urllib.request.Request(url, headers={"User-Agent": UA,
                                                "Accept": "*/*"})
     try:
@@ -362,7 +362,7 @@ def run_checks(files: list[Path],
         eco = _ecosystem_of(path)
         if eco is None:
             notes.append({"file": str(path),
-                          "note": "format tidak dikenal — dilewati"})
+                          "note": "unknown format — skipped"})
             continue
         if eco == "npm-json":
             pkg_info = check_npm_package_json(path, leads, internal)
@@ -378,19 +378,19 @@ def run_checks(files: list[Path],
         elif eco == "nuget":
             check_nuget_config(path, leads)
 
-    # manifest pakai @scope tapi .npmrc tidak diberikan sama sekali:
-    # pemetaan tidak bisa dipastikan (bisa di config global) — MEDIUM,
-    # bukan HIGH (zero-FP: tidak mengklaim pasti rentan)
+    # the manifest uses @scope but no .npmrc was given at all:
+    # the mapping cannot be confirmed (may be in a global config) — MEDIUM,
+    # not HIGH (zero-FP: does not claim it is definitely vulnerable)
     if pkg_info.get("scopes") and not npmrc_seen:
         for scope in sorted(pkg_info["scopes"]):
             leads.append(Lead(
                 "MEDIUM", "npm", "input", package=f"@{scope}",
-                detail=(f"scope '@{scope}' dipakai di manifest tapi "
-                        ".npmrc tidak ada di input — pemetaan registry "
-                        "tidak bisa diverifikasi offline"),
-                recommendation=("sertakan .npmrc proyek pada --file "
-                                "agar pemetaan '@scope:registry=' "
-                                "diperiksa")))
+                detail=(f"scope '@{scope}' used in the manifest but "
+                        ".npmrc is not in the input — registry mapping "
+                        "cannot be verified offline"),
+                recommendation=("include the project .npmrc in --file "
+                                "so the '@scope:registry=' mapping "
+                                "is checked")))
 
     if verify:
         seen: set[tuple[str, str]] = set()
@@ -399,10 +399,10 @@ def run_checks(files: list[Path],
             if not name or eco not in ("npm", "pypi"):
                 continue
             if eco == "npm" and name.startswith("@"):
-                # nama scoped: klaim publik tidak dicek cara sama
+                # scoped name: public claims are not checked the same way
                 notes.append({"file": lead["file"], "package": name,
-                              "note": "nama scoped — verifikasi klaim "
-                                      "publik dilewati"})
+                              "note": "scoped name — public claim "
+                                      "verification skipped"})
                 continue
             key = (name, eco)
             if key in seen:
@@ -412,55 +412,55 @@ def run_checks(files: list[Path],
             if status == "unclaimed":
                 lead["severity"] = "HIGH"
                 lead["detail"] += (
-                    " — VERIFIKASI: nama TIDAK terklaim di registry "
-                    "publik, langsung dapat diperebutkan")
+                    " — VERIFIED: name NOT claimed in the public "
+                    "registry, directly contestable")
             elif status == "unverified":
                 notes.append({
                     "file": lead["file"], "package": name,
-                    "note": ("verifikasi registry gagal — klaim "
-                             "TIDAK dianggap aman (fail-closed)")})
+                    "note": ("registry verification failed — the claim is "
+                             "NOT treated as safe (fail-closed)")})
             else:
                 notes.append({"file": lead["file"], "package": name,
-                              "note": "terklaim di registry publik"})
+                              "note": "claimed in the public registry"})
     return leads, notes
 
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Deteksi risiko dependency confusion dari "
-                    "manifest/konfigurasi registry — read-only, "
-                    "nol jaringan (kecuali --verify-registry).")
+        description="Detect dependency confusion risk from "
+                    "manifests/registry configuration — read-only, "
+                    "zero network (except --verify-registry).")
     ap.add_argument("--file", action="append", default=[],
-                    help="manifest/konfigurasi (boleh berulang): "
+                    help="manifest/configuration (repeatable): "
                          "package.json, .npmrc, package-lock.json, "
                          "yarn.lock, requirements*.txt, NuGet.config")
     ap.add_argument("--internal",
-                    help="file nama paket internal (satu per baris; "
-                         "opsi 'npm:'/'pypi:' eksplisit)")
+                    help="file of internal package names (one per line; "
+                         "explicit 'npm:'/'pypi:' option)")
     ap.add_argument("--verify-registry", action="store_true",
-                    help="OPT-IN jaringan: cek klaim nama internal di "
-                         "registry publik (1 GET per nama)")
+                    help="network OPT-IN: check internal name claims in the "
+                         "public registries (1 GET per name)")
     ap.add_argument("--fail-on", default="HIGH",
                     choices=["INFO", "LOW", "MEDIUM", "HIGH", "NONE"],
-                    help="gate exit 1 bila severity tercapai "
-                         "(default HIGH; NONE = tidak pernah)")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="exit-1 gate when the severity is reached "
+                         "(default HIGH; NONE = never)")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     if not args.file:
-        print("ERROR: --file wajib (minimal satu manifest/konfigurasi)",
+        print("ERROR: --file required (at least one manifest/configuration)",
               file=sys.stderr)
         return 2
     files = [Path(f) for f in args.file]
     missing = [f for f in files if not f.is_file()]
     if missing:
         for f in missing:
-            print(f"ERROR: file tidak ada: {f}", file=sys.stderr)
+            print(f"ERROR: file not found: {f}", file=sys.stderr)
         return 2
 
     internal_path = Path(args.internal) if args.internal else None
     if internal_path is not None and not internal_path.is_file():
-        print(f"ERROR: --internal tidak ada: {internal_path}",
+        print(f"ERROR: --internal does not exist: {internal_path}",
               file=sys.stderr)
         return 2
     try:
@@ -488,7 +488,7 @@ def main(argv: "list[str] | None" = None) -> int:
     threshold = SEVERITY_ORDER[args.fail_on]
     if any(SEVERITY_ORDER[d["severity"]] >= threshold
            for d in lead_dicts):
-        print(f"GATE GAGAL: ada lead >= {args.fail_on}",
+        print(f"GATE FAILED: there are leads >= {args.fail_on}",
               file=sys.stderr)
         return 1
     return 0

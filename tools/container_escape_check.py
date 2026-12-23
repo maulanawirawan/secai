@@ -1,4 +1,4 @@
-r"""[SAFETY: read-only, NOL jaringan] container_escape_check — runtime
+r"""[SAFETY: read-only, ZERO network] container_escape_check — runtime
 posture of a container from INSIDE evidence: which publicly documented
 escape preconditions are present (privileged capability set, runtime
 socket mounted, host root / sensitive host paths mounted, writable
@@ -240,7 +240,7 @@ def audit(root_label: str, ev: dict) -> tuple[list[dict], dict]:
                         "checked; none matched a documented escape "
                         "precondition.", evidence_kind="artifact-parse",
             finding_class="posture", confidence=1.0, status="confirmed",
-            verdict=0, extra={"category": "AMAN",
+            verdict=0, extra={"category": "CLEAR",
                               "safety_class": "read-only"}))
     meta = {"schema": SCHEMA, "root": root_label, "cap_count": len(caps),
             "privileged": privileged, "seccomp": st.get("Seccomp"),

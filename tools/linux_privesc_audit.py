@@ -1,93 +1,93 @@
-r"""[AUDIT: read-only] linux_privesc_audit — audit OFFLINE vektor
-privilege-escalation Linux dari koleksi rootfs (salinan forensik/arsip
-tar) dan/atau daftar hasil enumerasi (find SUID/SGID, getcap): sudoers
-(NOPASSWD + perintah berbahaya, wildcard, runas ALL), akun UID-0 ganda,
-keanggotaan grup root-ekuivalen (docker/lxd), inventaris SUID/SGID di
-lokasi tak lazim / direktori writable, file capability berisiko, export
-NFS no_root_squash, berkas world-writable di /etc & unit systemd, target
-cron yang writable + wildcard injection, dan PATH directory writable.
-TANPA jaringan.
+r"""[AUDIT: read-only] linux_privesc_audit — OFFLINE audit of Linux
+privilege-escalation vectors from a rootfs collection (forensic copy/tar
+archive) and/or enumeration result lists (find SUID/SGID, getcap): sudoers
+(NOPASSWD + dangerous commands, wildcards, runas ALL), extra UID-0 accounts,
+root-equivalent group membership (docker/lxd), SUID/SGID inventory in
+unusual locations / writable directories, risky file capabilities, NFS
+no_root_squash exports, world-writable files in /etc & systemd units, writable
+cron targets + wildcard injection, and writable PATH directories.
+NO network.
 
-Input -> mekanisme -> output:
+Input -> mechanism -> output:
   - Input : --root DIR (rootfs copy: etc/sudoers, etc/sudoers.d/,
             etc/passwd, etc/shadow, etc/group, etc/exports, etc/crontab,
             etc/cron.d/, var/spool/cron/, etc/profile*, etc/environment,
             walk mode SUID/SGID via lstat + xattr security.capability).
-            Opsional: --suid-list FILE (stdout `find / -perm -4000 -o
-            -perm -2000 -type f` ATAU `ls -l`), --cap-list FILE (stdout
-            `getcap -r /`). Baca-saja; butuh minimal satu sumber.
-  - Mekanisme: tiap sumber diparse -> cek deterministik per vektor ->
-            temuan severity + poc (baris/path sumber).
+            Optional: --suid-list FILE (stdout of `find / -perm -4000 -o
+            -perm -2000 -type f` OR `ls -l`), --cap-list FILE (stdout of
+            `getcap -r /`). Read-only; needs at least one source.
+  - Mechanism: each source is parsed -> deterministic checks per vector ->
+            findings with severity + poc (source line/path).
   - Output: JSON {schema, stats, fail_on, findings, notes, verdict}.
 
-Cek:
-  sudo-nopasswd-risky   (high)  : NOPASSWD utk perintah kelas GTFOBins
+Checks:
+  sudo-nopasswd-risky   (high)  : NOPASSWD for GTFOBins-class commands
                          (find/vim/less/awk/python/perl/bash/docker/
-                         mount/env/tar/cp/tee/chmod dsb. — tabel sendiri).
+                         mount/env/tar/cp/tee/chmod etc. — in-house table).
   sudo-nopasswd-all     (high)  : NOPASSWD + command ALL.
-  sudo-wildcard-arg     (high)  : wildcard di argumen spec perintah sudo.
-  sudo-runas-all        (medium): (ALL)/(ALL : ALL) tanpa NOPASSWD.
-  sudo-nopasswd-other   (low)   : NOPASSWD perintah di luar tabel
-                         berbahaya (review).
-  sudoers-missing       (medium): --root diberikan tapi sudoers tak
-                         terbaca (collection-incomplete, fail-closed).
-  sudoers-unparsed      (info)  : baris spec tak ter-parse dihitung.
-  uid-0-account         (high)  : akun UID 0 selain root di /etc/passwd.
-  shadow-empty-password (high)  : field hash kosong di /etc/shadow.
-  risky-group-membership(high/med): anggota docker/lxd (high — root-
-                         ekuivalen) / wheel/sudo/admin utk UID>=1000
+  sudo-wildcard-arg     (high)  : wildcard in a sudo command spec argument.
+  sudo-runas-all        (medium): (ALL)/(ALL : ALL) without NOPASSWD.
+  sudo-nopasswd-other   (low)   : NOPASSWD for commands outside the dangerous
+                         table (review).
+  sudoers-missing       (medium): --root given but sudoers is not
+                         readable (collection-incomplete, fail-closed).
+  sudoers-unparsed      (info)  : unparsable spec lines are counted.
+  uid-0-account         (high)  : UID 0 accounts other than root in /etc/passwd.
+  shadow-empty-password (high)  : empty hash field in /etc/shadow.
+  risky-group-membership(high/med): docker/lxd members (high — root-
+                         equivalent) / wheel/sudo/admin for UID>=1000
                          (medium — review least-privilege).
-  suid-writable-dir     (high)  : SUID dengan direktori induk world/
-                         group-writable tanpa sticky bit.
-  suid-writable-file    (high)  : berkas SUID itu sendiri world-writable.
-  suid-unexpected-location (medium): SUID di luar prefiks standar.
-  sgid-writable-dir     (medium): padanan SGID.
+  suid-writable-dir     (high)  : SUID whose parent directory is world/
+                         group-writable without the sticky bit.
+  suid-writable-file    (high)  : the SUID file itself is world-writable.
+  suid-unexpected-location (medium): SUID outside the standard prefixes.
+  sgid-writable-dir     (medium): the SGID counterpart.
   sgid-unexpected-location (medium).
-  sgid-writable-file    (high)  : berkas SGID world-writable.
+  sgid-writable-file    (high)  : world-writable SGID file.
   filecap-risky         (high)  : cap_setuid/cap_dac_override/
                          cap_dac_read_search/cap_sys_admin/cap_sys_module/
                          cap_sys_ptrace/cap_net_admin/cap_net_raw/
-                         cap_mknod/cap_bpf/cap_setfcap dsb.
-  filecap-unexpected    (low)   : cap lain di luar prefiks standar.
-  nfs-no-root-squash    (high)  : /etc/exports berisi no_root_squash.
-  nfs-world-export      (medium): export NFS ke host '*'.
-  worldwritable-etc     (medium): berkas world-writable di /etc.
-  worldwritable-unit    (high)  : world-writable di pohon unit systemd/
-                         init.d (dieksekusi root).
-  cron-writable-target  (high)  : path dalam perintah cron yang world/
-                         group-writable tanpa sticky.
-  cron-wildcard-args    (medium): token '*' telanjang dalam perintah cron.
-  path-dir-writable     (medium): direktori PATH (profile/environment)
+                         cap_mknod/cap_bpf/cap_setfcap etc.
+  filecap-unexpected    (low)   : other caps outside the standard prefixes.
+  nfs-no-root-squash    (high)  : /etc/exports contains no_root_squash.
+  nfs-world-export      (medium): NFS export to host '*'.
+  worldwritable-etc     (medium): world-writable files in /etc.
+  worldwritable-unit    (high)  : world-writable in the systemd/
+                         init.d unit tree (executed by root).
+  cron-writable-target  (high)  : a path in a cron command that is world/
+                         group-writable without sticky.
+  cron-wildcard-args    (medium): a bare '*' token in a cron command.
+  path-dir-writable     (medium): PATH directories (profile/environment)
                          world/group-writable.
-  collection-incomplete (medium): walk terpotong / sumber inti tak
-                         terbaca — dicatat, bukan dianggap bersih.
+  collection-incomplete (medium): truncated walk / core sources not
+                         readable — recorded, not treated as clean.
 
 Fail-closed:
-  - --root tak ada / bukan direktori -> exit 2.
-  - tanpa --root dan tanpa --suid-list/--cap-list -> exit 2.
-  - --suid-list/--cap-list yang diberikan tapi tak terbaca ATAU tanpa
-    satu pun entri yang ter-parse -> exit 2 (fail-closed, bukan "aman").
-  - sudoers hilang = temuan collection-incomplete (bukan "aman").
-  - xattr capability tak terbaca = dihitung & dilaporkan di notes.
-  - cap_net_raw/cap_net_bind_service di luar prefiks standar = low
-    (filecap-unexpected) — bukan high, pengguna sah umum (ping).
+  - --root missing / not a directory -> exit 2.
+  - no --root and no --suid-list/--cap-list -> exit 2.
+  - --suid-list/--cap-list given but unreadable OR without
+    a single parsed entry -> exit 2 (fail-closed, not "safe").
+  - missing sudoers = a collection-incomplete finding (not "safe").
+  - unreadable capability xattrs = counted & reported in notes.
+  - cap_net_raw/cap_net_bind_service outside the standard prefixes = low
+    (filecap-unexpected) — not high, common legitimate users (ping).
 
-Anti-FP: tabel perintah berbahaya hanya relevan dgn NOPASSWD; wildcard
-hanya di spec perintah (bukan data); prefiks standar eksplisit
+Anti-FP: the dangerous command table only matters with NOPASSWD; wildcards
+only in command specs (not data); explicit standard prefixes
 (/usr/bin /bin /usr/sbin /sbin /usr/lib /usr/lib64 /usr/libexec);
---allow-path utk pengecualian tercatat (bukan silent); cap pada prefiks
-standar tidak ditemukan kecuali masuk set risky.
+--allow-path for recorded exceptions (not silent); caps under standard
+prefixes are not flagged unless in the risky set.
 
-Keterbatasan: cek berbasis mode (SUID/SGID/world-writable) mengasumsikan
-koleksi rootfs dgn mode POSIX terpreservasi (tar --xattrs/--acls, rsync
--a). Menjalankan --root ke salinan yang dibuat TANPA preservasi mode
-(mis. salinan Windows biasa — semua dir 0o777, SUID hilang) menghasilkan
-temuan world-writable palsu & kehilangan cek SUID — gunakan --suid-list/
---cap-list dari enumerasi host asli sbg sumber kebenaran mode.
+Limitations: mode-based checks (SUID/SGID/world-writable) assume a
+rootfs collection with preserved POSIX modes (tar --xattrs/--acls, rsync
+-a). Running --root on a copy made WITHOUT mode preservation
+(e.g. a plain Windows copy — every dir 0o777, SUID lost) produces
+false world-writable findings & loses the SUID checks — use --suid-list/
+--cap-list from the original host enumeration as the source of truth for modes.
 
-Exit: 0 bersih; 1 ada temuan >= --fail-on (default medium); 2 error input.
+Exit: 0 clean; 1 findings >= --fail-on (default medium); 2 input error.
 
-Pemakaian:
+Usage:
   python tools/linux_privesc_audit.py --root /collections/host01
   python tools/linux_privesc_audit.py --root /c/host01 \
       --suid-list find.out --cap-list getcap.out --out audit.json
@@ -107,14 +107,14 @@ SCHEMA = "secai.linux-privesc-audit/1"
 
 SEV_ORDER = {"info": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
 
-# Prefiks lokasi SUID/SGID/cap "dikenal baik" (distribusi standar).
+# "Known good" SUID/SGID/cap location prefixes (standard distributions).
 STANDARD_PREFIXES = (
     "/usr/bin", "/bin", "/usr/sbin", "/sbin",
     "/usr/lib", "/usr/lib64", "/usr/libexec",
 )
 
-# Kelas perintah yang memberi shell/penulisan berkas bila dijalankan
-# root (konsep GTFOBins — tabel ringkas milik sendiri).
+# Command classes that give a shell/file writes when run as
+# root (GTFOBins concept — in-house compact table).
 RISKY_SUDO_COMMANDS = {
     "find", "vim", "vi", "less", "more", "nano", "awk", "sed", "perl",
     "python", "python3", "python2", "ruby", "php", "lua", "node",
@@ -126,9 +126,9 @@ RISKY_SUDO_COMMANDS = {
     "systemctl", "service", "useradd", "usermod", "passwd", "su",
 }
 
-# Kapabilitas yang langsung memberi jalur eskalasi. cap_net_raw/
-# cap_net_bind_service sengaja TIDAK masuk (pengguna sah: ping dsb.)
-# — dilaporkan filecap-unexpected (low) hanya di luar prefiks standar.
+# Capabilities that directly give an escalation path. cap_net_raw/
+# cap_net_bind_service are deliberately NOT included (legitimate users: ping etc.)
+# — reported as filecap-unexpected (low) only outside the standard prefixes.
 RISKY_CAPS = {
     "cap_setuid", "cap_setgid", "cap_dac_override", "cap_dac_read_search",
     "cap_sys_admin", "cap_sys_module", "cap_sys_ptrace", "cap_net_admin",
@@ -136,7 +136,7 @@ RISKY_CAPS = {
     "cap_linux_immutable",
 }
 
-# Grup root-ekuivalen vs grup admin biasa.
+# Root-equivalent groups vs ordinary admin groups.
 ROOT_EQUIV_GROUPS = {"docker", "lxd"}
 ADMIN_GROUPS = {"wheel", "sudo", "admin", "root", "adm", "staff"}
 
@@ -156,7 +156,7 @@ WORLD_WRITE = 0o002
 GROUP_WRITE = 0o020
 
 WALK_SKIP_NAMES = {"proc", "sys", "run", "dev"}
-WALK_MAX_FILES = 2_000_000  # pengaman jarak; terpotong = temuan eksplisit
+WALK_MAX_FILES = 2_000_000  # distance guard; truncated = explicit finding
 
 INCLUDE_KEYS = (("@includedir", "dir"), ("#includedir", "dir"),
                 ("@include", "file"), ("#include", "file"))
@@ -170,7 +170,7 @@ def _add(findings: "list[dict]", fid: str, sev: str, msg: str,
 
 
 def _read_text(path: Path) -> "tuple[str | None, str]":
-    """Teks file; (None, verdict) bila tak ada/tak terbaca."""
+    """File text; (None, verdict) when missing/unreadable."""
     try:
         if not path.is_file():
             return None, "absent"
@@ -230,23 +230,23 @@ def _parse_user_spec(line: str, source: str, lineno: int,
             lhs, rest = line.split("=", 1)
             toks = lhs.split()
             if len(toks) < 2:
-                raise ValueError("spec pendek")
-            user, runas = toks[0], ""  # token tengah = host, diabaikan
+                raise ValueError("short spec")
+            user, runas = toks[0], ""  # middle token = host, ignored
         else:
-            raise ValueError("spec tanpa '='")
+            raise ValueError("spec without '='")
         if rest.upper().startswith("NOPASSWD:"):
             nopasswd, rest = True, rest[len("NOPASSWD:"):]
         elif rest.upper().startswith("PASSWD:"):
             nopasswd, rest = False, rest[len("PASSWD:"):]
         else:
             nopasswd = False
-        # tag lain (SETENV:/NOEXEC:/LOG_INPUT: dst.) dibuang
+        # other tags (SETENV:/NOEXEC:/LOG_INPUT: etc.) are dropped
         while rest and rest.split(":", 1)[0].strip().isupper() \
                 and ":" in rest.split(",", 1)[0]:
             rest = rest.split(":", 1)[1]
         commands = [c.strip() for c in rest.split(",") if c.strip()]
         if not commands:
-            raise ValueError("spec tanpa perintah")
+            raise ValueError("spec without commands")
     except ValueError:
         stats["sudoers_unparsed"] += 1
         return
@@ -262,37 +262,37 @@ def _parse_user_spec(line: str, source: str, lineno: int,
             is_all = mbase.upper() == "ALL"
             wildcard = any("*" in t or "?" in t for t in margs)
             if not nopasswd:
-                # ALL utk root / grup admin = praktik standar distro,
-                # BUKAN temuan (anti-FP); user spesifik non-root = review
+                # ALL for root / admin groups = standard distro practice,
+                # NOT a finding (anti-FP); specific non-root users = review
                 if is_all and "all" in runas.lower() \
                         and user != "root" and not user.startswith("%"):
                     _add(findings, "sudo-runas-all", "medium",
-                         f"{user} dapat menjalankan perintah apa pun "
-                         f"(runas {runas}, tanpa NOPASSWD)", poc)
+                         f"{user} can run any command "
+                         f"(runas {runas}, without NOPASSWD)", poc)
                 continue
             name = Path(mbase).name.lower()
             if is_all:
                 _add(findings, "sudo-nopasswd-all", "high",
-                     f"{user}: NOPASSWD utk SEMUA perintah "
+                     f"{user}: NOPASSWD for ALL commands "
                      f"(runas {runas or '-'})", poc)
             elif name in RISKY_SUDO_COMMANDS:
                 _add(findings, "sudo-nopasswd-risky", "high",
-                     f"{user}: NOPASSWD '{mbase}' — memberi shell/"
-                     f"penulisan berkas sbg {runas or 'root'}", poc)
+                     f"{user}: NOPASSWD '{mbase}' — gives a shell/"
+                     f"file writes as {runas or 'root'}", poc)
             else:
                 _add(findings, "sudo-nopasswd-other", "low",
                      f"{user}: NOPASSWD '{member}' (review)", poc)
             if wildcard:
                 _add(findings, "sudo-wildcard-arg", "high",
-                     f"{user}: spec '{member}' memuat wildcard — "
-                     f"injeksi argumen sbg {runas or 'root'}", poc)
+                     f"{user}: spec '{member}' contains a wildcard — "
+                     f"argument injection as {runas or 'root'}", poc)
 
 
 def _parse_sudoers_text(text: str, source: str,
                         aliases: "dict[str, list[str]]",
                         findings: "list[dict]",
                         stats: dict) -> "list[tuple[str, str]]":
-    """Parse satu file sudoers; kembalikan (kind, arg) include-nya."""
+    """Parse one sudoers file; return its includes as (kind, arg)."""
     includes: "list[tuple[str, str]]" = []
     for lineno, raw in enumerate(text.splitlines(), 1):
         line = raw.strip()
@@ -313,16 +313,16 @@ def _parse_sudoers_text(text: str, source: str,
         first = words[0] if words else ""
         if first.lower() == "defaults":
             continue
-        if first.startswith("#"):  # komentar
+        if first.startswith("#"):  # comment
             continue
-        if first.startswith("@"):  # @-directive lain
+        if first.startswith("@"):  # other @-directive
             continue
         if first.lower().startswith("cmnd_alias"):
             _parse_cmnd_alias(line, aliases)
             continue
-        if first.isupper() and "=" in line:  # alias lain (tidak CMND)
+        if first.isupper() and "=" in line:  # other alias (not CMND)
             continue
-        if first.startswith("%"):  # spesifikasi grup — tetap dievaluasi
+        if first.startswith("%"):  # group specification — still evaluated
             _parse_user_spec(line, source, lineno, aliases, findings,
                              stats)
             continue
@@ -343,7 +343,7 @@ def scan_sudoers(root: "Path | None", findings: "list[dict]",
     if text is None:
         stats["sudo_missing"] = True
         _add(findings, "sudoers-missing", "medium",
-             f"sudoers {verdict} — cek sudo TIDAK terverifikasi "
+             f"sudoers {verdict} — sudo checks NOT verified "
              f"(collection-incomplete, fail-closed)", str(main))
         return
     stats["sudo_files"] += 1
@@ -353,10 +353,10 @@ def scan_sudoers(root: "Path | None", findings: "list[dict]",
         body, src = work.pop()
         for kind, arg in _parse_sudoers_text(body, src, aliases,
                                              findings, stats):
-            # path include adalah path POSIX host; pada koleksi rootfs
-            # dipetakan ke dalam salinan (absolute -> root/...,
-            # relatif -> etc/) — cek slash, bukan Path.is_absolute()
-            # (di Windows path tanpa drive dianggap relatif)
+            # the include path is a host POSIX path; in a rootfs collection
+            # it is mapped into the copy (absolute -> root/...,
+            # relative -> etc/) — check the slash, not Path.is_absolute()
+            # (on Windows a path without a drive counts as relative)
             if arg.startswith("/"):
                 p = root / arg.lstrip("/")
             else:
@@ -379,8 +379,8 @@ def scan_sudoers(root: "Path | None", findings: "list[dict]",
                 work.append((t, str(f)))
     if stats["sudoers_unparsed"]:
         _add(findings, "sudoers-unparsed", "info",
-             f"{stats['sudoers_unparsed']} baris spec sudoers tak "
-             f"ter-parse — review manual", "sudoers")
+             f"{stats['sudoers_unparsed']} sudoers spec lines could not "
+             f"be parsed — manual review", "sudoers")
 
 
 # ---------------------------------------------------------------- passwd
@@ -398,7 +398,7 @@ def scan_passwd(root: "Path | None", findings: "list[dict]",
     if text is None:
         stats["passwd_missing"] = True
         _add(findings, "passwd-missing", "info",
-             f"/etc/passwd {verdict} — cek UID-0 tak terverifikasi",
+             f"/etc/passwd {verdict} — UID-0 check not verified",
              "etc/passwd")
         return
     for line in text.splitlines():
@@ -415,8 +415,8 @@ def scan_passwd(root: "Path | None", findings: "list[dict]",
         stats["passwd_users"] += 1
         if uid == 0 and name != "root":
             _add(findings, "uid-0-account", "high",
-                 f"akun '{name}' ber-UID 0 selain root (root "
-                 f"ekuivalen, shell {f[6]})", f"etc/passwd:{line[:120]}")
+                 f"account '{name}' has UID 0 besides root (root "
+                 f"equivalent, shell {f[6]})", f"etc/passwd:{line[:120]}")
         if uid > PASSWD_SYSTEM_MAX_UID:
             stats["human_users"].append(name)
     shadow, verdict = _read_text(root / "etc" / "shadow")
@@ -429,8 +429,8 @@ def scan_passwd(root: "Path | None", findings: "list[dict]",
             continue
         if f[1] == "":
             _add(findings, "shadow-empty-password", "high",
-                 f"akun '{f[0]}' TANPA password di /etc/shadow "
-                 f"(login tanpa sandi)", f"etc/shadow:{f[0]}")
+                 f"account '{f[0]}' WITHOUT a password in /etc/shadow "
+                 f"(passwordless login)", f"etc/shadow:{f[0]}")
 
 
 # ---------------------------------------------------------------- groups
@@ -444,8 +444,8 @@ def scan_groups(root: "Path | None", findings: "list[dict]",
     if text is None:
         stats["group_missing"] = True
         _add(findings, "group-missing", "info",
-             f"/etc/group {verdict} — cek keanggotaan grup tak "
-             f"terverifikasi", "etc/group")
+             f"/etc/group {verdict} — group membership check not "
+             f"verified", "etc/group")
         return
     humans = set(stats.get("human_users", []))
     for line in text.splitlines():
@@ -457,15 +457,15 @@ def scan_groups(root: "Path | None", findings: "list[dict]",
         if gname in ROOT_EQUIV_GROUPS:
             for m in members:
                 _add(findings, "risky-group-membership", "high",
-                     f"'{m}' anggota grup '{gname}' (root-ekuivalen — "
-                     f"mount/eksekusi container sbg root)",
+                     f"'{m}' is a member of group '{gname}' (root-equivalent — "
+                     f"mount/run containers as root)",
                      f"etc/group:{line[:120]}")
                 stats["risky_group_members"].append(f"{m}:{gname}")
         elif gname in ADMIN_GROUPS:
             for m in members:
                 if m in humans:
                     _add(findings, "risky-group-membership", "medium",
-                         f"'{m}' (human) anggota grup admin '{gname}' "
+                         f"'{m}' (human) is a member of admin group '{gname}' "
                          f"— review least-privilege",
                          f"etc/group:{line[:120]}")
                     stats["risky_group_members"].append(f"{m}:{gname}")
@@ -481,10 +481,10 @@ def _check_priv_file(root: "Path | None", path: str, kind: str,
     unexpected = not path.startswith(STANDARD_PREFIXES)
     if unexpected:
         _add(findings, f"{kind}-unexpected-location", "medium",
-             f"{kind.upper()} berkas di luar prefiks standar: {path}",
+             f"{kind.upper()} file outside the standard prefixes: {path}",
              path)
     if root is not None:
-        # berkas SUID/SGID itu sendiri world-writable = istilah root
+        # the SUID/SGID file itself world-writable = the root term
         # (docstring: suid-writable-file / sgid-writable-file)
         try:
             fm = os.stat(root / path.lstrip("/")).st_mode
@@ -492,7 +492,7 @@ def _check_priv_file(root: "Path | None", path: str, kind: str,
             fm = None
         if fm is not None and statmod.S_ISREG(fm) and (fm & 0o0002):
             _add(findings, f"{kind}-writable-file", "high",
-                 f"berkas {kind.upper()} itu sendiri world-writable: "
+                 f"the {kind.upper()} file itself is world-writable: "
                  f"{path}", path)
     if check_parents and root is not None:
         parent_rel = os.path.dirname(path) or "/"
@@ -504,7 +504,7 @@ def _check_priv_file(root: "Path | None", path: str, kind: str,
         if pm is not None and _writable_no_sticky(pm):
             _add(findings, f"{kind}-writable-dir",
                  "high" if kind == "suid" else "medium",
-                 f"parent {kind.upper()} world/group-writable tanpa "
+                 f"{kind.upper()} parent world/group-writable without "
                  f"sticky: {parent_rel}", parent_rel)
 
 
@@ -515,16 +515,16 @@ def _report_caps(path: str, caps: "list[str]", findings: "list[dict]",
     risky = [c for c in caps if c in RISKY_CAPS]
     if risky:
         _add(findings, "filecap-risky", "high",
-             f"{path}: capability berisiko {','.join(sorted(risky))}",
+             f"{path}: risky capabilities {','.join(sorted(risky))}",
              path)
     elif not path.startswith(STANDARD_PREFIXES):
         _add(findings, "filecap-unexpected", "low",
-             f"{path}: capability {','.join(sorted(caps))} di luar "
-             f"prefiks standar", path)
+             f"{path}: capabilities {','.join(sorted(caps))} outside "
+             f"the standard prefixes", path)
 
 
 def _decode_vfs_cap(blob: bytes) -> "list[str]":
-    """security.capability xattr -> nama-nama cap (v1/v2/v3 LE)."""
+    """security.capability xattr -> cap names (v1/v2/v3 LE)."""
     if len(blob) < 16:
         return []
     magic, revision, permitted, _inheritable = struct.unpack(
@@ -537,7 +537,7 @@ def _decode_vfs_cap(blob: bytes) -> "list[str]":
 
 def scan_filemodes(root: "Path | None", findings: "list[dict]",
                    stats: dict, allow: "list[str]") -> None:
-    """Walk rootfs: SUID/SGID, world-writable kritikal, xattr cap."""
+    """Walk the rootfs: SUID/SGID, critical world-writable, xattr caps."""
     stats["files_scanned"] = 0
     stats["files_unreadable"] = 0
     stats["suid_found"] = 0
@@ -559,8 +559,8 @@ def scan_filemodes(root: "Path | None", findings: "list[dict]",
             if count > WALK_MAX_FILES:
                 stats["walk_truncated"] = True
                 _add(findings, "collection-incomplete", "medium",
-                     f"walk dihentikan di {count} berkas (batas jarak) — "
-                     f"inventaris SUID TIDAK lengkap", root_s)
+                     f"walk stopped at {count} files (distance limit) — "
+                     f"SUID inventory NOT complete", root_s)
                 return
             try:
                 st = os.lstat(fpath)
@@ -584,7 +584,7 @@ def scan_filemodes(root: "Path | None", findings: "list[dict]",
                          f"unit/init script world-writable: {rel}", rel)
                 elif rel.startswith("/etc/"):
                     _add(findings, "worldwritable-etc", "medium",
-                         f"berkas konfigurasi world-writable: {rel}", rel)
+                         f"world-writable configuration file: {rel}", rel)
             try:
                 if hasattr(os, "listxattr") and \
                         "security.capability" in os.listxattr(fpath):
@@ -620,7 +620,7 @@ def scan_cap_list(path: "str | None", findings: "list[dict]",
         stats["cap_list_entries"] += 1
         _report_caps(fpath, caps, findings, allow)
     if not stats["cap_list_entries"]:
-        raise ValueError(f"--cap-list tanpa entri dikenali: {path}")
+        raise ValueError(f"--cap-list without recognised entries: {path}")
 
 
 def scan_suid_list(path: "str | None", root: "Path | None",
@@ -641,20 +641,20 @@ def scan_suid_list(path: "str | None", root: "Path | None",
         else:
             toks = line.split()
             if len(toks) < 8 or not toks[0].startswith("-"):
-                continue  # bukan baris `ls -l` berkas reguler
+                continue  # not an `ls -l` line for a regular file
             bits, fpath = toks[0], toks[-1]
         stats["suid_list_entries"] += 1
         if not bits:
-            # entri polos dari find -perm -4000 -o -perm -2000: tak bisa
-            # dibedakan SUID vs SGID — perlakukan SUID (sisi lebih
-            # berisiko), catat di stats
+            # a plain entry from find -perm -4000 -o -perm -2000: SUID vs SGID
+            # cannot be told apart — treat as SUID (the riskier
+            # side), record it in stats
             stats["suid_list_ambiguous"] = \
                 stats.get("suid_list_ambiguous", 0) + 1
             _check_priv_file(root, fpath, "suid", findings, allow,
                              root is not None)
         else:
-            # ls -l: index 3 = posisi x user ('s' = setuid),
-            #         index 6 = posisi x grup ('s' = setgid)
+            # ls -l: index 3 = user x position ('s' = setuid),
+            #         index 6 = group x position ('s' = setgid)
             if len(bits) >= 4 and bits[3] == "s":
                 _check_priv_file(root, fpath, "suid", findings, allow,
                                  root is not None)
@@ -662,7 +662,7 @@ def scan_suid_list(path: "str | None", root: "Path | None",
                 _check_priv_file(root, fpath, "sgid", findings, allow,
                                  root is not None)
     if not stats["suid_list_entries"]:
-        raise ValueError(f"--suid-list tanpa entri dikenali: {path}")
+        raise ValueError(f"--suid-list without recognised entries: {path}")
 
 
 # ----------------------------------------------------------------- NFS
@@ -682,20 +682,20 @@ def scan_exports(root: "Path | None", findings: "list[dict]",
         stats["exports_entries"] += 1
         if "no_root_squash" in line:
             _add(findings, "nfs-no-root-squash", "high",
-                 "export NFS no_root_squash — klien root = root di "
+                 "NFS export no_root_squash — client root = root on the "
                  "server", f"etc/exports:{line[:120]}")
         else:
             toks = line.split()
             if len(toks) > 1 and toks[1].startswith("*"):
                 _add(findings, "nfs-world-export", "medium",
-                     "export NFS ke host '*' — review cakupan",
+                     "NFS export to host '*' — review the scope",
                      f"etc/exports:{line[:120]}")
 
 
 # ---------------------------------------------------------------- cron
 
 def _cron_commands(root: Path) -> "list[tuple[str, str]]":
-    """[(sumber, perintah)] dari crontab + cron.d + spool."""
+    """[(source, command)] from crontab + cron.d + spool."""
     out: "list[tuple[str, str]]" = []
     files: "list[Path]" = [root / "etc" / "crontab"]
     cron_d = root / "etc" / "cron.d"
@@ -734,8 +734,8 @@ def scan_cron(root: "Path | None", findings: "list[dict]",
         stats["cron_entries"] += 1
         if "*" in cmd:
             _add(findings, "cron-wildcard-args", "medium",
-                 f"perintah cron memuat wildcard telanjang (injeksi "
-                 f"argumen ala tar/find): {cmd[:120]}",
+                 f"cron command contains a bare wildcard (tar/find-style "
+                 f"argument injection): {cmd[:120]}",
                  f"{src}:{cmd[:120]}")
         for tok in cmd.split():
             if not tok.startswith("/"):
@@ -748,7 +748,7 @@ def scan_cron(root: "Path | None", findings: "list[dict]",
                 continue
             if statmod.S_ISREG(tmode) and _writable_no_sticky(tmode):
                 _add(findings, "cron-writable-target", "high",
-                     f"perintah cron mengeksekusi berkas writable: "
+                     f"cron command executes a writable file: "
                      f"{tok_clean}", f"{src}:{cmd[:120]}")
                 break
 
@@ -774,7 +774,7 @@ def scan_path_dirs(root: "Path | None", findings: "list[dict]",
                 continue
             val = line.split("=", 1)[1].strip().strip('"').strip("'")
             if "$" in val:
-                continue  # nilai dinamis, tak bisa dinilai statis
+                continue  # dynamic value, cannot be assessed statically
             for d in val.split(":"):
                 d = d.strip()
                 if not d.startswith("/") or d in seen:
@@ -789,22 +789,22 @@ def scan_path_dirs(root: "Path | None", findings: "list[dict]",
                 if _group_or_world_writable(dmode):
                     _add(findings, "path-dir-writable", "medium",
                          f"PATH directory group/world-writable: {d} "
-                         f"(sumber {f.name})", str(f))
+                         f"(source {f.name})", str(f))
 
 
 # ---------------------------------------------------------------- main
 
 def _parse_args(argv: "list[str] | None") -> argparse.Namespace:
     ap = argparse.ArgumentParser(
-        description="Audit offline vektor privesc Linux dari rootfs/list")
-    ap.add_argument("--root", help="direktori rootfs salinan/koleksi")
+        description="Offline audit of Linux privesc vectors from rootfs/lists")
+    ap.add_argument("--root", help="copied/collected rootfs directory")
     ap.add_argument("--suid-list", help="stdout 'find / -perm -4000 -o "
-                    "-perm -2000 -type f' (atau ls -l)")
+                    "-perm -2000 -type f' (or ls -l)")
     ap.add_argument("--cap-list", help="stdout 'getcap -r /'")
     ap.add_argument("--allow-path", action="append", default=[],
-                    help="path pengecualian (dicatat, bukan silent)")
+                    help="exception path (recorded, not silent)")
     ap.add_argument("--fail-on", choices=list(SEV_ORDER), default="medium")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+    ap.add_argument("--out", help="write the JSON result to a file")
     return ap.parse_args(argv)
 
 
@@ -813,12 +813,12 @@ def main(argv: "list[str] | None" = None) -> int:
     root = Path(args.root) if args.root else None
     if root is not None and not root.is_dir():
         print(json.dumps({"schema": SCHEMA,
-                          "error": f"--root bukan direktori: {args.root}"}),
+                          "error": f"--root is not a directory: {args.root}"}),
               file=sys.stderr)
         return 2
     if root is None and not args.suid_list and not args.cap_list:
         print(json.dumps({"schema": SCHEMA,
-                          "error": "butuh --root dan/atau --suid-list/"
+                          "error": "needs --root and/or --suid-list/"
                                    "--cap-list"}), file=sys.stderr)
         return 2
 
@@ -844,17 +844,17 @@ def main(argv: "list[str] | None" = None) -> int:
 
     if stats.get("xattr_cap_unreadable"):
         notes.append(f"{stats['xattr_cap_unreadable']} xattr "
-                     "security.capability tak terbaca — cek capability "
-                     "parsial (koleksi mungkin tanpa --xattrs)")
+                     "security.capability unreadable — capability check "
+                     "partial (the collection may lack --xattrs)")
     if root is None:
-        notes.append("tanpa --root: hanya cek berbasis daftar; cek "
-                     "sudoers/passwd/group/cron/PATH tidak dijalankan")
+        notes.append("no --root: list-based checks only; the "
+                     "sudoers/passwd/group/cron/PATH checks were not run")
     if stats.get("suid_list_ambiguous"):
-        notes.append(f"{stats['suid_list_ambiguous']} entri --suid-list "
-                     "tanpa mode — dihitung sbg SUID (sisi lebih berisiko)")
+        notes.append(f"{stats['suid_list_ambiguous']} --suid-list entries "
+                     "without a mode — counted as SUID (the riskier side)")
     if stats.get("walk_truncated"):
-        notes.append("walk rootfs terpotong pada batas jarak — "
-                     "inventaris SUID/SGID parsial")
+        notes.append("rootfs walk truncated at the distance limit — "
+                     "SUID/SGID inventory partial")
 
     seen: "set[tuple]" = set()
     uniq: "list[dict]" = []

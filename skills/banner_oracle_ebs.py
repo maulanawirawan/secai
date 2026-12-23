@@ -1,28 +1,28 @@
 """[SAFETY: max-2-request] Oracle E-Business Suite banner audit.
 
-Skill v2 (produk SecAI). Melengkapi antrian F66: seed watchlist Oracle
-EBS sudah ada di `assets/intel/watchlist-seeds.json`, deteksi banner-nya
-belum — skill ini mengisi celah itu.
+Skill v2 (SecAI product). Completes the F66 queue: the Oracle EBS
+watchlist seed already exists in `assets/intel/watchlist-seeds.json`,
+but its banner detection did not — this skill fills that gap.
 
-Batas keras: MAKSIMAL DUA GET:
-  1. GET /OA_HTML/AppsLogin — halaman login resmi EBS;
-  2. hanya bila (1) bukan halaman EBS, GET root '/' (install di root /
-     custom login). Tidak ada bruteforce path, tidak ada probing
-     parameter. Dua GET = dua kunjungan halaman browser.
+Hard limit: AT MOST TWO GETs:
+  1. GET /OA_HTML/AppsLogin — the official EBS login page;
+  2. only when (1) is not an EBS page, GET the root '/' (install at the
+     root / custom login). No path bruteforce, no parameter probing.
+     Two GETs = two browser page visits.
 
-Marker produk (ketat, anti-FP): frasa "Oracle E-Business Suite"
-(word-boundary, case-insensitive), ATAU frasa "e-business suite"
-berpasangan dengan penanda aplikasi ("appslogin" / "oa_html") di
-halaman yang sama. "Oracle" polos atau "e-business" terpotong TIDAK
-dianggap cukup — blog/vendornya sendiri menyebut "Oracle" di mana-mana.
+Product marker (strict, anti-FP): the phrase "Oracle E-Business Suite"
+(word-boundary, case-insensitive), OR the phrase "e-business suite"
+paired with an application marker ("appslogin" / "oa_html") on the same
+page. A bare "Oracle" or a truncated "e-business" is NOT considered
+enough — blogs and the vendor itself mention "Oracle" everywhere.
 
-Marker versi: format rilis publik EBS (11.5.x / 12.0.x / 12.1.x /
-12.2.x) di body. Versi yang TIDAK terekspos => pemetaan CVE TIDAK
-diklaim (fail-closed, zero-FP).
+Version marker: the public EBS release format (11.5.x / 12.0.x / 12.1.x
+/ 12.2.x) in the body. A version that is NOT exposed => CVE mapping is
+NOT claimed (fail-closed, zero-FP).
 
-Pemakaian:
+Usage:
   python skills/banner_oracle_ebs.py --url https://erp.example.go.id/ \
-      --out findings/tier0-contoh/banner_oracle_ebs.json
+      --out findings/tier0-example/banner_oracle_ebs.json
 """
 from __future__ import annotations
 
@@ -51,7 +51,7 @@ MAX_REQUESTS = 2
 
 
 def fetch_once(url: str, timeout: float = 30.0) -> dict:
-    """SATU GET, tanpa retry (retry = permintaan ekstra, melanggar batas)."""
+    """ONE GET, no retry (a retry is an extra request, breaking the cap)."""
     req = urllib.request.Request(url, headers={"User-Agent": UA})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -65,7 +65,7 @@ def fetch_once(url: str, timeout: float = 30.0) -> dict:
 
 
 def _product_hit(result: dict) -> bool:
-    """True bila respons ini memuat penanda EBS yang cukup (token ketat)."""
+    """True when this response carries enough EBS markers (strict token)."""
     if result.get("status") is None or not (200 <= result["status"] < 400):
         return False
     blob = result.get("body", "") + " " + " ".join(
@@ -76,7 +76,7 @@ def _product_hit(result: dict) -> bool:
 
 
 def probe(base_url: str, timeout: float = 30.0) -> tuple[list[dict], int]:
-    """Jalankan 1-2 GET sesuai batas. Kembalikan (results, requests_used)."""
+    """Run 1-2 GETs within the cap. Return (results, requests_used)."""
     base = base_url.rstrip("/")
     r1 = fetch_once(base + LOGIN_PATH, timeout=timeout)
     results = [r1]
@@ -93,8 +93,8 @@ def _version_markers(body: str) -> list[str]:
 
 
 def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
-    """Audit murni dari hasil fetch (dipakai CLI dan test — NOL jaringan
-    di sisi audit). results = [AppsLogin, root?] sesuai probe()."""
+    """Audit purely from fetch results (used by CLI and tests — zero
+    network on the audit side). results = [AppsLogin, root?] per probe()."""
     rows: list[dict] = []
     viewed = [r for r in results if r]
     best = next((r for r in viewed if _product_hit(r)), viewed[-1])
@@ -126,34 +126,34 @@ def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
     if hit:
         finding(f"Oracle E-Business Suite banner observed on {url}",
                 "info",
-                f"ERP EBS terekspos publik (halaman: {best['url']}). "
-                "Data yang dilihat siapa pun yang membuka alamat ini.",
+                f"EBS ERP publicly exposed (page: {best['url']}). "
+                "The data anyone opening this address can see.",
                 category="SURFACE", verdict=0,
                 response=f"GET {best['url']} -> {best['status']}")
         if vm:
             finding(f"EBS version marker exposed on {url}: {', '.join(vm)}",
                     "low",
-                    "Format rilis EBS terekspos di halaman publik — "
-                    "fakta masukan cve-matcher (watchlist Oracle EBS). "
-                    "Versi eksplisit = pemetaan CVE boleh dilakukan "
-                    "lapis berikutnya.",
-                    rec="Sembunyikan marker versi dari halaman publik "
-                        "(cacheable pages/footer R12).",
+                    "EBS release format exposed on a public page — an "
+                    "input fact for cve-matcher (Oracle EBS watchlist). "
+                    "An explicit version = CVE mapping may be done by "
+                    "the next layer.",
+                    rec="Hide version markers from public pages "
+                        "(cacheable pages/R12 footer).",
                     category="SURFACE", verdict=1,
                     response=f"version_markers={vm}")
         else:
             finding(f"Version not exposed on {url} (CVE mapping NOT claimed)",
                     "info",
-                    "Produk EBS terdeteksi tetapi versi tidak terekspos "
-                    "di halaman publik; pemetaan CVE tidak dilakukan "
-                    "(fail-closed — tanpa versi, tanpa klaim).",
+                    "EBS product detected but the version is not exposed "
+                    "on public pages; CVE mapping is not performed "
+                    "(fail-closed — no version, no claim).",
                     category="SURFACE", verdict=0,
                     response=f"GET {best['url']} -> {best['status']}")
     else:
         finding(f"No Oracle EBS banner on {url}",
                 "info",
-                "Tidak ada penanda EBS pada halaman login maupun root "
-                "(maks 2 GET). Tidak diklaim apa pun.",
+                "No EBS marker on either the login page or the root "
+                "(max 2 GETs). Nothing is claimed.",
                 category="MISC", verdict=0,
                 response=f"GET {results[0]['url']} -> "
                          f"{results[0]['status']}")
@@ -171,7 +171,7 @@ def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--url", required=True,
-                    help="basis URL EBS (MAKS 2 GET otomatis)")
+                    help="EBS base URL (AT MOST 2 automatic GETs)")
     ap.add_argument("--out", default="banner_oracle_ebs.json")
     args = ap.parse_args()
 
@@ -179,7 +179,7 @@ def main() -> int:
     rows, meta = audit(args.url, results)
     meta["requests"] = used
     write_findings(args.out, rows, {**meta, "safety_class": "2-request"})
-    print(f"banner-oracle-ebs: {len(rows)} temuan "
+    print(f"banner-oracle-ebs: {len(rows)} findings "
           f"({used}/{MAX_REQUESTS} request) -> {args.out}")
     return 0
 

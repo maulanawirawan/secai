@@ -1,5 +1,5 @@
 """test_sysmon_triage — triase OFFLINE log Sysmon XML utk T1003/T1055/
-T1548.002/T1546.003 (#0466 #0467 #0468 #0471), nol jaringan.
+T1548.002/T1546.003 (#0466 #0467 #0468 #0471), zero network.
 
 Fixture = ekspor Sysmon XML sintetis dari spesifikasi internal
 (access mask Windows, event ID Sysmon, token cmdline alat dump).
@@ -63,9 +63,9 @@ def test_parse_invalid_xml_raises():
     try:
         st.parse_events("<Events><Event>", "x")
     except ValueError as exc:
-        assert "tidak valid" in str(exc)
+        assert "invalid XML" in str(exc)
     else:
-        raise AssertionError("harusnya ValueError")
+        raise AssertionError("should be ValueError")
 
 
 # ------------------------------------------------------- T1003
@@ -254,7 +254,7 @@ def test_invalid_xml_exit2(tmp_path):
     p = tmp_path / "bad.xml"
     p.write_text("<Events><Event>", encoding="utf-8")
     rc, out, err = _run("--log", str(p))
-    assert rc == 2 and out is None and "tidak valid" in err
+    assert rc == 2 and out is None and "invalid XML" in err
 
 
 def test_missing_file_exit2():
@@ -265,7 +265,7 @@ def test_missing_file_exit2():
 def test_zero_watched_events_exit2(tmp_path):
     f = _file(tmp_path, _ev(3, {"DestinationIp": "10.0.0.1"}))
     rc, out, err = _run("--log", str(f))
-    assert rc == 2 and "nol event" in err
+    assert rc == 2 and "zero Sysmon events" in err
 
 
 def test_notes_for_absent_eids(tmp_path):

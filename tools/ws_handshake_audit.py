@@ -1,51 +1,51 @@
-r"""[SAFETY: read-only] ws_handshake_audit — audit OFFLINE bukti handshake
-WebSocket utk CSWSH/absennya auth/teks-terbuka (T1559.100? — ranah OWASP
-A01/A05; kelas komunikasi real-time). TANPA jaringan.
+r"""[SAFETY: read-only] ws_handshake_audit — OFFLINE audit of WebSocket handshake
+evidence for CSWSH/missing auth/plaintext (T1559.100? — the OWASP
+A01/A05 domain; the real-time communication class). NO network.
 
-Input -> mekanisme -> output:
-  - Input : file JSON (array) atau JSONL, satu objek per baris:
+Input -> mechanism -> output:
+  - Input : a JSON file (array) or JSONL, one object per line:
       (a) handshake: {"url": "ws(s)://...", "status": 101|403|...,
           "request_headers": {...}, "response_headers": {...}}
-          (header case-insensitive; field opsional per jenis cek)
-      (b) halaman: {"url": "https://...", "html": "<...>"}
-          — dicari referensi ws:// di halaman HTTPS (mixed transport).
-  - Mekanisme: cek deterministik per rekaman + korelasi kecil:
-    Origin-evil yang dijawab 101 = CSWSH; handshake tanpa kredensial
-    yang diterima = auth absen di upgrade; key/ketentuan RFC tidak
-    diwapit = validasi longgar; query URL ber-token = kredensial di
-    URL; referensi ws:// di halaman https = transport campuran.
-  - Output: temuan {check, severity, url, message} + stats + notes
-    (ranah pesan-WS — authz per pesan, rate limit, injeksi isi —
-    butuh sesi live, dicatat eksplisit BUKAN disimpulkan aman).
+          (headers case-insensitive; optional fields per check type)
+      (b) page: {"url": "https://...", "html": "<...>"}
+          — ws:// references are searched in HTTPS pages (mixed transport).
+  - Mechanism: deterministic per-record checks + small correlations:
+    an evil Origin answered with 101 = CSWSH; an accepted handshake without
+    credentials = no auth at upgrade; key/RFC requirements not
+    honoured = loose validation; URL queries carrying tokens = credentials in the
+    URL; ws:// references in https pages = mixed transport.
+  - Output: findings {check, severity, url, message} + stats + notes
+    (the WS message domain — per-message authz, rate limits, content injection —
+    needs a live session, recorded explicitly, NOT concluded as clear).
 
-Cek:
-  cswsh-origin-unvalidated (high) : probe dgn Origin asing/evil dijawab
+Checks:
+  cswsh-origin-unvalidated (high) : a probe with a foreign/evil Origin answered
                                     101 Switching Protocols — hijack
-                                    sesi browser via halaman musuh.
-  nonconform-key-accepted  (high) : upgrade 101 tanpa Sec-WebSocket-Key
-                                    di request (RFC 6455 wajib).
-  anon-handshake-accepted  (medium): upgrade 101 tanpa cookie/authorization
-                                    apa pun di request (endpoint mungkin
-                                    memang publik — konteks review).
-  ws-plaintext             (medium): endpoint ws:// (bukan wss://).
-  mixed-ws-on-https-page   (medium): halaman https:// merujuk ws://.
+                                    of browser sessions via an attacker page.
+  nonconform-key-accepted  (high) : upgrade 101 without Sec-WebSocket-Key
+                                    in the request (RFC 6455 requires it).
+  anon-handshake-accepted  (medium): upgrade 101 without any cookie/authorization
+                                    in the request (the endpoint may really
+                                    be public — context review).
+  ws-plaintext             (medium): ws:// endpoints (not wss://).
+  mixed-ws-on-https-page   (medium): https:// pages referencing ws://.
   token-in-query           (medium): token/key/auth/secret di query URL.
-  permessage-deflate       (low)   : kompresi dinegosiasikan (sisi-
-                                    kanal CRIME-like bila isi rahasia).
+  permessage-deflate       (low)   : compression negotiated (a CRIME-like
+                                    side channel when the content is secret).
   subprotocol-echo         (low)   : Sec-WebSocket-Protocol request
-                                    di-echo utuh (negosiasi longgar).
+                                    echoed in full (loose negotiation).
 
 Fail-closed:
-  - Bukti tidak valid / nol rekaman ter-parse -> exit 2.
-  - Status 4xx dgn Origin evil dicatat di notes (origin DITEGAKKAN —
-    bukti positif, bukan kegelapan).
-  - Authz level-pesan & rate limit tidak bisa dinilai dari bukti
-    handshake — dicatat sebagai cakupan yang tidak dinilai.
+  - Invalid evidence / zero parsed records -> exit 2.
+  - 4xx status with an evil Origin is recorded in notes (origin ENFORCED —
+    positive evidence, not darkness).
+  - Message-level authz & rate limits cannot be assessed from handshake
+    evidence — recorded as unassessed coverage.
 
-Exit: 0 bersih; 1 ada temuan >= --fail-on (default high); 2 error input.
+Exit: 0 clean; 1 findings >= --fail-on (default high); 2 input error.
 
-Pemakaian:
-  python tools/ws_handshake_audit.py --evidence bukti-handshake.jsonl
+Usage:
+  python tools/ws_handshake_audit.py --evidence handshake-evidence.jsonl
   python tools/ws_handshake_audit.py --evidence burp.json --fail-on medium
 """
 from __future__ import annotations
@@ -75,17 +75,17 @@ def load_evidence(path: Path) -> "list[dict]":
     try:
         raw = path.read_text(encoding="utf-8", errors="replace")
     except OSError as exc:
-        raise ValueError(f"bukti tidak terbaca: {exc}") from exc
+        raise ValueError(f"evidence unreadable: {exc}") from exc
     if len(raw.encode("utf-8")) > MAX_FILE_BYTES:
-        raise ValueError("bukti melebihi batas ukuran")
+        raise ValueError("evidence exceeds size limit")
     stripped = raw.strip()
     if not stripped:
-        raise ValueError("bukti kosong")
+        raise ValueError("empty evidence")
     if stripped.startswith("["):
         try:
             records = json.loads(stripped)
         except json.JSONDecodeError as exc:
-            raise ValueError(f"JSON array tidak valid: {exc}") from exc
+            raise ValueError(f"invalid JSON array: {exc}") from exc
     else:
         records = []
         for lineno, line in enumerate(raw.splitlines(), 1):
@@ -96,9 +96,9 @@ def load_evidence(path: Path) -> "list[dict]":
                 records.append(json.loads(line))
             except json.JSONDecodeError as exc:
                 raise ValueError(
-                    f"JSONL baris {lineno} tidak valid: {exc}") from exc
+                    f"JSONL line {lineno} is invalid: {exc}") from exc
     if not isinstance(records, list):
-        raise ValueError("JSON bukan array")
+        raise ValueError("JSON is not an array")
     valid: list[dict] = []
     for rec in records:
         if not isinstance(rec, dict):
@@ -115,7 +115,7 @@ def load_evidence(path: Path) -> "list[dict]":
             })
     if not valid:
         raise ValueError(
-            "nol rekaman valid (butuh handshake url+status atau halaman "
+            "zero valid records (needs handshake url+status or page "
             "url+html)")
     return valid
 
@@ -138,8 +138,8 @@ def analyze(evidence: "list[dict]") -> "dict":
                     "check": "mixed-ws-on-https-page", "severity": "medium",
                     "url": rec["url"],
                     "message": (
-                        f"Halaman HTTPS merujuk endpoint plaintext {m} — "
-                        "transport campuran; frame ws:// terbaca network "
+                        f"The HTTPS page references the plaintext endpoint {m} — "
+                        "mixed transport; ws:// frames are readable by a network "
                         "observer."),
                 })
             continue
@@ -153,12 +153,12 @@ def analyze(evidence: "list[dict]") -> "dict":
         except (TypeError, ValueError):
             status = None
 
-        # CSWSH: Origin asing dijawab 101.
+        # CSWSH: a foreign Origin answered with 101.
         origin = req.get("origin", "")
         if origin and status == 101:
-            # "evil"/"attacker"/domain non-target = probe sengaja asing.
-            # Bukti dinyatakan probe-evil oleh pencatat; dikenali dari
-            # header X-Probe-Evil: 1 ATAU origin berlabel evil/attacker.
+            # "evil"/"attacker"/non-target domains = a deliberately foreign probe.
+            # The evidence is declared probe-evil by the recorder; recognised by
+            # the X-Probe-Evil: 1 header OR an origin labelled evil/attacker.
             probe_evil = (
                 req.get("x-probe-evil") == "1"
                 or any(t in origin.lower() for t in ("evil", "attacker")))
@@ -167,37 +167,37 @@ def analyze(evidence: "list[dict]") -> "dict":
                     "check": "cswsh-origin-unvalidated", "severity": "high",
                     "url": url,
                     "message": (
-                        f"Upgrade 101 diterima dgn Origin '{origin}' "
-                        "(probe asing) — Origin tidak divalidasi saat "
-                        "handshake; halaman musuh bisa membuka WS memakai "
-                        "cookie korban (CSWSH)."),
+                        f"Upgrade 101 accepted with Origin '{origin}' "
+                        "(foreign probe) — the Origin is not validated during the "
+                        "handshake; an attacker page can open a WS using the "
+                        "victim's cookies (CSWSH)."),
                 })
             else:
                 origin_enforced.append(f"{url} (origin {origin} -> {status})")
         elif origin and status in (403, 400):
             origin_enforced.append(f"{url} (origin {origin} -> {status})")
 
-        # RFC 6455: upgrade tanpa Sec-WebSocket-Key diterima.
+        # RFC 6455: an upgrade without Sec-WebSocket-Key accepted.
         if status == 101 and "sec-websocket-key" not in req:
             findings.append({
                 "check": "nonconform-key-accepted", "severity": "high",
                 "url": url,
                 "message": (
-                    "Upgrade 101 tanpa Sec-WebSocket-Key di request — "
-                    "validasi handshake longgar (RFC 6455 §4.2.1 wajib "
-                    "key); server menerima klien non-konforman."),
+                    "Upgrade 101 without Sec-WebSocket-Key in the request — "
+                    "loose handshake validation (RFC 6455 §4.2.1 requires the "
+                    "key); the server accepts non-conformant clients."),
             })
 
-        # Upgrade anonim diterima.
+        # Anonymous upgrade accepted.
         if status == 101 and not _auth_cookie_present(req):
             findings.append({
                 "check": "anon-handshake-accepted", "severity": "medium",
                 "url": url,
                 "message": (
-                    "Upgrade 101 tanpa cookie/authorization — tidak ada "
-                    "auth di handshake; endpoint mungkin memang publik "
-                    "(tinjau konteks), bila datanya privat ini akses "
-                    "tanpa identitas."),
+                    "Upgrade 101 without cookie/authorization — no "
+                    "auth at the handshake; the endpoint may really be public "
+                    "(review the context), if its data is private this is access "
+                    "without identity."),
             })
 
         # Transport plaintext + token di URL.
@@ -205,7 +205,7 @@ def analyze(evidence: "list[dict]") -> "dict":
             findings.append({
                 "check": "ws-plaintext", "severity": "medium",
                 "url": url,
-                "message": "Endpoint ws:// (tanpa TLS) — frame terbaca "
+                "message": "ws:// endpoint (no TLS) — frames are readable by a "
                            "network observer.",
             })
         if _TOKEN_QUERY.search(url):
@@ -213,21 +213,21 @@ def analyze(evidence: "list[dict]") -> "dict":
                 "check": "token-in-query", "severity": "medium",
                 "url": url,
                 "message": (
-                    "Kredensial di query URL (token/key/auth=...) — URL "
-                    "tersimpan di log proxy/browser/history."),
+                    "Credentials in the URL query (token/key/auth=...) — the URL "
+                    "is stored in proxy/browser logs/history."),
             })
 
-        # Ekstensi & subprotokol.
+        # Extensions & subprotocols.
         ext = resp.get("sec-websocket-extensions", "")
         if "permessage-deflate" in ext.lower():
             findings.append({
                 "check": "permessage-deflate", "severity": "low",
                 "url": url,
                 "message": (
-                    "Kompresi permessage-deflate dinegosiasikan — bila "
-                    "frame memuat rahasia bersama data terkendali, "
-                    "sisi-kanal kompresi (CRIME-like) mungkin; matikan "
-                    "bila tak wajib."),
+                    "permessage-deflate compression negotiated — when "
+                    "frames carry secrets together with controlled data, "
+                    "a compression side channel (CRIME-like) is possible; disable it "
+                    "if not required."),
             })
         req_proto = req.get("sec-websocket-protocol", "")
         resp_proto = resp.get("sec-websocket-protocol", "")
@@ -236,23 +236,23 @@ def analyze(evidence: "list[dict]") -> "dict":
                 "check": "subprotocol-echo", "severity": "low",
                 "url": url,
                 "message": (
-                    f"Sec-WebSocket-Protocol '{req_proto}' di-echo utuh — "
-                    "negosiasi tanpa whitelist; klien bisa memilih "
-                    "subprotokol arbitrer."),
+                    f"Sec-WebSocket-Protocol '{req_proto}' echoed in full — "
+                    "negotiation without a whitelist; clients can choose "
+                    "arbitrary subprotocols."),
             })
 
     notes: "list[str]" = []
     if origin_enforced:
         notes.append(
-            "origin DITEGAKKAN pada: " + "; ".join(origin_enforced))
+            "origin ENFORCED on: " + "; ".join(origin_enforced))
     if n_handshake:
         notes.append(
-            "authz level-pesan (IDOR/subscribe channel), rate limit, dan "
-            "injeksi isi frame butuh sesi WS live — tidak dinilai dari "
-            "bukti handshake, jangan disimpulkan aman dari kegelapan ini.")
+            "message-level authz (IDOR/channel subscribe), rate limits, and "
+            "frame content injection need a live WS session — not assessed from "
+            "handshake evidence, do not conclude it is clear from this darkness.")
     else:
-        notes.append("tidak ada rekaman handshake di bukti — cek hanya "
-                     "menyentuh referensi halaman.")
+        notes.append("no handshake records in the evidence — the checks only "
+                     "touch page references.")
 
     return {"findings": findings, "notes": notes,
             "handshakes": n_handshake}
@@ -263,15 +263,15 @@ SEVERITY_ORDER = {"info": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Audit bukti handshake WebSocket (offline, nol jaringan).")
+        description="WebSocket handshake evidence audit (offline, zero network).")
     ap.add_argument("--evidence", required=True,
-                    help="bukti JSON array / JSONL (handshake url+status"
-                         "+headers, atau halaman url+html)")
+                    help="JSON array / JSONL evidence (handshake url+status"
+                         "+headers, or page url+html)")
     ap.add_argument("--fail-on", default="high",
                     choices=["low", "medium", "high"],
-                    help="severity minimum yang memicu exit 1 (default high)")
+                    help="minimum severity that triggers exit 1 (default high)")
     ap.add_argument("--out", default=None,
-                    help="tulis laporan JSON ke file (default stdout)")
+                    help="write the JSON report to a file (default stdout)")
     args = ap.parse_args(argv)
 
     path = Path(args.evidence)

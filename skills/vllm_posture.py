@@ -1,16 +1,16 @@
-"""[SAFETY: bounded-requests] vllm-posture — deteksi server vLLM yang
-terbuka dari target URL (F64a; latar: recon infra AI — vLLM adalah
-serving engine OpenAI-compatible paling umum; /metrics Prometheus
-TERBUKA default berisi puluhan metrik "vllm:*" (info-leak + signature
-kuat), /v1/models tanpa auth = inventaris model).
+"""[SAFETY: bounded-requests] vllm-posture: detects an open vLLM server
+from the target URL (F64a; background: AI infra recon: vLLM is the most
+common OpenAI-compatible serving engine; the Prometheus /metrics endpoint is
+OPEN by default with dozens of "vllm:*" metrics (an info leak + a strong
+signature), /v1/models without auth = a model inventory).
 
-Bounded MAKS 3 GET: /metrics, /version, /v1/models.
-Deteksi zero-FP: L1 lead HANYA bila token eksplisit "vllm" (termasuk
-prefiks metrik "vllm:" di /metrics) di header/body. /v1/models
-shape-generik OpenAI TIDAK PERNAH jadi marker sendirian (dipakai
-litellm/vLLM/OpenAI — anti-FP antar-gateway). Versi eksplisit dari
-/version dicatat sebagai fakta utk cve-matcher. Bukan eksploitasi —
-deteksi postur infra AI milik sendiri/program terotorisasi.
+Bounded to MAX 3 GETs: /metrics, /version, /v1/models.
+Zero-FP detection: an L1 lead ONLY with an explicit "vllm" token (including
+the "vllm:" metric prefix on /metrics) in the header/body. The generic
+OpenAI /v1/models shape is NEVER a marker on its own (litellm/vLLM/OpenAI
+all use it: anti-FP across gateways). An explicit version from /version is
+recorded as a fact for cve-matcher. Not exploitation: posture detection of
+AI infra that is our own or in an authorised program.
 """
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ _RE_VERSION = re.compile(r'[\"\']?version[\"\']?\s*[:=]\s*'
 
 
 def audit(url: str) -> tuple[list[dict], dict]:
-    """Murni(ish): 3 GET (bounded) -> (rows, meta) kontrak."""
+    """Pure(ish): 3 GETs (bounded) -> (rows, meta) contract."""
     base = url.rstrip("/")
     if base and not base.startswith(("http://", "https://")):
         base = "https://" + base
@@ -72,80 +72,80 @@ def audit(url: str) -> tuple[list[dict], dict]:
                        "version": vm.group(1) if vm else None,
                        "body_preview": body[:200]})
     detected = [p for p in probes if p.get("marker")]
-    # Versi dari SEMUA probe sukses saat server terdeteksi.
+    # The version comes from EVERY successful probe once the server is detected.
     versions = sorted({p["version"] for p in probes
                        if p.get("version")}) if detected else []
     responded = [p for p in probes if p.get("status") is not None]
     rows: list[dict] = []
     if detected:
         paths = ", ".join(p["path"] for p in detected)
-        ver_s = (f" versi eksplisit: {', '.join(versions)}"
+        ver_s = (f" explicit version: {', '.join(versions)}"
                  if versions else
-                 " versi TIDAK terdeteksi eksplisit (verifikasi manual)")
-        model_s = (f" {n_models} model tersaji tanpa auth"
+                 " version NOT explicitly detected (verify manually)")
+        model_s = (f" {n_models} models served without auth"
                    if n_models else "")
         rows.append(make_finding(
             tool="vllm-posture",
-            title=f"Server vLLM terdeteksi di {base} ({paths})",
+            title=f"vLLM server detected on {base} ({paths})",
             severity="medium",
-            description=f"Token eksplisit 'vllm' di respons {paths}."
-                        f"{ver_s}.{model_s} /metrics Prometheus terbuka "
-                        "= info-leak operasional; /v1/models tanpa auth "
-                        "= inventaris model terekspos. L1 lead — "
-                        "verifikasi versi + paparan manual.",
-            recommendation="Jangan ekspos vLLM ke internet tanpa auth "
-                           "(API-key/gateway); matikan/tutup /metrics "
-                           "dari jaringan publik; pantau CVE vLLM "
-                           "untuk versi terpasang.",
+            description=f"Explicit 'vllm' token in the {paths} response."
+                        f"{ver_s}.{model_s} An open Prometheus /metrics "
+                        "= an operational info leak; /v1/models without auth "
+                        "= an exposed model inventory. L1 lead: "
+                        "verify the version + exposure manually.",
+            recommendation="Do not expose vLLM to the internet without auth "
+                           "(API key/gateway); turn off/close /metrics "
+                           "to the public network; track vLLM CVEs "
+                           "for the installed version.",
             cwe=None, target_url=base,
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=1,
             extra={"category": "AI", "safety_class": "bounded-requests",
                    "probe_paths": [p["path"] for p in detected],
                    "versions": versions, "models_count": n_models}))
-        # fakta utk cve-matcher (allowlist += vllm-posture):
+        # fact for cve-matcher (allowlist += vllm-posture):
         rows.append(make_finding(
             tool="vllm-posture",
-            title=f"vllm {versions[0]} server terdeteksi di {base}"
+            title=f"vllm {versions[0]} server detected on {base}"
                   if versions else
-                  f"vllm server kandidat di {base} (versi belum "
-                  "eksplisit)",
+                  f"vllm server candidate on {base} (version not "
+                  "explicit yet)",
             severity="info",
             description=f"vllm {versions[0]} server"
                         if versions else
-                        "vllm server (versi tidak eksplisit)",
+                        "vllm server (version not explicit)",
             target_url=base,
             evidence_kind="file-manifest", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
             extra={"category": "AI", "safety_class": "bounded-requests",
                    "kind": "version-fact"}))
     elif not responded:
-        # Semua probe gagal jaringan — TIDAK ADA klaim AMAN (fail-closed).
+        # Every probe failed at the network level: NO CLEAR claim (fail-closed).
         rows.append(make_finding(
             tool="vllm-posture",
-            title=f"Gagal jaringan pada {base} — tanpa klaim AMAN",
+            title=f"Network failure on {base}: no CLEAR claim",
             severity="info",
-            description=f"{MAX_GETS} GET ke {', '.join(PROBES)} semua "
-                        "gagal jaringan; kegagalan koneksi BUKAN bukti "
-                        "tidak-ada-vLLM (fail-closed).",
+            description=f"All {MAX_GETS} GETs to {', '.join(PROBES)} "
+                        "failed at the network level; a connection failure is NOT "
+                        "evidence that there is no vLLM (fail-closed).",
             target_url=base,
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN", "safety_class":
+            extra={"category": "CLEAR", "safety_class":
                    "bounded-requests", "network_error": True}))
     else:
         rows.append(make_finding(
             tool="vllm-posture",
-            title=f"Tidak ada marker vLLM pada {base}",
+            title=f"No vLLM marker on {base}",
             severity="info",
-            description=f"{MAX_GETS} GET ke {', '.join(PROBES)} tanpa "
-                        "token eksplisit 'vllm' di header/body "
-                        "(AMAN/inventaris, signature ketat — shape "
-                        "generik OpenAI /v1/models tidak dihitung).",
+            description=f"{MAX_GETS} GETs to {', '.join(PROBES)} without an "
+                        "explicit 'vllm' token in the header/body "
+                        "(CLEAR/inventory, strict signature: the generic "
+                        "OpenAI /v1/models shape is not counted).",
             target_url=base,
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN", "safety_class":
+            extra={"category": "CLEAR", "safety_class":
                    "bounded-requests"}))
     meta = {"url": base, "requests": len(probes),
             "detected": bool(detected), "versions": versions,

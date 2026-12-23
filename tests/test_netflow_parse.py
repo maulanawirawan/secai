@@ -1,4 +1,4 @@
-"""test_netflow_parse — parser NetFlow v5 (#0222), nol jaringan.
+"""test_netflow_parse — parser NetFlow v5 (#0222), zero network.
 
 Fixtures = datagram NetFlow v5 sintetis dibangun dari spesifikasi
 header 24B + record 48B (Cisco NetFlow export format v5).

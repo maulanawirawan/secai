@@ -1,4 +1,4 @@
-"""Nol jaringan — test pe_import_scan (triase statis PE: IAT capability,
+"""Zero network — test pe_import_scan (triase statis PE: IAT capability,
 resource ter-embed, overlay, timestamp; fail-closed).
 
 Fixture PE dibangun di runtime dari spesifikasi PE/COFF terpublikasi
@@ -200,7 +200,7 @@ class CapabilityClassification(unittest.TestCase):
             ("wininet.dll", ["URLDownloadToFileA", "InternetOpenA"]),
         ]))
         by_id = {f["id"]: f for f in res["findings"]}
-        self.assertNotIn("pola dropper",
+        self.assertNotIn("dropper pattern",
                          by_id["iat-capability/injection"]["note"])
         # 3 klaster (tambah evasion) -> kombinasi dropper
         res2 = self._scan(_build_pe32(imports=[
@@ -209,7 +209,7 @@ class CapabilityClassification(unittest.TestCase):
             ("kernel32.dll", ["IsDebuggerPresent"]),
         ]))
         by_id2 = {f["id"]: f for f in res2["findings"]}
-        self.assertIn("pola dropper",
+        self.assertIn("dropper pattern",
                       by_id2["iat-capability/injection"]["note"])
         self.assertEqual(by_id2["iat-capability/injection"]["level"],
                          "high")
@@ -293,7 +293,7 @@ class TimestampAnomaly(unittest.TestCase):
         year_2100 = (2100 - 1970) * 31556926
         res = self._scan(year_2100)
         f = next(f for f in res["findings"]
-                 if f["id"] == "timestamp/anomali")
+                 if f["id"] == "timestamp/anomaly")
         self.assertEqual(f["level"], "low")
         self.assertEqual(f["year"], 2100)
 
@@ -353,7 +353,7 @@ class MainExitCodes(unittest.TestCase):
             src = Path(td) / "clean.exe"
             src.write_bytes(_build_pe32(imports=[
                 ("kernel32.dll", ["CreateFileA"])]))
-            out = Path(td) / "hasil.json"
+            out = Path(td) / "results.json"
             rc = self._run(["--source", str(src), "--out", str(out)])
             self.assertEqual(rc, 0)
             doc = json.loads(out.read_text(encoding="utf-8"))

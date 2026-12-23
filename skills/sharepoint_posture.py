@@ -1,23 +1,22 @@
-"""[SAFETY: bounded-requests] sharepoint-posture — deteksi farm
-Microsoft SharePoint on-premises dari target URL (POSTURE; kelas
-appliance/collab enterprise dengan permukaan /_layouts, /_vti_bin,
-/_api yang lebar). Read-only, maks 3 GET ke /_layouts/15/start.aspx,
-/_api/web, /.
+"""[SAFETY: bounded-requests] sharepoint-posture: detects an on-premises
+Microsoft SharePoint farm from the target URL (POSTURE; the enterprise
+appliance/collab class with a wide /_layouts, /_vti_bin, /_api surface).
+Read-only, max 3 GETs to /_layouts/15/start.aspx, /_api/web, /.
 
-Signature ketat (zero-FP): token eksplisit "SharePoint"/"_layouts"/
-"_vti_bin"/header X-SharePointHealthScore — frasa generik "document
-management" TIDAK dihitung. Versi eksplisit (15.0.x/16.0.x di
-build/header) dicatat sebagai fakta utk cve-matcher; TANPA versi
-eksplisit = TIDAK ada klaim rentan (fail-closed).
+Strict signature (zero-FP): an explicit "SharePoint"/"_layouts"/
+"_vti_bin" token / the X-SharePointHealthScore header; the generic phrase
+"document management" is NOT counted. An explicit version (15.0.x/16.0.x in
+a build/header) is recorded as a fact for cve-matcher; WITHOUT an explicit
+version there is NO vulnerable claim (fail-closed).
 
-Sinyal:
-  - sharepoint-detected    : farm SharePoint terdeteksi (posture
+Signals:
+  - sharepoint-detected    : a SharePoint farm is detected (posture
                              medium).
-  - sharepoint-version-exposed: versi build eksplisit (fakta, verdict 0).
-  - sharepoint-api-open    : /_api/web merespons 200 JSON dgn marker
-                             SP.* tanpa auth (lead — API query terbuka;
-                             bila anon-read enable = data exposure).
-Fail-closed jaringan.
+  - sharepoint-version-exposed: an explicit build version (fact, verdict 0).
+  - sharepoint-api-open    : /_api/web answers 200 JSON with an SP.* marker
+                             without auth (lead: an open API query;
+                             with anon-read enabled = data exposure).
+Fail-closed on network.
 """
 from __future__ import annotations
 
@@ -61,7 +60,7 @@ def _fetch(base: str, path: str) -> dict:
 
 
 def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
-    """Murni: hasil probe -> (rows, meta) kontrak."""
+    """Pure: probe results -> (rows, meta) contract."""
     base = url.rstrip("/")
     probes: list[dict] = []
     for r in results:
@@ -81,19 +80,19 @@ def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
     rows: list[dict] = []
     if detected:
         paths = ", ".join(str(p["path"]) for p in detected)
-        ver_s = (f" versi eksplisit: {', '.join(versions)}"
+        ver_s = (f" explicit version: {', '.join(versions)}"
                  if versions else
-                 " versi TIDAK terdeteksi eksplisit (verifikasi manual)")
+                 " version NOT explicitly detected (verify manually)")
         rows.append(make_finding(
             tool="sharepoint-posture",
-            title="Farm SharePoint terdeteksi di %s (%s)" % (base, paths),
+            title="SharePoint farm detected on %s (%s)" % (base, paths),
             severity="medium",
-            description="Token eksplisit SharePoint/_layouts/_vti_bin di "
-                        "respons %s.%s Permukaan collab enterprise: audit "
-                        "paparan /_api & /_vti_bin, patch cumulative "
-                        "update terbaru." % (paths, ver_s),
-            recommendation="Patch CU terbaru, batasi /_api anonim, audit "
-                           "add-in & permission web scope.",
+            description="Explicit SharePoint/_layouts/_vti_bin token in the "
+                        "%s response.%s Enterprise collab surface: audit "
+                        "/_api & /_vti_bin exposure, apply the latest "
+                        "cumulative update." % (paths, ver_s),
+            recommendation="Apply the latest CU, restrict anonymous /_api, audit "
+                           "add-ins & web-scope permissions.",
             target_url=base, evidence_kind="request-response",
             finding_class="posture", confidence=1.0, status="confirmed",
             verdict=1,
@@ -102,14 +101,14 @@ def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
     if api_res:
         rows.append(make_finding(
             tool="sharepoint-posture",
-            title="/_api/web merespons 200 dengan marker SP di %s" % base,
+            title="/_api/web answers 200 with an SP marker on %s" % base,
             severity="medium",
-            description="REST API SharePoint merespons tanpa auth pada "
-                        "/_api/web — bila tenant mengizinkan anonim read, "
-                        "metadata/list web terbaca (lead; cek kebijakan "
-                        "permission di site).",
-            recommendation="Matikan anonymous access di web application; "
-                           "audit permission scope per site.",
+            description="The SharePoint REST API answers without auth on "
+                        "/_api/web: if the tenant allows anonymous read, "
+                        "web metadata/lists are readable (lead; check the "
+                        "site permission policy).",
+            recommendation="Turn off anonymous access on the web application; "
+                           "audit the permission scope per site.",
             target_url=base + "/_api/web", evidence_kind="request-response",
             finding_class="posture", confidence=0.8, status="confirmed",
             verdict=1,
@@ -117,26 +116,26 @@ def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
     if not rows and not responded:
         rows.append(make_finding(
             tool="sharepoint-posture",
-            title="Gagal jaringan pada %s — tanpa klaim AMAN" % base,
+            title="Network failure on %s: no CLEAR claim" % base,
             severity="info",
-            description="Semua GET gagal jaringan (fail-closed).",
+            description="Every GET failed at the network level (fail-closed).",
             target_url=base, evidence_kind="request-response",
             finding_class="posture", confidence=1.0, status="confirmed",
             verdict=0,
-            extra={"category": "AMAN", "safety_class": "bounded-requests",
+            extra={"category": "CLEAR", "safety_class": "bounded-requests",
                    "network_error": True,
                    "error": (results[0].get("error") if results else "") or ""}))
     elif not rows:
         rows.append(make_finding(
             tool="sharepoint-posture",
-            title="Tidak ada marker SharePoint di %s" % base,
+            title="No SharePoint marker on %s" % base,
             severity="info",
-            description="Probe /_layouts, /_api, / tanpa token eksplisit "
-                        "(AMAN/inventaris — signature ketat).",
+            description="Probes /_layouts, /_api, / carry no explicit token "
+                        "(CLEAR/inventory, strict signature).",
             target_url=base, evidence_kind="request-response",
             finding_class="posture", confidence=1.0, status="confirmed",
             verdict=0,
-            extra={"category": "AMAN", "safety_class": "bounded-requests"}))
+            extra={"category": "CLEAR", "safety_class": "bounded-requests"}))
 
     meta = {"url": base, "requests": len(results),
             "detected": bool(detected), "versions": versions,

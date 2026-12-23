@@ -1,4 +1,4 @@
-"""test_ios_backup_triage — triase backup iPhone sintetis, nol jaringan.
+"""test_ios_backup_triage — triase backup iPhone sintetis, zero network.
 Fixture: Manifest.db + file ber-hash (Safari History.db, sms.db,
 DataUsage.sqlite, stub profil konfigurasi), Info.plist, Manifest.plist."""
 from __future__ import annotations
@@ -138,4 +138,4 @@ def test_not_a_backup_exit_2(tmp_path):
     d.mkdir()
     rc, _, err = _run("--dir", str(d), "--no-default-iocs",
                       "--iocs", str(_iocs(tmp_path)))
-    assert rc == 2 and "bukan folder backup" in err
+    assert rc == 2 and "not a recognised iOS backup folder" in err

@@ -1,56 +1,56 @@
-# Exposure Audit — alur client (F48-F54)
+# Exposure Audit — client workflow (F48-F54)
 
-> Produk use-case: client menyerahkan **bundle/artefak miliknya**
-> (hasil build frontend, Electron, APK, extension) → secai
-> menunjukkan "apa yang dilihat tool reverse-engineering di dalamnya
-> SEBELUM attacker melihatnya" → PDF laporan bahasa awam.
-> Tanggung jawab otorisasi = pemilik aset (client); NOL jaringan;
-> read-only; zero-FP (signature ketat, tanpa tebakan).
+> Use-case product: the client hands over **their own bundle/artifact**
+> (frontend build output, Electron, APK, extension) → secai shows "what
+> reverse-engineering tools see inside it BEFORE an attacker does" → a
+> plain-language PDF report.
+> Authorisation is the responsibility of the asset owner (the client);
+> ZERO network; read-only; zero-FP (strict signatures, no guessing).
 
-## Perintah (satu alur, dua langkah)
+## Commands (one workflow, two steps)
 
 ```bash
-# 1) audit exposure (file tunggal / pohon dist / arsip kemasan)
+# 1) exposure audit (single file / dist tree / packaged archive)
 python tools/bundle_exposure.py --dir dist/ --out findings/exposure.json
 python tools/bundle_exposure.py --file app.apk --out findings/exposure.json
 
-# 1b) binary (exe/dll/so/firmware): lapisan string + offset byte
-#     + provenance section (ELF: .rodata dll.)
+# 1b) binary (exe/dll/so/firmware): string layer + byte offsets
+#     + section provenance (ELF: .rodata etc.)
 python tools/binary_strings_surface.py --file lib.so --out findings/binary.json
 
-# 2) PDF laporan bahasa awam (TERBUKTI/PERLU DICEK/BERSIH/...)
+# 2) plain-language PDF report (PROVEN/NEEDS CHECKING/CLEAN/...)
 python tools/report_pdf.py --findings findings/exposure.json \
-    --out laporan-exposure-client.pdf \
-    --title "Exposure Audit — <nama client>"
+    --out exposure-report-client.pdf \
+    --title "Exposure Audit — <client name>"
 ```
 
-## Format yang didukung
+## Supported formats
 
-| Input | Isi yang di-scan |
+| Input | What is scanned |
 |---|---|
-| .js/.mjs/.cjs/.ts/.json/.html/.py (file/pohon) | URL absolut, path API literal, secret ber-format (sk_live_/AKIA/ghp_/xoxb/AIza), variabel bernama secret, flag admin/debug |
-| app.asar (Electron) | seluruh entri teks di dalam arsip + sourcemap |
-| app.apk / .zip | seluruh entri; classes.dex/.so lewat strings surface |
-| .crx (Chrome extension) | ZIP payload setelah header Cr24 |
-| .map (sourcemap) | lead CWE-540 + sourcesContent diaudit; `--restore` menulis source asli (anti-traversal) |
-| binary (exe/dll/so/firmware) | string ASCII + UTF-16LE dengan offset byte + provenance section ELF (.rodata dll.) |
+| .js/.mjs/.cjs/.ts/.json/.html/.py (file/tree) | absolute URLs, literal API paths, formatted secrets (sk_live_/AKIA/ghp_/xoxb/AIza), variables named like secrets, admin/debug flags |
+| app.asar (Electron) | every text entry inside the archive + sourcemaps |
+| app.apk / .zip | every entry; classes.dex/.so through the strings surface |
+| .crx (Chrome extension) | the ZIP payload after the Cr24 header |
+| .map (sourcemap) | CWE-540 lead + sourcesContent audited; `--restore` writes the original source (anti-traversal) |
+| binary (exe/dll/so/firmware) | ASCII + UTF-16LE strings with byte offsets + ELF section provenance (.rodata etc.) |
 
-## Interpretasi hasil
+## Interpreting the results
 
-- **URL / path API (L0 inventaris)** — fakta: terbaca siapa pun yang
-  memegang bundle. Bukan kerentanan; bahan peta permukaan.
-- **Secret ber-format / variabel secret (L1 lead)** — verifikasi
-  manual: nyata → rotasi + pindah server-side; placeholder → catat.
-- **Flag admin/debug (L1, CWE-489)** — jalur istimewa di kode klien.
-- **Sourcemap ter-deploy (L1, CWE-540)** — source asli pra-minify
-  terekspos; isinya ikut diaudit otomatis.
-- Verdict ladder tetap berlaku: hanya L3+ (PoC) yang reportable —
-  alat ini sengaja berhenti di lead (L1) karena paparan statis bukan
-  bukti eksploitasi.
+- **URL / API path (L0 inventory)** — a fact: readable by anyone holding
+  the bundle. Not a vulnerability; input for the surface map.
+- **Formatted secret / secret variable (L1 lead)** — verify by hand:
+  real → rotate + move server-side; placeholder → record it.
+- **Admin/debug flag (L1, CWE-489)** — a privileged path in client code.
+- **Deployed sourcemap (L1, CWE-540)** — the original pre-minify source is
+  exposed; its content is audited automatically too.
+- The verdict ladder still applies: only L3+ (PoC) is reportable — this
+  tool deliberately stops at leads (L1) because static exposure is not
+  proof of exploitation.
 
-## Batas jujur
+## Honest limits
 
-Analisis statis lapisan string/struktur saja — bukan disassembler,
-bukan analisis dinamis. Obfuscation menaikkan biaya attacker, tidak
-mencegah analisis. Pertahanan nyata tetap server-side (authz, rate
-limit, canary — docs/ANTIBOT-DEFENSE-BLUEPRINT.md).
+Static analysis of the string/structure layer only — not a disassembler,
+not dynamic analysis. Obfuscation raises the attacker's cost, it does not
+prevent analysis. The real defence stays server-side (authz, rate limits,
+canaries — docs/ANTIBOT-DEFENSE-BLUEPRINT.md).

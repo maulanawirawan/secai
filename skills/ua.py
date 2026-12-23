@@ -1,32 +1,33 @@
-"""Identitas jaringan terpusat untuk semua skill (F20): UA + egress.
+"""Central network identity for every skill (F20): UA + egress.
 
-User-Agent: default identitas alat (jujur di log target); override via
-env SECAI_UA — orchestrator mengisinya dari flag --ua (profil
-'browser' untuk black-box testing aset sendiri).
+User-Agent: the tool's default identity (honest in the target's logs);
+override via env SECAI_UA — the orchestrator fills it from the --ua
+flag (profile 'browser' for black-box testing of your own assets).
 
-Egress/proxy: orchestrator --proxy / --proxies mengisi env
-HTTP_PROXY/HTTPS_PROXY/ALL_PROXY untuk proses skill. Proxy http(s)
-didukung urllib bawaan; proxy socks5 butuh PySocks — modul ini
-memasangnya otomatis saat import (lihat _configure_socks_proxy).
+Egress/proxy: orchestrator --proxy / --proxies fill env
+HTTP_PROXY/HTTPS_PROXY/ALL_PROXY for the skill process. http(s)
+proxies are supported by stock urllib; socks5 proxies need PySocks —
+this module installs it automatically on import (see
+_configure_socks_proxy).
 
-Tidak ada rotasi IP/fingerprint bawaan — pool egress milik operator
-(lihat docs/EGRESS-SETUP.md untuk cara membuatnya).
+No built-in IP/fingerprint rotation — the egress pool belongs to the
+operator (see docs/EGRESS-SETUP.md for how to build one).
 """
 import os
 import sys
 
 DEFAULT_UA = "secai-audit/0.1"
 
-# Profil 'browser': string UA realistis agar respons target tidak
-# berbeda dari yang dilihat pengunjung asli (akurasi black-box).
+# Profile 'browser': a realistic UA string so the target's response does
+# not differ from what a real visitor sees (black-box accuracy).
 BROWSER_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
               "AppleWebKit/537.36 (KHTML, like Gecko) "
               "Chrome/126.0.0.0 Safari/537.36")
 
 
 def user_agent() -> str:
-    """UA aktif: env SECAI_UA > default. Nilai 'browser' di env
-    diperluas ke profil Chrome (dipakai orchestrator --ua browser)."""
+    """Active UA: env SECAI_UA > default. The value 'browser' in the env
+    expands to the Chrome profile (used by orchestrator --ua browser)."""
     override = os.environ.get("SECAI_UA", "").strip()
     if not override:
         return DEFAULT_UA
@@ -36,10 +37,10 @@ def user_agent() -> str:
 
 
 def _configure_socks_proxy() -> None:
-    """urllib bawaan hanya mendukung proxy http(s) di env — socks5
-    diabaikan diam-diam. Bila egress run adalah socks5 (dari
-    --proxies), pasang PySocks sebagai socket default. Tanpa PySocks:
-    peringatan keras di stderr (fail-loud, bukan senyap)."""
+    """Stock urllib only supports http(s) proxies in the env — socks5 is
+    silently ignored. If the run's egress is socks5 (from --proxies),
+    install PySocks as the default socket. Without PySocks: a loud
+    warning on stderr (fail-loud, not silent)."""
     for var in ("HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy",
                 "HTTP_PROXY", "http_proxy"):
         val = os.environ.get(var, "").strip()
@@ -54,9 +55,9 @@ def _configure_socks_proxy() -> None:
             import socks  # PySocks
         except ImportError:
             print(
-                "[ua] egress socks5 terdeteksi tapi PySocks tidak ada "
-                "(pip install pysocks) — request JALAN LANGSUNG tanpa "
-                "proxy (bukan diam-diam lewat IP asli tanpa tahu)",
+                "[ua] socks5 egress detected but PySocks is missing "
+                "(pip install pysocks) — requests GO OUT DIRECTLY with "
+                "no proxy (not silently via the real IP unnoticed)",
                 file=sys.stderr)
             return
         if userinfo and ":" in userinfo:

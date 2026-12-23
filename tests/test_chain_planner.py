@@ -1,4 +1,4 @@
-"""Test chain_planner — nol jaringan, fixture findings inline."""
+"""Test chain_planner — zero network, fixture findings inline."""
 
 import json
 import sys
@@ -126,7 +126,7 @@ class TestToolsDirCheck(unittest.TestCase):
                            self.tmp, ["--tools-dir", str(REPO_TOOLS)])
             c = next(x for x in rep["chains"]
                      if x["chain_id"] == "fake-chain")
-            self.assertTrue(any("tidak ditemukan" in n
+            self.assertTrue(any("not found" in n
                                 for n in c["notes"]))
         finally:
             cp.CHAINS.pop()
@@ -134,7 +134,7 @@ class TestToolsDirCheck(unittest.TestCase):
     def test_no_toolsdir_note(self):
         rc, rep = _run([_f("exploit_playbooks", "ssrf-callback")],
                        self.tmp)
-        self.assertTrue(any("--tools-dir tidak diberikan" in n
+        self.assertTrue(any("--tools-dir not given" in n
                             for n in rep["notes"]))
 
 

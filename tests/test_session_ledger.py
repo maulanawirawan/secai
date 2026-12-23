@@ -1,6 +1,6 @@
 """Test tools/session_ledger.py — memori tiga lapis (fakta/intent/recall).
 
-Nol jaringan. Yang dijamin: siklus usul→kerja→tutup, recall berlapis,
+Zero network. Yang dijamin: siklus usul→kerja→tutup, recall berlapis,
 fail-closed (fakta tak dikenal, intent dobel tutup, judul kosong), baris
 korup dilaporkan bukan diracuni senyap, dan ID berurutan murni dari file.
 """
@@ -127,12 +127,12 @@ class CorruptLineTest(unittest.TestCase):
         self.path = self.tmp / "ledger.jsonl"
         ledger.add_fact(self.path, "fakta sehat")
         with self.path.open("a", encoding="utf-8") as fh:
-            fh.write("{ini bukan json\n")
+            fh.write("{ini not json\n")
             fh.write(json.dumps({"type": "misteri"}) + "\n")  # tanpa field wajib? type ada
         entries, corrupt = ledger.load_entries(self.path)
         self.assertEqual(len(entries), 2)  # fakta + entri misteri tetap terbaca
         self.assertEqual(len(corrupt), 1)
-        self.assertIn("ini bukan json", corrupt[0])
+        self.assertIn("ini not json", corrupt[0])
         # recall tetap jalan dan melaporkan baris korup
         report = ledger.recall(self.path, layer="title")
         self.assertEqual(len(report["corrupt_lines"]), 1)

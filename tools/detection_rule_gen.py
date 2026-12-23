@@ -1,22 +1,22 @@
-"""[SAFETY: read-only, NOL jaringan] detection_rule_gen — generator aturan
-Sigma + YARA dari sebuah temuan secai (findings.json). Blue-bridge: ubah
-temuan jadi deteksi. TIDAK ada jaringan.
+"""[SAFETY: read-only, ZERO network] detection_rule_gen — Sigma + YARA
+rule generator from a secai finding (findings.json). Blue bridge: turn
+findings into detections. NO network.
 
-Dibangun FROM SCRATCH, stdlib murni (tanpa PyYAML — YAML Sigma minimal
-dirangkai tangan). 
+Built FROM SCRATCH, pure stdlib (no PyYAML — minimal Sigma YAML is
+assembled by hand).
 
-Ceruk vs modul lain (anti-duplikasi):
-  - `yara_rule_lint.py` / `ids_rule_lint.py` = MEM-LINT aturan yang ada. Tool
-    ini MENG-GENERATE Sigma + YARA baru dari temuan (keluaran lint-bersih:
+Niche vs other modules (anti-duplication):
+  - `yara_rule_lint.py` / `ids_rule_lint.py` = LINT existing rules. This tool
+    GENERATES new Sigma + YARA from findings (lint-clean output:
     string YARA >=4 byte).
 
-Verdict: ini bukan temuan kerentanan — tiap keluaran = L0 OBSERVED dengan teks
-aturan di `poc` (opsi tulis .yml/.yar sibling). Selalu >=1 finding.
+Verdict: this is not a vulnerability finding — each output = L0 OBSERVED with the rule
+text in `poc` (option to write sibling .yml/.yar). Always >=1 finding.
 
-Input -> mekanisme -> output:
-  - Input : --finding <findings.json kontrak> (gunakan semua temuan di dalamnya);
-            --out-dir <tulis .yml/.yar per temuan, opsional>.
-  - Output: JSON kontrak; --out; --fail-on. Exit 0/2.
+Input -> mechanism -> output:
+  - Input : --finding <contract findings.json> (uses every finding in it);
+            --out-dir <write .yml/.yar per finding, optional>.
+  - Output: contract JSON; --out; --fail-on. Exit 0/2.
 """
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ SCHEMA = "cyphron.detection-rule-gen/1"
 TOOL = "detection-rule-gen"
 SIGMA_LEVEL = {"critical": "critical", "high": "high", "medium": "medium",
                "low": "low", "info": "informational"}
-_TOKEN = re.compile(r"[A-Za-z0-9_./:-]{4,}")   # >=4 byte utk YARA
+_TOKEN = re.compile(r"[A-Za-z0-9_./:-]{4,}")   # >=4 bytes for YARA
 
 
 def _keywords(f: dict, limit: int = 6) -> list[str]:
@@ -94,7 +94,7 @@ def gen_yara(f: dict, kws: list[str]) -> str:
 
 def analyze(findings_in: list[dict], out_dir: str | None = None) -> dict:
     if not isinstance(findings_in, list) or not findings_in:
-        raise ValueError("findings.json tidak memuat temuan")
+        raise ValueError("findings.json contains no findings")
     out: list[dict] = []
     written: list[str] = []
     for f in findings_in:
@@ -122,7 +122,7 @@ def analyze(findings_in: list[dict], out_dir: str | None = None) -> dict:
             confidence=0.8, poc="### SIGMA\n%s\n### YARA\n%s" % (sigma, yara),
             extra={"kind": "rulegen", "keywords": kws}))
     if not out:
-        raise ValueError("tidak ada temuan valid untuk digenerate")
+        raise ValueError("no valid findings to generate from")
     return {"schema": SCHEMA, "tool": TOOL,
             "stats": {"rules_for": len(out), "files_written": written,
                       "findings": len(out)},
@@ -132,8 +132,8 @@ def analyze(findings_in: list[dict], out_dir: str | None = None) -> dict:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         description="Generate Sigma + YARA rules from a secai findings.json — offline.")
-    ap.add_argument("--finding", required=True, help="findings.json kontrak")
-    ap.add_argument("--out-dir", help="tulis .yml/.yar per temuan")
+    ap.add_argument("--finding", required=True, help="contract findings.json")
+    ap.add_argument("--out-dir", help="write .yml/.yar per finding")
     ap.add_argument("--out")
     ap.add_argument("--fail-on", default="none",
                     choices=["none", "any", "high", "medium", "low"])

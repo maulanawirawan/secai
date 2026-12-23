@@ -1,4 +1,4 @@
-"""Nol jaringan — test deauth_pcap_scan (DFIR deauth 802.11 read-only).
+"""Zero network — test deauth_pcap_scan (DFIR deauth 802.11 read-only).
 
 Pcap sintetis dibangun in-memory (radiotap + 802.11 management frame
 asli-format) — tidak ada packet yang dikirim, tidak ada jaringan.
@@ -59,16 +59,16 @@ def wrap(pkt: bytes, ts: float) -> "tuple[float, bytes]":
 
 
 class TestScan(unittest.TestCase):
-    """Nol jaringan — pipeline scan pcap sintetis."""
+    """Zero network — pipeline scan pcap sintetis."""
 
-    def test_bersih_beacon_saja(self):
+    def test_clean_beacon_only(self):
         data = pcap_bytes([wrap(mgmt_frame(8, BCAST, AP, AP), 1.0)] * 5)
         r = dp.scan(data)
         self.assertEqual(r["deauth_count"], 0)
         self.assertEqual(r["verdict"], "CLEAN_NO_DEAUTH")
         self.assertEqual(r["packets_scanned"], 5)
 
-    def test_storm_dari_satua_transmitter(self):
+    def test_storm_from_one_transmitter(self):
         pkts = [wrap(mgmt_frame(0xC, STA, ATTACKER, AP, reason=7), 1.0 + i * 0.2)
                 for i in range(12)]
         r = dp.scan(pcap_bytes(pkts))
@@ -78,7 +78,7 @@ class TestScan(unittest.TestCase):
         self.assertEqual(r["alerts"][0]["transmitter"], ATTACKER)
         self.assertEqual(r["reason_codes"].get("class3-from-nonassoc"), 12)
 
-    def test_bawah_ambang_tidak_alert(self):
+    def test_below_threshold_no_alert(self):
         pkts = [wrap(mgmt_frame(0xC, STA, ATTACKER, AP, reason=3), 1.0 + i * 0.2)
                 for i in range(5)]
         r = dp.scan(pcap_bytes(pkts))
@@ -86,14 +86,14 @@ class TestScan(unittest.TestCase):
         self.assertEqual(r["alerts"], [])
         self.assertEqual(r["verdict"], "SUSPICIOUS")
 
-    def test_broadcast_dihitung(self):
+    def test_broadcast_counted(self):
         pkts = [wrap(mgmt_frame(0xC, BCAST, ATTACKER, AP, reason=7), 1.0 + i * 0.1)
                 for i in range(11)]
         r = dp.scan(pcap_bytes(pkts))
         self.assertEqual(r["broadcast_count"], 11)
         self.assertEqual(r["alerts"][0]["kind"], "deauth-storm")
 
-    def test_disassoc_dan_linktype_105(self):
+    def test_disassoc_and_linktype_105(self):
         # linktype 105 = 802.11 tanpa radiotap
         pkts = [(1.0, mgmt_frame(0xA, STA, AP, AP, reason=8)),
                 (1.5, mgmt_frame(0xA, STA, AP, AP, reason=8)),
@@ -107,7 +107,7 @@ class TestScan(unittest.TestCase):
         r = dp.scan(full[:-6])  # potong di tengah frame terakhir
         self.assertTrue(r["truncated"])
 
-    def test_linktype_asing_diabaikan(self):
+    def test_foreign_linktype_ignored(self):
         pkts = [(1.0, b"\x00" * 60)]  # ethernet-ish, bukan 802.11
         r = dp.scan(pcap_bytes(pkts, linktype=1))
         self.assertEqual(r["deauth_count"], 0)
@@ -115,21 +115,21 @@ class TestScan(unittest.TestCase):
 
 
 class TestFailClosed(unittest.TestCase):
-    """Nol jaringan — parser menolak input tidak valid."""
+    """Zero network — parser menolak input tidak valid."""
 
-    def test_magic_asing_ditolak(self):
+    def test_foreign_magic_rejected(self):
         with self.assertRaises(ValueError):
             dp.scan(b"\xde\xad\xbe\xef" + b"\x00" * 30)
 
-    def test_pendek_ditolak(self):
+    def test_short_input_rejected(self):
         with self.assertRaises(ValueError):
             dp.scan(b"\xd4\xc3\xb2\xa1")
 
-    def test_cli_file_tidak_ada_exit2(self):
+    def test_cli_file_missing_exit2(self):
         self.assertEqual(
             dp.main(["--pcap", "TIDAK-ADA-12345.pcap"]), 2)
 
-    def test_cli_file_bukan_pcap_exit2(self):
+    def test_cli_file_not_pcap_exit2(self):
         with tempfile.TemporaryDirectory() as td:
             p = Path(td) / "x.pcap"
             p.write_bytes(b"ini bukan pcap sama sekali, hanya teks panjang")
@@ -137,7 +137,7 @@ class TestFailClosed(unittest.TestCase):
 
 
 class TestLiveVerifyHelper(unittest.TestCase):
-    """Nol jaringan — builder pcap sintetis konsisten dgn parser."""
+    """Zero network — builder pcap sintetis konsisten dgn parser."""
 
     def test_pcap_builder_roundtrip(self):
         data = pcap_bytes([wrap(mgmt_frame(0xC, STA, ATTACKER, AP, 7), 5.5)])

@@ -1,4 +1,4 @@
-"""Test snaffler_log_triage — NOL jaringan, output Snaffler di-mock.
+"""Test snaffler_log_triage — ZERO network, output Snaffler mocked.
 
 Kontrak: {RED}/{BLACK} -> snaffler-black-red high tier; cred marker ->
 penguat; file-class path -> lead; hanya {GREEN} -> low-tier inventory;

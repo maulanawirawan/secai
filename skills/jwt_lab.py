@@ -161,7 +161,7 @@ def audit(url: str, obs: dict, marker: "str | None" = None
             description="Baseline request failed at the network level "
                         f"({obs['baseline'].get('error', '')}); fail-closed.",
             status="confirmed", verdict=0, confidence=1.0,
-            extra={"category": "AMAN", "safety_class": "active-probe"}))
+            extra={"category": "CLEAR", "safety_class": "active-probe"}))
         return rows, meta
     if base_ok or ctrl_ok:
         why = ("accepts requests with NO token" if base_ok else
@@ -181,7 +181,7 @@ def audit(url: str, obs: dict, marker: "str | None" = None
             status="confirmed", verdict=0 if base_ok else 1,
             confidence=1.0,
             cwe=None if base_ok else "CWE-347",
-            extra={"category": "AMAN" if base_ok else "LEAD",
+            extra={"category": "CLEAR" if base_ok else "LEAD",
                    "safety_class": "active-probe"}))
         return rows, meta
     for a in obs["attempts"]:
@@ -231,7 +231,7 @@ def audit(url: str, obs: dict, marker: "str | None" = None
                         "baseline and control were rejected too — the "
                         "verifier pins algorithm and key for these classes.",
             status="confirmed", verdict=0, confidence=1.0,
-            extra={"category": "AMAN", "safety_class": "active-probe"}))
+            extra={"category": "CLEAR", "safety_class": "active-probe"}))
     return rows, meta
 
 

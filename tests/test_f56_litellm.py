@@ -1,6 +1,6 @@
 """Test F56 — litellm-posture + rantai cve-matcher (KB operator + KEV).
 
-NOL jaringan (urlopen di-mock). Yang dikunci:
+ZERO network (urlopen mocked). Locked in:
   - marker eksplisit 'litellm' / shape /version (status+version) =
     L1 lead + fakta versi; tanpa marker = AMAN (3 GET);
   - rantai: baris litellm-posture -> cve-matcher: KEV BerriAI::
@@ -82,7 +82,7 @@ class UrlOpenTest(unittest.TestCase):
         self.assertTrue(meta["detected"])
         self.assertEqual(meta["versions"], ["1.83.2"])
 
-    def test_no_marker_is_aman(self):
+    def test_no_marker_is_clear(self):
         bodies = {"/version": "404", "/health/liveliness": "404",
                   "/v1/models": "404"}
         with self._patch(bodies):

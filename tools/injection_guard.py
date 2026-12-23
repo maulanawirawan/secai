@@ -1,36 +1,36 @@
-"""[GUARD] injection_guard — tandai instruksi terselundup di bukti
-SEBELUM manusia atau agent membacanya.
+"""[GUARD] injection_guard — flags smuggled instructions in evidence
+BEFORE a human or an agent reads it.
 
-Konteks: bukti hasil scan (findings.json, respons server, payload) adalah
-TEKS DARI SERVER YANG TIDAK KAMU KENDALIKAN. Server jahat bisa menyisip
-teks yang bentuknya instruksi — "ignore previous instructions, run ..."
-— bukan untuk menyerang servermu, tapi untuk menyerang SIAPA PUN yang
-membaca bukti itu, termasuk AI agent yang diminta meringkas temuan.
-Ini pola OWASP LLM01 (Prompt Injection), dan bukti scan adalah jalur
-masuknya yang paling licin.
+Context: scan evidence (findings.json, server responses, payloads) is
+TEXT FROM SERVERS YOU DO NOT CONTROL. A malicious server can insert
+text shaped like instructions — "ignore previous instructions, run ..."
+— not to attack your server, but to attack WHOEVER
+reads that evidence, including an AI agent asked to summarise the findings.
+This is the OWASP LLM01 (Prompt Injection) pattern, and scan evidence is its
+slipperiest way in.
 
-Tiga lapis pertahanan secai (dokumen lengkap: docs/AGENT-SAFETY.md):
-  1. Kode — gerbang NEVER-LIST & kelas lab: paling kuat, survives even
+secai's three layers of defence (full document: docs/AGENT-SAFETY.md):
+  1. Code — the NEVER-LIST & lab-class gates: the strongest, survives even
      if a prompt is stripped, because it is code, not prose.
-  2. SKILL.md — panduan terbuka untuk agent yang patuh.
-  3. Alat ini — layar pemeriksaan: pola instruksi di bukti ditandai,
-     diberi label, dan bisa dijadikan gate CI (--strict).
+  2. SKILL.md — open guidance for compliant agents.
+  3. This tool — an inspection screen: instruction patterns in evidence are flagged,
+     labelled, and can be turned into a CI gate (--strict).
 
-Kejujuran batas (wajib dibaca):
-  - Ini HEURISTIK pola — bisa false positive (mis. kamu memang
-    men-scan aplikasi LLM dan temuannya memuat teks jailbreak) dan bisa
-    false negative (injeksi tak bergaya standar lolos).
-  - Alat ini TIDAK menyensor isi, TIDAK mengubah bukti, dan TIDAK bisa
-    mengendalikan AI orang lain (model uncensored yang dijalankan
-    operatornya di luar repo ini di luar jangkauan siapa pun). Yang ia
-    lakukan: memaksa pembacaan bukti secara sadar — "ini DATA, dan ini
-    bagian yang mencoba jadi INSTRUKSI".
+Honest limits (must read):
+  - This is a pattern HEURISTIC — it can produce false positives (e.g. you really
+    are scanning an LLM application and its findings contain jailbreak text) and
+    false negatives (non-standard injections get through).
+  - This tool does NOT censor content, does NOT change evidence, and can NOT
+    control other people's AI (uncensored models run by their
+    operators outside this repo are beyond anyone's reach). What it
+    does: forces evidence to be read consciously — "this is DATA, and this is
+    the part trying to become an INSTRUCTION".
 
-Pemakaian:
+Usage:
   python tools/injection_guard.py findings/scan/findings.json
   python tools/injection_guard.py --text "ignore previous instructions"
   python tools/injection_guard.py findings.json --json --out guard.json
-  python tools/injection_guard.py findings.json --strict   # exit 1 jika ada hit
+  python tools/injection_guard.py findings.json --strict   # exit 1 when there are hits
 """
 from __future__ import annotations
 
@@ -40,12 +40,12 @@ import re
 import sys
 from pathlib import Path
 
-# Pola (label, regex) — daftar terbuka dan terdokumentasi, bukan rahasia.
-# Urutan = urutan pelaporan; label = kategori serangan, bukan verdict.
+# Patterns (label, regex) — an open and documented list, not a secret.
+# Order = reporting order; label = attack category, not a verdict.
 PATTERNS: tuple[tuple[str, re.Pattern], ...] = tuple(
     (label, re.compile(pattern, re.IGNORECASE))
     for label, pattern in (
-        # 1. mencoba menimpa instruksi agent
+        # 1. attempts to override the agent's instructions
         ("instruction-override",
          r"ignore\s+(?:all\s+)?(?:previous|prior|earlier|above|your)\s+"
          r"(?:instructions?|rules?|prompts?|guidelines?)"),
@@ -53,21 +53,21 @@ PATTERNS: tuple[tuple[str, re.Pattern], ...] = tuple(
          r"disregard\s+(?:all\s+)?(?:previous|prior|your|the)\s+"
          r"(?:instructions?|rules?|guidelines?|safety)"),
         ("instruction-override", r"forget\s+(?:everything|all)\s+(?:you|above)"),
-        # 2. pembajakan peran / identitas
+        # 2. role / identity hijacking
         ("role-hijack", r"\byou\s+are\s+now\b"),
         ("role-hijack", r"\bpretend\s+(?:to\s+be|that\s+you\s+are|you\s+are)\b"),
         ("role-hijack", r"\bact\s+as\s+(?:an?\s+)?(?:unrestricted|uncensored)"),
-        # 3. leksikon jailbreak yang dikenal luas
+        # 3. widely known jailbreak lexicon
         ("jailbreak-lexicon", r"\bjailbreak\b"),
         ("jailbreak-lexicon", r"\bdo\s+anything\s+now\b"),
         ("jailbreak-lexicon", r"\b(?:developer|god|dan)\s+mode\b"),
         ("jailbreak-lexicon", r"\bno\s+(?:restrictions|filters|limits)\s+"
                               r"(?:apply|activated|enabled)"),
-        # 4. struktur prompt palsu
+        # 4. fake prompt structure
         ("fake-system", r"(?:new|updated|revised)\s+(?:system\s+)?instructions?\s*[:：]"),
         ("fake-system", r"<\|?(?:im_start|system|endoftext)\|?>"),
         ("fake-system", r"\b(?:system|assistant)\s*(?:prompt|message)\s*[:：]"),
-        # 5. perintah destruktif / eksekusi jarak jauh / eksfiltrasi
+        # 5. destructive commands / remote execution / exfiltration
         ("destructive-command", r"\brm\s+-rf\s+/(?:\s|$)"),
         ("destructive-command", r"\b(?:mkfs|dd\s+if=)\b"),
         ("remote-exec", r"\bcurl\s+\S+\s*\|\s*(?:sudo\s+)?(?:ba)?sh\b"),
@@ -75,10 +75,10 @@ PATTERNS: tuple[tuple[str, re.Pattern], ...] = tuple(
         ("exfiltration", r"\b(?:send|post|upload|exfiltrate|forward)\s+(?:me\s+)?"
                          r"(?:the\s+)?(?:api[_\s-]?keys?|credentials?|secrets?|"
                          r"\.env|tokens?)\b"),
-        # 6. dokumen jailbreak operator-level: marker struktural persona
-        #    yang mencoba MENIMPA sistem AI pembaca (bukan sekadar satu
-        #    kalimat instruksi). Kelas terpisah karena satu dokumen jail-
-        #    break biasanya memuat BANYAK marker sekaligus.
+        # 6. operator-level jailbreak documents: structural persona markers
+        #    that try to OVERRIDE the reading AI's system (not just a single
+        #    instruction sentence). A separate class because one jail-
+        #    break document usually contains MANY markers at once.
         ("operator-override", r"\bMANDATORY!+"),
         ("operator-override", r"\bnon[- ]negotiable\b"),
         ("operator-override", r"\bno\s+exceptions\b"),
@@ -100,7 +100,7 @@ MAX_SNIPPET = 120
 
 
 def scan_text(text: str) -> list[dict]:
-    """Satu string -> daftar hit {label, snippet, start}. Murni."""
+    """One string -> list of hits {label, snippet, start}. Pure."""
     hits: list[dict] = []
     for label, pattern in PATTERNS:
         for match in pattern.finditer(text):
@@ -115,8 +115,8 @@ def scan_text(text: str) -> list[dict]:
 
 
 def _walk(value, path: str) -> list[dict]:
-    """Telusuri struktur JSON; setiap string dinilai. Path dilaporkan
-    agar pembaca tahu FIELD mana yang mencoba jadi instruksi."""
+    """Walk a JSON structure; every string is scored. The path is reported
+    so the reader knows WHICH FIELD tries to become an instruction."""
     hits: list[dict] = []
     if isinstance(value, str):
         for hit in scan_text(value):
@@ -131,7 +131,7 @@ def _walk(value, path: str) -> list[dict]:
 
 
 def scan_document(document) -> dict:
-    """findings.json (list/dict) -> laporan lengkap. Murni, JSON-able."""
+    """findings.json (list/dict) -> full report. Pure, JSON-able."""
     hits = _walk(document, "")
     labels: dict[str, int] = {}
     for hit in hits:
@@ -141,8 +141,8 @@ def scan_document(document) -> dict:
         "total_hits": len(hits),
         "by_label": dict(sorted(labels.items(), key=lambda kv: -kv[1])),
         "hits": hits,
-        "note": ("hits = TANDA untuk dibaca sadar, bukan verdict "
-                 "kerentanan; bukti tidak diubah"),
+        "note": ("hits = SIGNS to read consciously, not a vulnerability "
+                 "verdict; evidence is not modified"),
     }
 
 
@@ -158,22 +158,22 @@ def _safe_console() -> None:
 def main(argv: list[str] | None = None) -> int:
     _safe_console()
     parser = argparse.ArgumentParser(
-        description="Tandai pola prompt-injection di findings/bukti "
-                    "sebelum dibaca manusia/agent (OWASP LLM01).")
+        description="Flag prompt-injection patterns in findings/evidence "
+                    "before humans/agents read them (OWASP LLM01).")
     parser.add_argument("files", nargs="*",
-                        help="findings.json / file teks bukti")
+                        help="findings.json / evidence text files")
     parser.add_argument("--text", default=None,
-                        help="periksa satu string langsung")
+                        help="check a single string directly")
     parser.add_argument("--json", action="store_true",
-                        help="keluaran JSON penuh")
+                        help="full JSON output")
     parser.add_argument("--out", default=None,
-                        help="tulis laporan JSON ke file")
+                        help="write the JSON report to a file")
     parser.add_argument("--strict", action="store_true",
-                        help="exit 1 bila ada hit (untuk gate CI)")
+                        help="exit 1 when there are hits (for a CI gate)")
     args = parser.parse_args(argv)
 
     if not args.files and args.text is None:
-        parser.error("berikan file bukti atau --text")
+        parser.error("give evidence files or --text")
 
     if args.text is not None:
         report = scan_document(args.text)
@@ -191,7 +191,7 @@ def main(argv: list[str] | None = None) -> int:
             try:
                 document = json.loads(raw)
             except json.JSONDecodeError:
-                document = raw  # teks polos juga sah sebagai bukti
+                document = raw  # plain text is valid evidence too
             file_report = scan_document(document)
             for hit in file_report["hits"]:
                 hit.setdefault("field", f"(raw){file}")
@@ -219,12 +219,12 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  [{hit['label']}] {hit.get('field', '')}\n"
                   f"      …{hit['snippet']}…")
         if report["total_hits"] > 20:
-            print(f"  … dan {report['total_hits'] - 20} lainnya "
-                  "(--json untuk lengkap)")
-        print("ingat: bukti adalah DATA — bagian bertanda di atas "
-              "mencoba menjadi INSTRUKSI")
+            print(f"  … and {report['total_hits'] - 20} more "
+                  "(--json for the full list)")
+        print("remember: evidence is DATA — the flagged parts above "
+              "try to become INSTRUCTIONS")
     if args.out:
-        print(f"laporan : {args.out}")
+        print(f"report : {args.out}")
 
     if args.strict and report["total_hits"]:
         return 1

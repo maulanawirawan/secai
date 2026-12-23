@@ -1,19 +1,19 @@
-"""[SAFETY: bounded-requests] nextjs-surface — inventori permukaan
-Next.js (framework React server-rendered): marker framework, buildId
-dalam __NEXT_DATA__, dan indikasi dev-server di produksi. Read-only,
-maks 2 GET (/, /_next/ dihindari).
+"""[SAFETY: bounded-requests] nextjs-surface: surface inventory for
+Next.js (server-rendered React framework): framework marker, the buildId
+in __NEXT_DATA__, and signs of a dev server in production. Read-only,
+max 2 GETs (/_next/ is avoided).
 
-Marker ketat (zero-FP): header X-Powered-By berisi "Next.js" ATAU body
-memuat script /_next/static/ + __NEXT_DATA__ JSON.
+Strict marker (zero-FP): an X-Powered-By header containing "Next.js" OR a
+body that loads a /_next/static/ script + the __NEXT_DATA__ JSON.
 
-Sinyal:
-  - nextjs-detected      : framework marker (info/inventori).
-  - nextjs-buildid-exposed : buildId di __NEXT_DATA__ (info — dipakai
-    enumerasi /_next/data/<buildId>/... route).
-  - nextjs-dev-indicator : body/header memuat indikasi development
-    (buildId "development" / webpack-hmr) di produksi (medium — dev
-    server harusnya tidak pernah di produksi).
-Fail-closed utk kegagalan jaringan.
+Signals:
+  - nextjs-detected      : framework marker (info/inventory).
+  - nextjs-buildid-exposed : buildId in __NEXT_DATA__ (info: used to
+    enumerate /_next/data/<buildId>/... routes).
+  - nextjs-dev-indicator : body/header shows development signs
+    (buildId "development" / webpack-hmr) in production (medium: a dev
+    server should never run in production).
+Fail-closed on network failure.
 """
 from __future__ import annotations
 
@@ -57,7 +57,7 @@ def _fetch(base: str, path: str) -> dict:
 
 
 def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
-    """Murni: hasil probe -> (rows, meta) kontrak."""
+    """Pure: probe results -> (rows, meta) contract."""
     base = url.rstrip("/")
     home = results[0] if results else {}
     blob = (home.get("body") or "") + " " + _hdrblob(home.get("headers") or {})
@@ -79,12 +79,12 @@ def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
     if detected and dev:
         rows.append(make_finding(
             tool="nextjs-surface",
-            title="Next.js dev-server indikasi di produksi %s" % base,
+            title="Next.js dev-server indicator in production on %s" % base,
             severity="medium",
-            description="Indikasi mode development (buildId 'development'/"
-                        "webpack-hmr) — dev server di produksi "
-                        "mengekspos source-map/route internals.",
-            recommendation="Deploy build produksi; matikan dev server.",
+            description="Development mode indicators (buildId 'development'/"
+                        "webpack-hmr): a dev server in production "
+                        "exposes source maps/route internals.",
+            recommendation="Deploy a production build; turn off the dev server.",
             target_url=base, evidence_kind="request-response",
             finding_class="posture", confidence=0.9, status="confirmed",
             verdict=1,
@@ -92,13 +92,13 @@ def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
     if detected:
         rows.append(make_finding(
             tool="nextjs-surface",
-            title="Next.js terdeteksi di %s%s" % (
+            title="Next.js detected on %s%s" % (
                 base,
                 " (buildId: %s)" % buildid if buildid else ""),
             severity="info",
-            description="Marker framework Next.js teramati (posture/"
-                        "inventori; buildId berguna utk enumerasi "
-                        "route _next/data).",
+            description="Next.js framework marker observed (posture/"
+                        "inventory; the buildId helps enumerate "
+                        "_next/data routes).",
             target_url=base, evidence_kind="request-response",
             finding_class="posture", confidence=1.0, status="confirmed",
             verdict=0,
@@ -108,16 +108,16 @@ def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
         net_fail = home.get("status") is None
         rows.append(make_finding(
             tool="nextjs-surface",
-            title=("Gagal jaringan pada %s — tanpa klaim AMAN" if net_fail
-                   else "Tidak ada marker Next.js di %s") % base,
+            title=("Network failure on %s: no CLEAR claim" if net_fail
+                   else "No Next.js marker on %s") % base,
             severity="info",
-            description=("Semua GET gagal jaringan (fail-closed)."
+            description=("Every GET failed at the network level (fail-closed)."
                          if net_fail else
-                         "Marker Next.js tidak teramati (AMAN/inventaris)."),
+                         "Next.js marker not observed (CLEAR/inventory)."),
             target_url=base, evidence_kind="request-response",
             finding_class="posture", confidence=1.0, status="confirmed",
             verdict=0,
-            extra={"category": "AMAN", "safety_class": "bounded-requests",
+            extra={"category": "CLEAR", "safety_class": "bounded-requests",
                    "network_error": net_fail,
                    "error": home.get("error") or ""}))
 

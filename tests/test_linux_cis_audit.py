@@ -1,4 +1,4 @@
-"""Test linux_cis_audit (#0528) — nol jaringan, fixture konfigurasi inline.
+"""Test linux_cis_audit (#0528) — zero network, fixture konfigurasi inline.
 """
 
 import json
@@ -118,13 +118,13 @@ class TestSshd(unittest.TestCase):
         self.assertEqual(rc, 1)
         checks = self._by_check(rep)
         self.assertEqual(checks["sshd-permitrootlogin"]["severity"], "high")
-        self.assertIn("PasswordAuthentication tidak ditemukan",
+        self.assertIn("PasswordAuthentication not found",
                       checks["sshd-passwordauthentication"]["message"])
         self.assertEqual(checks["sshd-permitemptypasswords"]["severity"],
                          "high")
         self.assertIn("> 4", checks["sshd-maxauthtries"]["message"])
         self.assertIn("120", checks["sshd-login-gracetime"]["message"])
-        self.assertIn("ambang awal 30 > 10",
+        self.assertIn("start threshold 30 > 10",
                       checks["sshd-maxstartups"]["message"])
         self.assertEqual(checks["sshd-x11forwarding"]["severity"], "medium")
         self.assertEqual(checks["sshd-loglevel"]["severity"], "low")
@@ -160,7 +160,7 @@ class TestSshd(unittest.TestCase):
         self.assertIn("tcp_syncookies = 0", msgs)
         # parameter yang absen juga dilaporkan (fail-closed)
         n_missing = sum(1 for f in rep["findings"]
-                        if "tidak ditemukan" in f["message"])
+                        if "not found" in f["message"])
         self.assertEqual(n_missing, 15)  # 18 param - 3 yang diberikan
 
     def test_pwquality(self):
@@ -188,7 +188,7 @@ class TestSshd(unittest.TestCase):
                             extra=["--allow-check", "sshd-permitrootlogin"])
         self.assertNotIn("sshd-permitrootlogin",
                          self._by_check(rep))
-        self.assertTrue(any("disaring" in n for n in rep["notes"]))
+        self.assertTrue(any("filtered" in n for n in rep["notes"]))
 
     def test_no_files_exit2(self):
         self.assertEqual(lca.main([]), 2)

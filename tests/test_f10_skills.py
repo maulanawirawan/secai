@@ -1,6 +1,6 @@
 """Test F10 — skill breadth baru: ssl_tls, cors, redirect, rdap, js_endpoints.
 
-Logika dites dengan fakta di-mock (nol jaringan); parser & verdict
+Logika dites dengan fakta mocked (zero network); parser & verdict
 ladder yang diuji, bukan konektivitas.
 """
 from __future__ import annotations
@@ -34,9 +34,9 @@ class SslTlsTest(unittest.TestCase):
         self.assertEqual(weak[0]["verdict"], 1)
         self.assertEqual(weak[0]["cwe"], "CWE-327")
 
-    def test_modern_protocol_aman(self):
+    def test_modern_protocol_clear(self):
         rows, _ = ssla.audit("lab.id", self._facts())
-        aman = [r for r in rows if r.get("category") == "AMAN"]
+        aman = [r for r in rows if r.get("category") == "CLEAR"]
         self.assertTrue(any("TLS protocol OK" in r["title"] for r in aman))
 
     def test_expired_cert_high(self):
@@ -79,9 +79,9 @@ class CorsTest(unittest.TestCase):
         rows, _ = cors.audit("https://lab.id/api", res)
         self.assertTrue(any("no credentials" in r["title"] for r in rows))
 
-    def test_no_cors_aman(self):
+    def test_no_cors_clear(self):
         rows, _ = cors.audit("https://lab.id/", {"status": 200, "headers": {}})
-        self.assertEqual(rows[0]["category"], "AMAN")
+        self.assertEqual(rows[0]["category"], "CLEAR")
 
     def test_wildcard_info_not_lead(self):
         res = {"status": 200, "headers": {"access-control-allow-origin": "*"}}
@@ -130,9 +130,9 @@ class RdapTest(unittest.TestCase):
         self.assertEqual(len(exp), 1)
         self.assertEqual(exp[0]["severity"], "high")
 
-    def test_transfer_locked_aman(self):
+    def test_transfer_locked_clear(self):
         rows, _ = rd.audit("lab.id", self._doc())
-        aman = [r for r in rows if r.get("category") == "AMAN"]
+        aman = [r for r in rows if r.get("category") == "CLEAR"]
         self.assertTrue(any("transfer-locked" in r["title"] for r in aman))
 
 
@@ -175,14 +175,14 @@ class BannerCookieTest(unittest.TestCase):
         self.assertEqual(cookies[0]["verdict"], 1)
         self.assertEqual(cookies[0]["cwe"], "CWE-614")
 
-    def test_cookie_all_flags_aman(self):
+    def test_cookie_all_flags_clear(self):
         res = {"status": 200, "headers": {},
                "set_cookies": ["SID=abc123; Secure; HttpOnly; SameSite=Strict"],
                "body": "ok"}
         rows, _ = bp.audit("https://lab.id/", res)
         ok = [r for r in rows if "Cookie flags OK" in r["title"]]
         self.assertEqual(len(ok), 1)
-        self.assertEqual(ok[0]["category"], "AMAN")
+        self.assertEqual(ok[0]["category"], "CLEAR")
 
 
 if __name__ == "__main__":

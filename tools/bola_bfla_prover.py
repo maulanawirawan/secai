@@ -1,34 +1,34 @@
-"""[SAFETY: read-only, NOL jaringan] bola_bfla_prover — pembukti BOLA (object-
-level, OWASP API1 / CWE-639) + BFLA (function-level, OWASP API5 / CWE-862) dari
-BUKTI permintaan+respons yang sudah ditangkap pada >=2 peran (berizin/lab).
+"""[SAFETY: read-only, ZERO network] bola_bfla_prover — BOLA (object-
+level, OWASP API1 / CWE-639) + BFLA (function-level, OWASP API5 / CWE-862) prover from
+request+response EVIDENCE already captured for >=2 roles (authorised/lab).
 
-Konsep otorisasi-rusak (OWASP API Security Top 10) — dibangun FROM SCRATCH,
-stdlib murni, TANPA menyalin kode, TANPA jaringan. Tool ini TIDAK mengirim
-apa pun; ia MEMUTUSKAN dari capture yang diberikan.
+Broken-authorisation concepts (OWASP API Security Top 10) — built FROM SCRATCH,
+pure stdlib, WITHOUT copying code, NO network. This tool sends
+NOTHING; it DECIDES from the captures it is given.
 
-Ceruk vs modul lain (anti-duplikasi):
-  - `api_property_scan.py` = BOPLA (property-level: field berlebih di SATU
-    respons). Tool ini butuh >=2 peran dan menilai akses lintas-peran.
-  - exploit_playbooks `Idor`/`MassAssignment` = LIVE (mengirim permintaan).
-    Tool ini OFFLINE: bukti differential dari capture; langkah live ditandai
-    sebagai next-step untuk lead yang belum pasti.
+Niche vs other modules (anti-duplication):
+  - `api_property_scan.py` = BOPLA (property-level: excess fields in ONE
+    response). This tool needs >=2 roles and scores cross-role access.
+  - exploit_playbooks `Idor`/`MassAssignment` = LIVE (sends requests).
+    This tool is OFFLINE: differential evidence from captures; live steps are flagged
+    as next steps for leads that are not yet certain.
 
-"Kejar sampai verdict": peran-penyerang dapat 2xx pada objek milik peran lain
-DAN marker pemilik muncul di responsnya => L2 REPRODUCED (confirmed
-differential, PoC = pasangan permintaan+respons). 2xx tanpa marker pembukti
-=> L1 LEAD + next-step. Ditolak 401/403 => L0 OBSERVED (otorisasi ditegakkan).
+"Chase to a verdict": the attacker role gets a 2xx on an object owned by another role
+AND the owner's marker appears in the response => L2 REPRODUCED (confirmed
+differential, PoC = the request+response pair). 2xx without a proving marker
+=> L1 LEAD + next step. Denied 401/403 => L0 OBSERVED (authorisation enforced).
 
-Input -> mekanisme -> output:
-  - Input : --captures <JSON list | JSONL>, tiap record
+Input -> mechanism -> output:
+  - Input : --captures <JSON list | JSONL>, each record
             {role, method, path, status, body?, obj_id?}.
-            --owners <JSON {obj_id: owner_role}> (kepemilikan objek — wajib
-            untuk BUKTI BOLA; tanpa ini BOLA dilewati tercatat).
-            --markers <JSON {role: unique_marker}> (string unik data peran;
-            untuk menaikkan lead 2xx -> L2).
-            --privileged "pat1,pat2" (substring path fungsi privileged, BFLA).
-            --admin-roles "r1,r2" (peran yang MEMANG boleh fungsi privileged).
-  - Output: JSON {schema,tool,stats,notes,findings} satu-pintu; --out bungkus
-            kontrak; --fail-on none|any|high|medium|low. Exit 0/1/2.
+            --owners <JSON {obj_id: owner_role}> (object ownership — required
+            for BOLA PROOF; without it BOLA is skipped and recorded).
+            --markers <JSON {role: unique_marker}> (unique per-role data string;
+            to raise a 2xx lead -> L2).
+            --privileged "pat1,pat2" (privileged function path substrings, BFLA).
+            --admin-roles "r1,r2" (roles that ARE allowed privileged functions).
+  - Output: single-entry JSON {schema,tool,stats,notes,findings}; --out contract
+            wrapper; --fail-on none|any|high|medium|low. Exit 0/1/2.
 """
 from __future__ import annotations
 
@@ -76,16 +76,16 @@ def _norm_records(raw) -> list[dict]:
     if isinstance(raw, dict):
         raw = raw.get("captures") or raw.get("records") or [raw]
     if not isinstance(raw, list):
-        raise ValueError("captures harus list record (atau JSONL)")
+        raise ValueError("captures must be a list of records (or JSONL)")
     recs = []
     for i, r in enumerate(raw):
         if not isinstance(r, dict):
-            raise ValueError("record #%d bukan objek" % i)
+            raise ValueError("record #%d is not an object" % i)
         role = str(r.get("role", "")).strip()
         method = str(r.get("method", "GET")).strip().upper() or "GET"
         path = str(r.get("path", "")).strip()
         if not role or not path:
-            raise ValueError("record #%d wajib punya 'role' dan 'path'" % i)
+            raise ValueError("record #%d must have 'role' and 'path'" % i)
         recs.append({
             "role": role, "method": method, "path": path,
             "status": r.get("status"), "obj_id": str(r.get("obj_id", "")).strip(),
@@ -111,15 +111,15 @@ def _mk(kind: str, severity: str, title: str, desc: str, rec: str, cwe: str,
 def analyze(records: list[dict], owners: dict | None = None,
             markers: dict | None = None, privileged: list[str] | None = None,
             admin_roles: list[str] | None = None) -> dict:
-    """Deterministik, nol jaringan. SELALU >=1 finding (kejar sampai verdict).
-    Menerima record MENTAH (list dict); normalisasi + validasi di sini supaya
-    pemanggil modul dan CLI berperilaku identik."""
+    """Deterministic, zero network. ALWAYS >=1 finding (chase to a verdict).
+    Accepts RAW records (list of dicts); normalisation + validation happen here so
+    module callers and the CLI behave identically."""
     if len(records) > MAX_RECORDS:
-        raise ValueError("terlalu banyak record (%d)" % len(records))
+        raise ValueError("too many records (%d)" % len(records))
     records = _norm_records(records)
     roles = sorted({r["role"] for r in records})
     if len(roles) < 2:
-        raise ValueError("butuh >=2 peran berbeda di captures (ada %d)" % len(roles))
+        raise ValueError("need >=2 different roles in captures (have %d)" % len(roles))
     owners = {str(k): str(v) for k, v in (owners or {}).items()}
     markers = {str(k): str(v) for k, v in (markers or {}).items()}
     privileged = [p for p in (privileged or []) if p]
@@ -128,10 +128,10 @@ def analyze(records: list[dict], owners: dict | None = None,
     findings: list[dict] = []
     bola_denied = bola_attempts = bfla_denied = bfla_attempts = 0
 
-    # ---------------- BOLA (butuh owners untuk BUKTI) ----------------
+    # ---------------- BOLA (needs owners for PROOF) ----------------
     if not owners:
-        notes.append("BOLA dilewati: --owners tak diberikan (kepemilikan objek "
-                     "wajib untuk membuktikan akses lintas-pemilik)")
+        notes.append("BOLA skipped: --owners not given (object ownership "
+                     "is required to prove cross-owner access)")
     else:
         for r in records:
             oid = r["obj_id"]
@@ -186,7 +186,7 @@ def analyze(records: list[dict], owners: dict | None = None,
                     poc=poc, param=param, target=target, confidence=0.6,
                     extra={"owner": owner, "actor": r["role"], "obj_id": oid}))
 
-    # ---------------- BFLA (butuh privileged patterns) ----------------
+    # ---------------- BFLA (needs privileged patterns) ----------------
     if privileged:
         for r in records:
             if not any(p in r["path"] for p in privileged):
@@ -236,9 +236,9 @@ def analyze(records: list[dict], owners: dict | None = None,
                     evidence_kind="differential", poc=poc, param=param,
                     target=target, confidence=0.6, extra={"actor": r["role"]}))
     else:
-        notes.append("BFLA dilewati: --privileged tak diberikan")
+        notes.append("BFLA skipped: --privileged not given")
 
-    # ---------------- L0 bila tidak ada break tapi ada percobaan ----------------
+    # ---------------- L0 when there is no break but there were attempts ----------------
     if not findings:
         enforced = bola_denied + bfla_denied
         findings.append(make_finding(
@@ -286,7 +286,7 @@ def _load_json(path: str | None):
         return {}
     v = json.loads(Path(path).read_text(encoding="utf-8"))
     if not isinstance(v, dict):
-        raise ValueError("%s harus objek JSON" % path)
+        raise ValueError("%s must be a JSON object" % path)
     return v
 
 
@@ -294,11 +294,11 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         description="Prove BOLA/BFLA from captured two-role request/response "
                     "evidence — offline, fail-closed.")
-    ap.add_argument("--captures", required=True, help="JSON list atau JSONL record")
+    ap.add_argument("--captures", required=True, help="JSON list or JSONL records")
     ap.add_argument("--owners", help="JSON {obj_id: owner_role}")
     ap.add_argument("--markers", help="JSON {role: unique_marker}")
-    ap.add_argument("--privileged", default="", help="substring path privileged, pisah koma")
-    ap.add_argument("--admin-roles", default="", help="peran admin, pisah koma")
+    ap.add_argument("--privileged", default="", help="privileged path substrings, comma-separated")
+    ap.add_argument("--admin-roles", default="", help="admin roles, comma-separated")
     ap.add_argument("--out")
     ap.add_argument("--fail-on", default="none",
                     choices=["none", "any", "high", "medium", "low"])

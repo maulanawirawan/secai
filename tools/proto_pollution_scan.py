@@ -1,23 +1,23 @@
-"""[SAFETY: read-only, NOL jaringan] proto_pollution_scan — pencari gadget
-prototype-pollution STATIK pada sumber JavaScript (CWE-1321).
+"""[SAFETY: read-only, ZERO network] proto_pollution_scan — STATIC
+prototype-pollution gadget finder for JavaScript sources (CWE-1321).
 
-Konsep prototype pollution JS (penulisan ke __proto__/constructor.prototype,
-recursive-merge tak-berpenjaga) — dibangun FROM SCRATCH, stdlib murni, TANPA
-jaringan. Analisis TEKS-sumber (bukan eksekusi).
+JS prototype pollution concepts (writes to __proto__/constructor.prototype,
+unguarded recursive merge) — built FROM SCRATCH, pure stdlib, NO
+network. SOURCE-TEXT analysis (no execution).
 
-Ceruk vs modul lain (anti-duplikasi):
-  - `js_endpoints` / `diff_risk_scan` = permukaan endpoint / diff risiko; tak
-    menilai sink prototype-pollution. Tool ini khusus gadget __proto__.
+Niche vs other modules (anti-duplication):
+  - `js_endpoints` / `diff_risk_scan` = endpoint surface / diff risk; they do not
+    score prototype-pollution sinks. This tool is specific to __proto__ gadgets.
 
-"Kejar sampai verdict": penulisan eksplisit ke `__proto__[x]` /
-`constructor.prototype[x]` / `obj[a][b] = ...` di dalam loop merge rekursif =>
-L2 REPRODUCED `source` (fakta struktural di file:line). Penyebutan lebih lemah
-(hanya membaca __proto__, atau merge dangkal) => L1 LEAD. Tidak ada => L0.
+"Chase to a verdict": an explicit write to `__proto__[x]` /
+`constructor.prototype[x]` / `obj[a][b] = ...` inside a recursive merge loop =>
+L2 REPRODUCED `source` (structural fact at file:line). Weaker mentions
+(only reading __proto__, or a shallow merge) => L1 LEAD. None => L0.
 
-Input -> mekanisme -> output:
-  - Input : --file (diulang) dan/atau --dir (rekursif) sumber .js/.ts/.mjs/.cjs.
-  - Output: JSON {schema,tool,stats,notes,findings} satu-pintu; --out kontrak;
-            --fail-on. Exit 0/1/2. Biner/oversize dilewati tercatat.
+Input -> mechanism -> output:
+  - Input : --file (repeatable) and/or --dir (recursive) .js/.ts/.mjs/.cjs sources.
+  - Output: single-entry JSON {schema,tool,stats,notes,findings}; --out contract;
+            --fail-on. Exit 0/1/2. Binary/oversize files are skipped and recorded.
 """
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ MAX_FILES = 2000
 EXT = (".js", ".ts", ".mjs", ".cjs", ".jsx", ".tsx")
 SEV_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
 
-# sink KUAT (penulisan): __proto__[..]= , constructor.prototype[..]= ,
+# STRONG sinks (writes): __proto__[..]= , constructor.prototype[..]= ,
 # obj["__proto__"]= , Object.assign/merge recursive bracket write
 _RE_STRONG = [
     ("proto-write-bracket",
@@ -48,13 +48,13 @@ _RE_STRONG = [
     ("recursive-merge-bracket",
      re.compile(r"""(?:merge|extend|deepAssign|setValue|set)\s*\([^)]*\)[\s\S]{0,200}?\[[^\]]+\]\s*\[[^\]]+\]\s*=""")),
 ]
-# kandidat LEMAH: menyebut __proto__ tanpa penulisan jelas, atau key dinamis
-# obj[a][b] = tanpa penjaga __proto__/constructor
+# WEAK candidates: mentions __proto__ without a clear write, or a dynamic key
+# obj[a][b] = without a __proto__/constructor guard
 _RE_WEAK = [
     ("proto-mention", re.compile(r"__proto__")),
     ("dynamic-nested-assign", re.compile(r"\w+\s*\[[^\]]+\]\s*\[[^\]]+\]\s*=")),
 ]
-# penjaga yang MENIADAKAN risiko bila ada di dekat sink
+# guards that CANCEL the risk when present near the sink
 _RE_GUARD = re.compile(
     r"(===?\s*['\"]__proto__['\"]|Object\.freeze|hasOwnProperty|"
     r"Object\.create\(null\)|Map\(|__proto__['\"]?\s*:\s*null|"
@@ -77,7 +77,7 @@ def scan_text(name: str, text: str) -> list[dict]:
                 continue
             seen.add(key)
             snippet = text[m.start():m.start() + 120].splitlines()[0].strip()
-            # penjaga di file menurunkan ke LEAD (bisa jadi sudah dimitigasi)
+            # a guard in the file lowers it to LEAD (may already be mitigated)
             if guarded:
                 findings.append(make_finding(
                     tool=TOOL,
@@ -105,7 +105,7 @@ def scan_text(name: str, text: str) -> list[dict]:
                     status="confirmed", verdict=2, evidence_kind="source",
                     confidence=0.95, poc="%s:%d  %s" % (Path(name).name, ln, snippet),
                     extra={"gadget": cls, "kind": "proto"}))
-    if not any(f for f in findings):  # tak ada sink kuat -> cek kandidat lemah
+    if not any(f for f in findings):  # no strong sink -> check weak candidates
         for cls, rx in _RE_WEAK:
             for m in rx.finditer(text):
                 ln = _lineno(text, m.start())
@@ -114,7 +114,7 @@ def scan_text(name: str, text: str) -> list[dict]:
                     continue
                 seen.add(key)
                 if cls == "proto-mention":
-                    continue  # penyebutan saja: catat tapi jangan jadi temuan
+                    continue  # mention only: record it but do not make it a finding
                 snippet = text[m.start():m.start() + 100].splitlines()[0].strip()
                 findings.append(make_finding(
                     tool=TOOL,
@@ -136,7 +136,7 @@ def scan(files: list[tuple[str, str]]) -> dict:
     scanned = 0
     for name, text in files:
         if "\x00" in text[:8192]:
-            notes.append("biner dilewati: %s" % name)
+            notes.append("binary skipped: %s" % name)
             continue
         scanned += 1
         findings.extend(scan_text(name, text))
@@ -163,19 +163,19 @@ def _collect(paths: list[str], dirs: list[str]) -> list[tuple[str, str]]:
     for p in paths:
         fp = Path(p)
         if not fp.is_file():
-            raise ValueError("file tidak ada: %s" % fp)
+            raise ValueError("file not found: %s" % fp)
         files.append(fp)
     for d in dirs:
         dp = Path(d)
         if not dp.is_dir():
-            raise ValueError("direktori tidak ada: %s" % dp)
+            raise ValueError("directory not found: %s" % dp)
         files.extend(sorted(x for x in dp.rglob("*")
                             if x.is_file() and x.suffix.lower() in EXT
                             and x.stat().st_size <= MAX_FILE_BYTES))
     if len(files) > MAX_FILES:
-        raise ValueError("terlalu banyak file (%d)" % len(files))
+        raise ValueError("too many files (%d)" % len(files))
     if not files:
-        raise ValueError("nol file sumber JS")
+        raise ValueError("zero JS source files")
     return [(str(fp), fp.read_text(encoding="utf-8", errors="replace")) for fp in files]
 
 
@@ -189,7 +189,7 @@ def main(argv: list[str] | None = None) -> int:
                     choices=["none", "any", "high", "medium", "low"])
     args = ap.parse_args(argv)
     if not args.file and not args.dir:
-        print("[proto-pollution-scan] input error: --file/--dir wajib", file=sys.stderr)
+        print("[proto-pollution-scan] input error: --file/--dir is required", file=sys.stderr)
         return 2
     try:
         files = _collect(args.file, args.dir)

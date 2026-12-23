@@ -1,4 +1,4 @@
-"""Shared findings helpers for the secai skill packs — SATU PINTU.
+"""Shared findings helpers for the secai skill packs — SINGLE DOOR.
 
 Every skill writes ONE output format: `findings.json`, compatible with the
 SecAI `Finding` schema + verdict ladder (verdicts.py) and mapped to
@@ -9,19 +9,19 @@ differential or reads back a marker reports status="confirmed" with
 evidence_kind="request-response" (verdict L3); a plausible-but-unproven hit
 reports status="unconfirmed" (L1 LEAD). Skills NEVER guess — fail-closed.
 
-Hardening F-BOW: validasi ketat severity/status/confidence/cwe/verdict
-sinkron dengan core-rs/src/contract.rs (byte-identik). Tidak ada klaim
-tanpa bukti — fail-closed di setiap hop.
+Hardening F-BOW: strict severity/status/confidence/cwe/verdict validation
+kept in sync with core-rs/src/contract.rs (byte-identical). No claim
+without evidence — fail-closed at every hop.
 
-Gerbang bukti (Evidence Gate — sync contract.rs):
-  - status "unconfirmed" TIDAK BOLEH membawa verdict >= MIN_REPORT_LEVEL
-    (L3+) — klaim belum terkonfirmasi maksimal LEAD (L1).
-  - status "false-positive" wajib verdict -1.
-  - verdict >= 3 (reportable) WAJIB membawa bukti nyata: minimal satu
-    dari request/response/poc non-kosong. Metadata atau evidence_kind
-    saja TIDAK menaikkan verdict — yang naik adalah bukti.
-  - make_finding menolak kombinasi inkonsisten saat konstruksi, bukan
-    hanya saat validasi (fail-closed di kedua sisi).
+Evidence Gate (sync contract.rs):
+  - status "unconfirmed" MUST NOT carry verdict >= MIN_REPORT_LEVEL
+    (L3+) — an unconfirmed claim is capped at LEAD (L1).
+  - status "false-positive" requires verdict -1.
+  - verdict >= 3 (reportable) MUST carry real evidence: at least one of
+    request/response/poc non-empty. Metadata or evidence_kind alone does
+    NOT raise the verdict — evidence is what raises it.
+  - make_finding rejects an inconsistent combination at construction
+    time, not only at validation time (fail-closed on both sides).
 """
 
 from __future__ import annotations
@@ -63,20 +63,21 @@ def verdict_tag(level: int) -> str:
 
 
 def _has_core_evidence(f: dict) -> bool:
-    """Bukti nyata di field inti: request/response/poc (sync contract.rs)."""
+    """Real evidence in the core fields: request/response/poc (sync contract.rs)."""
     return any(str(f.get(k) or "").strip() for k in ("request", "response", "poc"))
 
 
 def validate_finding(f: dict) -> list[str]:
-    """Validasi satu baris finding terhadap kontrak — return daftar error (kosong = valid)."""
+    """Validate one finding row against the contract — return the error list (empty = valid)."""
     errs: list[str] = []
     if f.get("severity") not in SEVERITIES:
         errs.append(f"invalid severity: {f.get('severity')}")
     if f.get("status") not in VALID_STATUSES:
         errs.append(f"invalid status: {f.get('status')}")
-    # confidence: HARUS angka (bool ditolak) — sinkron dengan serde f64 di
-    # contract.rs yang menolak string "0.5" saat parse. Dulu Python menerima
-    # string numerik = drift dua-bahasa (lolos Python, gagal di Rust).
+    # confidence: MUST be a number (bool rejected) — in sync with the serde
+    # f64 in contract.rs, which rejects the string "0.5" at parse time.
+    # Python used to accept numeric strings = cross-language drift (passed
+    # in Python, failed in Rust).
     conf_raw = f.get("confidence", 0.5)
     if isinstance(conf_raw, bool) or not isinstance(conf_raw, (int, float)):
         errs.append(f"confidence not numeric: {conf_raw!r}")
@@ -96,20 +97,20 @@ def validate_finding(f: dict) -> list[str]:
         expect_rep = int(v) >= MIN_REPORT_LEVEL
         if bool(f.get("reportable")) != expect_rep:
             errs.append(f"reportable mismatch: verdict {v} => {expect_rep}")
-        # Gerbang bukti (sync contract.rs Finding::validate):
+        # Evidence Gate (sync contract.rs Finding::validate):
         if f.get("status") == "unconfirmed" and int(v) >= MIN_REPORT_LEVEL:
             errs.append(
                 f"unconfirmed finding cannot carry verdict {v} "
-                f"(>= L{MIN_REPORT_LEVEL}) — klaim belum terkonfirmasi maksimal L1"
+                f"(>= L{MIN_REPORT_LEVEL}) — unconfirmed claim is capped at L1"
             )
         if f.get("status") == "false-positive" and int(v) != -1:
             errs.append(f"false-positive must carry verdict -1, got {v}")
         if f.get("status") == "confirmed" and expect_rep and not _has_core_evidence(f):
             errs.append(
                 f"confirmed verdict {v} without evidence: request/response/poc "
-                "semuanya kosong — L3 wajib bukti nyata"
+                "all empty — L3 requires real evidence"
             )
-    # id deterministik sha256(tool|title|target_url|file_path|param)[:16] — strict single hash, no alt_id
+    # deterministic id sha256(tool|title|target_url|file_path|param)[:16] — strict single hash, no alt_id
     tool = f.get("tool", "")
     title = f.get("title", "")
     target = f.get("target_url")
@@ -167,9 +168,9 @@ def make_finding(
         raise ValueError(f"invalid cwe format: {cwe} (expected CWE-NNN)")
     if verdict is not None and verdict not in VALID_VERDICTS:
         raise ValueError(f"verdict out of range L-x..L5: {verdict}")
-    # Gerbang status-verdict saat konstruksi (fail-closed dua sisi, sync
-    # contract.rs): kombinasi inkonsisten ditolak, bukan dibiarkan lolos
-    # sampai validate_finding.
+    # Status/verdict gate at construction time (fail-closed on both sides,
+    # sync contract.rs): an inconsistent combination is rejected instead of
+    # being let through until validate_finding.
     if verdict is None:
         if status == "false-positive":
             verdict = -1
@@ -189,9 +190,9 @@ def make_finding(
         if status == "unconfirmed" and verdict > 1:
             raise ValueError(
                 f"unconfirmed finding cannot carry verdict {verdict} "
-                "(>= L2) — klaim belum terkonfirmasi maksimal L1 "
-                "(naikkan status ke 'confirmed' dengan bukti nyata, "
-                "atau turunkan verdict; fail-closed)"
+                "(>= L2) — unconfirmed claim is capped at L1 "
+                "(raise status to 'confirmed' with real evidence, "
+                "or lower the verdict; fail-closed)"
             )
         if status == "confirmed" and verdict == -1:
             raise ValueError("confirmed finding cannot carry verdict -1 (REJECTED)")
@@ -201,8 +202,8 @@ def make_finding(
         or str(poc or "").strip()
     ):
         raise ValueError(
-            f"confirmed verdict {verdict} tanpa bukti: request/response/poc "
-            "semuanya kosong — L3 wajib bukti nyata (fail-closed)"
+            f"confirmed verdict {verdict} without evidence: request/response/poc "
+            "all empty — L3 requires real evidence (fail-closed)"
         )
     basis = "|".join([tool, title, target_url or "", file_path or "", param or ""])
     out = {
@@ -231,10 +232,10 @@ def make_finding(
         "lab_only": lab_only,
     }
     if extra:
-        # jangan biarkan extra menimpa field inti tanpa sengaja
+        # do not let extra accidentally overwrite a core field
         for k, v in extra.items():
             if k in out and out[k] != v:
-                # extra yang bentrok di-log sebagai extension terpisah
+                # a clashing extra is recorded as a separate extension
                 out[f"extra_{k}"] = v
             else:
                 out[k] = v
@@ -248,7 +249,7 @@ def make_finding(
 
 
 def write_findings(path: str | Path, findings: list[dict], meta: dict | None = None) -> None:
-    """Write the single-pintu findings.json contract."""
+    """Write the single-door findings.json contract."""
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     doc = {
         "ok": True,

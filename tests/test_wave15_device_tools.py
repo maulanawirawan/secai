@@ -1,5 +1,5 @@
 """test_wave15_device_tools — blocklist_export, remote_access_triage,
-ble_tracker_triage, share_safe_report (nol jaringan, fixture sintetis)."""
+ble_tracker_triage, share_safe_report (zero network, fixture sintetis)."""
 from __future__ import annotations
 
 import json
@@ -100,7 +100,7 @@ def test_blocklist_errors(tmp_path):
                         encoding="utf-8")
     rc, _, err = _run("blocklist_export.py", "--no-default-iocs", "--iocs",
                       str(only_bad), "--format", "hosts")
-    assert rc == 2 and "nol indikator" in err
+    assert rc == 2 and "zero exportable indicators" in err
 
 
 def test_default_set_exports():
@@ -173,7 +173,7 @@ def test_remote_access_errors(tmp_path):
     p.write_text("x", encoding="utf-8")
     rc, _, err = _run("remote_access_triage.py", "--processes", str(p),
                       "--allow", "nope")
-    assert rc == 2 and "tidak dikenal" in err
+    assert rc == 2 and "unknown --allow" in err
 
 
 # --- ble_tracker_triage -----------------------------------------------------
@@ -235,7 +235,7 @@ def test_ble_empty_is_error(tmp_path):
     p = tmp_path / "e.csv"
     p.write_text("address\n", encoding="utf-8")
     rc, _, err = _run("ble_tracker_triage.py", "--scan", str(p))
-    assert rc == 2 and "nol rekaman" in err
+    assert rc == 2 and "zero BLE records" in err
 
 
 # --- share_safe_report ------------------------------------------------------
@@ -284,4 +284,4 @@ def test_share_safe_rejects_non_report(tmp_path):
     p = tmp_path / "x.json"
     p.write_text("{}", encoding="utf-8")
     rc, _, err = _run("share_safe_report.py", "--report", str(p))
-    assert rc == 2 and "bukan laporan" in err
+    assert rc == 2 and "not a secai report" in err

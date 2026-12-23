@@ -1,36 +1,36 @@
-"""[SAFETY: read-only] dmarc_report_triage — triase OFFLINE laporan agregat
-DMARC (RUA) untuk indikasi spoofing domain, infrastruktur pengirim baru,
-dan kebijakan yang belum ditegakkan.
+"""[SAFETY: read-only] dmarc_report_triage — OFFLINE triage of DMARC aggregate
+reports (RUA) for signs of domain spoofing, new sending infrastructure,
+and policies that are not enforced yet.
 
-Format input yang dikenali:
-  - XML laporan agregat DMARC (feedback -> report_metadata / policy_published
-    / record row) langsung .xml, atau .xml.gz (gzip), atau .zip berisi satu
-    XML (zip diketahui aman: dibatasi 1 entri + ukuran maksimum).
-  - Bisa lebih dari satu file sekaligus (--report diulang).
-  - XML di-parse defensif: DOCTYPE/entity di-striip sebelum parsing
-    (anti entity-expansion), ukuran file dibatasi --max-bytes.
+Recognised input formats:
+  - DMARC aggregate report XML (feedback -> report_metadata / policy_published
+    / record row) as plain .xml, or .xml.gz (gzip), or a .zip containing one
+    XML (zip kept safe: limited to 1 entry + a maximum size).
+  - Several files at once (--report repeated).
+  - XML is parsed defensively: DOCTYPE/entities are stripped before parsing
+    (anti entity-expansion), file size is limited by --max-bytes.
 
-Mekanisme deteksi (semua lead berbasis bukti, ambang bisa diatur):
-  - spoof-candidate   : sumber IP dengan volume signifikan yang GAGAL SPF
-                        DAN DKIM sekaligus terhadap domain terlapor
-                        (>= --fail-min pesan -> high; >= 1 -> medium)
-  - forwarder-mixed   : sumber yang gagal salah satu alignment tapi lolos
-                        yang lain (pola forwarder/mailing-list, medium rendah)
-  - unaligned-org     : organisasi pengirim (domain org dari reverse-zone
-                        report_metadata) yang belum pernah lolos alignment
-                        dua-duanya
-  - policy-soft       : policy_published p=none / pct<100 (kebijakan belum
-                        ditegakkan -> rekomendasi eskalasi bertahap)
-  - new-source        : sumber IP yang tidak ada di --known-ips (file JSON
-                        daftar IP infrastruktur pengirim yang diketahui)
+Detection mechanisms (all evidence-based leads, configurable thresholds):
+  - spoof-candidate   : source IPs with significant volume that FAIL SPF
+                        AND DKIM at the same time for the reported domain
+                        (>= --fail-min messages -> high; >= 1 -> medium)
+  - forwarder-mixed   : sources that fail one alignment but pass
+                        the other (forwarder/mailing-list pattern, low medium)
+  - unaligned-org     : sending organisations (org domain from the reverse-zone
+                        report_metadata) that have never passed both
+                        alignments
+  - policy-soft       : policy_published p=none / pct<100 (policy not
+                        enforced yet -> recommend gradual escalation)
+  - new-source        : source IPs not present in --known-ips (a JSON file
+                        listing known sending infrastructure IPs)
 
-Fail-closed: tidak ada file laporan valid -> exit 2. Semua temuan = LEAD
-"teramati di laporan agregat", bukan klaim spoofing terkonfirmasi.
+Fail-closed: no valid report file -> exit 2. All findings = LEADs
+"observed in the aggregate report", not confirmed spoofing claims.
 
-Pemakaian:
+Usage:
   python tools/dmarc_report_triage.py --report rua1.xml.gz --report rua2.xml --out d.json
   python tools/dmarc_report_triage.py --report *.xml --known-ips senders.json
-Exit: 0 sukses (temuan tetap exit 0); 2 input error.
+Exit: 0 success (findings still exit 0); 2 input error.
 """
 from __future__ import annotations
 
@@ -47,7 +47,7 @@ from pathlib import Path
 
 SCHEMA = "secai.dmarc-report-triage/1"
 
-# DOCTYPE/entity di-striip: laporan DMARC tidak pernah butuh DTD.
+# DOCTYPE/entities are stripped: DMARC reports never need a DTD.
 _RE_DOCTYPE = re.compile(rb"<!DOCTYPE[^>\[]*(\[[^\]]*\])?\s*>", re.I)
 _MAX_BYTES = 20 * 1024 * 1024
 
@@ -57,29 +57,29 @@ def _strip_doctype(data: bytes) -> bytes:
 
 
 def load_report_bytes(path: Path) -> tuple[bytes, str]:
-    """Baca satu file laporan -> (xml_bytes, container)."""
+    """Read one report file -> (xml_bytes, container)."""
     raw = path.read_bytes()
     if len(raw) > _MAX_BYTES:
-        raise ValueError(f"file terlalu besar (> {_MAX_BYTES}): {path}")
+        raise ValueError(f"file too large (> {_MAX_BYTES}): {path}")
     if raw[:2] == b"\x1f\x8b" or path.suffix.lower() == ".gz":
         raw = gzip.decompress(raw)
         if len(raw) > _MAX_BYTES:
-            raise ValueError(f"konten gzip terlalu besar: {path}")
+            raise ValueError(f"gzip content too large: {path}")
         return raw, "gzip"
     if zipfile.is_zipfile(io.BytesIO(raw)):
         with zipfile.ZipFile(io.BytesIO(raw)) as zf:
             xmls = [n for n in zf.namelist() if n.lower().endswith(".xml")]
             if len(xmls) != 1:
-                raise ValueError(f"zip harus berisi tepat 1 XML: {path}")
+                raise ValueError(f"zip must contain exactly 1 XML: {path}")
             data = zf.read(xmls[0])
             if len(data) > _MAX_BYTES:
-                raise ValueError(f"konten zip terlalu besar: {path}")
+                raise ValueError(f"zip content too large: {path}")
             return data, "zip"
     return raw, "raw"
 
 
 def parse_report(xml_bytes: bytes, source_file: str) -> dict | None:
-    """Parse satu dokumen feedback DMARC -> dict ringkas, None bila bukan DMARC."""
+    """Parse one DMARC feedback document -> a compact dict, None when not DMARC."""
     try:
         root = ET.fromstring(_strip_doctype(xml_bytes))
     except ET.ParseError:
@@ -140,7 +140,7 @@ def parse_report(xml_bytes: bytes, source_file: str) -> dict | None:
 
 
 def _org_hint(ip: str) -> str:
-    """Label organologi kasar dari IP (blok /8 + reverse-ish) — bukan reverse DNS."""
+    """Rough organisation label from an IP (/8 block + reverse-ish) — not reverse DNS."""
     try:
         a = ipaddress.ip_address(ip)
         return f"block-{str(a).rsplit('.', 2)[0] if a.version == 4 else a.network_address.compressed}"
@@ -150,7 +150,7 @@ def _org_hint(ip: str) -> str:
 
 def analyze(parsed: list[dict], fail_min: int,
             known_ips: set[str] | None) -> list[dict]:
-    """Heuristik DMARC — setiap temuan disertai bukti."""
+    """DMARC heuristics — every finding comes with evidence."""
     findings: list[dict] = []
     per_src: dict[str, dict] = {}
     total_msgs = 0
@@ -181,7 +181,7 @@ def analyze(parsed: list[dict], fail_min: int,
             elif not (row["spf_pass"] and row["dkim_pass"]):
                 st["mixed"] += row["count"]
 
-    # 1. spoof-candidate: gagal dua-duanya dengan volume
+    # 1. spoof-candidate: fails both, with volume
     for src, st in sorted(per_src.items(),
                           key=lambda kv: -kv[1]["both_fail"]):
         if st["both_fail"] <= 0:
@@ -191,8 +191,8 @@ def analyze(parsed: list[dict], fail_min: int,
         findings.append({
             "type": "spoof-candidate", "severity": sev,
             "src": src, "domain": ", ".join(sorted(st["domains"]))[:120],
-            "detail": (f"{st['both_fail']} pesan dari {src} gagal SPF DAN "
-                       f"DKIM terhadap {sorted(st['domains'])[0]}"),
+            "detail": (f"{st['both_fail']} messages from {src} failed SPF AND "
+                       f"DKIM for {sorted(st['domains'])[0]}"),
             "evidence": {
                 "messages": st["messages"],
                 "both_fail": st["both_fail"],
@@ -205,20 +205,20 @@ def analyze(parsed: list[dict], fail_min: int,
             },
         })
 
-    # 2. forwarder-mixed: campuran pass/fail alignment
+    # 2. forwarder-mixed: mixed alignment pass/fail
     for src, st in sorted(per_src.items()):
         if st["mixed"] > 0 and st["both_fail"] == 0:
             findings.append({
                 "type": "forwarder-mixed", "severity": "low",
                 "src": src, "domain": ", ".join(sorted(st["domains"]))[:120],
-                "detail": (f"{st['mixed']} pesan gagal salah satu alignment "
-                           f"(pola forwarder/mailing-list) dari {src}"),
+                "detail": (f"{st['mixed']} messages failed one alignment "
+                           f"(forwarder/mailing-list pattern) from {src}"),
                 "evidence": {"messages": st["messages"], "mixed": st["mixed"],
                              "spf_pass": st["spf_pass"],
                              "dkim_pass": st["dkim_pass"]},
             })
 
-    # 3. new-source: IP tidak ada pada daftar infrastruktur yang diketahui
+    # 3. new-source: IPs not on the known infrastructure list
     if known_ips:
         for src, st in sorted(per_src.items(),
                               key=lambda kv: -kv[1]["messages"]):
@@ -227,17 +227,17 @@ def analyze(parsed: list[dict], fail_min: int,
                     "type": "new-source", "severity": "low",
                     "src": src,
                     "domain": ", ".join(sorted(st["domains"]))[:120],
-                    "detail": (f"{st['messages']} pesan dari sumber baru "
-                               f"(tidak ada di --known-ips): {src}"),
+                    "detail": (f"{st['messages']} messages from a new source "
+                               f"(not in --known-ips): {src}"),
                     "evidence": {"messages": st["messages"],
                                  "org_hint": _org_hint(src)},
                 })
 
-    # 4. policy-soft: kebijakan belum ditegakkan
+    # 4. policy-soft: policy not enforced yet
     for dom, pol in sorted(policies.items()):
         soft = []
         if pol["p"] == "none":
-            soft.append("p=none (monitor saja)")
+            soft.append("p=none (monitor only)")
         try:
             pct = int(pol["pct"])
         except ValueError:
@@ -248,7 +248,7 @@ def analyze(parsed: list[dict], fail_min: int,
             findings.append({
                 "type": "policy-soft", "severity": "low",
                 "domain": dom,
-                "detail": f"kebijakan DMARC {dom}: {', '.join(soft)}",
+                "detail": f"DMARC policy of {dom}: {', '.join(soft)}",
                 "evidence": {"policy": pol},
             })
     return findings
@@ -260,7 +260,7 @@ def triage_files(paths: list[Path], fail_min: int,
     skipped: list[str] = []
     for p in paths:
         if not p.is_file():
-            raise ValueError(f"file tidak ada: {p}")
+            raise ValueError(f"file not found: {p}")
         xml_bytes, container = load_report_bytes(p)
         rep = parse_report(xml_bytes, str(p))
         if rep is None:
@@ -268,7 +268,7 @@ def triage_files(paths: list[Path], fail_min: int,
         else:
             parsed.append(rep)
     if not parsed:
-        raise ValueError("tidak ada laporan DMARC valid di file input")
+        raise ValueError("no valid DMARC report in the input files")
 
     findings = analyze(parsed, fail_min, known_ips)
     src_total = len({r["source_ip"] for r in
@@ -287,8 +287,8 @@ def triage_files(paths: list[Path], fail_min: int,
         "finding_count": len(findings),
         "findings": findings,
         "thresholds": {"fail_min": fail_min},
-        "note": "semua temuan = LEAD teramati di laporan agregat DMARC, "
-                "bukan klaim spoofing terkonfirmasi",
+        "note": "all findings = LEADs observed in DMARC aggregate reports, "
+                "not confirmed spoofing claims",
         "read_only": True,
     }
 
@@ -309,16 +309,16 @@ def _load_known_ips(path: str | None) -> set[str] | None:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Triase laporan agregat DMARC utk spoofing/policy "
-                    "(read-only, NOL jaringan)")
+        description="DMARC aggregate report triage for spoofing/policy "
+                    "(read-only, ZERO network)")
     ap.add_argument("--report", action="append", required=True,
-                    help="file laporan XML DMARC (.xml/.xml.gz/.zip, "
-                         "diulang utk banyak file)")
-    ap.add_argument("--known-ips", help="JSON daftar IP pengirim diketahui")
+                    help="DMARC XML report file (.xml/.xml.gz/.zip, "
+                         "repeat for several files)")
+    ap.add_argument("--known-ips", help="JSON list of known sending IPs")
     ap.add_argument("--fail-min", type=int, default=10,
-                    help="pesan both-fail minimum utk severity high "
+                    help="minimum both-fail messages for high severity "
                          "(default 10)")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     try:

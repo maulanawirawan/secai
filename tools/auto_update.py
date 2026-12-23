@@ -1,20 +1,20 @@
-"""[F67][SAFETY: read-only] Intel auto-update — satu perintah untuk
-menyegarkan SEMUA komponen intel (TTL-gated) lalu melaporkan
-kesehatan cakupan deteksi dalam kontrak findings.
+"""[F67][SAFETY: read-only] Intel auto-update — one command to
+refresh ALL intel components (TTL-gated) and then report the
+health of detection coverage in the findings contract.
 
-Alur: sync semua komponen -> freshness_report -> findings.json.
-Komponen: nuclei-templates, kev, cwe, watchlist, nvd-ranges.
-Gagal satu komponen TIDAK menghapus state lama (fail-closed) dan
-dicatat sebagai lead L1 (bukan crash).
+Flow: sync all components -> freshness_report -> findings.json.
+Components: nuclei-templates, kev, cwe, watchlist, nvd-ranges.
+A failing component does NOT delete the old state (fail-closed) and
+is recorded as an L1 lead (not a crash).
 
-Bisa dijadwalkan harian tanpa manual:
-  python tools/auto_update.py --install-schedule                 # 01:30 harian
+Can be scheduled daily without manual steps:
+  python tools/auto_update.py --install-schedule                 # 01:30 daily
   python tools/auto_update.py --install-schedule 01:30 --interval-hours 6
   python tools/auto_update.py --remove-schedule
-  python tools/auto_update.py --check                       # lapor saja
-  python tools/auto_update.py --force                       # abaikan TTL
+  python tools/auto_update.py --check                       # report only
+  python tools/auto_update.py --force                       # ignore TTL
 
-Pemakaian harian:
+Daily usage:
   python tools/auto_update.py
 """
 from __future__ import annotations
@@ -50,14 +50,14 @@ COMPONENTS = {
 
 def run_once(components: list[str] | None = None, force: bool = False,
              out: str | Path | None = None) -> tuple[dict, list, dict, Path]:
-    """Sync (TTL-gated) + freshness + findings. Tidak pernah crash
-    karena satu komponen — error dicatat per komponen."""
+    """Sync (TTL-gated) + freshness + findings. Never crashes
+    because of one component — errors are recorded per component."""
     names = components or list(DEFAULT_COMPONENTS)
     results: dict = {}
     for name in names:
         fn = COMPONENTS.get(name)
         if fn is None:
-            results[name] = {"error": "komponen tidak dikenal"}
+            results[name] = {"error": "unknown component"}
             continue
         try:
             results[name] = fn(force)
@@ -71,13 +71,13 @@ def run_once(components: list[str] | None = None, force: bool = False,
         if res.get("error"):
             rows.append(make_finding(
                 tool="intel-autoupdate",
-                title=f"Auto-update '{name}' gagal — state lama "
-                      f"dipertahankan",
+                title=f"Auto-update '{name}' failed — old state "
+                      f"kept",
                 severity="medium",
                 description=f"Sync {name} error: {res['error']}. "
-                            "Fail-closed: file lama tidak ditimpa; "
-                            "cakupan deteksi memakai versi terakhir "
-                            "yang baik sampai sync berikutnya sukses.",
+                            "Fail-closed: the old file is not overwritten; "
+                            "detection coverage uses the last good "
+                            "version until the next sync succeeds.",
                 recommendation="python tools/intel_sync.py --components "
                                f"{name} --force",
                 target_url="intel:manifest",
@@ -104,11 +104,11 @@ def run_once(components: list[str] | None = None, force: bool = False,
 
 def install_schedule(hhmm: str = "01:30",
                      interval_hours: int = 0) -> dict:
-    """Daftarkan task Windows (interactive-only, tanpa password).
-    interval_hours 1..23 = ulang tiap N jam; 0 = harian."""
+    """Register a Windows task (interactive-only, no password).
+    interval_hours 1..23 = repeat every N hours; 0 = daily."""
     if os.name != "nt":
         return {"ok": False,
-                "error": "schtasks hanya tersedia di Windows"}
+                "error": "schtasks is only available on Windows"}
     tr = (f'"{sys.executable}" '
           f'"{ROOT / "tools" / "auto_update.py"}" --quiet')
     sched = (["/SC", "HOURLY", "/MO", str(interval_hours)]
@@ -123,7 +123,7 @@ def install_schedule(hhmm: str = "01:30",
 
 def remove_schedule() -> dict:
     if os.name != "nt":
-        return {"ok": False, "error": "schtasks hanya tersedia di Windows"}
+        return {"ok": False, "error": "schtasks is only available on Windows"}
     r = subprocess.run(["schtasks", "/Delete", "/TN", TASK_NAME, "/F"],
                        capture_output=True, text=True)
     return {"ok": r.returncode == 0, "task": TASK_NAME,
@@ -135,13 +135,13 @@ def main() -> int:
     ap.add_argument("--components", default=",".join(DEFAULT_COMPONENTS))
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--check", action="store_true",
-                    help="lapor freshness saja, tanpa sync")
+                    help="report freshness only, no sync")
     ap.add_argument("--out", default=None)
     ap.add_argument("--quiet", action="store_true")
     ap.add_argument("--install-schedule", nargs="?", const="01:30",
                     default=None, metavar="HH:MM")
     ap.add_argument("--interval-hours", type=int, default=0,
-                    help="ulang tiap N jam (1-23); 0 = harian")
+                    help="repeat every N hours (1-23); 0 = daily")
     ap.add_argument("--remove-schedule", action="store_true")
     args = ap.parse_args()
 

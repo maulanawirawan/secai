@@ -1,4 +1,4 @@
-"""Test vcenter_posture — NOL jaringan, probe di-mock.
+"""Test vcenter_posture — ZERO network, probe mocked.
 
 Kontrak: token vmware/vcenter eksplisit -> lead medium + versi fakta;
 frasa generik -> zero-FP; 401 tanpa token -> clean; network fail ->
@@ -62,7 +62,7 @@ class VcenterPostureTest(unittest.TestCase):
             res("/sdk", None, "", error="Err"),
             res("/", None, "", error="Err"),
         ])
-        self.assertTrue(any("tanpa klaim AMAN" in r["title"] for r in rows))
+        self.assertTrue(any("no CLEAR claim" in r["title"] for r in rows))
 
 
 if __name__ == "__main__":

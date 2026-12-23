@@ -1,34 +1,34 @@
-"""[SAFETY: read-only] eml_phish_triage — triase OFFLINE header email untuk
-investigasi phishing (rantai Received, hasil SPF/DKIM/DMARC, indikasi
-spoofing, lampiran berbahaya).
+"""[SAFETY: read-only] eml_phish_triage — OFFLINE triage of email headers for
+phishing investigations (Received chain, SPF/DKIM/DMARC results, spoofing
+indicators, dangerous attachments).
 
-Mekanisme (semua temuan = LEAD berbasis bukti, bukan klaim final):
-  - replyto-mismatch   : Reply-To != From (indikasi klasik BEC)
+Mechanism (all findings = evidence-based LEADs, not final claims):
+  - replyto-mismatch   : Reply-To != From (classic BEC indicator)
   - returnpath-mismatch: domain Return-Path != domain From
-  - auth-verdict       : dari Authentication-Results / Received-SPF
-                         (fail/softfail/neutral/none — dmarc fail atau
+  - auth-verdict       : from Authentication-Results / Received-SPF
+                         (fail/softfail/neutral/none — dmarc fail or
                          dkim fail = high; softfail/neutral/none =
-                         medium); TANPA header hasil autentikasi =
-                         meta.auth_missing (jangan disimpulkan aman)
-  - lookalike-domain   : butuh --legit (dapat berulang); homoglyph
-                         (peta confusable + digit-swap, domain tampak
-                         sama setelah normalisasi) = critical; edit-
+                         medium); NO authentication result header =
+                         meta.auth_missing (do not conclude it is clear)
+  - lookalike-domain   : needs --legit (repeatable); homoglyph
+                         (confusable map + digit swap, the domain looks
+                         identical after normalisation) = critical; edit-
                          distance ratio >= 0.8 = high
-  - url-display-mismatch: teks tautan HTML memuat URL yang berbeda
-                         dari href aktual
-  - dangerous-attachment: ekstensi eksekusi/script/makro, ekstensi
-                         ganda (mis. .pdf.exe = critical), hash
-                         SHA-256 tiap lampiran disertakan
+  - url-display-mismatch: HTML link text contains a URL that differs
+                         from the actual href
+  - dangerous-attachment: executable/script/macro extensions, double
+                         extensions (e.g. .pdf.exe = critical), the
+                         SHA-256 hash of each attachment included
 
-Header dengan defect tetap diproses (defect dicatat di meta.defects,
-tidak crash). Fail-closed: file kosong / tanpa header RFC5322 ->
-exit 2. URL & domain ditampilkan ter-defang (evil[.]com) di field
-tampilan; nilai mentah hanya di evidence mesin.
+Headers with defects are still processed (defects recorded in meta.defects,
+no crash). Fail-closed: empty file / no RFC5322 headers ->
+exit 2. URLs & domains are shown defanged (evil[.]com) in display
+fields; raw values only in machine evidence.
 
-Pemakaian:
-  python tools/eml_phish_triage.py --eml phish.eml --out triase.json
+Usage:
+  python tools/eml_phish_triage.py --eml phish.eml --out triage.json
   python tools/eml_phish_triage.py --eml m.eml --legit example-corp.com
-Exit: 0 sukses (temuan tetap exit 0); 2 input error.
+Exit: 0 success (findings still exit 0); 2 input error.
 """
 from __future__ import annotations
 
@@ -65,8 +65,8 @@ _RE_RECEIVED_SPF = re.compile(
     r"(?i)\breceived-spf\s*[=:]\s*(pass|fail|softfail|neutral|none|"
     "temperror|permerror)")
 
-# confusable single-char map (subset umum homoglyph Cyrillic/Greek +
-# digit-swap yang lazim di kampanye phishing)
+# confusable single-char map (a common subset of Cyrillic/Greek homoglyphs +
+# digit swaps common in phishing campaigns)
 _CONFUSABLE = {
     "а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "х": "x",
     "у": "y", "і": "i", "ѕ": "s", "ԁ": "d", "κ": "k", "ν": "v",
@@ -83,7 +83,7 @@ _UNPARSED_SAMPLE_MAX = 20
 
 
 def _defang(value: str) -> str:
-    """Defang tampilan: evil[.]com / hxxp agar tak bisa diklik."""
+    """Display defang: evil[.]com / hxxp so it cannot be clicked."""
     out = value.replace(".", "[.]")
     return out.replace("://", "[://]")
 
@@ -112,8 +112,8 @@ def _levenshtein(a: str, b: str) -> int:
 
 
 def parse_auth(texts: list[str]) -> dict:
-    """Kumpulkan verdict SPF/DKIM/DMARC dari header Authentication-
-    Results (bisa lebih dari satu; ambil yang TERBURUK) + Received-SPF."""
+    """Collect SPF/DKIM/DMARC verdicts from Authentication-Results headers
+    (there may be several; take the WORST) + Received-SPF."""
     verdicts: dict[str, str] = {}
     sources: list[str] = []
     rank = {"fail": 5, "temperror": 4, "permerror": 3, "softfail": 2,
@@ -132,7 +132,7 @@ def parse_auth(texts: list[str]) -> dict:
 
 
 def _worst(methods: dict) -> tuple[str, str] | None:
-    """(metode, verdict) terburuk menurut rank."""
+    """The worst (method, verdict) by rank."""
     rank = {"fail": 5, "temperror": 4, "permerror": 3, "softfail": 2,
             "neutral": 2, "none": 1, "pass": 0}
     best = None
@@ -145,7 +145,7 @@ def _worst(methods: dict) -> tuple[str, str] | None:
 def _received_chain(msg: email.message.Message) -> list[dict]:
     hops: list[dict] = []
     received = msg.get_all("Received") or []
-    for raw in reversed(received):  # bawah = paling awal
+    for raw in reversed(received):  # bottom = earliest
         raw = " ".join(str(raw).split())
         entry: dict = {"raw": raw[:300]}
         m = _RE_RECEIVED.search(raw)
@@ -174,7 +174,7 @@ def _attachments(msg: email.message.Message) -> list[dict]:
         except Exception:
             payload = b""
         entry: dict = {
-            "name": fname or "(tanpa nama)",
+            "name": fname or "(no name)",
             "size": len(payload),
             "sha256": hashlib.sha256(payload).hexdigest() if payload
                       else None,
@@ -188,7 +188,7 @@ def _attachments(msg: email.message.Message) -> list[dict]:
             entry["risk"] = "macro-capable"
         elif any(e in _ARCHIVE_EXT for e in exts):
             entry["risk"] = "archive"
-        # ekstensi ganda: dokumen/arsip lalu eksekusi (a.pdf.exe)
+        # double extension: document/archive then executable (a.pdf.exe)
         if len(exts) >= 2 and exts[-1] in _EXEC_EXT:
             entry["risk"] = "double-extension"
         out.append(entry)
@@ -227,10 +227,10 @@ def _urls_and_mismatch(msg: email.message.Message) -> tuple[list[str],
 def triage_file(path: Path, legit: list[str] | None = None) -> dict:
     raw = path.read_bytes()
     if not raw.strip():
-        raise ValueError("file kosong")
+        raise ValueError("empty file")
     msg = email.message_from_bytes(raw, policy=email.policy.default)
     if not msg.keys():
-        raise ValueError("tidak ada header RFC5322 yang ter-parse")
+        raise ValueError("no RFC5322 headers parsed")
 
     from_addr = email.utils.parseaddr(str(msg.get("From", "")))[1]
     reply_to = email.utils.parseaddr(str(msg.get("Reply-To", "")))[1]
@@ -243,8 +243,8 @@ def triage_file(path: Path, legit: list[str] | None = None) -> dict:
     if reply_to and from_addr and reply_to != from_addr:
         findings.append({
             "type": "replyto-mismatch", "severity": "high",
-            "detail": "Reply-To berbeda dari From (indikasi klasik "
-                      "BEC/spoofing)",
+            "detail": "Reply-To differs from From (classic "
+                      "BEC/spoofing indicator)",
             "evidence": {"from": _defang(from_addr),
                          "reply_to": _defang(reply_to)},
         })
@@ -254,13 +254,13 @@ def triage_file(path: Path, legit: list[str] | None = None) -> dict:
     if rp_dom and from_dom and rp_dom != from_dom:
         findings.append({
             "type": "returnpath-mismatch", "severity": "medium",
-            "detail": "domain Return-Path berbeda dari domain From "
-                      "(bounce domain asing)",
+            "detail": "Return-Path domain differs from the From domain "
+                      "(foreign bounce domain)",
             "evidence": {"from_domain": _defang(from_dom),
                          "returnpath_domain": _defang(rp_dom)},
         })
 
-    # 3. verdict autentikasi TERTULIS di header
+    # 3. authentication verdict WRITTEN in the headers
     ar_headers = [str(x) for x in (msg.get_all("Authentication-Results")
                                    or [])]
     r_spf = [str(x) for x in (msg.get_all("Received-SPF") or [])]
@@ -290,14 +290,14 @@ def triage_file(path: Path, legit: list[str] | None = None) -> dict:
         if sev:
             findings.append({
                 "type": "auth-verdict", "severity": sev,
-                "detail": f"hasil autentikasi tertulis: {method}="
+                "detail": f"written authentication result: {method}="
                           f"{verdict}",
                 "evidence": {"verdicts": verdicts,
                              "dmarc_policy": dmarc_p,
                              "sources": ar_sources[:_UNPARSED_SAMPLE_MAX]},
             })
 
-    # 4. lookalike / homoglyph (butuh --legit)
+    # 4. lookalike / homoglyph (needs --legit)
     if legit and from_dom:
         norm = _normalize_domain(from_dom)
         for target in legit:
@@ -309,8 +309,8 @@ def triage_file(path: Path, legit: list[str] | None = None) -> dict:
             if norm == t:
                 findings.append({
                     "type": "lookalike-domain", "severity": "critical",
-                    "detail": f"domain From homoglyph dari {t} "
-                              "(identik setelah normalisasi confusable)",
+                    "detail": f"From domain is a homoglyph of {t} "
+                              "(identical after confusable normalisation)",
                     "evidence": {"from_domain": _defang(from_dom),
                                  "legit": t},
                 })
@@ -320,8 +320,8 @@ def triage_file(path: Path, legit: list[str] | None = None) -> dict:
             if ratio >= 0.8:
                 findings.append({
                     "type": "lookalike-domain", "severity": "high",
-                    "detail": f"domain From mirip {t} "
-                              f"(rasio kemiripan {ratio:.0%})",
+                    "detail": f"From domain resembles {t} "
+                              f"(similarity ratio {ratio:.0%})",
                     "evidence": {"from_domain": _defang(from_dom),
                                  "legit": t,
                                  "similarity": round(ratio, 3)},
@@ -333,13 +333,13 @@ def triage_file(path: Path, legit: list[str] | None = None) -> dict:
     for mm in mismatches[:_UNPARSED_SAMPLE_MAX]:
         findings.append({
             "type": "url-display-mismatch", "severity": "high",
-            "detail": "teks tautan memuat URL berbeda dari href "
-                      "aktual",
+            "detail": "link text contains a URL that differs from the actual "
+                      "href",
             "evidence": {"display": _defang(mm["display"]),
                          "href": _defang(mm["href"])},
         })
 
-    # 6. lampiran berisiko
+    # 6. risky attachments
     attachments = _attachments(msg)
     for att in attachments:
         risk = att.get("risk")
@@ -348,7 +348,7 @@ def triage_file(path: Path, legit: list[str] | None = None) -> dict:
         sev = "critical" if risk == "double-extension" else "high"
         findings.append({
             "type": "dangerous-attachment", "severity": sev,
-            "detail": f"lampiran berisiko ({risk}): {att['name'][:80]}",
+            "detail": f"risky attachment ({risk}): {att['name'][:80]}",
             "evidence": {"name": att["name"], "size": att["size"],
                          "sha256": att["sha256"],
                          "extensions": att["extensions"]},
@@ -381,14 +381,14 @@ def triage_file(path: Path, legit: list[str] | None = None) -> dict:
         "findings": findings,
         "meta": {"defects": defects,
                  "legit_domains": [_defang(x) for x in (legit or [])]},
-        "note": "semua temuan = LEAD triase header, bukan keputusan "
-                "final; verdict auth hanya yang tertulis di header "
-                "(bukan verifikasi aktif)",
+        "note": "all findings = header triage LEADs, not a final "
+                "decision; auth verdicts are only what is written in the headers "
+                "(not active verification)",
         "read_only": True,
     }
     if auth_missing:
-        out["note"] += ("; Authentication-Results tidak ada — JANGAN "
-                        "disimpulkan aman")
+        out["note"] += ("; no Authentication-Results — do NOT "
+                        "conclude it is clear")
     return out
 
 
@@ -399,19 +399,19 @@ def main(argv: list[str] | None = None) -> int:
         except (AttributeError, ValueError):
             pass
     ap = argparse.ArgumentParser(
-        description="Triase header email (.eml) utk investigasi "
-                    "phishing (read-only, NOL jaringan)")
+        description="Email header (.eml) triage for phishing "
+                    "phishing (read-only, ZERO network)")
     ap.add_argument("--eml", required=True,
-                    help="file email mentah (.eml / hasil Show original)")
+                    help="raw email file (.eml / from Show original)")
     ap.add_argument("--legit", action="append", default=[],
-                    help="domain sah utk deteksi lookalike/homoglyph "
-                         "(dapat diulang)")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="legitimate domain for lookalike/homoglyph detection "
+                         "(repeatable)")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     path = Path(args.eml)
     if not path.is_file():
-        print(f"ERROR: file tidak ada: {path}", file=sys.stderr)
+        print(f"ERROR: file not found: {path}", file=sys.stderr)
         return 2
     try:
         result = triage_file(path, args.legit or None)

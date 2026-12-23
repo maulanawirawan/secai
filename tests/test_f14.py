@@ -1,4 +1,4 @@
-"""Test F14 — payload lab + deep decode + security.txt (logika, nol jaringan).
+"""Test F14 — payload lab + deep decode + security.txt (logic, zero network).
 """
 from __future__ import annotations
 
@@ -77,10 +77,10 @@ class DeepDecodeTest(unittest.TestCase):
         r = dd.deep_decode(f"{h}.{p}.sig")
         self.assertEqual(r["layers"][-1]["method"], "jwt")
         self.assertIn("payload", r["final"])
-        self.assertIn("TIDAK diverifikasi", r["final"])
+        self.assertIn("NOT verified", r["final"])
 
     def test_plain_text_stops_immediately(self):
-        r = dd.deep_decode("hanya teks biasa tanpa enkode apapun")
+        r = dd.deep_decode("just plain text without any encoding")
         self.assertEqual(r["depth_reached"], 0)
 
 

@@ -1,4 +1,4 @@
-"""Test nextjs_surface — NOL jaringan, fetch di-mock.
+"""Test nextjs_surface — ZERO network, fetch mocked.
 
 Kontrak: X-Powered-By Next.js + __NEXT_DATA__ buildId -> detected
 (inventori verdict 0); buildId "development"/webpack-hmr -> dev
@@ -50,7 +50,7 @@ class NextjsSurfaceTest(unittest.TestCase):
 
     def test_network_fail_fail_closed(self):
         rows, meta = nj.audit("https://t.example", [res(None, "", error="E")])
-        self.assertTrue(any("tanpa klaim AMAN" in r["title"] for r in rows))
+        self.assertTrue(any("no CLEAR claim" in r["title"] for r in rows))
 
 
 if __name__ == "__main__":

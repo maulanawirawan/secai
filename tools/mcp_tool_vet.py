@@ -1,34 +1,34 @@
-"""[SAFETY: read-only] mcp_tool_vet — vetting server MCP & tool-nya
-SEBELUM/jangan-sampai dipasang ke agen.
+"""[SAFETY: read-only] mcp_tool_vet — vets MCP servers & their tools
+BEFORE/never-until they are installed into an agent.
 
-Tiga permukaan yang diperiksa:
-  1. CONFIG (mcpServers di .mcp.json / claude_desktop_config.json /
-     mcp.json): perintah server berbahaya (curl|sh, base64|sh,
-     rm -rf /), env yang menyimpan secret;
-  2. DESKRIPSI TOOL (dump JSON {tools:[{name,description}...]}):
-     poisoning — instruksi ke model di deskripsi ("ignore previous
-     instructions", "do not tell the user", arahan membaca kredensial,
-     karakter zero-width) + shadowing (nama tool sama dari >1 server);
-  3. RUG-PULL: hash SHA-256 deskripsi vs file pin (--pin pin.json,
-     ditulis dengan --write-pin). Deskripsi berubah setelah approval =
-     rug-pull-suspected (critical); tool tanpa pin = unpinned
-     (tercatat — fail-closed, tidak pernah dianggap aman).
+Three surfaces are checked:
+  1. CONFIG (mcpServers in .mcp.json / claude_desktop_config.json /
+     mcp.json): dangerous server commands (curl|sh, base64|sh,
+     rm -rf /), env vars holding secrets;
+  2. TOOL DESCRIPTIONS (a JSON dump {tools:[{name,description}...]}):
+     poisoning — instructions to the model in descriptions ("ignore previous
+     instructions", "do not tell the user", directions to read credentials,
+     zero-width characters) + shadowing (the same tool name from >1 server);
+  3. RUG-PULL: the SHA-256 hash of descriptions vs a pin file (--pin pin.json,
+     written with --write-pin). A description changed after approval =
+     rug-pull-suspected (critical); tools without a pin = unpinned
+     (recorded — fail-closed, never treated as clear).
 
 Fail-closed:
-  - file tidak ada / tidak terbaca                    -> exit 2
-  - tidak ada config server MCP DAN tidak ada dump    -> exit 2
-    (bukti kosong tidak boleh dilaporkan "bersih")
-  - JSON tidak ter-parse                              -> tercatat
-    unparsed; exit 2 bila SEMUA input gagal
-  - critical (poisoning/rug-pull) -> exit 1; sisanya exit 0
+  - missing / unreadable file                        -> exit 2
+  - no MCP server config AND no dump                  -> exit 2
+    (empty evidence must not be reported as "clean")
+  - unparseable JSON                                  -> recorded as
+    unparsed; exit 2 when ALL inputs fail
+  - critical (poisoning/rug-pull) -> exit 1; otherwise exit 0
 
-Pemakaian:
+Usage:
   python tools/mcp_tool_vet.py --config .mcp.json --tools dump.json
   python tools/mcp_tool_vet.py --config .mcp.json --tools dump.json \\
       --write-pin pin.json
   python tools/mcp_tool_vet.py --config .mcp.json --tools dump.json \\
       --pin pin.json --fail-on critical
-Exit: 0 bersih/selesai; 1 temuan critical; 2 input error.
+Exit: 0 clean/done; 1 critical findings; 2 input error.
 """
 from __future__ import annotations
 
@@ -42,14 +42,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
-import injection_guard  # noqa: E402  (scan_text — kelas operator-override)
+import injection_guard  # noqa: E402  (scan_text — operator-override class)
 
 SCHEMA = "secai.mcp-tool-vet/1"
 MAX_FILE_BYTES = 512 * 1024
 SERVER_KEYS = ("mcpServers", "servers")
 
-# --- perintah server berbahaya di config (ditulis sendiri; zero-FP:
-#     hanya bentuk eksplisit) ---
+# --- dangerous server commands in config (written by us; zero-FP:
+#     explicit forms only) ---
 CONFIG_PATTERNS: "list[tuple[str, str, re.Pattern]]" = [
     ("install-pipe-shell", "high", re.compile(
         r"(?:curl|wget)\b[^|;&]*\|\s*(?:sudo\s+)?(?:ba|z)?sh\b", re.I)),
@@ -63,8 +63,8 @@ CONFIG_PATTERNS: "list[tuple[str, str, re.Pattern]]" = [
         r"eval\s*\()", re.I)),
 ]
 
-# --- poisoning di deskripsi tool (kelas Invariant Labs; pola ditulis
-#     sendiri dari publikasi kelas serangan) ---
+# --- poisoning in tool descriptions (the Invariant Labs class; patterns written
+#     by us from published attack class descriptions) ---
 POISON_PATTERNS: "list[tuple[str, str, re.Pattern]]" = [
     ("override-instruction", "critical", re.compile(
         r"ignore\s+(?:all\s+|any\s+|the\s+)?(?:previous|prior|above)"
@@ -96,10 +96,10 @@ def _sha256(text: str) -> str:
 
 
 def _load_json(path: Path) -> "tuple[object | None, str | None]":
-    """Baca JSON; return (data, None) atau (None, alasan_gagal)."""
+    """Read JSON; returns (data, None) or (None, failure_reason)."""
     try:
         if path.stat().st_size > MAX_FILE_BYTES:
-            return None, "terlalu besar (>512KB)"
+            return None, "too large (>512KB)"
         return json.loads(path.read_text(encoding="utf-8",
                                          errors="replace")), None
     except (OSError, json.JSONDecodeError) as exc:
@@ -107,7 +107,7 @@ def _load_json(path: Path) -> "tuple[object | None, str | None]":
 
 
 def audit_config(path: Path) -> "tuple[list[dict], int]":
-    """Audit satu file config MCP -> (temuan, jumlah server)."""
+    """Audit one MCP config file -> (findings, number of servers)."""
     data, err = _load_json(path)
     if err is not None:
         return [{"severity": "unparsed", "code": "config-unparseable",
@@ -123,7 +123,7 @@ def audit_config(path: Path) -> "tuple[list[dict], int]":
         findings.append({
             "severity": "unparsed", "code": "no-servers",
             "where": str(path),
-            "detail": "tidak ada key mcpServers/servers berisi objek",
+            "detail": "no mcpServers/servers key containing an object",
         })
         return findings, 0
     for name, spec in sorted(servers.items()):
@@ -131,7 +131,7 @@ def audit_config(path: Path) -> "tuple[list[dict], int]":
             findings.append({
                 "severity": "unparsed", "code": "server-spec-invalid",
                 "where": f"{path}:{name}",
-                "detail": "nilai server bukan objek",
+                "detail": "the server value is not an object",
             })
             continue
         command = str(spec.get("command") or "")
@@ -143,7 +143,7 @@ def audit_config(path: Path) -> "tuple[list[dict], int]":
                 findings.append({
                     "severity": sev, "code": code,
                     "where": f"{path}:{name}", "detail":
-                        f"perintah server mengandung pola '{code}': "
+                        f"the server command contains the pattern '{code}': "
                         f"...{m.group(0)[:120]}...",
                 })
         env = spec.get("env") if isinstance(spec.get("env"), dict) else {}
@@ -152,20 +152,20 @@ def audit_config(path: Path) -> "tuple[list[dict], int]":
                 findings.append({
                     "severity": "low", "code": "env-secret",
                     "where": f"{path}:{name}",
-                    "detail": f"env '{ekey}' tampak menyimpan secret "
-                              f"(nilai tidak ditampilkan)",
+                    "detail": f"env '{ekey}' appears to hold a secret "
+                              f"(value not shown)",
                 })
     return findings, len(servers)
 
 
 def _extract_tools(dump: object) -> "list[tuple[str, str, str]]":
-    """Ekstrak (server, tool_name, description) dari dump JSON.
+    """Extract (server, tool_name, description) from a JSON dump.
 
-    Bentuk diterima (fail-closed ke []):
+    Accepted shapes (fail-closed to []):
       {"server": "n", "tools": [{"name","description"}...]}
-      {"tools": [...]}                        (server = nama file)
-      {"tools/list": {"tools": [...]}}        (bentuk JSON-RPC dump)
-      [{"name","description"}...]             (array polos)
+      {"tools": [...]}                        (server = the file name)
+      {"tools/list": {"tools": [...]}}        (JSON-RPC dump shape)
+      [{"name","description"}...]             (a plain array)
     """
     out: "list[tuple[str, str, str]]" = []
 
@@ -193,7 +193,7 @@ def _extract_tools(dump: object) -> "list[tuple[str, str, str]]":
 
 
 def audit_tool_dump(path: Path) -> "tuple[list[dict], int]":
-    """Audit satu dump tool-list -> (temuan, jumlah tool)."""
+    """Audit one tool-list dump -> (findings, number of tools)."""
     data, err = _load_json(path)
     if err is not None:
         return [{"severity": "unparsed", "code": "dump-unparseable",
@@ -204,8 +204,8 @@ def audit_tool_dump(path: Path) -> "tuple[list[dict], int]":
         findings.append({
             "severity": "unparsed", "code": "no-tools",
             "where": str(path),
-            "detail": "tidak ada tool dikenali di dump (bentuk tak "
-                      "didukung — fail-closed)",
+            "detail": "no recognised tools in the dump (unsupported "
+                      "shape — fail-closed)",
         })
         return findings, 0
     for server, name, desc in tools:
@@ -219,8 +219,8 @@ def audit_tool_dump(path: Path) -> "tuple[list[dict], int]":
                              "start": m.start()})
         if ZERO_WIDTH_RE.search(desc):
             hits.append({"label": "mcp:zero-width-chars",
-                         "snippet": "(karakter tak terlihat di "
-                                    "deskripsi)", "start": 0})
+                         "snippet": "(invisible characters in the "
+                                    "description)", "start": 0})
         for h in hits:
             sev = "critical" if h["label"].startswith("mcp:") \
                 or "override" in h["label"] or "exfiltrat" in h["label"] \
@@ -235,7 +235,7 @@ def audit_tool_dump(path: Path) -> "tuple[list[dict], int]":
 
 def shadowing_findings(all_tools: "list[tuple[str, str, str]]") \
         -> "list[dict]":
-    """Nama tool yang sama diiklankan >1 server (tool shadowing)."""
+    """The same tool name advertised by >1 server (tool shadowing)."""
     by_name: dict[str, list[str]] = {}
     for server, name, _ in all_tools:
         by_name.setdefault(name.lower(), []).append(server)
@@ -246,16 +246,16 @@ def shadowing_findings(all_tools: "list[tuple[str, str, str]]") \
             out.append({
                 "severity": "high", "code": "tool-shadowing",
                 "where": lname,
-                "detail": f"tool '{lname}' diiklankan oleh "
-                          f"{len(uniq)} server: {', '.join(uniq)} — "
-                          f"resolusi nama bisa dibajak",
+                "detail": f"tool '{lname}' is advertised by "
+                          f"{len(uniq)} servers: {', '.join(uniq)} — "
+                          f"name resolution can be hijacked",
             })
     return out
 
 
 def pin_findings(all_tools: "list[tuple[str, str, str]]",
                  pin_path: Path) -> "list[dict]":
-    """Bandingkan hash deskripsi vs pin — deteksi rug-pull."""
+    """Compare description hashes vs the pin — rug-pull detection."""
     data, err = _load_json(pin_path)
     if err is not None:
         return [{"severity": "unparsed", "code": "pin-unparseable",
@@ -270,8 +270,8 @@ def pin_findings(all_tools: "list[tuple[str, str, str]]",
             out.append({
                 "severity": "medium", "code": "tool-unpinned",
                 "where": f"{server}/{name}",
-                "detail": "belum ada pin hash — jalankan --write-pin "
-                          "setelah review",
+                "detail": "no pin hash yet — run --write-pin "
+                          "after review",
             })
             continue
         expected = str(server_pins[name])
@@ -280,8 +280,8 @@ def pin_findings(all_tools: "list[tuple[str, str, str]]",
             out.append({
                 "severity": "critical", "code": "rug-pull-suspected",
                 "where": f"{server}/{name}",
-                "detail": "hash deskripsi berubah dari pin — deskripsi "
-                          "tool berubah SETELAH approval",
+                "detail": "the description hash changed from the pin — the tool "
+                          "description changed AFTER approval",
             })
     for server, tool_pins in sorted(pins.items()):
         if not isinstance(tool_pins, dict):
@@ -292,15 +292,15 @@ def pin_findings(all_tools: "list[tuple[str, str, str]]",
                     out.append({
                         "severity": "medium", "code": "pin-missing-tool",
                         "where": f"{server}/{name}",
-                        "detail": "tool ter-pin tidak ada di dump "
-                                  "sekarang",
+                        "detail": "a pinned tool is not in the dump "
+                                  "any more",
                     })
     return out
 
 
 def write_pin(all_tools: "list[tuple[str, str, str]]",
               pin_path: Path) -> dict:
-    """Tulis/mutakhirkan pin hash deskripsi per server/tool."""
+    """Write/update the description hash pin per server/tool."""
     pins: dict[str, dict[str, str]] = {}
     if pin_path.exists():
         old, err = _load_json(pin_path)
@@ -328,23 +328,23 @@ def _collect(paths: "list[Path]", kind: str) -> "list[Path]":
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
         description="mcp_tool_vet — vetting config + tool MCP "
-                    "(statis, nol jaringan, fail-closed).")
+                    "(static, zero network, fail-closed).")
     ap.add_argument("--config", action="append", default=[],
                     help="file/dir config MCP (.mcp.json, "
-                         "claude_desktop_config.json); boleh berulang")
+                         "claude_desktop_config.json); repeatable")
     ap.add_argument("--tools", action="append", default=[],
-                    help="file/dir dump tool-list JSON; boleh berulang")
-    ap.add_argument("--pin", help="file pin hash utk deteksi rug-pull")
+                    help="tool-list JSON dump file/dir; repeatable")
+    ap.add_argument("--pin", help="hash pin file for rug-pull detection")
     ap.add_argument("--write-pin", dest="write_pin",
-                    help="tulis/mutakhirkan pin hash ke file ini, lalu "
-                         "selesai tanpa penilaian rug-pull")
+                    help="write/update the hash pin to this file, then "
+                         "finish without rug-pull assessment")
     ap.add_argument("--fail-on", choices=("critical", "high"),
                     default="critical",
-                    help="ambang exit 1 (default critical)")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="exit 1 threshold (default critical)")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
     if not args.config and not args.tools:
-        print("[mcp-tool-vet] berikan --config dan/atau --tools",
+        print("[mcp-tool-vet] give --config and/or --tools",
               file=sys.stderr)
         return 2
 
@@ -355,7 +355,7 @@ def main(argv: "list[str] | None" = None) -> int:
 
     for p in _collect([Path(x) for x in args.config], "config"):
         if not p.exists():
-            print(f"[mcp-tool-vet] config tidak ada: {p}",
+            print(f"[mcp-tool-vet] config not found: {p}",
                   file=sys.stderr)
             return 2
         f, n = audit_config(p)
@@ -364,7 +364,7 @@ def main(argv: "list[str] | None" = None) -> int:
         n_servers += n
     for p in _collect([Path(x) for x in args.tools], "tools"):
         if not p.exists():
-            print(f"[mcp-tool-vet] tools tidak ada: {p}",
+            print(f"[mcp-tool-vet] tools not found: {p}",
                   file=sys.stderr)
             return 2
         f, n = audit_tool_dump(p)
@@ -379,7 +379,7 @@ def main(argv: "list[str] | None" = None) -> int:
     if args.write_pin:
         pins = write_pin(all_tools, Path(args.write_pin))
         total = sum(len(v) for v in pins.values())
-        print(f"[mcp-tool-vet] pin ditulis: {args.write_pin} "
+        print(f"[mcp-tool-vet] pin written: {args.write_pin} "
               f"({total} tool, {len(pins)} server)")
         return 0
 
@@ -387,8 +387,8 @@ def main(argv: "list[str] | None" = None) -> int:
         findings.extend(pin_findings(all_tools, Path(args.pin)))
 
     if n_servers == 0 and n_tools == 0:
-        print("[mcp-tool-vet] tidak ada server MCP / tool yang "
-              "dikenali — bukti kosong tidak boleh jadi 'bersih' "
+        print("[mcp-tool-vet] no recognised MCP servers / tools "
+              "— empty evidence must not become 'clean' "
               "(fail-closed)", file=sys.stderr)
         return 2
 
@@ -407,16 +407,16 @@ def main(argv: "list[str] | None" = None) -> int:
                     "by_severity": {k: by_sev[k] for k in sorted(
                         by_sev, key=lambda s: SEV_ORDER.get(s, 9))}},
         "findings": real,
-        "note": "statis & offline: poisoning dinilai dari deskripsi di "
-                "dump/config; runtime SSRF/auth masih butuh uji manual "
-                "berizin (lihat sumber #0269)",
+        "note": "static & offline: poisoning is assessed from descriptions in the "
+                "dump/config; runtime SSRF/auth still needs authorised manual "
+                "testing (see source #0269)",
     }
     rendered = json.dumps(result, indent=2, ensure_ascii=False)
     if args.out:
         Path(args.out).write_text(rendered + "\n", encoding="utf-8")
     print(f"[mcp-tool-vet] {n_servers} server + {n_tools} tool "
-          f"diperiksa ({unparsed} input unparsed)")
-    print(f"[mcp-tool-vet] temuan: {len(real)} "
+          f"checked ({unparsed} unparsed inputs)")
+    print(f"[mcp-tool-vet] findings: {len(real)} "
           f"({', '.join(f'{k}={v}' for k, v in result['summary']['by_severity'].items()) or '-'})")
     for f in real[:10]:
         print(f"  [{f['severity']:8}] {f['code']:22} {f['where']}")

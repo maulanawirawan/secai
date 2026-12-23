@@ -1,4 +1,4 @@
-"""Nol jaringan — test apk_firebase_scan (#0030, APK = ZIP via stdlib)."""
+"""Zero network — test apk_firebase_scan (#0030, APK = ZIP via stdlib)."""
 from __future__ import annotations
 
 import json
@@ -37,7 +37,7 @@ class Base(unittest.TestCase):
 
 
 class TestScan(Base):
-    def test_google_services_terdeteksi(self):
+    def test_google_services_detected(self):
         apk = _make_apk(self.tmp, {
             "resources/google-services.json": GOOGLE_JSON.encode()})
         res = afs.scan_apk(str(apk))
@@ -50,7 +50,7 @@ class TestScan(Base):
         self.assertIn("***", f["value_masked"])
         self.assertNotIn("AIzaSyD-abcdefghij0123456789", f["value_masked"])
 
-    def test_keystore_dibawa_diflag_high(self):
+    def test_keystore_carried_flagged_high(self):
         apk = _make_apk(self.tmp, {"res/values/strings.xml": b"<r/>",
                                    "assets/upload.keystore": b"\x02jks"})
         res = afs.scan_apk(str(apk))
@@ -66,7 +66,7 @@ class TestScan(Base):
         res = afs.scan_apk(str(apk))
         self.assertIn("cleartext-traffic", res["by_category"])
 
-    def test_key_di_xml_resource(self):
+    def test_key_in_xml_resource(self):
         apk = _make_apk(self.tmp, {
             "res/values/strings.xml": b"<string name=\"k\">"
                                       b"AIzaSyZz1234567890abcdefghijklmnop"
@@ -74,13 +74,13 @@ class TestScan(Base):
         res = afs.scan_apk(str(apk))
         self.assertIn("key-in-xml", res["by_category"])
 
-    def test_apk_bersih_tanpa_temuan(self):
+    def test_clean_apk_no_findings(self):
         apk = _make_apk(self.tmp, {"classes.dex": b"\x64\x65\x78\x0a",
                                    "res/scene.png": b"\x89PNG"})
         res = afs.scan_apk(str(apk))
         self.assertEqual(res["findings_total"], 0)
 
-    def test_masking_tanpa_nilai_penuh_di_json(self):
+    def test_masking_no_full_value_in_json(self):
         apk = _make_apk(self.tmp, {"google-services.json":
                                    GOOGLE_JSON.encode()})
         res = afs.scan_apk(str(apk))
@@ -89,22 +89,22 @@ class TestScan(Base):
 
 
 class TestCli(Base):
-    def test_bukan_zip_exit2(self):
+    def test_not_zip_exit2(self):
         p = self.tmp / "not.apk"
         p.write_bytes(b"MZ bukan zip")
         rc = afs.main(["--source", str(p)])
         self.assertEqual(rc, 2)
 
-    def test_tidak_ada_exit2(self):
+    def test_missing_exit2(self):
         rc = afs.main(["--source", str(self.tmp / "ghost.apk")])
         self.assertEqual(rc, 2)
 
-    def test_bersih_exit0(self):
+    def test_clean_exit0(self):
         apk = _make_apk(self.tmp, {"classes.dex": b"dex\n"})
         rc = afs.main(["--source", str(apk)])
         self.assertEqual(rc, 0)
 
-    def test_temuan_exit1_dan_out_json(self):
+    def test_findings_exit1_and_out_json(self):
         apk = _make_apk(self.tmp, {"google-services.json":
                                    GOOGLE_JSON.encode()})
         out = self.tmp / "r.json"

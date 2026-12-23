@@ -1,22 +1,22 @@
-"""[SAFETY: active-probe — LAB-ONLY] Adapter nuclei -> kontrak findings.json.
+"""[SAFETY: active-probe — LAB-ONLY] nuclei adapter -> the findings.json contract.
 
-Mesin pindai pihak ketiga (nuclei) di belakang kontrak yang sama:
-JSONL hasil nuclei dipetakan ke findings.json satu pintu. Template
-komunitas jadi AMUNISI kita — sedangkan verdict ladder, bukti, dan
-metrik presisi tetap milik kita (lapisan yang template tidak punya).
+A third-party scan engine (nuclei) behind the same contract: nuclei's JSONL
+results are mapped to the single findings.json format. Community templates
+become our AMMUNITION, while the verdict ladder, evidence and precision
+metrics stay ours (the layer templates do not have).
 
-Pemetaan (zero-FP):
-  - hanya baris matcher-status=true yang jadi temuan
-  - match nuclei = KANDIDAT (status unconfirmed, L1 LEAD) — bukan L3.
-    Template komunitas kualitasnya bervariasi (matcher kata di halaman
-    publik bisa salah sasaran); "Proof, not claims" = mesin pihak ketiga
-    tidak boleh menaikkan verdict. Verifikasi independen yang menaikkan.
-  - severity template dipetakan langsung; metadata template (id, tags,
-    url, matched-at, curl-command) dibawa sebagai bukti & extension
+Mapping (zero-FP):
+  - only matcher-status=true lines become findings
+  - a nuclei match = a CANDIDATE (status unconfirmed, L1 LEAD), not L3.
+    Community template quality varies (word matchers on public pages
+    can hit the wrong target); "Proof, not claims" = a third-party engine
+    must not raise the verdict. Independent verification raises it.
+  - the template severity maps directly; template metadata (id, tags,
+    url, matched-at, curl-command) is carried as evidence & extension
 
-Fail-closed: tanpa --lab / LAB=1 -> menolak jalan (active-probe).
+Fail-closed: without --lab / LAB=1 -> refuses to run (active-probe).
 
-Pemakaian:
+Usage:
   python skills/nuclei_runner.py --target http://127.0.0.1:3000 \
       --templates assets/intel/nuclei-templates --out f.json \
       [--tags exposure,panel] [--severity critical,high,medium] [--lab]
@@ -41,9 +41,9 @@ SEV_MAP = {"critical": "critical", "high": "high", "medium": "medium",
 
 def stage_kev_templates(tpl_dir: Path, kev_path: Path,
                         staging: Path) -> tuple[int, int]:
-    """F9 — prioritas intel: hanya template yang menyasar CVE di CISA KEV
-    yang di-stage (dieksploitasi liar di dunia nyata = jalan duluan).
-    Return (jumlah template ter-stage, jumlah CVE di KEV)."""
+    """F9, intel priority: only templates that target CVEs in CISA KEV
+    are staged (exploited in the wild = run first).
+    Returns (number of staged templates, number of CVEs in KEV)."""
     kev = json.loads(Path(kev_path).read_text(encoding="utf-8"))
     cves = {v["cveID"] for v in kev.get("vulnerabilities", [])
             if v.get("cveID")}
@@ -65,9 +65,9 @@ def stage_kev_templates(tpl_dir: Path, kev_path: Path,
 
 
 def parse_jsonl(raw: str) -> tuple[list[dict], list[str]]:
-    """Baris JSONL valid + daftar baris rusak (bukan dibuang senyap).
-    Audit 2026-10: hasil parsial tidak boleh menyamar sebagai scan
-    lengkap — status parse masuk metadata run (complete/partial)."""
+    """Valid JSONL lines + a list of broken lines (not dropped silently).
+    2026-10 audit: a partial result must not pass as a complete scan;
+    the parse status goes into the run metadata (complete/partial)."""
     rows, bad = [], []
     for line in raw.splitlines():
         line = line.strip()
@@ -78,7 +78,7 @@ def parse_jsonl(raw: str) -> tuple[list[dict], list[str]]:
         except json.JSONDecodeError:
             bad.append(line[:120])
     if bad:
-        print(f"WARN: {len(bad)} baris JSONL tidak valid dilewati", file=sys.stderr)
+        print(f"WARN: {len(bad)} invalid JSONL lines skipped", file=sys.stderr)
     return rows, bad
 
 
@@ -86,7 +86,7 @@ def to_findings(rows: list[dict]) -> list[dict]:
     out = []
     for r in rows:
         if r.get("matcher-status") is not True:
-            continue  # nuclei juga menulis percobaan yang tidak match
+            continue  # nuclei also writes attempts that did not match
         info = r.get("info", {}) or {}
         sev = SEV_MAP.get(str(info.get("severity", "info")).lower(), "info")
         tid = r.get("template-id") or r.get("template") or "unknown"
@@ -97,14 +97,14 @@ def to_findings(rows: list[dict]) -> list[dict]:
             title=f"[{tid}] {name}",
             severity=sev,
             description=str(info.get("description") or
-                            "Match dari template nuclei (request-response deterministik)."),
+                            "Match from a nuclei template (deterministic request-response)."),
             recommendation="",
             target_url=r.get("host") or "",
             request=r.get("curl-command"),
             response=json.dumps({"matched-at": matched,
                                  "extracted": r.get("extracted-results")})[:400],
             poc=r.get("curl-command"),
-            evidence_kind="request-response",   # kandidat: L1 (gerbang bukti)
+            evidence_kind="request-response",   # candidate: L1 (evidence gate)
             finding_class="weakness",
             confidence=0.6,
             status="unconfirmed",
@@ -127,55 +127,55 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--target", required=True)
     ap.add_argument("--templates", required=True,
-                    help="folder corpus template (hasil intel-sync)")
+                    help="template corpus folder (from intel-sync)")
     ap.add_argument("--out", required=True)
-    ap.add_argument("--tags", default=None, help="filter tag template (koma)")
+    ap.add_argument("--tags", default=None, help="template tag filter (comma-separated)")
     ap.add_argument("--severity", default="critical,high,medium",
-                    help="filter severity template (default: critical,high,medium)")
+                    help="template severity filter (default: critical,high,medium)")
     ap.add_argument("--rate-limit", type=int, default=50)
     ap.add_argument("--timeout", type=int, default=1200,
-                    help="timeout total detik (default 1200)")
+                    help="total timeout in seconds (default 1200)")
     ap.add_argument("--nuclei", default="nuclei",
-                    help="path binary nuclei")
+                    help="path to the nuclei binary")
     ap.add_argument("--kev-only", action="store_true",
-                    help="hanya template yang menyasar CVE di CISA KEV "
-                         "(prioritas intel — dieksploitasi liar = duluan)")
+                    help="only templates that target CVEs in CISA KEV "
+                         "(intel priority: exploited in the wild = first)")
     ap.add_argument("--kev", default=str(ROOT / "assets/intel/kev.json"),
-                    help="path feed KEV (hasil intel-sync)")
+                    help="KEV feed path (from intel-sync)")
     ap.add_argument("--lab", action="store_true",
-                    help="WAJIB: konfirmasi target adalah lab milik sendiri")
+                    help="REQUIRED: confirms the target is your own lab")
     args = ap.parse_args()
 
     import os
     if not args.lab and os.environ.get("LAB") != "1":
-        print("DITOLAK: skill active-probe butuh --lab / LAB=1 "
-              "(fail-closed — tanpa otorisasi lab, tidak jalan)", file=sys.stderr)
+        print("DENIED: an active-probe skill needs --lab / LAB=1 "
+              "(fail-closed: no lab authorisation, no run)", file=sys.stderr)
         return 3
 
     tpl_dir = Path(args.templates)
     if not tpl_dir.exists():
-        print(f"corpus template tidak ada: {tpl_dir} — jalankan "
-              "tools/intel_sync.py dulu (fail-closed)", file=sys.stderr)
+        print(f"template corpus missing: {tpl_dir}: run "
+              "tools/intel_sync.py first (fail-closed)", file=sys.stderr)
         return 2
 
     kev_note = {"kev_only": False, "kev_templates": None}
     if args.kev_only:
         kev_path = Path(args.kev)
         if not kev_path.exists():
-            print(f"feed KEV tidak ada: {kev_path} — jalankan "
-                  "tools/intel_sync.py dulu (fail-closed)", file=sys.stderr)
+            print(f"KEV feed missing: {kev_path}: run "
+                  "tools/intel_sync.py first (fail-closed)", file=sys.stderr)
             return 2
         staged, total_cves = stage_kev_templates(
             tpl_dir, kev_path, ROOT / "assets/intel/.kev-staging")
         if staged == 0:
-            print("tidak ada template yang menyasar CVE di KEV — "
-                  "fail-closed (bukan scan kosong senyap)", file=sys.stderr)
+            print("no template targets a CVE in KEV: "
+                  "fail-closed (not a silent empty scan)", file=sys.stderr)
             return 4
         tpl_dir = ROOT / "assets/intel/.kev-staging"
         kev_note = {"kev_only": True, "kev_templates": staged,
                     "kev_cves": total_cves}
         print(f"KEV priority: {staged} template "
-              f"dari {total_cves} CVE dieksploitasi-liar")
+              f"from {total_cves} CVEs exploited in the wild")
 
     argv = [args.nuclei, "-u", args.target, "-templates", str(tpl_dir),
             "-jsonl", "-silent", "-nc",
@@ -188,7 +188,7 @@ def main() -> int:
     proc = subprocess.run(argv, capture_output=True, text=True,
                           timeout=args.timeout)
     if proc.returncode not in (0, 1):
-        # nuclei exit 1 = ada match di beberapa versi; selain itu error
+        # nuclei exit 1 = a match in some versions; anything else is an error
         print(f"nuclei exit {proc.returncode}: "
               f"{(proc.stderr or '')[-400:]}", file=sys.stderr)
         return 1
@@ -201,18 +201,18 @@ def main() -> int:
         "tags": args.tags,
         "severity_filter": args.severity,
         "method": "nuclei-jsonl",
-        "requests": 0,  # skeleton: jumlah request nuclei belum dilacak; kuartet metrik menyusul
+        "requests": 0,  # skeleton: nuclei request count not tracked yet; the metrics quartet follows later
         "requests_untracked": True,
-        # audit 2026-10: scan parsial tidak menyamar jadi lengkap
+        # 2026-10 audit: a partial scan does not pass as complete
         "parse_status": "partial" if bad_lines else "complete",
         "parse_bad_lines": bad_lines,
         "safety_class": "active-probe",
         "lab": bool(args.lab or os.environ.get("LAB") == "1"),
         **kev_note,
     })
-    print(f"nuclei-runner: {len(findings)} temuan "
-          f"({len(rows)} baris jsonl, parse {bad_lines and 'PARTIAL: ' or ''}"
-          f"{len(bad_lines)} baris rusak) -> {args.out}")
+    print(f"nuclei-runner: {len(findings)} findings "
+          f"({len(rows)} jsonl lines, parse {bad_lines and 'PARTIAL: ' or ''}"
+          f"{len(bad_lines)} broken lines) -> {args.out}")
     return 0
 
 

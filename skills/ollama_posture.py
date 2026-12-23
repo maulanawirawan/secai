@@ -1,17 +1,17 @@
-"""[SAFETY: bounded-requests] ollama-posture — deteksi API Ollama
-yang terbuka dari target URL (F63; latar: Probllama CVE-2024-37032
-RCE path-traversal, fix 0.1.34 — Wiz/GHSA; ribuan server Ollama
-ter-expose publik; CVE-2026-7482 memory-leak via GGUF crafted menyasar
-server ter-expose).
+"""[SAFETY: bounded-requests] ollama-posture: detects an open Ollama API
+from the target URL (F63; background: Probllama CVE-2024-37032
+path-traversal RCE, fixed in 0.1.34 (Wiz/GHSA); thousands of Ollama servers
+are exposed in public; CVE-2026-7482, a memory leak via crafted GGUF, targets
+exposed servers).
 
-Bounded MAKS 2 GET: /api/version ({"version":"x.y.z"}) + /api/tags
-(inventaris model terpasang). Deteksi zero-FP: L1 lead HANYA bila ada
-token eksplisit "ollama" di header/body ATAU shape eksklusif
-(/api/tags JSON dengan "models"+"name"+"digest"). Versi eksplisit
-dicatat sebagai fakta — baris ini jadi sumber fakta utk cve-matcher
-(KB operator CVE-2024-37032: v < 0.1.34). Nama model TIDAK dimuat di
-temuan (hanya jumlah — inventaris bisa sensitif). Bukan eksploitasi —
-deteksi postur infra AI milik sendiri/program terotorisasi.
+Bounded to MAX 2 GETs: /api/version ({"version":"x.y.z"}) + /api/tags
+(installed model inventory). Zero-FP detection: an L1 lead ONLY with an
+explicit "ollama" token in the header/body OR the exclusive shape
+(/api/tags JSON with "models"+"name"+"digest"). An explicit version
+is recorded as a fact: this row becomes the fact source for cve-matcher
+(operator KB CVE-2024-37032: v < 0.1.34). Model names are NOT put in the
+finding (only the count: the inventory may be sensitive). Not exploitation:
+posture detection of AI infra that is our own or in an authorised program.
 """
 from __future__ import annotations
 
@@ -35,8 +35,8 @@ _RE_VERSION = re.compile(r'[\"\']?version[\"\']?\s*:\s*'
 
 
 def _shape_ok(path: str, body: str) -> bool:
-    """Shape eksklusif Ollama tanpa token: /api/tags JSON dgn
-    "models" berisi item "name"+"digest" (format manifest Ollama)."""
+    """The exclusive Ollama shape without a token: /api/tags JSON with
+    "models" holding "name"+"digest" items (the Ollama manifest format)."""
     if path != "/api/tags":
         return False
     try:
@@ -53,7 +53,7 @@ def _shape_ok(path: str, body: str) -> bool:
 
 
 def audit(url: str) -> tuple[list[dict], dict]:
-    """Murni(ish): 2 GET (bounded) -> (rows, meta) kontrak."""
+    """Pure(ish): 2 GETs (bounded) -> (rows, meta) contract."""
     base = url.rstrip("/")
     if base and not base.startswith(("http://", "https://")):
         base = "https://" + base
@@ -91,80 +91,80 @@ def audit(url: str) -> tuple[list[dict], dict]:
                        "version": vm.group(1) if vm else None,
                        "body_preview": body[:200]})
     detected = [p for p in probes if p.get("marker")]
-    # Versi diambil dari SEMUA probe sukses saat server terdeteksi —
-    # versi hidup di /api/version, marker shape di /api/tags.
+    # The version is taken from EVERY successful probe once the server is
+    # detected: the version lives on /api/version, the shape marker on /api/tags.
     versions = sorted({p["version"] for p in probes
                        if p.get("version")}) if detected else []
     responded = [p for p in probes if p.get("status") is not None]
     rows: list[dict] = []
     if detected:
         paths = ", ".join(p["path"] for p in detected)
-        ver_s = (f" versi eksplisit: {', '.join(versions)}"
+        ver_s = (f" explicit version: {', '.join(versions)}"
                  if versions else
-                 " versi TIDAK terdeteksi eksplisit (verifikasi manual)")
-        model_s = (f" {n_models} model terpasang terinventarisasi"
+                 " version NOT explicitly detected (verify manually)")
+        model_s = (f" {n_models} installed models inventoried"
                    if n_models else "")
         rows.append(make_finding(
             tool="ollama-posture",
-            title=f"API Ollama terbuka di {base} ({paths})",
+            title=f"Open Ollama API on {base} ({paths})",
             severity="medium",
-            description=f"Token eksplisit 'ollama'/shape eksklusif di "
-                        f"respons {paths}.{ver_s}.{model_s} API Ollama "
-                        "tanpa auth = infra AI ter-expose (Probllama "
+            description=f"Explicit 'ollama' token/exclusive shape in the "
+                        f"{paths} response.{ver_s}.{model_s} An Ollama API "
+                        "without auth = exposed AI infra (Probllama "
                         "CVE-2024-37032 RCE, fix 0.1.34; CVE-2026-7482 "
-                        "memory-leak menyasar server ter-expose). L1 "
-                        "lead — verifikasi versi + paparan manual.",
-            recommendation="Upgrade Ollama >= 0.1.34 (terbaru); jangan "
-                           "ekspos 11434 ke internet; OLLAMA_HOST "
-                           "127.0.0.1 + reverse-proxy ber-auth bila "
-                           "perlu remote.",
+                        "memory leak targets exposed servers). L1 "
+                        "lead: verify the version + exposure manually.",
+            recommendation="Upgrade Ollama >= 0.1.34 (latest); do not "
+                           "expose 11434 to the internet; OLLAMA_HOST "
+                           "127.0.0.1 + an authenticated reverse proxy when "
+                           "remote access is needed.",
             cwe=None, target_url=base,
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=1,
             extra={"category": "AI", "safety_class": "bounded-requests",
                    "probe_paths": [p["path"] for p in detected],
                    "versions": versions, "models_count": n_models}))
-        # fakta utk cve-matcher (allowlist += ollama-posture):
+        # fact for cve-matcher (allowlist += ollama-posture):
         rows.append(make_finding(
             tool="ollama-posture",
-            title=f"ollama {versions[0]} API terdeteksi di {base}"
+            title=f"ollama {versions[0]} API detected on {base}"
                   if versions else
-                  f"ollama API kandidat di {base} (versi belum eksplisit)",
+                  f"ollama API candidate on {base} (version not explicit yet)",
             severity="info",
             description=f"ollama {versions[0]} API"
                         if versions else
-                        "ollama API (versi tidak eksplisit)",
+                        "ollama API (version not explicit)",
             target_url=base,
             evidence_kind="file-manifest", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
             extra={"category": "AI", "safety_class": "bounded-requests",
                    "kind": "version-fact"}))
     elif not responded:
-        # Semua probe gagal jaringan — TIDAK ADA klaim AMAN (fail-closed).
+        # Every probe failed at the network level: NO CLEAR claim (fail-closed).
         rows.append(make_finding(
             tool="ollama-posture",
-            title=f"Gagal jaringan pada {base} — tanpa klaim AMAN",
+            title=f"Network failure on {base}: no CLEAR claim",
             severity="info",
-            description=f"{MAX_GETS} GET ke {', '.join(PROBES)} semua "
-                        "gagal jaringan; kegagalan koneksi BUKAN bukti "
-                        "tidak-ada-Ollama (fail-closed).",
+            description=f"All {MAX_GETS} GETs to {', '.join(PROBES)} "
+                        "failed at the network level; a connection failure is NOT "
+                        "evidence that there is no Ollama (fail-closed).",
             target_url=base,
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN", "safety_class":
+            extra={"category": "CLEAR", "safety_class":
                    "bounded-requests", "network_error": True}))
     else:
         rows.append(make_finding(
             tool="ollama-posture",
-            title=f"Tidak ada marker Ollama pada {base}",
+            title=f"No Ollama marker on {base}",
             severity="info",
-            description=f"{MAX_GETS} GET ke {', '.join(PROBES)} tanpa "
-                        "token eksplisit 'ollama' ATAU shape eksklusif "
-                        "/api/tags (AMAN/inventaris, signature ketat).",
+            description=f"{MAX_GETS} GETs to {', '.join(PROBES)} without an "
+                        "explicit 'ollama' token OR the exclusive shape "
+                        "/api/tags (CLEAR/inventory, strict signature).",
             target_url=base,
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN", "safety_class":
+            extra={"category": "CLEAR", "safety_class":
                    "bounded-requests"}))
     meta = {"url": base, "requests": len(probes),
             "detected": bool(detected), "versions": versions,

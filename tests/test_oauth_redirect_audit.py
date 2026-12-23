@@ -1,6 +1,6 @@
-"""Test oauth_redirect_audit (#0983) — NOL jaringan.
+"""Test oauth_redirect_audit (#0983) — ZERO network.
 
-Yang dikunci:
+Locked in:
   - matriks varian deterministik dari kanonik (24 baris, id unik,
     baseline kontrol selalu ada); canonical tak-valid = ValueError;
   - gerbang kontrol fail-closed: tanpa probe baseline / baseline tidak
@@ -150,7 +150,7 @@ class ClassificationTest(unittest.TestCase):
              "location": CANON + "#access_token=T"},
         ]
         findings, _, _ = ora.audit_evidence(_ev(probes), None)
-        lax = [f for f in findings if "longgar" in f["title"]]
+        lax = [f for f in findings if "loose matching" in f["title"]]
         self.assertEqual(lax, [], "behavior probe tak boleh jadi lax")
         self.assertEqual(len(findings), 2)  # implicit + no-state saja
 
@@ -168,7 +168,7 @@ class ClassificationTest(unittest.TestCase):
              "location": CANON + "?code=C3"},
         ]
         findings, _, _ = ora.audit_evidence(_ev(probes), None)
-        lax = [f for f in findings if "longgar" in f["title"]]
+        lax = [f for f in findings if "loose matching" in f["title"]]
         self.assertEqual(lax, [])
         self.assertEqual(len(findings), 3)  # no-pkce + implicit + no-state
 
@@ -304,7 +304,7 @@ class CliTest(unittest.TestCase):
             self.assertEqual(ora.main([]), 2)
             # evidence rusak -> exit 2
             bad = Path(td) / "bad.json"
-            bad.write_text("{bukan json", encoding="utf-8")
+            bad.write_text("{not json", encoding="utf-8")
             self.assertEqual(ora.main(["--evidence", str(bad),
                                        "--out", str(fout)]), 2)
             # matrix tanpa canonical -> exit 2

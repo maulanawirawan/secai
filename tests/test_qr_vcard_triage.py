@@ -1,6 +1,6 @@
-"""Test qr_vcard_triage — NOL jaringan, payload di-mock.
+"""Test qr_vcard_triage — ZERO network, payload mocked.
 
-Kontrak yang dikunci:
+Contracts locked in:
   - vCard/MECARD valid terskor; bukan kartu -> diabaikan;
   - semua sinyal deterministik dari data (lure/shortener/ip/punycode/
     msg-scheme/large-photo/note-instruction/x-custom-url);

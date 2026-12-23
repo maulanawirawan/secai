@@ -1,31 +1,32 @@
 # HUNT — Active Classes Playbook (agent guidance)
 
-Panduan untuk AGENT (LLM) saat menguji kelas kerentanan yang **tidak
-bisa** dijadikan tool deterministik: butuh state, kredensial, timing,
-atau penilaian konteks. Pola kerjanya: agent membaca playbook ini +
-contoh di bawah, menalar pada target BERIZIN, dan menghasilkan bukti —
-temuan tetap wajib lewat kontrak `findings.json` + `verify_gate`
-("no proof, no report" tetap berlaku).
+Guidance for an AGENT (LLM) testing vulnerability classes that **cannot**
+become a deterministic tool: they need state, credentials, timing, or a
+judgement of context. The working pattern: the agent reads this playbook +
+the examples below, reasons about an AUTHORISED target, and produces
+evidence — findings still have to go through the `findings.json` contract +
+`verify_gate` ("no proof, no report" still applies).
 
-## Aturan wajib (tidak bisa dinegosiasikan)
+## Mandatory rules (not negotiable)
 
-1. Hanya target berizin (milik sendiri / written permission / lab).
-2. **Default LAB** — semua probe state-changing wajib `--lab / LAB=1`
-   (pattern fail-closed `rate_limit_validator`); tier0 orchestrator
-   tidak pernah menjalankan kelas ini.
-3. NEVER-LIST tetap: DoS, persistence/backdoor, worm, ransomware-sim,
-   mass exfiltration — ditolak di flag apapun.
-4. Bounded: jumlah request minimal, satu payload benign, hentikan saat
-   endpoint mati.
-5. Buktikan dulu, laporkan kemudian: temuan tanpa PoC reproducible =
-   tetap LEAD, bukan klaim.
+1. Authorised targets only (your own / written permission / lab).
+2. **LAB by default** — every state-changing probe requires `--lab / LAB=1`
+   (the `rate_limit_validator` fail-closed pattern); the tier0 orchestrator
+   never runs these classes.
+3. The NEVER-LIST stands: DoS, persistence/backdoor, worm, ransomware-sim,
+   mass exfiltration — rejected under any flag.
+4. Bounded: a minimal number of requests, one benign payload, stop when the
+   endpoint dies.
+5. Prove first, report later: a finding without a reproducible PoC = still
+   a LEAD, not a claim.
 
 ## 1. File Upload (RCE/XSS via upload) — lab-only
 
-Yang dicari: validasi server-side lemah (extension/MIME/magic bytes),
-path simpan yang dieksekusi, nama file tak dirandom.
+What to look for: weak server-side validation (extension/MIME/magic
+bytes), a storage path that gets executed, file names that are not
+randomised.
 
-Contoh progresi (urut benign → agresif):
+Example progression (ordered benign → aggressive):
 ```http
 POST /upload HTTP/1.1
 Content-Type: multipart/form-data; boundary=sec
@@ -37,72 +38,73 @@ Content-Type: text/plain
 benign-content-0192837
 --sec--
 ```
-Lalu ganti: `notes.php` / `notes.svg` (payload `<svg onload=...>`) /
-`notes.phtml`; coba double-extension `notes.jpg.php`; coba content-type
-spoof (gambar dgn isi PHP). **Bukti**: file yang diupload bisa diakses
-dan DIEKSEKUSI/dirender (ambil URL + respons). Inventori statik pakai
-`skills/upload_surface_check.py` (read-only).
+Then change it: `notes.php` / `notes.svg` (payload `<svg onload=...>`) /
+`notes.phtml`; try a double extension `notes.jpg.php`; try content-type
+spoofing (an image with PHP content). **Evidence**: the uploaded file can be
+accessed and is EXECUTED/rendered (capture the URL + response). For the
+static inventory use `skills/upload_surface_check.py` (read-only).
 
 ## 2. Race Condition (double-spend / limit bypass) — lab-only
 
-Yang dicari: operasi yang harusnya atomic tapi dicek-then-act (saldo,
-redeem code, vote, transfer limit).
+What to look for: an operation that should be atomic but is
+checked-then-acted on (balance, code redemption, vote, transfer limit).
 
-Pola: kirim N request IDENTIK hampir bersamaan (thread pool 10-20,
-satu payload, endpoint yang sama). Bandingkan hasil agregat:
-`saldo -N` tapi `balance terpakai 1x` = bukti.
+Pattern: send N IDENTICAL requests almost simultaneously (thread pool
+10-20, one payload, the same endpoint). Compare the aggregate result:
+`balance -N` while `the balance was only used once` = evidence.
 ```python
-# pola: kirim bersamaan (bukan berurutan) — N kecil, lab saja
+# pattern: send simultaneously (not sequentially) — small N, lab only
 from concurrent.futures import ThreadPoolExecutor
 with ThreadPoolExecutor(20) as ex:
     results = list(ex.map(lambda _: http_post_identical(), range(20)))
 ```
-**Bukti**: respons yang menyatakan sukses > 1x untuk objek yang
-harusnya sekali. Endpoint harus milik akun TEST, bukan user lain.
+**Evidence**: responses reporting success more than once for an object that
+should allow it once. The endpoint must belong to a TEST account, not
+another user.
 
-## 3. MFA / 2FA bypass — lab-only, akun test sendiri
+## 3. MFA / 2FA bypass — lab-only, your own test account
 
-7 pola umum: MFA tak dipaksa di endpoint sensitif; OTP bruteforce
-(tanpa rate limit); response-tampering (`"success": false` di-request
-body ulang dgn true); skip-flow (langsung POST step-3 URL); OTP statis/
-ter-prediksi; reset-password langsung logout MFA; remember-device
-token dapat direuse lintas akun. **Bukti**: alur lengkap
-login → bypass → akses data, direkam request-by-request.
+7 common patterns: MFA not enforced on sensitive endpoints; OTP bruteforce
+(no rate limit); response tampering (`"success": false` re-sent in the
+request body as true); skip-flow (POST straight to the step-3 URL); static/
+predictable OTP; a password reset that immediately drops MFA; a
+remember-device token reusable across accounts. **Evidence**: the complete
+login → bypass → data access flow, recorded request by request.
 
 ## 4. Account Takeover / Forgot-password — lab-only
 
-Pola: reset link memakai Host header (lihat `host_header_abuse_check`
-→ lanjut manual dgn canary host di email test); token tak expire / tak
-terikat user (test: token user A dipakai untuk user B); enumerasi
-(response "email terkirim" vs "email tidak ada"); OTP lemah.
-`docs/disclosed` style: selalu uji pakai 2 akun test (attacker/victim).
+Patterns: the reset link uses the Host header (see `host_header_abuse_check`
+→ continue by hand with a canary host in a test email); the token never
+expires / is not bound to the user (test: user A's token used for user B);
+enumeration (the response "email sent" vs "email not found"); a weak OTP.
+`docs/disclosed` style: always test with 2 test accounts (attacker/victim).
 
-## 5. Business Logic — LLM-guided (tidak bisa otomatis)
+## 5. Business Logic — LLM-guided (cannot be automated)
 
-Metode: (1) pahami alur normal dulu (beli → bayar → terima);
-(2) daftar invariant yang HARUSNYA benar (jumlah = harga × qty; total
->= 0; currency konsisten; role di server); (3) uji tiap invariant
-dengan pelanggaran benign (qty -1, harga 0, tukar urutan step, replay
-step dengan parameter akun lain). **Bukti**: transaksi yang melanggar
-invariant, direkam lengkap.
+Method: (1) understand the normal flow first (buy → pay → receive);
+(2) list the invariants that SHOULD hold (amount = price × qty; total
+>= 0; consistent currency; role decided on the server); (3) test each
+invariant with a benign violation (qty -1, price 0, swapped step order, a
+step replayed with another account's parameters). **Evidence**: a
+transaction that violates the invariant, recorded in full.
 
-## 6. Captcha / Rate limit — ukur, bukan serang
+## 6. Captcha / Rate limit — measure, do not attack
 
-`skills/rate_limit_validator.py` (active-probe, --lab): ukur apakah
-limit ada (429/lockout/delay). Captcha bypass klien-side = analis
-manual (captcha di-check server? token dipakai ulang? parameter
-diteruskan?).
+`skills/rate_limit_validator.py` (active-probe, --lab): measure whether a
+limit exists (429/lockout/delay). A client-side captcha bypass = manual
+analysis (is the captcha checked by the server? is the token reusable? is
+the parameter passed on?).
 
-## 7. XXE / LDAP injection — probe differensial otomatis
+## 7. XXE / LDAP injection — automatic differential probes
 
-`skills/xxe_probe_check.py` dan `skills/ldap_probe_check.py`
-(active-probe, --lab): differensial benign vs payload tunggal → LEAD.
-Ekstraksi penuh (file read, attribute dump) = jalur exploit-tier.
+`skills/xxe_probe_check.py` and `skills/ldap_probe_check.py`
+(active-probe, --lab): benign vs single-payload differential → LEAD.
+Full extraction (file read, attribute dump) = the exploit-tier path.
 
-## Penutup
+## Closing
 
-Setiap temuan dari playbook ini masuk `findings.json` seperti skill
-lain: severity dari dampak terbukti, confidence jujur, `lab_only: true`
-untuk yang hanya direproduksi di lab. Tool deterministik tetap lapis
-pertama — playbook ini adalah lapisan penalaran di atasnya, bukan
-pengganti.
+Every finding from this playbook goes into `findings.json` like any other
+skill: severity from proven impact, honest confidence, `lab_only: true` for
+anything reproduced only in the lab. Deterministic tools remain the first
+layer — this playbook is a reasoning layer on top of them, not a
+replacement.

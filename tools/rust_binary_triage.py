@@ -1,45 +1,45 @@
-r"""[AUDIT: read-only] rust_binary_triage — triase OFFLINE biner
-terkompilasi Rust (malware & artefak lab): identifikasi kompilasi Rust
-dari penanda runtime-nya, ekstraksi versi rustc, inventaris crate (jalur
-registry .cargo yang tertanam + nama crate dari simbol legacy-mangled
-`_ZN..E`), pemetaan crate -> kelas kapabilitas
-(network/crypto/persist/recon/collection/ obfuscation), dan string
-relevan-malware ber-offset (URL di-defang).
+r"""[AUDIT: read-only] rust_binary_triage — OFFLINE triage of compiled Rust
+binaries (malware & lab artefacts): identifies Rust compilation
+from its runtime markers, extracts the rustc version, inventories crates (embedded
+.cargo registry paths + crate names from legacy-mangled symbols
+`_ZN..E`), maps crates -> capability classes
+(network/crypto/persist/recon/collection/ obfuscation), and malware-relevant
+strings with offsets (URLs defanged).
 
-Keterbatasan yang diakui eksplisit (fail-closed, anti-klaim):
-  - simbol v0 mangling (`_R...`) TIDAK didekode penuh (tatabahasa base-62
-    + generik terlalu luas utk parser reguler); kehadirannya dihitung dan
-    dicatat, nama crate dari simbol hanya diambil dari legacy `_ZN..E`;
-  - biner yang di-strip PENUH & tanpa string registry tetap bisa
-    teridentifikasi Rust via string runtime panic, tapi inventaris crate
-    bisa kosong — kosong BUKAN bukti tanpa-dependensi;
-  - verdict menyatakan EVIDENCE, bukan vonis: NO-RUST-EVIDENCE tidak sama
-    dengan "bukan Rust".
+Explicitly acknowledged limitations (fail-closed, anti-claim):
+  - v0-mangled symbols (`_R...`) are NOT fully decoded (the base-62 grammar
+    + generics are too broad for a regular parser); their presence is counted and
+    recorded, crate names from symbols are only taken from legacy `_ZN..E`;
+  - FULLY stripped binaries without registry strings can still be
+    identified as Rust via runtime panic strings, but the crate inventory
+    may be empty — empty is NOT proof of no dependencies;
+  - the verdict states EVIDENCE, not a judgement: NO-RUST-EVIDENCE is not the same
+    as "not Rust".
 
-Ranah tetangga eksplisit (jangan dipindah ke sini):
-  - string generik + secret ber-format = binary_strings_surface;
-  - konstanta kripto byte-level (S-box, sigma) = crypto_constant_scan;
+Explicit neighbouring scopes (do not move them here):
+  - generic strings + formatted secrets = binary_strings_surface;
+  - byte-level crypto constants (S-boxes, sigma) = crypto_constant_scan;
   - packedness PE = packer_scan; carve blob = carve_scan; APK = apk_
     firebase_scan + mobile_manifest_audit.
 
-Input -> mekanisme -> output:
-  - Input : --file PATH (WAJIB, satu berkas).
-  - Mekanisme: hitung penanda runtime Rust (panic string, core::panicking,
-            std::rt::lang_start, jalur .cargo/registry, versi rustc) ->
-            inventaris crate dari pola registry-path + dekode segmen
-            legacy-mangle (batas ketat: <= 2000 simbol, <= 512 byte/simbol,
-            segmen malformed = simbol dibuang) -> petakan crate dikenal ke
-            kelas kapabilitas (lead low) -> ekstrak string ber-keyword
-            malware (URL di-defang ioc_defang).
-  - Output: JSON (stdout atau --out): verdict, indikator, versi rustc,
-            crates {nama: versi}, crate-dari-simbol, kapabilitas, strings.
+Input -> mechanism -> output:
+  - Input : --file PATH (REQUIRED, one file).
+  - Mechanism: count Rust runtime markers (panic strings, core::panicking,
+            std::rt::lang_start, .cargo/registry paths, rustc version) ->
+            crate inventory from registry-path patterns + decoding of
+            legacy-mangled segments (strict limits: <= 2000 symbols, <= 512 bytes/symbol,
+            malformed segments = symbol dropped) -> map known crates to
+            capability classes (low leads) -> extract malware-keyword
+            strings (URLs defanged with ioc_defang).
+  - Output: JSON (stdout or --out): verdict, indicators, rustc version,
+            crates {name: version}, crates-from-symbols, capabilities, strings.
 
-Verdict (urutan gate --fail-on):
-  NO-RUST-EVIDENCE < RUST-POSSIBLE (1 indikator) < RUST-LIKELY
-  (>= 2 indikator, atau 1 indikator + versi rustc).
-  Exit: 0 selesai; 1 bila verdict >= --fail-on; 2 input error.
+Verdict (--fail-on gate order):
+  NO-RUST-EVIDENCE < RUST-POSSIBLE (1 indicator) < RUST-LIKELY
+  (>= 2 indicators, or 1 indicator + a rustc version).
+  Exit: 0 done; 1 when the verdict >= --fail-on; 2 input error.
 
-Pemakaian:
+Usage:
   python tools/rust_binary_triage.py --file sample.bin
 """
 from __future__ import annotations
@@ -74,7 +74,7 @@ INDICATORS: list[tuple[str, str]] = [
 ]
 
 _RUSTC_VER_RE = re.compile(rb"rustc[ ](\d+\.\d+\.\d+)")
-# jalur registry crates.io: crates.io-<hash>/<crate>-<ver> ATAU
+# crates.io registry paths: crates.io-<hash>/<crate>-<ver> OR
 # .cargo/registry/src/<registry>/<crate>-<ver>
 _REGISTRY_PATH_RE = re.compile(
     rb"(?:crates\.io-[0-9a-f]{8,}[/\\]|\.cargo[/\\]registry[/\\]src[/\\]"
@@ -121,10 +121,10 @@ CAPABILITY_MAP: dict[str, list[str]] = {
     "clipboard": ["clipboard"], "clipboard-win": ["clipboard"],
     "rdev": ["input-capture"], "device_query": ["input-capture"],
     "global-hotkey": ["input-capture"],
-    # archive (eksfil paket)
+    # archive (packaged exfil)
     "zip": ["archive"], "tar": ["archive"], "flate2": ["archive"],
     "xz2": ["archive"], "zstd": ["archive"], "lz4_flex": ["archive"],
-    # evasion / obfuskasi string
+    # evasion / string obfuscation
     "obfstr": ["string-obfuscation"], "litcrypt": ["string-obfuscation"],
     "goldberg": ["string-obfuscation"],
 }
@@ -139,8 +139,8 @@ _URL_RE = re.compile(r"https?://\S+")
 
 
 def _decode_legacy_mangle(payload: bytes) -> list[str] | None:
-    """Dekode isi `_ZN<payload>E` -> segmen nama. None = malformed
-    (simbol dibuang — fail-closed, bukan ditebak)."""
+    """Decode the content of `_ZN<payload>E` -> name segments. None = malformed
+    (the symbol is dropped — fail-closed, not guessed)."""
     segs: list[bytes] = []
     i = 0
     while i < len(payload):
@@ -159,7 +159,7 @@ def _decode_legacy_mangle(payload: bytes) -> list[str] | None:
 
 
 def _crate_from_segments(segs: list[str]) -> str | None:
-    """Crate = segmen pertama yang bukan runtime segmen."""
+    """Crate = the first segment that is not a runtime segment."""
     for seg in segs:
         if seg in RUNTIME_SEGMENTS:
             continue
@@ -172,13 +172,13 @@ def _crate_from_segments(segs: list[str]) -> str | None:
 def scan(path: Path) -> dict:
     data = path.read_bytes()
     if not data:
-        raise ValueError("berkas kosong")
+        raise ValueError("empty file")
     if len(data) > MAX_FILE_BYTES:
-        raise ValueError(f"berkas {len(data)}B > batas pindai "
+        raise ValueError(f"file {len(data)}B > scan limit "
                          f"{MAX_FILE_BYTES}B")
     findings: list[dict] = []
 
-    # 1) indikator runtime Rust
+    # 1) Rust runtime indicators
     seen: list[dict] = []
     for name, marker in INDICATORS:
         n = data.count(marker)
@@ -189,12 +189,12 @@ def scan(path: Path) -> dict:
     if rustc_vers:
         seen.append({"id": "rustc-version", "count": len(rustc_vers)})
     for s in seen:
-        if s["id"] != "crates-io-paths":  # ditambahkan belakangan (bila ada)
+        if s["id"] != "crates-io-paths":  # added later (when present)
             _add(findings, f"rust-indicator.{s['id']}", "info",
-                 f"penanda runtime Rust '{s['id']}' x{s['count']}",
+                 f"Rust runtime marker '{s['id']}' x{s['count']}",
                  {"count": s["count"]})
 
-    # 2) inventaris crate dari jalur registry
+    # 2) crate inventory from registry paths
     crates: dict[str, str] = {}
     for m in _REGISTRY_PATH_RE.finditer(data):
         if len(crates) >= MAX_CRATES:
@@ -205,19 +205,19 @@ def scan(path: Path) -> dict:
             crates[name] = ver
     if crates:
         _add(findings, "crates.registry-paths", "info",
-             f"{len(crates)} crate dari jalur .cargo/registry tertanam",
+             f"{len(crates)} crates from embedded .cargo/registry paths",
              {"crates": dict(sorted(crates.items()))})
-    # jalur crates.io-<hash>/ dari >= 3 crate berbeda = indikator
-    # kompilasi Rust (build artifact menyematkan path sumber crate);
-    # ambang 3 mencegah FP dari dokumen teks yang memakai 1-2 jalur
+    # crates.io-<hash>/ paths from >= 3 different crates = an indicator of
+    # Rust compilation (build artefacts embed crate source paths);
+    # the threshold of 3 prevents FPs from text documents that use 1-2 paths
     if len(crates) >= 3:
         seen.append({"id": "crates-io-paths", "count": len(crates)})
         _add(findings, "rust-indicator.crates-io-paths", "info",
-             f"{len(crates)} crate terdaftar via jalur registry "
-             "crates.io — indikator kompilasi Rust",
+             f"{len(crates)} crates listed via crates.io registry "
+             "paths — a Rust compilation indicator",
              {"count": len(crates)})
 
-    # 3) crate dari simbol legacy-mangled
+    # 3) crates from legacy-mangled symbols
     symbol_crates: set[str] = set()
     symbols_seen = 0
     for m in _LEGACY_SYMBOL_RE.finditer(data):
@@ -237,14 +237,14 @@ def scan(path: Path) -> dict:
                      if _CRATE_NAME_RE.match(c)}
     if symbol_crates:
         _add(findings, "crates.legacy-symbols", "info",
-             f"{len(symbol_crates)} crate tambahan dari simbol "
+             f"{len(symbol_crates)} extra crates from "
              "_ZN..E (legacy mangling)",
              {"crates": sorted(symbol_crates)})
 
-    # 4) simbol v0: dihitung, TIDAK didekode (keterbatasan eksplisit)
+    # 4) v0 symbols: counted, NOT decoded (explicit limitation)
     v0_count = len(_V0_SYMBOL_RE.findall(data))
 
-    # 5) pemetaan kapabilitas dari SEMUA crate yang dikenal
+    # 5) capability mapping from ALL known crates
     all_crates = set(crates) | symbol_crates
     caps: list[dict] = []
     for crate in sorted(all_crates):
@@ -254,11 +254,11 @@ def scan(path: Path) -> dict:
                          else "symbol"})
     for c in caps:
         _add(findings, "capability." + c["class"], "low",
-             f"crate '{c['crate']}' -> kapabilitas {c['class']} "
-             f"(sumber: {c['source']}) — lead utk arah analisis, "
-             "bukan vonis", {"crate": c["crate"], "source": c["source"]})
+             f"crate '{c['crate']}' -> capability {c['class']} "
+             f"(source: {c['source']}) — a lead for the analysis direction, "
+             "not a judgement", {"crate": c["crate"], "source": c["source"]})
 
-    # 6) string relevan-malware ber-offset
+    # 6) malware-relevant strings with offsets
     strings: list[dict] = []
     seen_str: set[str] = set()
     for m in _ASCII_RUN_RE.finditer(data):
@@ -276,7 +276,7 @@ def scan(path: Path) -> dict:
         strings.append({"offset": m.start(), "text": display})
     if strings:
         _add(findings, "strings.malware-relevant", "info",
-             f"{len(strings)} string relevan-malware (URL di-defang)",
+             f"{len(strings)} malware-relevant strings (URLs defanged)",
              {"count": len(strings)})
 
     # verdict
@@ -289,8 +289,8 @@ def scan(path: Path) -> dict:
     else:
         verdict = "NO-RUST-EVIDENCE"
         _add(findings, "meta.no-rust-evidence", "info",
-             "tidak ada penanda runtime Rust — BUKAN klaim 'bukan Rust' "
-             "(biner strip-penuh tetap mungkin Rust)")
+             "no Rust runtime markers — NOT a 'not Rust' claim "
+             "(a fully stripped binary may still be Rust)")
 
     return {
         "schema": SCHEMA,
@@ -306,9 +306,9 @@ def scan(path: Path) -> dict:
         "capabilities": caps,
         "strings": strings,
         "limitations": [
-            "simbol v0 (_R..) tidak didekode — hanya dihitung",
-            "inventaris crate kosong != tanpa dependensi",
-            "verdict = evidence, bukan vonis malware",
+            "v0 symbols (_R..) are not decoded — only counted",
+            "an empty crate inventory != no dependencies",
+            "verdict = evidence, not a malware judgement",
         ],
         "findings": findings,
         "read_only": True,
@@ -325,17 +325,17 @@ def _add(findings: list[dict], fid: str, severity: str, detail: str,
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Triase biner Rust (read-only, NOL jaringan, tanpa "
-                    "dekompilasi)")
-    ap.add_argument("--file", required=True, help="path berkas biner")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+        description="Rust binary triage (read-only, ZERO network, no "
+                    "decompilation)")
+    ap.add_argument("--file", required=True, help="path to the binary file")
+    ap.add_argument("--out", help="write the JSON result to a file")
     ap.add_argument("--fail-on", choices=VERDICTS, default="RUST-LIKELY",
-                    help="gate exit 1 bila verdict >= pilihan ini")
+                    help="gate exit 1 when verdict >= this choice")
     args = ap.parse_args(argv)
 
     path = Path(args.file)
     if not path.is_file():
-        print(f"ERROR: berkas tidak ada: {path}", file=sys.stderr)
+        print(f"ERROR: file not found: {path}", file=sys.stderr)
         return 2
     try:
         result = scan(path)

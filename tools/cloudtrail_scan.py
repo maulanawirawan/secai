@@ -1,19 +1,19 @@
-r"""[SAFETY: read-only] cloudtrail_scan — triase OFFLINE log AWS CloudTrail
-(JSON Records / JSONL): event berisiko tinggi deterministik, tanpa
-jaringan.
+r"""[SAFETY: read-only] cloudtrail_scan — OFFLINE triage of AWS CloudTrail logs
+(JSON Records / JSONL): deterministic high-risk events, no
+network.
 
-Input -> mekanisme -> output:
-  - Input : file log CloudTrail (.json: objek dgn "Records", atau
-            .jsonl: satu event per baris), atau --dir berisi keduanya.
-  - Mekanisme: normalisasi event -> cek deterministik per event +
-            agregat error per identity (burst).
-  - Output: temuan {check, severity, ts, identity, event, message}
-            + meta (jumlah event, identity teraktif, unparsed).
+Input -> mechanism -> output:
+  - Input : a CloudTrail log file (.json: an object with "Records", or
+            .jsonl: one event per line), or --dir containing both.
+  - Mechanism: event normalisation -> deterministic per-event checks +
+            error aggregation per identity (burst).
+  - Output: findings {check, severity, ts, identity, event, message}
+            + meta (event count, most active identity, unparsed).
 
-Cek (verdict = LEAD utk triase; event nama sama bisa sah tergantung
-perubahan):
-  root-activity          (high)  : sesi Root dipakai (type == "Root").
-  console-login-no-mfa   (high)  : ConsoleLogin dgn MFAUsed == "No".
+Checks (verdict = LEAD for triage; the same event name can be legitimate depending
+on the change):
+  root-activity          (high)  : the Root session was used (type == "Root").
+  console-login-no-mfa   (high)  : ConsoleLogin with MFAUsed == "No".
   logging-impaired       (high)  : StopLogging/DeleteTrail/DeleteFlowLogs/
                                    DeleteLogGroup/DeleteDetector/
                                    StopConfigurationRecorder.
@@ -22,23 +22,23 @@ perubahan):
                                    Attach*Policy/Put*Policy/
                                    UpdateAssumeRolePolicy.
   secret-access          (high)  : GetSecretValue / DeleteSecret.
-  sg-open-world          (high)  : AuthorizeSecurityGroup* memuat
-                                   0.0.0.0/0 (dicari rekursif).
-  snapshot-shared-public (high)  : ModifySnapshotAttribute dgn
+  sg-open-world          (high)  : AuthorizeSecurityGroup* contains
+                                   0.0.0.0/0 (searched recursively).
+  snapshot-shared-public (high)  : ModifySnapshotAttribute with
                                    group=all / createVolumePermission.
   key-impact             (medium): DisableKey / ScheduleKeyDeletion.
   bucket-policy-change   (medium): PutBucketPolicy/DeleteBucketPolicy/
                                    PutBucketAcl.
-  cross-account-assume   (medium): AssumeRole ke accountId berbeda.
+  cross-account-assume   (medium): AssumeRole into a different accountId.
   denied-burst           (medium): >= --deny-burst errorCode
                                    AccessDenied*/Unauthorized* per identity.
 
-Fail-closed: file tidak ada / NOL event ter-parse -> exit 2; baris/JSON
-rusak dicatat (maks 10 contoh), tidak dihitung bersih diam-diam.
+Fail-closed: missing file / ZERO parsed events -> exit 2; broken
+lines/JSON are recorded (max 10 examples), never silently counted as clean.
 
-Exit: 0 bersih; 1 ada temuan >= --fail-on (default high); 2 error input.
+Exit: 0 clean; 1 findings >= --fail-on (default high); 2 input error.
 
-Pemakaian:
+Usage:
   python tools/cloudtrail_scan.py --log trail.json
   python tools/cloudtrail_scan.py --dir logs/ --fail-on medium --json
   python tools/cloudtrail_scan.py --log trail.jsonl --deny-burst 20
@@ -89,7 +89,7 @@ DENY_CODES = {"accessdenied", "accessdeniedexception", "unauthorizedoperation",
 
 
 def _iter_events(obj: Any) -> "list[dict]":
-    """Ambil list event dari objek JSON CloudTrail."""
+    """Take the event list from a CloudTrail JSON object."""
     if isinstance(obj, dict) and isinstance(obj.get("Records"), list):
         return [e for e in obj["Records"] if isinstance(e, dict)]
     return []
@@ -112,7 +112,7 @@ def _contains_string(node: Any, needle: str) -> bool:
 
 
 def check_event(event: dict) -> "list[dict]":
-    """Cek deterministik satu event -> daftar temuan (0..n)."""
+    """Deterministic check of one event -> list of findings (0..n)."""
     out: "list[dict]" = []
     name = str(event.get("eventName") or "")
     ident = _identity(event)
@@ -129,29 +129,29 @@ def check_event(event: dict) -> "list[dict]":
 
     if ui.get("type") == "Root":
         add("root-activity", "high",
-            "Sesi Root dipakai — hindari; pakai IAM role berizin minimum.")
+            "Root session used — avoid it; use a least-privilege IAM role.")
 
     if name == "ConsoleLogin":
         aed = event.get("additionalEventData") or {}
         if str(aed.get("MFAUsed", "Yes")).lower() == "no":
             add("console-login-no-mfa", "high",
-                "Login konsol TANPA MFA.")
+                "Console login WITHOUT MFA.")
 
     hit = EVENT_CHECKS.get(name)
     if hit:
         check, sev = hit
         if check == "snapshot-shared-public":
-            # hanya temuan bila grup "all" DITAMBAHKAN (share publik);
-            # operasi remove/atribut lain bukan temuan
+            # only a finding when the "all" group is ADDED (public share);
+            # remove operations/other attributes are not findings
             rp = json.dumps(event.get("requestParameters") or {})
             if not re.search(r'"group"\s*:\s*"all"', rp):
                 return out
-        add(check, sev, f"Event sensitif {name} oleh {ident}.")
+        add(check, sev, f"Sensitive event {name} by {ident}.")
 
     if name.startswith("AuthorizeSecurityGroup"):
         if _contains_string(event.get("requestParameters"), "0.0.0.0/0"):
             add("sg-open-world", "high",
-                "Aturan security group membuka 0.0.0.0/0.")
+                "Security group rule opens 0.0.0.0/0.")
 
     if name == "AssumeRole":
         rp = event.get("requestParameters") or {}
@@ -160,13 +160,13 @@ def check_event(event: dict) -> "list[dict]":
         target_acct = parts[4] if len(parts) > 4 else ""
         if acct and target_acct and acct != target_acct:
             add("cross-account-assume", "medium",
-                f"AssumeRole lintas akun {acct} -> {target_acct} "
+                f"Cross-account AssumeRole {acct} -> {target_acct} "
                 f"({role_arn}).")
     return out
 
 
 def scan(events: "list[dict]", *, deny_burst: int = 10) -> dict:
-    """Scan penuh event CloudTrail -> temuan + meta."""
+    """Full scan of CloudTrail events -> findings + meta."""
     findings: "list[dict]" = []
     deny_per_identity: Counter[str] = Counter()
     identity_events: Counter[str] = Counter()
@@ -184,9 +184,9 @@ def scan(events: "list[dict]", *, deny_burst: int = 10) -> dict:
                 "check": "denied-burst", "severity": "medium", "ts": "",
                 "identity": ident,
                 "event": f"x{cnt}",
-                "message": f"{cnt} event ditolak (AccessDenied/"
-                           f"Unauthorized) untuk {ident} — kredensial "
-                           f"sedang disonda atau izin salah konfigurasi.",
+                "message": f"{cnt} events denied (AccessDenied/"
+                           f"Unauthorized) for {ident} — credentials "
+                           f"being probed or misconfigured permissions.",
             })
 
     order = {"high": 0, "medium": 1, "info": 2}
@@ -199,18 +199,18 @@ def scan(events: "list[dict]", *, deny_burst: int = 10) -> dict:
         "findings": findings,
         "verdict": ("INDICATORS_FOUND" if findings
                     else "CLEAN_NO_HIGH_RISK_EVENT"),
-        "note": "LEAD per event bernama — aksi sah (ops manual) bisa "
-                "memenuhi cek; keputusan dari konteks change-window, "
-                "bukan nama event saja.",
+        "note": "LEAD per named event — legitimate actions (manual ops) can "
+                "meet the checks; decide from the change-window context, "
+                "not the event name alone.",
     }
 
 
 def _load_events(path: Path) -> "tuple[list[dict], list[str]]":
-    """Baca satu file -> (events, kesalahan).
+    """Read one file -> (events, errors).
 
-    Mendukung: dokumen {"Records": [...]}, dokumen event tunggal, array
-    event, atau JSONL (satu event per baris). Dokumen rusak jatuh ke
-    parse per baris (fail-closed tercatat).
+    Supports: {"Records": [...]} documents, single-event documents, event
+    arrays, or JSONL (one event per line). Broken documents fall back to
+    per-line parsing (fail-closed, recorded).
     """
     text = path.read_text(encoding="utf-8", errors="replace")
     stripped = text.lstrip()
@@ -218,7 +218,7 @@ def _load_events(path: Path) -> "tuple[list[dict], list[str]]":
         try:
             obj = json.loads(text)
         except json.JSONDecodeError:
-            obj = None  # mungkin JSONL — coba per baris di bawah
+            obj = None  # possibly JSONL — try per line below
         if isinstance(obj, dict) and isinstance(obj.get("Records"), list):
             return _iter_events(obj), []
         if isinstance(obj, dict):
@@ -248,35 +248,35 @@ def _load_events(path: Path) -> "tuple[list[dict], list[str]]":
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="cloudtrail_scan — triase OFFLINE log AWS CloudTrail "
-                    "(read-only, nol jaringan).")
+        description="cloudtrail_scan — OFFLINE triage of AWS CloudTrail logs "
+                    "(read-only, zero network).")
     src = ap.add_mutually_exclusive_group(required=True)
     src.add_argument("--log", help="file CloudTrail .json/.jsonl")
-    src.add_argument("--dir", help="direktori berisi file CloudTrail")
+    src.add_argument("--dir", help="directory containing CloudTrail files")
     ap.add_argument("--deny-burst", type=int, default=10,
-                    help="ambang AccessDenied per identity (default 10)")
+                    help="AccessDenied threshold per identity (default 10)")
     ap.add_argument("--fail-on", choices=["medium", "high"], default="high")
     ap.add_argument("--json", action="store_true")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     paths: "list[Path]" = []
     if args.log:
         p = Path(args.log)
         if not p.is_file():
-            print(f"[cloudtrail] file tidak ada: {p}", file=sys.stderr)
+            print(f"[cloudtrail] file not found: {p}", file=sys.stderr)
             return 2
         paths = [p]
     else:
         d = Path(args.dir)
         if not d.is_dir():
-            print(f"[cloudtrail] direktori tidak ada: {d}", file=sys.stderr)
+            print(f"[cloudtrail] directory not found: {d}", file=sys.stderr)
             return 2
         paths = sorted(p for p in d.rglob("*")
                        if p.is_file() and p.suffix.lower()
                        in {".json", ".jsonl"})
     if not paths:
-        print("[cloudtrail] tidak ada file log yang bisa dibaca "
+        print("[cloudtrail] no readable log files "
               "(fail-closed)", file=sys.stderr)
         return 2
 
@@ -287,7 +287,7 @@ def main(argv: "list[str] | None" = None) -> int:
         events.extend(evs)
         bad.extend(b)
     if not events:
-        print("[cloudtrail] NOL event ter-parse (fail-closed); contoh: "
+        print("[cloudtrail] ZERO events parsed (fail-closed); examples: "
               f"{bad[:3]}", file=sys.stderr)
         return 2
 
@@ -308,7 +308,7 @@ def main(argv: "list[str] | None" = None) -> int:
         for f in result["findings"]:
             print(f"  [{f['severity']:6}] {f['check']}: {f['message']}")
         if bad:
-            print(f"  CATATAN: {len(bad)} baris/JSON gagal di-parse")
+            print(f"  NOTE: {len(bad)} lines/JSON failed to parse")
         print(f"note       : {result['note']}")
 
     worst = max((SEV_ORDER[f["severity"]] for f in result["findings"]),

@@ -1,6 +1,6 @@
-"""Test lnk_triage — NOL jaringan, file .lnk dibangun sintetis.
+"""Test lnk_triage — ZERO network, file .lnk dibangun sintetis.
 
-Kontrak yang dikunci:
+Contracts locked in:
   - LNK penyalahgunaan lengkap (target cmd.exe + argumen powershell
     encoded + icon UNC mspaint) terskor high dengan semua sinyal;
   - zero-FP: shortcut normal firefox.exe tanpa argumen, icon lokal
@@ -8,7 +8,7 @@ Kontrak yang dikunci:
   - LNK dengan icon UNC saja -> low; argumen encoded saja -> medium;
   - deterministik: parsing MS-SHLLINK (header/CLSID/flags/StringData);
   - fail-closed: file bukan LNK (header salah/CLSID salah) -> exit 2;
-    file hilang -> 2.
+    missing file -> 2.
 """
 from __future__ import annotations
 

@@ -1,19 +1,19 @@
-"""[SAFETY: bounded-requests + scope-ack] xss-reflect-check — deteksi
-refleksi mentah input ke konteks HTML (CWE-79, kelas HTML injection).
+"""[SAFETY: bounded-requests + scope-ack] xss-reflect-check: detects raw
+reflection of input into an HTML context (CWE-79, the HTML injection class).
 
-Padanan VDP-friendly untuk tahap "dalfox" gaya recon klasik: BUKAN
-fuzzer — SATU request per parameter dengan marker teks benign unik
-(tanpa eksekusi apa pun). Zero-FP: temuan hanya bila respons
-text/html DAN marker muncul MENTAH (tanpa encoding) DAN varian
-escaped TIDAK ada. Refleksi mentah = L2 lead untuk verifikasi manual
-dalam scope program (L3+/PoC butuh bukti eksekusi — jalur playbook).
+A VDP-friendly equivalent of the classic recon "dalfox" stage: NOT a
+fuzzer, ONE request per parameter with a unique benign text marker
+(no execution at all). Zero-FP: a finding only when the response is
+text/html AND the marker appears RAW (unencoded) AND the escaped variant
+is NOT present. Raw reflection = an L2 lead for manual verification
+within program scope (L3+/PoC needs execution evidence: the playbook path).
 
-Fail-closed: tanpa --scope-ack ditolak. Operator menyatakan sadar
-rules program yang dilaporkan mengizinkan pengujian ini (VDP umumnya
-melarang scanner otomatis — marker tunggal per param = pengujian
-manual-ekuivalen, tetap wajib cek rules).
+Fail-closed: refused without --scope-ack. The operator declares they know
+the rules of the program being reported allow this test (VDPs usually
+forbid automated scanners; a single marker per param = manual-equivalent
+testing, but checking the rules is still required).
 
-Pemakaian:
+Usage:
   python skills/xss_reflect_check.py --url https://host/search \
       --param q --param page --scope-ack --out f.json
 """
@@ -38,7 +38,7 @@ MAX_PARAMS = 8
 
 def probe(url: str, params: list[str], marker: str,
           timeout: float = 20.0) -> dict:
-    """SATU request per parameter (maks MAX_PARAMS). Return per-param."""
+    """ONE request per parameter (max MAX_PARAMS). Returns per-param results."""
     out: dict = {}
     for p in params[:MAX_PARAMS]:
         q = urllib.parse.urlencode({p: f"<{marker}>"})
@@ -81,19 +81,19 @@ def audit(url: str, param_results: dict, marker: str) \
                 tool="xss-reflect-check",
                 title=f"Raw HTML reflection on {url} param '{param}'",
                 severity="medium",
-                description=f"Parameter '{param}' direfleksikan MENTAH ke "
-                            "konteks HTML (marker benign muncul tanpa "
-                            "encoding; varian escaped tidak ada) — kelas "
-                            "HTML injection/XSS reflected. L2 lead: butuh "
-                            "verifikasi konteks eksekusi manual dalam "
-                            "scope program sebelum dilaporkan; marker "
-                            "tidak melakukan apa pun.",
-                recommendation="Output-encode konteks-HTML untuk semua "
-                               "input; CSP pembatas inline script.",
+                description=f"Parameter '{param}' is reflected RAW into an "
+                            "HTML context (the benign marker appears without "
+                            "encoding; no escaped variant): the HTML "
+                            "injection/reflected XSS class. L2 lead: needs "
+                            "manual verification of the execution context within "
+                            "program scope before reporting; the marker "
+                            "does nothing.",
+                recommendation="HTML-context output-encode all "
+                               "input; a CSP that restricts inline scripts.",
                 cwe="CWE-79",
                 target_url=url,
                 response=f"param '{param}' -> {res['status']} "
-                         f"{ctype.split(';')[0]}; marker mentah terlihat",
+                         f"{ctype.split(';')[0]}; raw marker visible",
                 evidence_kind="request-response", finding_class="weakness",
                 confidence=1.0, status="confirmed", verdict=2,
                 extra={"category": "INJECTION",
@@ -113,15 +113,15 @@ def audit(url: str, param_results: dict, marker: str) \
         tool="xss-reflect-check",
         title=f"XSS reflection posture on {url}",
         severity="info",
-        description=(f"{len(reflected)} dari {len(param_results)} param "
-                     f"refleksi mentah: {reflected}" if reflected else
-                     f"Tidak ada refleksi mentah pada "
-                     f"{len(param_results)} param (AMAN/inventaris)."),
+        description=(f"{len(reflected)} of {len(param_results)} params "
+                     f"reflected raw: {reflected}" if reflected else
+                     f"No raw reflection in "
+                     f"{len(param_results)} params (CLEAR/inventory)."),
         target_url=url, response=json.dumps(
             {p: r.get("status") for p, r in param_results.items()})[:300],
         evidence_kind="request-response", finding_class="posture",
         confidence=1.0, status="confirmed", verdict=1 if reflected else 0,
-        extra={"category": "INJECTION" if reflected else "AMAN",
+        extra={"category": "INJECTION" if reflected else "CLEAR",
                "safety_class": "bounded-requests",
                "reflected": reflected, "checked": len(param_results)}))
     return rows, {"url": url, "requests": len(param_results),
@@ -134,12 +134,12 @@ def main() -> int:
     ap.add_argument("--param", action="append", required=True)
     ap.add_argument("--out", default="xss_reflect_findings.json")
     ap.add_argument("--scope-ack", action="store_true",
-                    help="operator menyatakan rules program mengizinkan")
+                    help="the operator declares the program rules allow it")
     args = ap.parse_args()
     import os
     if not args.scope_ack and os.environ.get("SCOPE_ACK") != "1":
-        print("DITOLAK: butuh --scope-ack / SCOPE_ACK=1 (pengujian aktif "
-              "puluhan host — verifikasi rules program dulu, fail-closed)",
+        print("DENIED: needs --scope-ack / SCOPE_ACK=1 (active testing of "
+              "dozens of hosts: verify the program rules first, fail-closed)",
               file=sys.stderr)
         return 3
     marker = f"xss-canary-{secrets.token_hex(6)}"
@@ -148,8 +148,8 @@ def main() -> int:
     write_findings(args.out, rows, {**meta,
                                     "safety_class": "bounded-requests",
                                     "scope_ack": True})
-    print(f"xss-reflect-check: {len(rows)} temuan "
-          f"({len(meta.get('reflected', []))} refleksi, {meta.get('requests', 0)} "
+    print(f"xss-reflect-check: {len(rows)} findings "
+          f"({len(meta.get('reflected', []))} reflected, {meta.get('requests', 0)} "
           f"request) -> {args.out}")
     return 0
 

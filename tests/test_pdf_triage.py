@@ -1,4 +1,4 @@
-"""test_pdf_triage — triase statis PDF (#0212), nol jaringan."""
+"""test_pdf_triage — triase statis PDF (#0212), zero network."""
 from __future__ import annotations
 
 import json

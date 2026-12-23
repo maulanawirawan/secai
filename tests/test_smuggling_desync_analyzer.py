@@ -1,4 +1,4 @@
-"""test_smuggling_desync_analyzer — nol jaringan. CL+TE->L1, dup CL->L1,
+"""test_smuggling_desync_analyzer — zero network. CL+TE->L1, dup CL->L1,
 front/back divergence->L2, bersih->L0 (anti-FP), validasi, CLI, determinisme.
 """
 from __future__ import annotations

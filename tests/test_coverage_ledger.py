@@ -1,4 +1,4 @@
-"""Test coverage_ledger — NOL jaringan, scope + findings di-mock.
+"""Test coverage_ledger — ZERO network, scope + findings mocked.
 
 Kontrak: temuan di luar scope -> oos-target-hit high; coverage < ambang
 -> coverage-thin; semua in-scope + full coverage -> clean zero-FP;

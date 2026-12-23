@@ -1,51 +1,51 @@
-r"""[SAFETY: read-only] docker_audit — audit OFFLINE konfigurasi Docker
-(Dockerfile, daemon.json, docker-compose.yml) terhadap kontrol hardening
-kelas CIS Docker Benchmark. TANPA jaringan, TANPA docker daemon.
+r"""[SAFETY: read-only] docker_audit — OFFLINE audit of Docker configuration
+(Dockerfile, daemon.json, docker-compose.yml) against CIS Docker Benchmark-class
+hardening controls. NO network, NO docker daemon.
 
-Input -> mekanisme -> output:
+Input -> mechanism -> output:
   - Input : --dockerfile, --daemon (daemon.json), --compose (yml) —
-            minimal satu. Multi-stage Dockerfile dipahami (stage =
-            per FROM; USER dinilai pada stage TERAKHIR).
-  - Mekanisme: linter baris-basis (Dockerfile/compose, stdlib, tanpa
-            PyYAML — pola kunci sederhana) + parser JSON (daemon.json;
-            JSON tidak valid = fail-closed exit 2).
-  - Output: temuan {check, severity, file, line, message} + notes
-            (cek yang butuh daemon hidup dicatat eksplisit).
+            at least one. Multi-stage Dockerfiles are understood (stage =
+            per FROM; USER is assessed on the LAST stage).
+  - Mechanism: line-based linter (Dockerfile/compose, stdlib, no
+            PyYAML — simple key patterns) + JSON parser (daemon.json;
+            invalid JSON = fail-closed exit 2).
+  - Output: findings {check, severity, file, line, message} + notes
+            (checks that need a live daemon are recorded explicitly).
 
-Cek Dockerfile:
-  base-latest-tag     (medium): FROM dgn tag latest / tanpa tag.
-  base-not-digest-pin (medium): FROM dgn tag spesifik tapi tanpa @sha256:.
-  runs-as-root        (high)  : stage terakhir tanpa USER, atau USER
+Dockerfile checks:
+  base-latest-tag     (medium): FROM with the latest tag / no tag.
+  base-not-digest-pin (medium): FROM with a specific tag but no @sha256:.
+  runs-as-root        (high)  : last stage without USER, or USER
                                 root/0.
   curl-sh-install     (high)  : RUN curl|wget ... | sh/bash (supply
                                 chain install-time).
-  secret-in-env       (high)  : ENV/ARG bernama password/secret/token/
-                                api_key/private_key dgn nilai.
-  add-remote          (medium): ADD dari URL (pakai COPY utk file lokal).
-  sudo-in-run         (medium): RUN sudo (layer root berantakan).
-  healthcheck-missing (low)   : tidak ada HEALTHCHECK.
+  secret-in-env       (high)  : ENV/ARG named password/secret/token/
+                                api_key/private_key with a value.
+  add-remote          (medium): ADD from a URL (use COPY for local files).
+  sudo-in-run         (medium): RUN sudo (messy root layer).
+  healthcheck-missing (low)   : no HEALTHCHECK.
 
-Cek daemon.json:
-  remote-api-plaintext (high) : hosts tcp:// tanpa TLS aktif.
-  icc-enabled          (medium): "icc": true eksplisit.
-  insecure-registries  (medium): daftar tidak kosong (registry plaintext).
-  live-restore-off     (low)  : "live-restore": false eksplisit.
-  log-unbounded        (low)  : json-file tanpa max-size.
-  no-new-privileges-off(low)  : eksplisit false.
-  userland-proxy-on    (low)  : eksplisit true.
+daemon.json checks:
+  remote-api-plaintext (high) : tcp:// hosts without active TLS.
+  icc-enabled          (medium): explicit "icc": true.
+  insecure-registries  (medium): non-empty list (plaintext registries).
+  live-restore-off     (low)  : explicit "live-restore": false.
+  log-unbounded        (low)  : json-file without max-size.
+  no-new-privileges-off(low)  : explicit false.
+  userland-proxy-on    (low)  : explicit true.
 
-Cek compose:
+compose checks:
   privileged-service   (high) : privileged: true.
   host-namespace       (medium): network_mode/pid/ipc: host; cap_add
                                 SYS_ADMIN.
 
-Fail-closed: file tak terbaca / nol target / daemon.json tidak valid ->
-exit 2. Cek yang butuh daemon hidup (audit file unix sock, mode swarm)
-dicatat di notes, tidak disimpulkan dari kegelapan.
+Fail-closed: unreadable file / zero targets / invalid daemon.json ->
+exit 2. Checks that need a live daemon (unix sock file audit, swarm mode)
+are recorded in notes, not inferred from darkness.
 
-Exit: 0 bersih; 1 ada temuan >= --fail-on (default high); 2 error input.
+Exit: 0 clean; 1 findings >= --fail-on (default high); 2 input error.
 
-Pemakaian:
+Usage:
   python tools/docker_audit.py --dockerfile Dockerfile
   python tools/docker_audit.py --daemon daemon.json --fail-on medium
   python tools/docker_audit.py --dockerfile D --daemon d.json --compose c.yml
@@ -80,14 +80,14 @@ def _read(path: Path) -> "list[str]":
     try:
         text = path.read_text(encoding="utf-8", errors="replace")
     except OSError as exc:
-        raise ValueError(f"tidak terbaca: {path}: {exc}") from exc
+        raise ValueError(f"unreadable: {path}: {exc}") from exc
     if len(text.encode("utf-8")) > MAX_FILE_BYTES:
-        raise ValueError(f"melebihi batas ukuran: {path}")
+        raise ValueError(f"exceeds size limit: {path}")
     return text.splitlines()
 
 
 def _unwrap_continuation(lines: "list[str]") -> "list[tuple[int, str]]":
-    """Gabung baris Dockerfile dgn backslash-continuation (nomor asli)."""
+    """Join Dockerfile lines with backslash continuation (original numbers)."""
     out: "list[tuple[int, str]]" = []
     buf = ""
     start = 0
@@ -117,14 +117,14 @@ def audit_dockerfile(path: Path) -> "list[dict]":
                          "file": str(path), "line": lineno, "message": msg})
 
     stages = _unwrap_continuation(lines)
-    # Indeks mulai stage terakhir.
+    # Start index of the last stage.
     from_idx = [i for i, (_, l) in enumerate(stages)
                 if _RE_FROM.match(l)]
     has_healthcheck = any(_RE_HEALTHCHECK.match(l)
                           for _, l in stages)
     if not from_idx:
         add("no-from-found", "medium", 1,
-            "Tidak ada instruksi FROM — bukan Dockerfile valid?")
+            "No FROM instruction — not a valid Dockerfile?")
     else:
         last_stage = from_idx[-1]
         final_user = None
@@ -134,10 +134,10 @@ def audit_dockerfile(path: Path) -> "list[dict]":
                 final_user = m.group(1).lower()
         if final_user in (None, "root", "0"):
             add("runs-as-root", "high", 1,
-                "Stage terakhir tidak menetapkan USER non-root "
-                "(CIS Docker: buat user khusus) — escape kontainer = "
+                "The last stage does not set a non-root USER "
+                "(CIS Docker: create a dedicated user) — container escape = "
                 "root di host namespace.")
-        # Base image stage terakhir (dan semua stage).
+        # Base image of the last stage (and all stages).
         for i, (lineno, line) in enumerate(stages):
             m = _RE_FROM.match(line)
             if not m:
@@ -151,23 +151,23 @@ def audit_dockerfile(path: Path) -> "list[dict]":
                 continue
             if tag in (None, "latest"):
                 add("base-latest-tag", "medium", lineno,
-                    f"FROM '{base}' — tag latest/tanpa tag: build tidak "
-                    "reproducible, base bisa berubah diam-diam.")
+                    f"FROM '{base}' — latest/no tag: the build is not "
+                    "reproducible, the base can change silently.")
             else:
                 add("base-not-digest-pin", "medium", lineno,
-                    f"FROM '{base}' — pin digest @sha256: utk "
-                    "reproducibility & integritas base image.")
+                    f"FROM '{base}' — pin the digest @sha256: for "
+                    "reproducibility & base image integrity.")
 
     for lineno, line in stages:
         m = _RE_RUN.match(line)
         if m and _RE_CURL_SH.search(m.group(1)):
             add("curl-sh-install", "high", lineno,
-                "RUN curl|wget piped ke sh — kode pihak ketiga dieksekusi "
-                "saat build tanpa verifikasi; pin versi + verifikasi hash.")
+                "RUN curl|wget piped to sh — third-party code is executed "
+                "at build time without verification; pin versions + verify hashes.")
         if m and _RE_SUDO.search(m.group(1)):
             add("sudo-in-run", "medium", lineno,
-                "RUN sudo — layer dgn hak root terfragmentasi; jalankan "
-                "build step sebagai user yang tepat.")
+                "RUN sudo — fragmented layers with root rights; run "
+                "build steps as the right user.")
         m = _RE_ENV.match(line)
         if m:
             body = m.group(2)
@@ -177,19 +177,19 @@ def audit_dockerfile(path: Path) -> "list[dict]":
                 if _SECRET_NAME.search(name) and value and \
                         not value.startswith("$"):
                     add("secret-in-env", "high", lineno,
-                        f"{m.group(1)} {name} berisi nilai literal — "
-                        "secret tersimpan di layer/history image; pakai "
+                        f"{m.group(1)} {name} holds a literal value — "
+                        "the secret is stored in the image layers/history; use a "
                         "secret manager / mount runtime.")
         m = _RE_ADD.match(line)
         if m and re.match(r"^https?://", m.group(1), re.I):
             add("add-remote", "medium", lineno,
-                "ADD dari URL — tidak memverifikasi checksum & tidak "
-                "bisa di-cache; pakai COPY + verifikasi eksplisit.")
+                "ADD from a URL — does not verify checksums & cannot "
+                "be cached; use COPY + explicit verification.")
 
     if not has_healthcheck:
         add("healthcheck-missing", "low", 1,
-            "Tidak ada HEALTHCHECK — orkestrator tidak tahu apakah "
-            "proses masih sehat.")
+            "No HEALTHCHECK — the orchestrator cannot tell whether the "
+            "process is still healthy.")
     return findings
 
 
@@ -198,15 +198,15 @@ def audit_daemon(path: Path) -> "list[dict]":
     try:
         text = path.read_text(encoding="utf-8", errors="replace")
     except OSError as exc:
-        raise ValueError(f"tidak terbaca: {path}: {exc}") from exc
+        raise ValueError(f"unreadable: {path}: {exc}") from exc
     if len(text.encode("utf-8")) > MAX_FILE_BYTES:
-        raise ValueError(f"melebihi batas ukuran: {path}")
+        raise ValueError(f"exceeds size limit: {path}")
     try:
         cfg = json.loads(text)
     except json.JSONDecodeError as exc:
-        raise ValueError(f"daemon.json tidak valid: {exc}") from exc
+        raise ValueError(f"invalid daemon.json: {exc}") from exc
     if not isinstance(cfg, dict):
-        raise ValueError("daemon.json bukan objek JSON")
+        raise ValueError("daemon.json is not a JSON object")
     findings: "list[dict]" = []
 
     def add(check: str, severity: str, msg: str) -> None:
@@ -222,36 +222,36 @@ def audit_daemon(path: Path) -> "list[dict]":
     tls_active = bool(cfg.get("tlsverify")) or bool(cfg.get("tls"))
     if tcp_hosts and not tls_active:
         add("remote-api-plaintext", "high",
-            f"Daemon listen {tcp_hosts} tanpa TLS — API Docker remote "
-            "plaintext = RCE jarak jauh bagi siapa pun yang menembus "
-            "jaringan; pakai tlsverify + CA.")
+            f"Daemon listens on {tcp_hosts} without TLS — a plaintext remote Docker API "
+            "= remote RCE for anyone who gets onto the "
+            "network; use tlsverify + a CA.")
     if cfg.get("icc") is True:
         add("icc-enabled", "medium",
-            "icc: true — semua kontainer saling menembus tanpa filter "
-            "(CIS: icc=false + kebijakan antar-kontainer eksplisit).")
+            "icc: true — all containers can reach each other without filtering "
+            "(CIS: icc=false + explicit inter-container policies).")
     ins_reg = cfg.get("insecure-registries") or []
     if ins_reg:
         add("insecure-registries", "medium",
-            f"insecure-registries {ins_reg} — image ditarik via "
-            "plaintext/terverifikasi-samar (MITM bisa menukar image).")
+            f"insecure-registries {ins_reg} — images pulled via "
+            "plaintext/weakly verified (MITM can swap images).")
     if cfg.get("live-restore") is False:
         add("live-restore-off", "low",
-            "live-restore: false — daemon restart mematikan kontainer "
-            "jalan (resiliensi operasional).")
+            "live-restore: false — a daemon restart kills running "
+            "containers (operational resilience).")
     if cfg.get("no-new-privileges") is False:
         add("no-new-privileges-off", "low",
-            "no-new-privileges: false — setuid/cap baru diperbolehkan "
-            "di dalam kontainer.")
+            "no-new-privileges: false — new setuid/caps are allowed "
+            "inside containers.")
     if cfg.get("userland-proxy") is True:
         add("userland-proxy-on", "low",
-            "userland-proxy: true — docker-proxy userland aktif di depan "
-            "publikasi port (luas permukaan, ciculan NAT).")
+            "userland-proxy: true — the userland docker-proxy is active in front of "
+            "published ports (wider surface, NAT hairpinning).")
     log_driver = cfg.get("log-driver", "json-file")
     log_opts = cfg.get("log-opts") or {}
     if log_driver == "json-file" and "max-size" not in log_opts:
         add("log-unbounded", "low",
-            "log-driver json-file tanpa max-size — log kontainer "
-            "bertumbuh tanpa batas (disk DoS).")
+            "log-driver json-file without max-size — container logs "
+            "grow without limit (disk DoS).")
     return findings
 
 
@@ -272,19 +272,19 @@ def audit_compose(path: Path) -> "list[dict]":
         m = re.match(r"^privileged:\s*true\b", line, re.I)
         if m:
             add("privileged-service", "high", i,
-                "privileged: true — kontainer hampir tanpa isolasi "
-                "(akses device host); batasi capability yang dibutuhkan.")
+                "privileged: true — the container has almost no isolation "
+                "(host device access); limit it to the capabilities needed.")
         m = re.match(r"^(network_mode|pid|ipc):\s*host\b", line, re.I)
         if m:
             add("host-namespace", "medium", i,
-                f"'{m.group(1)}: host' — kontainer berbagi namespace "
-                "host (jaringan/proses/IPC terlihat dan bisa "
-                "dimanipulasi).")
+                f"'{m.group(1)}: host' — the container shares the host "
+                "namespace (network/processes/IPC are visible and can be "
+                "manipulated).")
         if re.match(r"^cap_add:", line, re.I):
             if re.search(r"\bSYS_ADMIN\b", line):
                 add("host-namespace", "medium", i,
-                    "cap_add SYS_ADMIN — hampir setara privileged; "
-                    "tinjau capability minimal.")
+                    "cap_add SYS_ADMIN — almost equivalent to privileged; "
+                    "review the minimal capabilities.")
     return findings
 
 
@@ -293,19 +293,19 @@ SEVERITY_ORDER = {"info": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Audit konfigurasi Docker (Dockerfile/daemon.json/"
-                    "compose) offline, nol jaringan.")
+        description="Docker configuration audit (Dockerfile/daemon.json/"
+                    "compose), offline, zero network.")
     ap.add_argument("--dockerfile", default=None)
     ap.add_argument("--daemon", default=None)
     ap.add_argument("--compose", default=None)
     ap.add_argument("--fail-on", default="high",
                     choices=["low", "medium", "high"],
-                    help="severity minimum yang memicu exit 1 (default high)")
+                    help="minimum severity that triggers exit 1 (default high)")
     ap.add_argument("--out", default=None)
     args = ap.parse_args(argv)
 
     if not (args.dockerfile or args.daemon or args.compose):
-        ap.error("butuh minimal satu: --dockerfile / --daemon / --compose")
+        ap.error("need at least one of: --dockerfile / --daemon / --compose")
 
     findings: "list[dict]" = []
     try:
@@ -324,12 +324,12 @@ def main(argv: "list[str] | None" = None) -> int:
     hit = [f for f in findings
            if SEVERITY_ORDER.get(f["severity"], 0) >= threshold]
     notes = [
-        "audit statis file konfigurasi — kepatuhan runtime (drift, "
-        "package manager di kontainer jalan, akses docker.sock) butuh "
-        "telemetri daemon/EDR, tidak dinilai dari file.",
-        "severities mengikuti kontrol hardening kelas CIS Docker; "
-        "konteks lingkungan (dev vs produksi) menentukan prioritas "
-        "remediasi.",
+        "static audit of configuration files — runtime compliance (drift, "
+        "package managers in running containers, docker.sock access) needs "
+        "daemon/EDR telemetry, not assessed from files.",
+        "severities follow CIS Docker-class hardening controls; "
+        "the environment context (dev vs production) decides the remediation "
+        "priority.",
     ]
     report = {
         "schema": SCHEMA,

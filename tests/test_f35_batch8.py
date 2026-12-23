@@ -2,7 +2,7 @@
 (oauth-state, lockout-canary tier-2, session-fixation, sqli-time) +
 3 skill (api-version-surface, cloud-bucket-exposure, github-leak-check).
 
-NOL jaringan eksternal (lab 127.0.0.1 + mock). Yang dikunci:
+ZERO external network (lab 127.0.0.1 + mock). Locked in:
   - oauth-state: state arbitrer diterima + sesi terbentuk = L3 (CWE-352);
     callback state-benar = baseline wajib; kontrol strict menerima
     state asal -> L0; state ditegakkan -> L0;
@@ -82,7 +82,7 @@ class ApiVersionSurfaceTest(unittest.TestCase):
         self.assertEqual(meta["alive"], [])
         self.assertEqual(one(rows, "version surface")["verdict"], 0)
 
-    def test_no_versions_aman(self):
+    def test_no_versions_clear(self):
         rows, meta = avs.audit(URL, {"/api/": {"status": 410,
                                                "body": ""}})
         self.assertEqual(meta["alive"], [])
@@ -108,7 +108,7 @@ class CloudBucketTest(unittest.TestCase):
         self.assertEqual(rows[0]["verdict"], 1)
         self.assertFalse(rows[0]["ownership_verified"])
 
-    def test_not_listable_aman(self):
+    def test_not_listable_clear(self):
         rows, meta = cbe.audit("lab.example", {"results": {
             "https://lab-com.s3.amazonaws.com/": {"status": 403,
                                                   "body": ""}}})
@@ -143,7 +143,7 @@ class GithubLeakTest(unittest.TestCase):
         self.assertEqual(rows[0]["verdict"], 1)
         self.assertEqual(rows[0]["cwe"], "CWE-798")
 
-    def test_no_hits_aman(self):
+    def test_no_hits_clear(self):
         rows, meta = glc.audit("lab.example", {"skipped": None, "items": []})
         self.assertEqual(one(rows, "no public hits")["verdict"], 0)
 
@@ -194,7 +194,7 @@ class Batch8E2E(LabTestCase):
                                  "strict_callback_path":
                                  "/oauth/callback-strict"}})
             self.assertEqual(rows[0]["verdict"], 0)
-            self.assertIn("state ditegakkan", rows[0]["title"])
+            self.assertIn("state enforced", rows[0]["title"])
 
     def test_oauth_state_control_leaks_not_proven(self):
         with tempfile.TemporaryDirectory() as td:
@@ -203,7 +203,7 @@ class Batch8E2E(LabTestCase):
                                  "strict_callback_path":
                                  "/oauth/callback"}})
             self.assertEqual(rows[0]["verdict"], 0)
-            self.assertIn("tidak dapat dipercaya", rows[0]["title"])
+            self.assertIn("cannot be trusted", rows[0]["title"])
 
     # --- lockout-canary ---------------------------------------------------
 
@@ -222,7 +222,7 @@ class Batch8E2E(LabTestCase):
                                                  "/login-locked"}},
                              mode="mutate")
             self.assertEqual(rows[0]["verdict"], 0)
-            self.assertIn("lockout ditegakkan", rows[0]["title"])
+            self.assertIn("lockout enforced", rows[0]["title"])
 
     def test_lockout_control_leaks_not_proven(self):
         with tempfile.TemporaryDirectory() as td:
@@ -230,7 +230,7 @@ class Batch8E2E(LabTestCase):
                              {"lockout-canary": {"locked_path": "/login"}},
                              mode="mutate")
             self.assertEqual(rows[0]["verdict"], 0)
-            self.assertIn("tidak dapat dipercaya", rows[0]["title"])
+            self.assertIn("cannot be trusted", rows[0]["title"])
 
     def test_lockout_over_bound_not_proven(self):
         with tempfile.TemporaryDirectory() as td:
@@ -255,7 +255,7 @@ class Batch8E2E(LabTestCase):
             rows = self._run(Path(td), ["session-fixation"],
                              {"session-fixation": {"login_path": "/login"}})
             self.assertEqual(rows[0]["verdict"], 0)
-            self.assertIn("regenerasi ditegakkan", rows[0]["title"])
+            self.assertIn("regeneration enforced", rows[0]["title"])
 
     def test_session_fixation_control_leaks_not_proven(self):
         with tempfile.TemporaryDirectory() as td:
@@ -263,7 +263,7 @@ class Batch8E2E(LabTestCase):
                              {"session-fixation": {
                                  "safe_login_path": "/login-fixated"}})
             self.assertEqual(rows[0]["verdict"], 0)
-            self.assertIn("tidak dapat dipercaya", rows[0]["title"])
+            self.assertIn("cannot be trusted", rows[0]["title"])
 
     # --- sqli-time ----------------------------------------------------------
 
@@ -282,7 +282,7 @@ class Batch8E2E(LabTestCase):
                                             "safe_path":
                                             "/api/search-sleep-safe"}})
             self.assertEqual(rows[0]["verdict"], 0)
-            self.assertIn("guard FP timing", rows[0]["title"])
+            self.assertIn("timing FP guard", rows[0]["title"])
 
 
 if __name__ == "__main__":

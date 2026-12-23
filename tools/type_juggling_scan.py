@@ -1,45 +1,45 @@
-r"""[AUDIT: read-only] type_juggling_scan — pindai OFFLINE kode PHP untuk
-permukaan type juggling (loose comparison `==`/`!=`, magic hash, bypass
-strcmp/in_array) + verifikasi OFFLINE magic hash.
+r"""[AUDIT: read-only] type_juggling_scan — OFFLINE scan of PHP code for
+type juggling surfaces (loose comparison `==`/`!=`, magic hashes, strcmp/in_array
+bypasses) + OFFLINE magic hash verification.
 
-Ranah tetangga eksplisit: playbook live-probe web = ExploitEngine/
-exploit_playbooks (eksekusi request berizin); lint dependensi =
-pkg_typosquat_check; secret di kode = secret scanners; SARIF =
-sarif_ingest. Tool ini TIDAK mengirim request ke mana pun.
+Explicit neighbouring scopes: live web probe playbooks = ExploitEngine/
+exploit_playbooks (authorised request execution); dependency linting =
+pkg_typosquat_check; secrets in code = secret scanners; SARIF =
+sarif_ingest. This tool does NOT send requests anywhere.
 
-Input -> mekanisme -> output:
-  - Input   : --source FILE/DIR (file .php, dibaca read-only) atau
-              --verify-hash HASH[,HASH...] utk verifikasi offline.
-  - Mekanisme: pindai baris kode PHP (komentar `//`, `#`, `*` blok
-              dilewati) dgn deteksi baris-basis deterministik:
-    loose-hash-compare      (high)  : md5(...)/sha1(...) dibandingkan
-                                       `==`/`!=` (bukan ===) — magic
-                                       hash & koersi numerik bisa lolos
-    magic-literal-compare   (high)  : literal "0e<6 digit>" dibandingkan
-                                       `==`/`!=` — token tersimpan sbg
+Input -> mechanism -> output:
+  - Input   : --source FILE/DIR (.php files, read-only) or
+              --verify-hash HASH[,HASH...] for offline verification.
+  - Mechanism: scans PHP code lines (`//`, `#`, `*` block comments
+              skipped) with deterministic line-based detection:
+    loose-hash-compare      (high)  : md5(...)/sha1(...) compared with
+                                       `==`/`!=` (not ===) — magic
+                                       hashes & numeric coercion can pass
+    magic-literal-compare   (high)  : the literal "0e<6 digits>" compared with
+                                       `==`/`!=` — the token is stored as
                                        scientific notation
-    strcmp-superglobal      (high)  : strcmp/strcasecmp menerima
+    strcmp-superglobal      (high)  : strcmp/strcasecmp receiving
                                        $_GET/$_POST/$_REQUEST/$_COOKIE —
-                                       array membuat strcmp() = NULL,
+                                       an array makes strcmp() = NULL,
                                        NULL == 0 TRUE (bypass)
-    in-array-loose-auth     (medium): in_array() tanpa strict=true pada
-                                       variabel otentikasi/password/
-                                       token/pin/otp — koersi "1abc"==1
-    auth-eq-zero-coercion   (medium): variabel otentikasi dibandingkan
+    in-array-loose-auth     (medium): in_array() without strict=true on
+                                       authentication/password/
+                                       token/pin/otp variables — "1abc"==1 coercion
+    auth-eq-zero-coercion   (medium): authentication variables compared
                                        `== 0|'0'|true|false|null` —
                                        bypass JSON {"password": true}
-    loose-superglobal-compare(medium): $_GET/$_POST/... dibandingkan
-                                       `==` nilai literal — permukaan
-                                       koersi tipe
-  - Output  : temuan {check, severity, file, line, code, message} +
-              summary + notes; exit 1 bila temuan >= --fail-on, exit 2
-              bila input tidak terbaca / tidak ada file .php
-              (fail-closed — TIDAK menyatakan bersih).
+    loose-superglobal-compare(medium): $_GET/$_POST/... compared with
+                                       `==` to a literal value — a type
+                                       coercion surface
+  - Output  : findings {check, severity, file, line, code, message} +
+              summary + notes; exit 1 when findings >= --fail-on, exit 2
+              when the input is unreadable / there are no .php files
+              (fail-closed — does NOT claim clean).
 
-Anti-FP: --allow-check NAME (boleh diulang) menyembunyikan check
-tertentu; jumlah saringan dicatat di notes.
+Anti-FP: --allow-check NAME (repeatable) hides specific
+checks; the filtered count is recorded in notes.
 
-Stdlib re/hashlib/argparse/json. Nol jaringan.
+Stdlib re/hashlib/argparse/json. Zero network.
 """
 
 from __future__ import annotations
@@ -54,7 +54,7 @@ from pathlib import Path
 SCHEMA = "type_juggling_scan/v1"
 SEVERITY_ORDER = {"low": 1, "medium": 2, "high": 3}
 
-# variabel/parameter berbau otentikasi (heuristik nama, konvensi umum PHP)
+# authentication-flavoured variables/parameters (name heuristics, common PHP conventions)
 _AUTHISH = (
     r"(?:password|passwd|pwd|token|otp|pin|code|hash|secret|apikey|api_key"
     r"|auth|session)"
@@ -63,8 +63,8 @@ _AUTHISH_RE = re.compile(r"\$\w*" + _AUTHISH + r"\w*", re.IGNORECASE)
 
 _LOOSE_EQ = r"(?<![=!<>])(==|!=)(?!=)"
 
-# (nama check, regex, severity, pesan) — dievaluasi per baris; urutan
-# penting hanya utk keterbacaan, dedup per (check, file, line).
+# (check name, regex, severity, message) — evaluated per line; the order
+# matters only for readability, dedup per (check, file, line).
 CHECKS: "list[tuple[str, re.Pattern[str], str, str]]" = [
     (
         "loose-hash-compare",
@@ -73,9 +73,9 @@ CHECKS: "list[tuple[str, re.Pattern[str], str, str]]" = [
             + r"|(?<![=!<>])(==|!=)(?!=)[^;]*(?:md5|sha1)\s*\("
         ),
         "high",
-        "hasil md5()/sha1() dibandingkan loose (==/!=) — magic hash "
-        "\"0e...\" atau koersi numerik dapat melewati verifikasi; pakai "
-        "hash_equals() atau ===",
+        "md5()/sha1() results compared loosely (==/!=) — magic hashes "
+        "\"0e...\" or numeric coercion can pass verification; use "
+        "hash_equals() or ===",
     ),
     (
         "magic-literal-compare",
@@ -84,9 +84,9 @@ CHECKS: "list[tuple[str, re.Pattern[str], str, str]]" = [
             + r"|" + _LOOSE_EQ + r"\s*['\"]0e[0-9]{6,}['\"]"
         ),
         "high",
-        "literal berpola 0e<digits> (scientific notation PHP = 0) "
-        "dibandingkan loose — if($stored == $hash) lolos dgn nilai 0 "
-        "manapun yang ber-hash magic",
+        "a 0e<digits> literal (PHP scientific notation = 0) "
+        "compared loosely — if($stored == $hash) passes with any "
+        "value that has a magic hash",
     ),
     (
         "strcmp-superglobal",
@@ -94,15 +94,15 @@ CHECKS: "list[tuple[str, re.Pattern[str], str, str]]" = [
             r"(?:strcmp|strcasecmp)\s*\([^;]*\$_(?:GET|POST|REQUEST|COOKIE)"
         ),
         "high",
-        "strcmp()/strcasecmp() menerima superglobal — password[]=x "
-        "membuat fungsi mengembalikan NULL dan NULL == 0 bernilai TRUE",
+        "strcmp()/strcasecmp() receives a superglobal — password[]=x "
+        "makes the function return NULL and NULL == 0 is TRUE",
     ),
     (
         "in-array-loose-auth",
         re.compile(r"in_array\s*\("),
         "medium",
-        "in_array() pada variabel otentikasi tanpa parameter strict "
-        "true — koersi \"1abc\" == 1 dan \"0e123\" == \"0e456\" lolos",
+        "in_array() on an authentication variable without the strict "
+        "true parameter — \"1abc\" == 1 and \"0e123\" == \"0e456\" coercion passes",
     ),
     (
         "auth-eq-zero-coercion",
@@ -115,8 +115,8 @@ CHECKS: "list[tuple[str, re.Pattern[str], str, str]]" = [
             + _LOOSE_EQ + r"\s*(?:0|true|false|null|['\"]0['\"])\b"
         ),
         "medium",
-        "variabel otentikasi dibandingkan loose dgn 0/true/false/null — "
-        "JSON {\"password\": true} atau {\"pin\": 0} mem-bypass cek",
+        "an authentication variable compared loosely with 0/true/false/null — "
+        "JSON {\"password\": true} or {\"pin\": 0} bypasses the check",
     ),
     (
         "loose-superglobal-compare",
@@ -125,15 +125,15 @@ CHECKS: "list[tuple[str, re.Pattern[str], str, str]]" = [
             + r"|" + _LOOSE_EQ + r"\s*\$_(?:GET|POST|REQUEST|COOKIE)"
         ),
         "medium",
-        "superglobal dibandingkan loose dgn nilai lain — tipe input "
-        "dikendalikan penyerang (JSON body / parameter), koersi tipe "
-        "dapat mengubah hasil cek",
+        "a superglobal compared loosely with another value — the input type "
+        "is attacker-controlled (JSON body / parameters), type coercion "
+        "can change the check result",
     ),
 ]
 
-# tabel preimage magic hash klasik — DIVERIFIKASI ulang dgn hashlib saat
-# mode --verify-hash (lihat _verify_table); bukan rahasia, terdokumentasi
-# luas (PayloadsAllTheThings dan lainnya).
+# the classic magic hash preimage table — RE-VERIFIED with hashlib in
+# --verify-hash mode (see _verify_table); not a secret, widely documented
+# (PayloadsAllTheThings and others).
 PREIMAGES: "list[tuple[str, str]]" = [
     ("md5", "240610708"),
     ("md5", "QNKCDZO"),
@@ -148,7 +148,7 @@ _COMMENT_RE = re.compile(r"^\s*(?://|#|\*)")
 
 
 def _is_loose(line: str) -> bool:
-    """Benar bila baris mengandung ==/!= LOOSE (bukan ===/!==/<=/>=)."""
+    """True when the line contains a LOOSE ==/!= (not ===/!==/<=/>=)."""
     return bool(re.search(_LOOSE_EQ, line))
 
 
@@ -162,12 +162,12 @@ def scan_source(source: Path, allowed: "set[str]") -> "list[dict]":
             findings.append({
                 "check": "input-unreadable", "severity": "high",
                 "file": str(path), "line": 0, "code": "",
-                "message": f"file tidak terbaca: {exc}",
+                "message": f"file unreadable: {exc}",
             })
             continue
         for no, raw in enumerate(text.splitlines(), start=1):
             if _COMMENT_RE.match(raw):
-                continue  # komentar bukan kode — anti-FP
+                continue  # comments are not code — anti-FP
             line = raw.rstrip()
             for name, pattern, severity, message in CHECKS:
                 if name in allowed:
@@ -175,8 +175,8 @@ def scan_source(source: Path, allowed: "set[str]") -> "list[dict]":
                 if not pattern.search(line):
                     continue
                 if name == "in-array-loose-auth":
-                    # saringan spesifik: harus menyentuh variabel
-                    # otentikasi DAN tidak strict `true`
+                    # specific filter: must touch an authentication
+                    # variable AND not be strict `true`
                     if not _AUTHISH_RE.search(line):
                         continue
                     if re.search(r",\s*true\s*\)", line):
@@ -208,13 +208,13 @@ def _is_magic(value: str) -> bool:
 
 
 def verify_hashes(values: "list[str]") -> "list[dict]":
-    """Verifikasi offline: nilai magic + tabel preimage dihitung ulang."""
+    """Offline verification: magic values + the preimage table recomputed."""
     rows: "list[dict]" = []
     for v in values:
         rows.append({"input": v, "magic": _is_magic(v),
                      "note": "0e+digits: PHP loose comparison = 0"
-                             if _is_magic(v) else "bukan pola magic"})
-    rows.append({"input": "--- tabel preimage bawaan (dihitung ulang) ---",
+                             if _is_magic(v) else "not a magic pattern"})
+    rows.append({"input": "--- built-in preimage table (recomputed) ---",
                  "magic": None, "note": ""})
     ok = True
     for algo, pre in PREIMAGES:
@@ -223,25 +223,25 @@ def verify_hashes(values: "list[str]") -> "list[dict]":
         ok = ok and magic
         rows.append({"input": f"{algo}(\"{pre}\")", "magic": magic,
                      "digest": digest,
-                     "note": "magic — == dgn hash 0e lain bernilai TRUE"
-                             if magic else "Bukan magic (tabel kedaluwarsa)"})
-    rows.append({"input": "verifikasi tabel", "magic": ok,
-                 "note": "semua preimage bawaan terbukti magic"
-                         if ok else "tabel bermasalah"})
+                     "note": "magic — == with another 0e hash is TRUE"
+                             if magic else "Not magic (stale table)"})
+    rows.append({"input": "table verification", "magic": ok,
+                 "note": "all built-in preimages proven magic"
+                         if ok else "table has problems"})
     return rows
 
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--source", type=Path,
-                    help="file atau direktori kode PHP (.php)")
+                    help="PHP code file or directory (.php)")
     ap.add_argument("--verify-hash", default=None,
-                    help="hash/nilai dipisah koma utk verifikasi offline")
+                    help="comma-separated hashes/values for offline verification")
     ap.add_argument("--fail-on", choices=SEVERITY_ORDER, default="medium")
     ap.add_argument("--allow-check", action="append", default=[],
                     metavar="NAME",
-                    help="sembunyikan check tertentu (boleh diulang)")
-    ap.add_argument("--out", type=Path, help="tulis JSON ke file")
+                    help="hide specific checks (repeatable)")
+    ap.add_argument("--out", type=Path, help="write JSON to a file")
     args = ap.parse_args(argv)
 
     allowed = set(args.allow_check)
@@ -263,12 +263,12 @@ def main(argv: "list[str] | None" = None) -> int:
 
     if not args.source:
         print(json.dumps({"schema": SCHEMA,
-                          "error": "--source atau --verify-hash wajib"}),
+                          "error": "--source or --verify-hash is required"}),
               file=sys.stderr)
         return 2
     if not args.source.exists():
         print(json.dumps({"schema": SCHEMA,
-                          "error": f"source tidak ada: {args.source}"}),
+                          "error": f"source not found: {args.source}"}),
               file=sys.stderr)
         return 2
     files = (sorted(args.source.rglob("*.php")) if args.source.is_dir()
@@ -276,30 +276,30 @@ def main(argv: "list[str] | None" = None) -> int:
     if not files:
         print(json.dumps({
             "schema": SCHEMA,
-            "error": "tidak ada file .php ditemukan — fail-closed, "
-                     "TIDAK menyatakan kode bersih",
+            "error": "no .php files found — fail-closed, "
+                     "does NOT claim the code is clean",
         }), file=sys.stderr)
         return 2
 
     findings = scan_source(args.source, allowed)
     filtered = sum(1 for f in findings if f["check"] == "input-unreadable")
-    suppressed = 0  # check yang disaring tidak pernah jadi temuan
+    suppressed = 0  # filtered checks never become findings
     threshold = SEVERITY_ORDER[args.fail_on]
     hit = any(SEVERITY_ORDER.get(f["severity"], 0) >= threshold
               for f in findings)
     notes = [
-        "deteksi baris-basis: baris komentar //, #, dan * blok dilewati",
-        "magic hash bersifat kelas MD5/SHA-1 legacy; SHA-256 tidak "
-        "punya tabel preimage 0e yang praktis — tetap gunakan === / "
+        "line-based detection: //, #, and * block comment lines are skipped",
+        "magic hashes are a legacy MD5/SHA-1 class; SHA-256 has no "
+        "practical 0e preimage table — still use === / "
         "hash_equals()",
-        "mode verifikasi preimage: --verify-hash",
+        "preimage verification mode: --verify-hash",
     ]
     if allowed:
-        notes.append(f"check disaring: {', '.join(sorted(allowed))} "
-                     f"(jumlah saringan dicatat sbg {suppressed} — "
-                     "check tersaring tidak diemisi)")
+        notes.append(f"filtered checks: {', '.join(sorted(allowed))} "
+                     f"(the filtered count is recorded as {suppressed} — "
+                     "filtered checks are not emitted)")
     if filtered:
-        notes.append(f"{filtered} file tidak terbaca — fail-closed")
+        notes.append(f"{filtered} files unreadable — fail-closed")
     report = {
         "schema": SCHEMA,
         "summary": {

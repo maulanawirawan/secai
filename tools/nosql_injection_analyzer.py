@@ -1,26 +1,26 @@
-"""[SAFETY: read-only, NOL jaringan] nosql_injection_analyzer — permukaan
-injeksi operator NoSQL dari permintaan yang sudah ditangkap (berizin/lab).
+"""[SAFETY: read-only, ZERO network] nosql_injection_analyzer — NoSQL operator
+injection surface from requests that were already captured (authorised/lab).
 
-Konsep NoSQL/operator-injection (CWE-943; MongoDB $-operator abuse) — dibangun
-FROM SCRATCH, stdlib murni, TANPA jaringan. Tool ini TIDAK mengirim apa pun.
+NoSQL/operator-injection concepts (CWE-943; MongoDB $-operator abuse) — built
+FROM SCRATCH, pure stdlib, NO network. This tool sends NOTHING.
 
-Ceruk vs modul lain (anti-duplikasi):
-  - `waf_sqli_triage.py` = SQL injection dari audit-log WAF. Ini NoSQL.
-  - exploit_playbooks `NosqliLogin` = LIVE (kirim payload, cek bypass). Ini
-    OFFLINE: menilai capture; "efek" dibuktikan hanya bila capture membawa
-    pasangan kontrol (request tanpa operator) yang DITOLAK.
+Niche vs other modules (anti-duplication):
+  - `waf_sqli_triage.py` = SQL injection from WAF audit logs. This is NoSQL.
+  - exploit_playbooks `NosqliLogin` = LIVE (sends payloads, checks bypass). This
+    is OFFLINE: it scores captures; an "effect" is proven only when the capture carries
+    a control pair (request without the operator) that was DENIED.
 
-"Kejar sampai verdict": operator ada + request sukses (2xx) SEDANGKAN kontrol
-(tanpa operator) ditolak (401/403) => L2 REPRODUCED (bypass terbukti dari
-bukti). Operator ada tanpa pasangan kontrol => L1 LEAD. Tidak ada operator di
-mana pun => L0 OBSERVED.
+"Chase to a verdict": operator present + request succeeds (2xx) WHILE the control
+(without the operator) is denied (401/403) => L2 REPRODUCED (bypass proven from
+evidence). Operator present without a control pair => L1 LEAD. No operator
+anywhere => L0 OBSERVED.
 
-Input -> mekanisme -> output:
-  - Input : --captures <JSON list | JSONL>, tiap record
+Input -> mechanism -> output:
+  - Input : --captures <JSON list | JSONL>, each record
             {method, path, params?: {name: value}, body?: str|obj,
-             status?: int, control_status?: int (status request SAMA tanpa
+             status?: int, control_status?: int (status of the SAME request without
              operator)}.
-  - Output: JSON {schema,tool,stats,notes,findings} satu-pintu; --out kontrak;
+  - Output: single-entry JSON {schema,tool,stats,notes,findings}; --out contract;
             --fail-on none|any|high|medium|low. Exit 0/1/2.
 """
 from __future__ import annotations
@@ -39,7 +39,7 @@ TOOL = "nosql-injection-analyzer"
 MAX_RECORDS = 50_000
 MAX_BLOB = 128 * 1024
 
-# operator Mongo-style dengan batas kata — hindari FP "$5"/"$next"
+# Mongo-style operators with word boundaries — avoids FP on "$5"/"$next"
 _OPS = ("ne", "gt", "gte", "lt", "lte", "eq", "where", "regex", "or", "and",
         "nor", "not", "in", "nin", "exists", "elemMatch", "expr", "jsonSchema",
         "mod", "all", "size", "type", "text", "search")
@@ -59,7 +59,7 @@ def _ops_in(text: str) -> list[str]:
 
 
 def _ops_in_value(val) -> list[str]:
-    """Nilai bisa str atau struktur (dict/list) — periksa kunci operator."""
+    """The value can be a str or a structure (dict/list) — check operator keys."""
     if isinstance(val, str):
         return _ops_in(val)
     found: set[str] = set()
@@ -75,7 +75,7 @@ def _ops_in_value(val) -> list[str]:
 
 
 def _scan_record(rec: dict) -> list[tuple[str, str]]:
-    """-> [(lokasi, operator)] operator ditemukan di record."""
+    """-> [(location, operator)] operators found in the record."""
     hits: list[tuple[str, str]] = []
     params = rec.get("params") or {}
     if isinstance(params, dict):
@@ -102,7 +102,7 @@ def _scan_record(rec: dict) -> list[tuple[str, str]]:
     elif isinstance(body, (dict, list)):
         for op in _ops_in_value(body):
             hits.append(("body-json", op))
-    # dedup stabil
+    # stable dedup
     return sorted(set(hits))
 
 
@@ -122,15 +122,15 @@ def _is_denied(s) -> bool:
 
 def analyze(records: list[dict]) -> dict:
     if not isinstance(records, list):
-        raise ValueError("captures harus list record")
+        raise ValueError("captures must be a list of records")
     if len(records) > MAX_RECORDS:
-        raise ValueError("terlalu banyak record (%d)" % len(records))
+        raise ValueError("too many records (%d)" % len(records))
     findings: list[dict] = []
     notes: list[str] = []
     attempts = 0
     for i, rec in enumerate(records):
         if not isinstance(rec, dict):
-            notes.append("record #%d bukan objek, dilewati" % i)
+            notes.append("record #%d is not an object, skipped" % i)
             continue
         method = str(rec.get("method", "GET")).upper()
         path = str(rec.get("path", "/"))

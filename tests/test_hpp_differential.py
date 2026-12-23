@@ -1,4 +1,4 @@
-"""Nol jaringan — test hpp_differential (diagnostik HPP fail-closed).
+"""Zero network — test hpp_differential (diagnostik HPP fail-closed).
 
 Klasifikasi murni dites dengan objek Resp sintetis; fail-closed URL
 dites tanpa request jaringan. Kasus live-verify nyata terhadap lab
@@ -22,18 +22,18 @@ def R(status: int, body: str) -> hp.Resp:
 
 
 class TestValidateUrl(unittest.TestCase):
-    """Nol jaringan — validasi URL fail-closed."""
+    """Zero network — validasi URL fail-closed."""
 
     def test_valid(self):
         self.assertEqual(hp.validate_url("http://127.0.0.1:8000/api/products"),
                          "http://127.0.0.1:8000/api/products")
 
-    def test_bukan_http_ditolak(self):
+    def test_not_http_rejected(self):
         for bad in ("ftp://x/y", "file:///etc/passwd", "//host", "", "   "):
             with self.assertRaises(ValueError):
                 hp.validate_url(bad)
 
-    def test_query_ditolak(self):
+    def test_query_rejected(self):
         # query dikelola alat; URL dengan query ditolak agar urutan duplikat
         # terkendali (integritas pengukuran)
         with self.assertRaises(ValueError):
@@ -41,7 +41,7 @@ class TestValidateUrl(unittest.TestCase):
 
 
 class TestClassify(unittest.TestCase):
-    """Nol jaringan — matriks klasifikasi refleksi (anti-FP)."""
+    """Zero network — matriks klasifikasi refleksi (anti-FP)."""
 
     A, B = "cafe" + "a" * 12, "beef" + "b" * 12
 
@@ -65,12 +65,12 @@ class TestClassify(unittest.TestCase):
                         R(200, body), R(200, "ok"), self.A, self.B)
         self.assertEqual(v["winner"], "BOTH")
 
-    def test_indifferent_tanpa_refleksi(self):
+    def test_indifferent_without_reflection(self):
         v = hp.classify(R(200, "ok"), R(200, "ok"), R(200, "ok"),
                         R(200, "ok2"), self.A, self.B)
         self.assertEqual(v["winner"], "INDIFFERENT")
 
-    def test_generic_bukan_klaim(self):
+    def test_generic_is_not_a_claim(self):
         # semua respons sama persis -> tidak ada sinyal, BUKAN FIRST/LAST
         same = "selamat datang"
         v = hp.classify(R(200, same), R(200, same), R(200, same),
@@ -78,7 +78,7 @@ class TestClassify(unittest.TestCase):
         self.assertEqual(v["winner"], "GENERIC")
         self.assertTrue(v["generic"])
 
-    def test_kontrol_canary_menangkap_mirror(self):
+    def test_control_canary_catches_mirror(self):
         # kontrol (tanpa A/B) ternyata memantulkan nama-param canary —
         # tanda server menyalin query mentah -> refleksi tak bisa dipercaya
         v = hp.classify(R(200, f"x {self.A}"), R(200, f"x {self.B}"),
@@ -90,12 +90,12 @@ class TestClassify(unittest.TestCase):
 
 
 class TestFailClosedCli(unittest.TestCase):
-    """Nol jaringan — exit code CLI tanpa menyentuh jaringan."""
+    """Zero network — exit code CLI tanpa menyentuh jaringan."""
 
     def test_url_invalid_exit2(self):
         self.assertEqual(hp.main(["--url", "notaurl"]), 2)
 
-    def test_url_dengan_query_exit2(self):
+    def test_url_with_query_exit2(self):
         self.assertEqual(
             hp.main(["--url", "http://127.0.0.1/x?a=1"]), 2)
 
@@ -103,7 +103,7 @@ class TestFailClosedCli(unittest.TestCase):
         self.assertEqual(
             hp.main(["--url", "http://127.0.0.1/x", "--values", "hanya1"]), 2)
 
-    def test_probe_gagal_jaringan_exit3(self):
+    def test_probe_network_failure_exit3(self):
         # port yang pasti tidak ada di 127.0.0.1 (RFC: reserved, bukan jaringan
         # eksternal) -> URLError -> exit 3 tanpa klaim
         rc = hp.main(["--url", "http://127.0.0.1:1/x", "--timeout", "2"])
@@ -111,7 +111,7 @@ class TestFailClosedCli(unittest.TestCase):
 
 
 class TestOutput(unittest.TestCase):
-    """Nol jaringan — struktur hasil JSON."""
+    """Zero network — struktur hasil JSON."""
 
     def test_probe_bounded_metadata(self):
         # probe() tak dipanggil (jaringan); hanya cek konstanta & schema

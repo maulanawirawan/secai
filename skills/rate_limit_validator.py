@@ -1,14 +1,14 @@
 """[SAFETY: bounded-requests + LAB/program-authorized] Login rate-limit
-validator — kelas temuan yang diterima triage lapangan (-> fixing).
+validator: a finding class that field triage accepts (-> fixing).
 
-Mengukur, bukan menyerang: N percobaan login kredensial-dummy ke SATU
-endpoint yang diotorisasi operator, lalu menilai respons:
-  - ada 429/lockout/captcha setelah ambang -> AMAN L0
-  - tanpa throttling sampai MAX_ATTEMPTS   -> L1 lead TERUKUR
-Batas keras (anti-abuse): maks 15 request total, delay antar percobaan,
-wajib --lab / LAB=1 + endpoint eksplisit. Tidak ada kredensial nyata.
+Measures, does not attack: N dummy-credential login attempts against ONE
+endpoint the operator authorised, then judges the responses:
+  - 429/lockout/captcha after the threshold -> CLEAR L0
+  - no throttling up to MAX_ATTEMPTS         -> MEASURED L1 lead
+Hard limits (anti-abuse): max 15 requests in total, a delay between
+attempts, --lab / LAB=1 + an explicit endpoint required. No real credentials.
 
-Pemakaian:
+Usage:
   python skills/rate_limit_validator.py --url https://host/login \
       --field username --field password --out f.json --lab
 """
@@ -34,7 +34,7 @@ LOCKOUT_SIGNALS = ("429", "captcha", "locked", "too many", "throttl",
 
 
 def attempt(url: str, fields: list[str], timeout: float = 15.0) -> dict:
-    """SATU percobaan login kredensial-dummy; return status + sinyal."""
+    """ONE dummy-credential login attempt; returns status + signal."""
     payload = "&".join(f"{f.rstrip('=')}=smita-dummy-probe" for f in fields)
     data = payload.encode()
     req = urllib.request.Request(
@@ -87,25 +87,25 @@ def audit(url: str, fields: list[str], attempts_results: list[dict]) \
 
     if n == 0:
         finding(f"Rate-limit probe failed on {url}", "info",
-                "Tidak ada data percobaan (fail-closed).", verdict=1)
+                "No attempt data (fail-closed).", verdict=1)
         return rows, {"url": url, "attempts": 0}
 
     if throttled:
         finding(f"Rate limiting ACTIVE on {url} "
                 f"(throttled at attempt {throttled[0] + 1}/{n})", "info",
-                "Server memberi sinyal throttle/lockout — kontrol aktif.",
-                category="AMAN", verdict=0)
+                "The server signals throttle/lockout: the control is active.",
+                category="CLEAR", verdict=0)
     elif delay_grows:
         finding(f"Rate limiting via delay on {url}", "info",
-                f"Latensi respons membesar ({grew[0]}s -> {grew[-1]}s) — "
-                "indikasi throttling timing-based.",
-                category="AMAN", verdict=0)
+                f"Response latency grows ({grew[0]}s -> {grew[-1]}s): "
+                "a sign of timing-based throttling.",
+                category="CLEAR", verdict=0)
     else:
         finding(f"No rate limiting on {url} after {n} attempts", "low",
-                f"{n} percobaan login berurutan tanpa 429/lockout/captcha "
-                "dan tanpa delay bertumbuh — kelas temuan yang DITERIMA "
-                "triage nyata (program yang sama: -> fixing).",
-                rec="Terapkan rate limit/lockout + backoff eksponensial.",
+                f"{n} consecutive login attempts with no 429/lockout/captcha "
+                "and no growing delay: a finding class that real triage "
+                "ACCEPTED (same program: -> fixing).",
+                rec="Apply rate limiting/lockout + exponential backoff.",
                 cwe="CWE-307", category="WEAKNESS", verdict=1)
 
     return rows, {"url": url, "attempts": n, "throttled": bool(throttled),
@@ -116,16 +116,16 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--url", required=True, help="endpoint login (POST)")
     ap.add_argument("--field", action="append", default=["username", "password"],
-                    help="nama field form (boleh diulang)")
+                    help="form field name (repeatable)")
     ap.add_argument("--attempts", type=int, default=10,
-                    help=f"jumlah percobaan (maks {MAX_ATTEMPTS})")
+                    help=f"number of attempts (max {MAX_ATTEMPTS})")
     ap.add_argument("--out", default="ratelimit_findings.json")
     ap.add_argument("--lab", action="store_true")
     args = ap.parse_args()
 
     import os
     if not args.lab and os.environ.get("LAB") != "1":
-        print("DITOLAK: butuh --lab / LAB=1 (active-probe, fail-closed)",
+        print("DENIED: needs --lab / LAB=1 (active-probe, fail-closed)",
               file=sys.stderr)
         return 3
     n = min(args.attempts, MAX_ATTEMPTS)
@@ -134,13 +134,13 @@ def main() -> int:
         r = attempt(args.url, args.field)
         results.append(r)
         if r.get("status") is None:
-            break  # endpoint mati -> berhenti, fail-closed
+            break  # endpoint down -> stop, fail-closed
         time.sleep(ATTEMPT_DELAY_S)
     rows, meta = audit(args.url, args.field, results)
     write_findings(args.out, rows, {**meta, "safety_class": "bounded-requests",
                                     "lab": True})
-    print(f"rate-limit-validator: {len(rows)} temuan "
-          f"({meta.get('attempts', 0)} percobaan) -> {args.out}")
+    print(f"rate-limit-validator: {len(rows)} findings "
+          f"({meta.get('attempts', 0)} attempts) -> {args.out}")
     return 0
 
 

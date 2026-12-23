@@ -1,22 +1,22 @@
-"""[DEFEND] apk_firebase_scan — triase statis APK utk eksposur
+"""[DEFEND] apk_firebase_scan — static APK triage for exposure of
 Firebase/config.
 
-Yang diperiksa (read-only, NOL jaringan):
-  - assets/resources/google-services.json + strings.xml di dalvik path
-    simulasi: client.api_key, database_url, project_id ter-embed
+What is checked (read-only, ZERO network):
+  - assets/resources/google-services.json + strings.xml in the simulated dalvik
+    path: embedded client.api_key, database_url, project_id
   - default Firebase RTDB URL (https://<proj>-default-rtdb.firebaseio.com)
-  - file sensitif terbawa di APK: keystore/*.jks, .env, debug config
-  - cleartext trafik diizinkan: android:usesCleartextTraffic="true" di
-    AndroidManifest.xml (binary XML tak di-parse penuh — cari string di
-    raw bytes; lead, bukan vonis)
+  - sensitive files shipped in the APK: keystore/*.jks, .env, debug config
+  - cleartext traffic allowed: android:usesCleartextTraffic="true" in
+    AndroidManifest.xml (binary XML is not fully parsed — strings are searched in
+    raw bytes; a lead, not a verdict)
 
-Semua temuan = LEAD L0-L1 (static, butuh verifikasi manusia: API key
-Firebase ternyata memang publik-by-design utk beberapa penggunaan —
-keputusan risiko tetap milik pemilik app).
+All findings = L0-L1 LEAD (static, needs human verification: Firebase API keys
+are in fact public by design for some uses —
+the risk decision stays with the app owner).
 
-Pemakaian:
+Usage:
   python tools/apk_firebase_scan.py --source app.apk --out r.json
-Exit: 0 = bersih; 1 = ada temuan; 2 = input error (bukan zip / hilang).
+Exit: 0 = clean; 1 = findings; 2 = input error (not a zip / missing).
 """
 from __future__ import annotations
 
@@ -58,13 +58,13 @@ def _mask(v: str) -> str:
 def scan_apk(path: str) -> dict:
     src = Path(path)
     if not src.is_file():
-        raise FileNotFoundError(f"APK tidak ada: {path}")
+        raise FileNotFoundError(f"APK not found: {path}")
     findings: list[dict] = []
     scanned = 0
     try:
         zf = zipfile.ZipFile(src)
     except zipfile.BadZipFile as exc:
-        raise ValueError(f"bukan file ZIP/APK yang valid: {exc}")
+        raise ValueError(f"not a valid ZIP/APK file: {exc}")
     with zf:
         for info in zf.infolist():
             name = info.filename
@@ -74,21 +74,21 @@ def scan_apk(path: str) -> dict:
                 continue
             if SENSITIVE_NAMES.search(name):
                 _findings_add(findings, "sensitive-file", "high", name,
-                              "file keystore/kredensial dibawa di dalam APK")
+                              "keystore/credential file shipped inside the APK")
             data = zf.read(info)
             scanned += 1
             if GOOGLE_JSON_RE.search(name):
                 text = data.decode("utf-8", "replace")
                 for m in API_KEY_RE.finditer(text):
                     _findings_add(findings, "firebase-api-key", "medium",
-                                  name, "client API key ter-embed "
-                                  "(publik-by-design; nilai risiko utk "
-                                  "pemilik app)",
+                                  name, "embedded client API key "
+                                  "(public by design; risk to be judged by "
+                                  "the app owner)",
                                   _mask(m.group(1)))
                 m = DB_URL_RE.search(text)
                 if m:
                     _findings_add(findings, "rtdb-url-exposed", "medium",
-                                  name, f"Realtime DB URL ter-embed: "
+                                  name, f"embedded Realtime DB URL: "
                                   f"{m.group(1)[:60]}")
                 mp = PROJ_RE.search(text)
                 if mp:
@@ -98,16 +98,16 @@ def scan_apk(path: str) -> dict:
                                 r"\-", "[-]?") + r"-default-rtdb\.",
                             text, re.I):
                         _findings_add(findings, "default-rtdb", "low", name,
-                                      "URL default-rtdb ter-embed")
+                                      "embedded default-rtdb URL")
             elif name.endswith(".xml") and CLEARTXT_RE.search(data):
                 _findings_add(findings, "cleartext-traffic", "medium", name,
-                              "usesCleartextTraffic=true terdeteksi "
-                              "(string raw; verifikasi manifest)")
+                              "usesCleartextTraffic=true detected "
+                              "(raw string; verify the manifest)")
             elif name.endswith(".xml"):
                 for m in KEY_IN_XML_RE.finditer(data.decode(
                         "utf-8", "replace")):
                     _findings_add(findings, "key-in-xml", "medium", name,
-                                  "kandidat API key di resource XML",
+                                  "API key candidate in an XML resource",
                                   _mask(m.group(0).strip('"')))
     by_cat: dict[str, int] = {}
     for f in findings:
@@ -116,33 +116,33 @@ def scan_apk(path: str) -> dict:
         "schema": SCHEMA, "source": str(src), "entries_scanned": scanned,
         "findings_total": len(findings), "by_category": by_cat,
         "findings": findings[:200],
-        "rule": "static lead (L0-L1): Firebase api_key umumnya publik-by-"
-                "design — risiko final dinilai pemilik app; no proof no report",
-        "disclaimer": "triase statis; bukan penilaian keamanan app menyeluruh.",
+        "rule": "static lead (L0-L1): Firebase api_keys are generally public by "
+                "design — final risk is judged by the app owner; no proof no report",
+        "disclaimer": "static triage; not a full app security assessment.",
     }
 
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="apk_firebase_scan — triase statis APK utk eksposur "
-                    "Firebase/config (stdlib zip, nol jaringan).")
+        description="apk_firebase_scan — static APK triage for "
+                    "Firebase/config exposure (stdlib zip, zero network).")
     ap.add_argument("--source", required=True, help="file .apk")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
     try:
         result = scan_apk(args.source)
     except (FileNotFoundError, ValueError) as exc:
-        print(f"[apk-scan] input tidak valid: {exc}", file=sys.stderr)
+        print(f"[apk-scan] invalid input: {exc}", file=sys.stderr)
         return 2
     if args.out:
         Path(args.out).write_text(
             json.dumps(result, indent=2, ensure_ascii=False) + "\n",
             encoding="utf-8")
-    print(f"[apk-scan] {result['entries_scanned']} entri ZIP dipindai "
+    print(f"[apk-scan] {result['entries_scanned']} ZIP entries scanned "
           f"({args.source})")
     for cat, n in sorted(result["by_category"].items()):
         print(f"  - {cat}: {n}")
-    print(f"[apk-scan] verdict lead: {result['findings_total']} temuan")
+    print(f"[apk-scan] lead verdict: {result['findings_total']} findings")
     return 1 if result["findings_total"] else 0
 
 

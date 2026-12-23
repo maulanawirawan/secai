@@ -1,6 +1,6 @@
 """Test tools/antidup_check.py — pre-flight anti-dup v2.
 
-Nol jaringan: AntidupClient menerima fetcher/search tersuntik; semua cek
+Zero network: AntidupClient menerima fetcher/search tersuntik; semua cek
 diuji dengan respons GitHub API sintetis. Pencocokan suntikan pakai
 SUBSTRING query (bukan kunci persis) supaya tanggal `merged:>=` dinamis
 tidak bikin test rapuh. Yang dijamin: fail-closed (error = UNKNOWN, bukan
@@ -237,7 +237,7 @@ class RunTest(unittest.TestCase):
             '"182" type:pr repo:a/b': [pr_item(183, "dup")]})
         report = antidup_check.run("a/b", ["CVE-2026-1"], 182, None,
                                    "main", "fake-token", client=client)
-        payload = json.dumps(report)  # tanpa TypeError
+        payload = json.dumps(report)  # no TypeError
         self.assertIn("STOP", payload)
 
 

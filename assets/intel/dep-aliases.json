@@ -1,4 +1,4 @@
 {
- "note": "Alias nama paket -> product CPE NVD, HANYA mapping terverifikasi (advisory vendor / advisory OSV yang eksplisit). Kosong = tanpa penebakan: paket yang tidak punya padanan dihitung 'unmapped' (bukan 'aman'). Format entri: {\"ecosystem\": \"pypi|npm\", \"package\": \"nama-paket\", \"product\": \"product-cpe\"}. Alias TIDAK menghasilkan klaim baru — hanya membuka pencocokan rentang yang sudah ada.",
+ "note": "Package name alias -> NVD CPE product, ONLY verified mappings (explicit vendor advisories / OSV advisories). Empty = no guessing: packages without a counterpart are counted as 'unmapped' (not 'safe'). Entry format: {\"ecosystem\": \"pypi|npm\", \"package\": \"package-name\", \"product\": \"product-cpe\"}. Aliases do NOT produce new claims — they only open matching against existing ranges.",
  "entries": []
 }

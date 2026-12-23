@@ -1,4 +1,4 @@
-"""Nol jaringan — test web_log_intrusion (analisis access log, fail-closed)."""
+"""Zero network — test web_log_intrusion (analisis access log, fail-closed)."""
 from __future__ import annotations
 
 import json
@@ -36,7 +36,7 @@ class TestParse(unittest.TestCase):
         self.assertEqual(p["ua"], "Mozilla/5.0")
         self.assertEqual(p["ts"].isoformat(), "2024-01-15T10:30:45")
 
-    def test_common_line_tanpa_referer_ua(self):
+    def test_common_line_without_referer_ua(self):
         p = wli.parse_line(
             '10.0.0.5 - alice [02/Feb/2024:08:00:01 +0700] '
             '"POST /login HTTP/1.1" 401 128')
@@ -45,17 +45,17 @@ class TestParse(unittest.TestCase):
         self.assertEqual(p["user"], "alice")
         self.assertEqual(p["ua"], "")
 
-    def test_timezone_dinormalisasi_ke_utc(self):
+    def test_timezone_normalised_to_utc(self):
         p = wli.parse_line(
             '10.0.0.5 - - [02/Feb/2024:08:00:01 +0700] "GET / HTTP/1.1" '
             '200 10')
         self.assertEqual(p["ts"].isoformat(), "2024-02-02T01:00:01")
 
-    def test_baris_sampah_none(self):
+    def test_junk_line_none(self):
         self.assertIsNone(wli.parse_line("bukan log sama sekali"))
         self.assertIsNone(wli.parse_line(""))
 
-    def test_timestamp_tak_dikenal_tetap_parse(self):
+    def test_unknown_timestamp_still_parses(self):
         p = wli.parse_line(
             '1.2.3.4 - - [bukan-timestamp] "GET / HTTP/1.1" 200 10')
         self.assertIsNotNone(p)
@@ -88,7 +88,7 @@ class TestSignature(unittest.TestCase):
         ])
         self.assertIn("sqli", [f["category"] for f in r["findings"]])
 
-    def test_traversal_encoded_dan_mentah(self):
+    def test_traversal_encoded_and_raw(self):
         r = self._analyze_lines([
             '2.2.2.2 - - [15/Jan/2024:10:31:00 +0000] '
             '"GET /download?file=../../etc/passwd HTTP/1.1" 200 100',
@@ -131,7 +131,7 @@ class TestSignature(unittest.TestCase):
         self.assertEqual(len(ua), 1)
         self.assertEqual(ua[0]["ip"], "4.4.4.4")
 
-    def test_line_normal_bukan_temuan(self):
+    def test_normal_line_is_not_a_finding(self):
         r = self._analyze_lines([
             '5.5.5.5 - - [15/Jan/2024:10:34:00 +0000] '
             '"GET /about/team HTTP/1.1" 200 500 "-" "Mozilla/5.0"',
@@ -143,7 +143,7 @@ class TestSignature(unittest.TestCase):
 class TestBruteForce(unittest.TestCase):
     """Hitungan brute force deterministik dari timestamp."""
 
-    def test_50_post_login_dalam_5_menit(self):
+    def test_50_login_posts_in_5_minutes(self):
         base = "2024-01-15T10:30:00Z"
         lines = []
         from datetime import datetime, timedelta
@@ -160,7 +160,7 @@ class TestBruteForce(unittest.TestCase):
         self.assertEqual(bf[0]["ip"], "9.9.9.9")
         self.assertEqual(r["brute_force"]["groups"][0]["count"], 50)
 
-    def test_sebar_lebar_tidak_memicu(self):
+    def test_wide_spread_does_not_trigger(self):
         from datetime import datetime, timedelta
         t0 = datetime(2024, 1, 15, 10, 30, 0)
         lines = []
@@ -173,7 +173,7 @@ class TestBruteForce(unittest.TestCase):
         bf = [f for f in r["findings"] if f["category"] == "brute-force"]
         self.assertEqual(bf, [])
 
-    def test_bukan_post_tidak_dihitung(self):
+    def test_non_post_not_counted(self):
         from datetime import datetime, timedelta
         t0 = datetime(2024, 1, 15, 10, 30, 0)
         lines = []
@@ -186,7 +186,7 @@ class TestBruteForce(unittest.TestCase):
         bf = [f for f in r["findings"] if f["category"] == "brute-force"]
         self.assertEqual(bf, [])
 
-    def test_bukan_endpoint_login_tidak_dihitung(self):
+    def test_non_login_endpoint_not_counted(self):
         from datetime import datetime, timedelta
         t0 = datetime(2024, 1, 15, 10, 30, 0)
         lines = []
@@ -210,23 +210,23 @@ class TestFailClosed(unittest.TestCase):
     def _path(self, name: str) -> Path:
         return Path(self.tmp.name) / name
 
-    def test_file_tidak_ada_exit_2(self):
+    def test_missing_file_exit_2(self):
         rc = wli.main(["--log", str(self._path("missing.log"))])
         self.assertEqual(rc, 2)
 
-    def test_file_kosong_error(self):
+    def test_empty_file_error(self):
         p = self._path("empty.log")
         p.write_text("", encoding="utf-8")
         with self.assertRaises(ValueError):
             wli.analyze(p)
 
-    def test_format_tak_dikenal_error(self):
+    def test_format_unknown_error(self):
         p = self._path("junk.log")
         p.write_text("satu\ndua\ntiga\n", encoding="utf-8")
         with self.assertRaises(ValueError):
             wli.analyze(p)
 
-    def test_baris_unparsed_tercatat_bukan_dibuang(self):
+    def test_unparsed_line_recorded_not_dropped(self):
         p = _write_log([
             '1.2.3.4 - - [15/Jan/2024:10:30:00 +0000] "GET / HTTP/1.1" '
             '200 10',

@@ -1,20 +1,20 @@
-"""[SAFETY: bounded-requests] wp-posture — postur instalasi WordPress
-dari target URL (F60; dilatarbelakangi verifikasi nyata dayanastudios:
-enumerasi user + versi + xmlrpc + login = permukaan brute-force).
+"""[SAFETY: bounded-requests] wp-posture: WordPress installation posture
+from the target URL (F60; prompted by a real dayanastudios verification:
+user enumeration + version + xmlrpc + login = a brute-force surface).
 
-Bounded MAKS 6 GET: / (generator versi), /wp-json/wp/v2/users
-(enumerasi), /wp-login.php, /xmlrpc.php, /wp-config.php.bak,
-/debug.log. Semua read-only GET — TANPA bruteforce password, TANPA
-payload. Yang dikunci:
-  - enumerasi user terkonfirmasi (200 + daftar slug, guest tanpa
-    kredensial) = L3 reportable (deterministik, CWE-200);
-  - xmlrpc.php hidup (200/405 pada GET) = L1 (CWE-XXX: CWE-693? -> 
-    tanpa CWE spesifik, inventaris);
-  - wp-login.php terbuka = L1 inventaris;
-  - versi eksplisit di meta generator = L1 + fakta utk cve-matcher;
-  - /debug.log / wp-config backup terbaca = L2 (file sensitif
-    ter-ekspos, CWE-538/540);
-  - bukan WordPress (tanpa marker) = AMAN.
+Bounded to MAX 6 GETs: / (version generator), /wp-json/wp/v2/users
+(enumeration), /wp-login.php, /xmlrpc.php, /wp-config.php.bak,
+/debug.log. All read-only GETs: NO password brute force, NO
+payloads. What is locked in:
+  - confirmed user enumeration (200 + a slug list, guest without
+    credentials) = L3 reportable (deterministic, CWE-200);
+  - a live xmlrpc.php (200/405 on GET) = L1 (CWE-XXX: CWE-693? ->
+    no specific CWE, inventory);
+  - an open wp-login.php = L1 inventory;
+  - an explicit version in the meta generator = L1 + a fact for cve-matcher;
+  - a readable /debug.log / wp-config backup = L2 (sensitive file
+    exposed, CWE-538/540);
+  - not WordPress (no marker) = CLEAR.
 """
 from __future__ import annotations
 
@@ -40,8 +40,8 @@ _SENSITIVE_PATHS = ("/debug.log", "/wp-config.php.bak", "/wp-config.php~")
 
 
 def _get(base: str, path: str):
-    """Satu GET bounded (helper level modul - pelajaran guard batch 6:
-    helper di dalam audit() memicu guard return-shape)."""
+    """One bounded GET (module-level helper, batch 6 guard lesson:
+    a helper inside audit() triggers the return-shape guard)."""
     try:
         req = urllib.request.Request(
             base + path, method="GET",
@@ -57,14 +57,14 @@ def _get(base: str, path: str):
         return None, f"{type(exc).__name__}: {exc}"[:120], {}
 
 def audit(url: str) -> tuple[list[dict], dict]:
-    """Murni(ish): maks 6 GET -> (rows, meta) kontrak."""
+    """Pure(ish): max 6 GETs -> (rows, meta) contract."""
     base = url.rstrip("/")
     if base and not base.startswith(("http://", "https://")):
         base = "https://" + base
 
     rows: list[dict] = []
     n_get = 0
-    # 1) homepage: marker WP + versi generator
+    # 1) homepage: WP marker + generator version
     st, body, _ = _get(base, "/")
     n_get += 1
     is_wp = bool(_RE_WP.search(body)) if st == 200 else False
@@ -73,15 +73,15 @@ def audit(url: str) -> tuple[list[dict], dict]:
     if not is_wp:
         rows.append(make_finding(
             tool="wp-posture",
-            title=f"Tidak ada marker WordPress pada {base}",
+            title=f"No WordPress marker on {base}",
             severity="info",
-            description="Homepage tidak memuat marker WordPress "
-                        "(wp-content/wp-includes/wp-json) — skill WP "
-                        "berhenti di sini (AMAN/skop).",
+            description="The homepage has no WordPress marker "
+                        "(wp-content/wp-includes/wp-json): the WP skill "
+                        "stops here (CLEAR/scope).",
             target_url=base,
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN", "safety_class":
+            extra={"category": "CLEAR", "safety_class":
                    "bounded-requests"}))
         return rows, {"url": base, "requests": n_get, "is_wp": False,
                       "users": [], "exposures": 0}
@@ -89,21 +89,21 @@ def audit(url: str) -> tuple[list[dict], dict]:
     if versions:
         rows.append(make_finding(
             tool="wp-posture",
-            title=f"Versi WordPress ter-expose di meta generator "
+            title=f"WordPress version exposed in the meta generator "
                   f"({versions[0]})",
             severity="low",
-            description=f"Meta generator menyebut versi persis "
-                        f"({gen[:120]}) — peta untuk mencocokkan CVE "
-                        "core/plugin publik. Fakta versi diteruskan ke "
+            description=f"The meta generator states the exact version "
+                        f"({gen[:120]}): a map for matching public core/plugin "
+                        "CVEs. The version fact is passed to "
                         "cve-matcher.",
-            recommendation="Hapus/sembunyikan meta generator versi "
-                           "(theme/plugin keamanan).",
+            recommendation="Remove/hide the version meta generator "
+                           "(theme/security plugin).",
             cwe="CWE-200", target_url=base + "/",
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=1,
             extra={"category": "WP-POSTURE", "safety_class":
                    "bounded-requests", "version": versions[0]}))
-    # 2) enumerasi user via REST (guest)
+    # 2) user enumeration via REST (guest)
     st_u, body_u, _ = _get(base, "/wp-json/wp/v2/users")
     n_get += 1
     users: list[str] = []
@@ -118,19 +118,19 @@ def audit(url: str) -> tuple[list[dict], dict]:
     if users:
         rows.append(make_finding(
             tool="wp-posture",
-            title=f"Enumerasi user WordPress via REST API "
+            title=f"WordPress user enumeration via the REST API "
                   f"({', '.join(users[:5])})",
             severity="medium",
-            description=f"GET /wp-json/wp/v2/users mengembalikan 200 "
-                        f"dengan slug user publik ({', '.join(users[:5])}"
-                        f"{'; +' + str(len(users) - 5) + ' lagi' if len(users) > 5 else ''}) "
-                        "tanpa kredensial — daftar target brute-force/"
-                        "password-spray siap pakai (dikombinasikan "
-                        "wp-login/xmlrpc bila hidup). Deterministik dan "
-                        "reprodusibel.",
-            recommendation="Blokir endpoint users untuk guest (filter "
-                           "rest_endpoints / plugin keamanan), samakan "
-                           "nickname admin, limit login attempt, 2FA.",
+            description=f"GET /wp-json/wp/v2/users returns 200 "
+                        f"with public user slugs ({', '.join(users[:5])}"
+                        f"{'; +' + str(len(users) - 5) + ' more' if len(users) > 5 else ''}) "
+                        "without credentials: a ready-made brute-force/"
+                        "password-spray target list (combined with "
+                        "wp-login/xmlrpc when live). Deterministic and "
+                        "reproducible.",
+            recommendation="Block the users endpoint for guests (filter "
+                           "rest_endpoints / a security plugin), align "
+                           "the admin nickname, limit login attempts, 2FA.",
             cwe="CWE-200", target_url=base + "/wp-json/wp/v2/users",
             request="GET /wp-json/wp/v2/users -> 200 (guest)",
             response="slug: " + ", ".join(users[:10]),
@@ -138,46 +138,46 @@ def audit(url: str) -> tuple[list[dict], dict]:
             confidence=1.0, status="confirmed", verdict=3,
             extra={"category": "WP-POSTURE", "safety_class":
                    "bounded-requests", "users": users[:10]}))
-    # 3) xmlrpc hidup
+    # 3) xmlrpc alive
     st_x, _, _ = _get(base, "/xmlrpc.php")
     n_get += 1
     if st_x in (200, 405):
         rows.append(make_finding(
             tool="wp-posture",
-            title=f"XML-RPC WordPress aktif di {base}",
+            title=f"WordPress XML-RPC active on {base}",
             severity="low",
-            description=f"GET /xmlrpc.php -> {st_x} (endpoint hidup) — "
-                        "system.listMethods/multicall memampaskan "
-                        "brute-force amplifikasi bila tak dipakai.",
-            recommendation="Matikan XML-RPC bila tidak dipakai "
-                           "(filter xmlrpc_enabled / blokir path).",
+            description=f"GET /xmlrpc.php -> {st_x} (live endpoint): "
+                        "system.listMethods/multicall enable "
+                        "amplified brute force when unused.",
+            recommendation="Turn off XML-RPC when it is not used "
+                           "(filter xmlrpc_enabled / block the path).",
             cwe=None, target_url=base + "/xmlrpc.php",
             request=f"GET /xmlrpc.php -> {st_x}",
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=1,
             extra={"category": "WP-POSTURE", "safety_class":
                    "bounded-requests", "status": st_x}))
-    # 4) wp-login terbuka
+    # 4) wp-login open
     st_l, body_l, _ = _get(base, "/wp-login.php")
     n_get += 1
     if st_l == 200 and ("user_login" in body_l
                         or "wp-login" in body_l.lower()):
         rows.append(make_finding(
             tool="wp-posture",
-            title=f"Halaman login WordPress terbuka di {base}",
+            title=f"WordPress login page open on {base}",
             severity="info",
-            description="wp-login.php merender form login publik — "
-                        "inventaris (standar WP); gabungkan dgn "
-                        "enumerasi user = daftar target.",
-            recommendation="Limit login attempt + 2FA; batasi akses "
-                           "wp-login bila memungkinkan.",
+            description="wp-login.php renders a public login form: "
+                        "inventory (WP standard); combined with "
+                        "user enumeration = a target list.",
+            recommendation="Limit login attempts + 2FA; restrict "
+                           "wp-login access where possible.",
             cwe=None, target_url=base + "/wp-login.php",
             request=f"GET /wp-login.php -> {st_l}",
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=1,
             extra={"category": "WP-POSTURE", "safety_class":
                    "bounded-requests"}))
-    # 5-6) file sensitif
+    # 5-6) sensitive files
     for pth in _SENSITIVE_PATHS:
         if n_get >= MAX_GETS:
             break
@@ -188,14 +188,14 @@ def audit(url: str) -> tuple[list[dict], dict]:
                 or ("debug.log" in pth and len(body_s.strip()) > 20)):
             rows.append(make_finding(
                 tool="wp-posture",
-                title=f"File sensitif ter-ekspos: {pth}",
+                title=f"Sensitive file exposed: {pth}",
                 severity="high" if "wp-config" in pth else "medium",
-                description=f"GET {pth} -> 200 dgn konten "
-                            f"({len(body_s)} byte) — file backup/log "
-                            "tidak boleh terjangkau web.",
-                recommendation="Hapus file dari webroot + blokir akses "
-                               "(deny rule), rotasi kredensial bila "
-                               "wp-config berisi kredensial DB.",
+                description=f"GET {pth} -> 200 with content "
+                            f"({len(body_s)} bytes): backup/log files "
+                            "must not be reachable from the web.",
+                recommendation="Remove the file from the webroot + block access "
+                               "(a deny rule), rotate credentials if "
+                               "wp-config holds DB credentials.",
                 cwe="CWE-538" if "debug" in pth else "CWE-540",
                 target_url=base + pth,
                 request=f"GET {pth} -> {st_s}",
@@ -207,16 +207,16 @@ def audit(url: str) -> tuple[list[dict], dict]:
     if not any(r.get("category") == "WP-POSTURE" for r in rows):
         rows.append(make_finding(
             tool="wp-posture",
-            title=f"Postur WordPress bersih pada {base}",
+            title=f"Clean WordPress posture on {base}",
             severity="info",
-            description=f"WordPress terdeteksi, namun tanpa enumerasi "
-                        "user, tanpa versi ter-expose, xmlrpc tertutup, "
-                        "dan tanpa file sensitif (AMAN/inventaris, "
+            description=f"WordPress detected, but with no user "
+                        "enumeration, no exposed version, xmlrpc closed, "
+                        "and no sensitive files (CLEAR/inventory, "
                         f"{n_get} GET).",
             target_url=base,
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN", "safety_class":
+            extra={"category": "CLEAR", "safety_class":
                    "bounded-requests"}))
     exposures = sum(1 for r in rows if r.get("category") == "WP-POSTURE"
                     and r.get("verdict", 0) >= 1)

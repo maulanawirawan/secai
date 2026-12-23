@@ -1,6 +1,6 @@
 """Test F75b — api-docs-surface signature ketat + verify reproduced.
 
-NOL jaringan (res verify di-mock). Yang dikunci:
+ZERO network (res verify mocked). Locked in:
   - openapi JSON / swagger JSON / swagger-ui DOM+bundle = strict;
   - teks "/openapi.json" biasa TANPA dokumen nyata = TIDAK strict;
   - DOM #swagger-ui tanpa bundle = belum strict (anti-FP);
@@ -50,11 +50,11 @@ class StrictDocsTest(unittest.TestCase):
     def test_swagger_ui_dom_plus_bundle_strict(self):
         self.assertEqual(ads.strict_docs(SWAGGER_UI), "swagger-ui-dom")
 
-    def test_dom_tanpa_bundle_tidak_strict(self):
+    def test_dom_without_bundle_not_strict(self):
         html = '<html><body><div id="swagger-ui"></div></body></html>'
         self.assertIsNone(ads.strict_docs(html))
 
-    def test_teks_biasa_tidak_strict(self):
+    def test_plain_text_not_strict(self):
         html = ('<html><body><p>Lihat spec di '
                 '<a href="/openapi.json">/openapi.json</a></p></body>'
                 '</html>')
@@ -64,14 +64,14 @@ class StrictDocsTest(unittest.TestCase):
         self.assertIsNone(meta["strict"])
         self.assertEqual(rows[0]["verdict"], 1)
 
-    def test_kosong_aman(self):
+    def test_empty_is_safe(self):
         rows, meta = ads.audit(URL, "")
         self.assertEqual(one(rows, "No API docs surface")["verdict"], 0)
         self.assertTrue(all(validate_finding(r) == [] for r in rows))
 
 
 class VerifyTest(unittest.TestCase):
-    def test_reproduced_naik_l3(self):
+    def test_reproduced_rises_l3(self):
         rows, meta = ads.audit(URL, OPENAPI_JSON)
         self.assertEqual(rows[0]["verdict"], 1)
         rows, meta = ads.apply_verify(rows, meta, URL + "/openapi.json",
@@ -86,15 +86,15 @@ class VerifyTest(unittest.TestCase):
         self.assertTrue(lead["extra"]["verify"]["reproduced"])
         self.assertEqual(validate_finding(lead), [])
 
-    def test_tidak_cocok_tetap_l1(self):
+    def test_mismatch_stays_l1(self):
         rows, meta = ads.audit(URL, OPENAPI_JSON)
         rows, meta = ads.apply_verify(rows, meta, URL + "/openapi.json",
                                       {"status": 404, "body": "gone"})
         self.assertEqual(meta["verify"]["outcome"], "not-reproduced")
         self.assertEqual(rows[0]["verdict"], 1)
-        self.assertIn("TIDAK menampilkan", rows[0]["description"])
+        self.assertIn("did NOT show", rows[0]["description"])
 
-    def test_error_jaringan_tetap_l1(self):
+    def test_network_error_stays_l1(self):
         rows, meta = ads.audit(URL, SWAGGER_UI)
         rows, meta = ads.apply_verify(rows, meta, URL + "/swagger",
                                       {"status": None, "body": "",
@@ -102,7 +102,7 @@ class VerifyTest(unittest.TestCase):
         self.assertEqual(meta["verify"]["outcome"], "error")
         self.assertEqual(rows[0]["verdict"], 1)
 
-    def test_tanpa_lead_noop(self):
+    def test_without_lead_noop(self):
         rows, meta = ads.audit(URL, "<html>halaman biasa</html>")
         rows, meta = ads.apply_verify(rows, meta, URL,
                                       {"status": 200,

@@ -1,41 +1,41 @@
-r"""[SAFETY: read-only] graphql_depth_audit — audit kedalaman & siklus skema
-GraphQL dari hasil INTROSPEKSI TERSEDIA (JSON). NOL jaringan, read-only,
-stdlib murni.
+r"""[SAFETY: read-only] graphql_depth_audit — audits the depth & cycles of a GraphQL
+schema from an AVAILABLE INTROSPECTION result (JSON). ZERO network, read-only,
+pure stdlib.
 
-RANAH: analisis OFFLINE atas skema tersimpan. Eksekusi query bersarang
-nyata terhadap server = serangan hidup di luar bentuk tool ini (target
-berizin, alat uji terpisah). Introspection live = graphql_schema_map
-(skills/, 1-request); deteksi permukaan /graphql = graphql_surface_
+SCOPE: OFFLINE analysis of a stored schema. Executing real nested queries
+against a server = a live attack outside this tool's form (an authorised
+target, a separate testing tool). Live introspection = graphql_schema_map
+(skills/, 1-request); /graphql surface detection = graphql_surface_
 detector (skills/, 0-request).
 
-Mekanisme:
-  1. Parse introspection JSON: bentuk {"data":{"__schema":...}} ATAU
-     {"__schema":...} langsung. WAJIB membawa type refs (fields[].type
-     kind/ofType) — skema tanpa tipe = fail-closed (exit 2), bukan
-     "dianalisis seadanya".
-  2. Graf tipe: edge = field object-type yang menunjuk object lain.
-     DFS dari query root: siklus (User->posts->Post->author->User)
-     = permukaan depth-attack terstruktur (query bisa bersarang tak
-     terbatas KECUALI server menegakkan depth/complexity limit — itu
-     tidak terlihat dari skema, jadi TEMUAN = fakta struktur + rekom-
-     endasi limit, BUKAN klaim DoS).
-  3. Kedalaman maksimum TAK-SIKLIS dari root (batas bawah kedalaman
-     yang sah); dgn siklus, kedalaman aktual TAK TERBATAS.
-  4. Amplifikasi alias: field root (query/mutation) bertipe LIST =
-     kandidat alias a1:..a10: dalam SATU request.
-  5. Permukaan mutasi/subscription dihitung (fakta).
+Mechanism:
+  1. Parse the introspection JSON: the {"data":{"__schema":...}} shape OR
+     {"__schema":...} directly. It MUST carry type refs (fields[].type
+     kind/ofType) — a schema without types = fail-closed (exit 2), not
+     "analysed as best we can".
+  2. Type graph: edge = an object-type field pointing to another object.
+     DFS from the query root: cycles (User->posts->Post->author->User)
+     = a structured depth-attack surface (queries can nest without
+     limit UNLESS the server enforces a depth/complexity limit — that is
+     not visible from the schema, so the FINDING = a structural fact + a limit
+     recommendation, NOT a DoS claim).
+  3. The maximum ACYCLIC depth from the root (the lower bound of legitimate
+     depth); with cycles, the actual depth is UNBOUNDED.
+  4. Alias amplification: LIST-typed root fields (query/mutation) =
+     alias candidates a1:..a10: within ONE request.
+  5. The mutation/subscription surface is counted (facts).
 
-Verdict: siklus = fakta struktur terbukti dari skema -> status confirmed,
-evidence_kind "arithmetic", verdict L3, poc = rantai path lengkap.
-Severity medium (butuh konfirmasi limit server sebelum jadi temuan
-DoS — NO-FP). Lainnya info.
+Verdict: a cycle = a structural fact proven from the schema -> status confirmed,
+evidence_kind "arithmetic", verdict L3, poc = the full path chain.
+Severity medium (needs confirmation of the server limit before becoming a DoS
+finding — NO-FP). The rest info.
 
-Fail-closed: file tidak ada / JSON rusak / tanpa __schema / tanpa
-queryType / tipe tidak lengkap -> exit 2.
+Fail-closed: missing file / broken JSON / no __schema / no
+queryType / incomplete types -> exit 2.
 
-Pemakaian:
+Usage:
   python tools/graphql_depth_audit.py --schema schema.json --out f.json
-Exit: 0 tanpa siklus, 1 ada siklus/temuan, 2 error input.
+Exit: 0 no cycles, 1 cycles/findings present, 2 input error.
 """
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ sys.path.insert(0, str(ROOT / "core"))
 from findings import make_finding, write_findings  # noqa: E402
 
 SCHEMA = "secai.graphql-depth-audit/1"
-MAX_DEPTH_REPORT = 64  # batas panjang path di poc (bisa ratusan)
+MAX_DEPTH_REPORT = 64  # path length limit in the poc (can be hundreds)
 
 
 class SchemaError(ValueError):
@@ -57,13 +57,13 @@ class SchemaError(ValueError):
 
 
 def _unwrap_type(ref: dict) -> str | None:
-    """Kembalikan nama object di balik NON_NULL/LIST; None bila bukan."""
+    """Return the object name behind NON_NULL/LIST; None when it is not one."""
     kind = ref.get("kind")
     if kind in ("NON_NULL", "LIST"):
         nxt = ref.get("ofType")
         if nxt is None:
             raise SchemaError(
-                f"ref {kind} tanpa ofType — introspection tidak lengkap")
+                f"ref {kind} without ofType — incomplete introspection")
         return _unwrap_type(nxt)
     if kind == "OBJECT":
         return ref.get("name")
@@ -71,9 +71,9 @@ def _unwrap_type(ref: dict) -> str | None:
 
 
 def parse_schema(doc: dict) -> tuple[dict, dict[str, list[str]], dict]:
-    """Parse JSON -> (schema, {tipe: [field]}, meta). Fail-closed."""
+    """Parse JSON -> (schema, {type: [field]}, meta). Fail-closed."""
     if not isinstance(doc, dict):
-        raise SchemaError("bukan objek JSON")
+        raise SchemaError("not a JSON object")
     schema = None
     if isinstance(doc.get("__schema"), dict):
         schema = doc["__schema"]
@@ -81,12 +81,12 @@ def parse_schema(doc: dict) -> tuple[dict, dict[str, list[str]], dict]:
             isinstance(doc["data"].get("__schema"), dict):
         schema = doc["data"]["__schema"]
     if schema is None:
-        raise SchemaError("tanpa __schema — bukan hasil introspection")
+        raise SchemaError("no __schema — not an introspection result")
 
     types = schema.get("types")
     if not isinstance(types, list) or not types:
-        raise SchemaError("__schema.types kosong — introspection tidak "
-                          "lengkap (query penuh: types{kind name fields{"
+        raise SchemaError("__schema.types is empty — incomplete "
+                          "introspection (full query: types{kind name fields{"
                           "name type{kind name ofType{...}}}})")
 
     fields_by_type: dict[str, list[str]] = {}
@@ -95,9 +95,9 @@ def parse_schema(doc: dict) -> tuple[dict, dict[str, list[str]], dict]:
         name = t.get("name")
         kind = t.get("kind")
         if not name or not kind:
-            raise SchemaError("tipe tanpa name/kind")
+            raise SchemaError("type without name/kind")
         if name.startswith("__"):
-            continue  # tipe introspeksi
+            continue  # introspection type
         type_kind[name] = kind
         fields = []
         for f in t.get("fields") or []:
@@ -105,29 +105,29 @@ def parse_schema(doc: dict) -> tuple[dict, dict[str, list[str]], dict]:
             fref = f.get("type")
             if not fname or not isinstance(fref, dict):
                 raise SchemaError(
-                    f"field tanpa name/type pada tipe {name} — butuh "
-                    "introspection penuh dgn type refs")
+                    f"field without name/type on type {name} — needs "
+                    "full introspection with type refs")
             target = _unwrap_type(fref)
             if target and target in type_kind:
                 fields.append(target)
             elif target and target not in fields_by_type and \
                     not target.startswith("__"):
-                # object belum terdaftar (urutan) — catat sementara
+                # object not registered yet (ordering) — record it for now
                 fields.append(target)
         fields_by_type[name] = fields
 
-    # validasi semua target object dikenal (fail-closed utk skema terpotong)
+    # validate that every target object is known (fail-closed for truncated schemas)
     for tname, fl in fields_by_type.items():
         for target in fl:
             if target not in type_kind:
                 raise SchemaError(
-                    f"tipe {target} (dari {tname}) tidak ada di __schema"
-                    ".types — introspection terpotong")
+                    f"type {target} (from {tname}) is not in __schema"
+                    ".types — truncated introspection")
 
     q = schema.get("queryType") or {}
     qname = q.get("name")
     if not qname:
-        raise SchemaError("tanpa queryType.name")
+        raise SchemaError("no queryType.name")
     meta = {
         "query_type": qname,
         "mutation_type": (schema.get("mutationType") or {}).get("name"),
@@ -139,7 +139,7 @@ def parse_schema(doc: dict) -> tuple[dict, dict[str, list[str]], dict]:
 
 def find_cycles_from_root(fields_by_type: dict[str, list[str]],
                           root: str) -> tuple[list[list[str]], int]:
-    """DFS dari root: kumpulkan siklus + kedalaman tak-siklis maksimum."""
+    """DFS from the root: collect cycles + the maximum acyclic depth."""
     cycles: list[list[str]] = []
     seen_cycles: set[tuple[str, ...]] = set()
     max_depth = 0
@@ -164,7 +164,7 @@ def find_cycles_from_root(fields_by_type: dict[str, list[str]],
 
 def list_root_fields(schema: dict, root_name: str | None,
                      fields_by_type: dict[str, list[str]]) -> list[str]:
-    """Field root yang membungkus LIST di lapisan terluar (bahan alias
+    """Root fields wrapping a LIST at the outermost layer (alias
     amplification)."""
     if not root_name:
         return []
@@ -186,8 +186,8 @@ def list_root_fields(schema: dict, root_name: str | None,
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         description="[SAFETY: read-only] graphql_depth_audit — audit "
-                    "kedalaman/siklus skema dari introspection tersimpan "
-                    "(NOL jaringan)")
+                    "schema depth/cycles from stored introspection "
+                    "(ZERO network)")
     ap.add_argument("--schema", required=True,
                     help="JSON introspection (data.__schema / __schema)")
     ap.add_argument("--out", default="graphql_depth_audit_findings.json")
@@ -195,7 +195,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p = Path(args.schema)
     if not p.is_file():
-        print(f"[graphql_depth_audit] skema tidak ada: {p} (fail-closed)",
+        print(f"[graphql_depth_audit] schema not found: {p} (fail-closed)",
               file=sys.stderr)
         return 2
     try:
@@ -216,21 +216,21 @@ def main(argv: list[str] | None = None) -> int:
         poc = chain if len(chain) <= 300 else chain[:300] + " ..."
         findings.append(make_finding(
             tool="graphql-depth-audit",
-            title=f"siklus tipe GraphQL: {cyc[0]} <-> {cyc[-2]}"
-                  if len(cyc) > 1 else f"siklus tipe: {cyc[0]}",
+            title=f"GraphQL type cycle: {cyc[0]} <-> {cyc[-2]}"
+                  if len(cyc) > 1 else f"type cycle: {cyc[0]}",
             severity="medium",
             description=(
-                f"Skema mengandung siklus {chain} dari root {root}. "
-                "Query bersarang bisa dibangun TAK TERBATAS dalam satu "
-                "request kecuali server menegakkan query depth/complexity "
-                "limit — batasan itu TIDAK terlihat dari introspection, "
-                "jadi temuan ini fakta struktur + kebutuhan konfirmasi "
-                "limit, bukan klaim DoS"),
+                f"The schema contains the cycle {chain} from root {root}. "
+                "Nested queries can be built WITHOUT LIMIT in one "
+                "request unless the server enforces a query depth/complexity "
+                "limit — that limit is NOT visible from introspection, "
+                "so this finding is a structural fact + a need to confirm the "
+                "limit, not a DoS claim"),
             recommendation=(
-                "Pastikan server menegakkan depth limit (mis. <=10), "
-                "complexity/depth analysis, atau pagination wajib pada "
-                "field list dalam siklus; uji limit dengan SATU query "
-                "bersarang terkendali pada target berizin"),
+                "Make sure the server enforces a depth limit (e.g. <=10), "
+                "complexity/depth analysis, or mandatory pagination on "
+                "list fields in the cycle; test the limit with ONE controlled "
+                "nested query on an authorised target"),
             poc=poc,
             evidence_kind="arithmetic",
             finding_class="weakness",
@@ -242,18 +242,18 @@ def main(argv: list[str] | None = None) -> int:
     if max_depth >= 2:
         findings.append(make_finding(
             tool="graphql-depth-audit",
-            title=f"kedalaman tak-siklis maksimum {max_depth} dari {root}",
+            title=f"maximum acyclic depth {max_depth} from {root}",
             severity="info",
             description=(
-                f"Rantai object terpanjang tanpa pengulangan = {max_depth} "
-                "level — batas bawah kedalaman sah; dgn siklus, kedalaman "
-                "aktual tak terbatas"
+                f"Longest object chain without repetition = {max_depth} "
+                "levels — the lower bound of legitimate depth; with cycles, the actual "
+                "depth is unbounded"
                 if cycles else
-                f"Rantai object terpanjang = {max_depth} level dari root "
-                f"{root} — skema tanpa siklus dari root"),
-            recommendation="Bandingkan dgn depth limit server; limit di "
-                           "bawah kedalaman sah yang dibutuhkan klien = "
-                           "rusak fungsionalitas",
+                f"Longest object chain = {max_depth} levels from root "
+                f"{root} — the schema has no cycles from the root"),
+            recommendation="Compare with the server's depth limit; a limit "
+                           "below the legitimate depth clients need = "
+                           "broken functionality",
             evidence_kind="arithmetic",
             finding_class="observation",
             confidence=1.0,
@@ -265,17 +265,17 @@ def main(argv: list[str] | None = None) -> int:
     if q_lists or m_lists:
         findings.append(make_finding(
             tool="graphql-depth-audit",
-            title=f"amplifikasi alias: {len(q_lists)} field query + "
-                  f"{len(m_lists)} field mutation bertipe LIST",
+            title=f"alias amplification: {len(q_lists)} query fields + "
+                  f"{len(m_lists)} mutation fields of LIST type",
             severity="info",
             description=(
-                f"Field root bertipe LIST: query={q_lists} "
-                f"mutation={m_lists} — satu request bisa menggandakan "
-                "field yang sama via alias (a1:..a10:) kecuali server "
-                "membatasi jumlah alias/complexity"),
-            recommendation="Pertimbangkan alias/complexity budget per "
-                           "request; LAYAK dikonfirmasi ke server, bukan "
-                           "kesimpulan",
+                f"LIST-typed root fields: query={q_lists} "
+                f"mutation={m_lists} — one request can multiply "
+                "the same field via aliases (a1:..a10:) unless the server "
+                "limits the alias count/complexity"),
+            recommendation="Consider an alias/complexity budget per "
+                           "request; WORTH confirming with the server, not "
+                           "a conclusion",
             evidence_kind="arithmetic",
             finding_class="observation",
             confidence=1.0,
@@ -292,19 +292,19 @@ def main(argv: list[str] | None = None) -> int:
         "max_acyclic_depth": max_depth,
         "query_list_fields": q_lists,
         "mutation_list_fields": m_lists,
-        "note": "analisis statis skema — limit server tak terlihat dari "
-                "introspection; DoS wajib dikonfirmasi terpisah di target "
-                "berizin",
+        "note": "static schema analysis — server limits are not visible from "
+                "introspection; DoS must be confirmed separately on an authorised "
+                "target",
     })
     write_findings(args.out, findings, meta)
-    # exit code mengikuti SIKLUS (sinyal kelemahan struktural);
-    # observasi info (depth/LIST) tetap ditulis tanpa mengubah exit
+    # the exit code follows CYCLES (a structural weakness signal);
+    # info observations (depth/LIST) are still written without changing the exit
     if cycles:
-        print(f"[graphql_depth_audit] {len(cycles)} siklus, depth "
+        print(f"[graphql_depth_audit] {len(cycles)} cycles, depth "
               f"{max_depth}, {len(q_lists) + len(m_lists)} field LIST "
               f"-> {args.out}")
         return 1
-    print(f"[graphql_depth_audit] {meta['types']} tipe, tanpa siklus dari "
+    print(f"[graphql_depth_audit] {meta['types']} types, no cycles from "
           f"root {root} (depth {max_depth}) -> {args.out}")
     return 0
 

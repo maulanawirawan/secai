@@ -1,11 +1,11 @@
 """[SAFETY: 1-request] GraphQL schema map — introspection inventory.
 
-SATU POST introspection query ke endpoint GraphQL target. Introspection
-yang terbuka membocorkan seluruh permukaan API (tipe, field, mutasi) —
-inventaris L0 + lead L1 (CWE-200) bila terbuka. Fail-closed: respons
-bukan GraphQL / introspection dinonaktifkan / error = L0 info, bukan klaim.
+ONE introspection POST to the target GraphQL endpoint. Open
+introspection leaks the whole API surface (types, fields, mutations) —
+L0 inventory + L1 lead (CWE-200) when open. Fail-closed: a non-GraphQL
+response / introspection disabled / error = L0 info, not a claim.
 
-Pemakaian:
+Usage:
   python skills/graphql_schema_map.py --url https://host/graphql --out f.json
 """
 from __future__ import annotations
@@ -27,8 +27,8 @@ INTROSPECTION_QUERY = (
 
 
 def fetch(url: str, query: str, timeout: float = 15.0):
-    """SATU POST introspection. Return (status, body) — exception jadi
-    (0, repr). Dipisah agar test bisa mem-patch."""
+    """ONE introspection POST. Returns (status, body) — an exception becomes
+    (0, repr). Split out so tests can patch it."""
     req = urllib.request.Request(
         url, data=json.dumps({"query": query}).encode(), method="POST")
     req.add_header("Content-Type", "application/json")
@@ -53,17 +53,17 @@ def audit(url: str) -> tuple[list[dict], dict]:
     if isinstance(doc, dict) and isinstance(doc.get("data"), dict):
         schema = doc["data"].get("__schema")
     if not isinstance(schema, dict):
-        # introspection dinonaktifkan biasanya: errors + null data
+        # introspection disabled usually looks like: errors + null data
         rows = [make_finding(
             tool="graphql-schema-map", title=f"No introspection on {url}",
             severity="info",
-            description="Introspection tidak mengembalikan __schema "
-                        "(dinonaktifkan/error) — tidak ada klaim (fail-"
-                        "closed, AMAN).",
+            description="Introspection did not return __schema "
+                        "(disabled/error) — no claim (fail-"
+                        "closed, CLEAR).",
             target_url=url, response=body[:300],
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN", "safety_class": "1-request"})]
+            extra={"category": "CLEAR", "safety_class": "1-request"})]
         meta["introspection"] = False
         return rows, meta
 
@@ -72,16 +72,16 @@ def audit(url: str) -> tuple[list[dict], dict]:
     fields_total = sum(len(t.get("fields") or []) for t in types)
     rows = [make_finding(
         tool="graphql-schema-map",
-        title=f"GraphQL introspection terbuka di {url} "
-              f"({len(types)} tipe, {fields_total} field)",
+        title=f"GraphQL introspection open at {url} "
+              f"({len(types)} types, {fields_total} fields)",
         severity="low",
-        description="Endpoint GraphQL menerima introspection query — seluruh "
-                    "peta API (tipe, field, mutasi) terbaca publik. Ini "
-                    "inventaris permukaan (L0) + lead (L1): bukan "
-                    "kerentanan, tapi mempercepat enumerasi bagi penyerang "
+        description="The GraphQL endpoint accepts introspection queries — the "
+                    "entire API map (types, fields, mutations) is publicly "
+                    "readable. This is surface inventory (L0) + a lead (L1): "
+                    "not a vulnerability, but it speeds up enumeration for "
                     "(CWE-200).",
-        recommendation="Matikan introspection di produksi bila tidak "
-                       "dibutuhkan (banyak klien tetap aman di build-time "
+        recommendation="Disable introspection in production when it is not "
+                       "needed (many clients stay fine with build-time "
                        "schema).",
         cwe="CWE-200", target_url=url,
         request=f"POST {url} (introspection query) -> {status}",
@@ -103,7 +103,7 @@ def main() -> int:
     args = ap.parse_args()
     rows, meta = audit(args.url)
     write_findings(args.out, rows, {**meta, "safety_class": "1-request"})
-    print(f"graphql-schema-map: {len(rows)} temuan ({meta.get('requests', 0)} POST) "
+    print(f"graphql-schema-map: {len(rows)} findings ({meta.get('requests', 0)} POST) "
           f"-> {args.out}")
     return 0
 

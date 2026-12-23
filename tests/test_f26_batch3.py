@@ -11,7 +11,7 @@
     dengan token VALID (diverifikasi), kontrol endpoint safe.
 
 FP-guard: gadget salah / marker bukan-milik / safe-path ikut terpoison /
-URL sudah publik -> L0 "not proven", bukan temuan. NOL jaringan
+URL sudah publik -> L0 "not proven", bukan temuan. ZERO network
 eksternal — lawan uji lab_target 127.0.0.1.
 """
 from __future__ import annotations
@@ -252,7 +252,7 @@ class Batch3FpGuard(LabTestCase):
             rows = self._run_one(tmp, ["jndi-oob"],
                                  {"jndi-oob": {"marker_host": "example.com"}})
             self.assertEqual(rows[0]["verdict"], 0)
-            self.assertIn("ditolak", rows[0]["title"])
+            self.assertIn("rejected", rows[0]["title"])
 
     def test_cache_deception_on_safe_endpoint_is_not_proven(self):
         with tempfile.TemporaryDirectory() as td:

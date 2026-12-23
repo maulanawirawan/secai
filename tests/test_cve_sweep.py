@@ -1,6 +1,6 @@
 """Test tools/cve_sweep.py — triage pipeline kontribusi.
 
-Nol jaringan: semua fungsi murni (encoding window, ekstraksi CVSS,
+Zero network: semua fungsi murni (encoding window, ekstraksi CVSS,
 klasifikasi flag, filter, state file) diuji dengan payload NVD sintetis.
 Jaringan hanya dijalankan manual via CLI (`--help`) dan live-verify.
 """

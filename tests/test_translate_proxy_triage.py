@@ -1,13 +1,13 @@
-"""Test translate_proxy_triage — NOL jaringan, URL/log di-mock.
+"""Test translate_proxy_triage — ZERO network, URL/log mocked.
 
-Kontrak yang dikunci:
+Contracts locked in:
   - URL proxy translate.goog -> translate-proxy-host +
     translate-target-host (target dari hostname hyphen dipulihkan);
   - redirect lama translate.google.com?...u= -> translate-redirect-param
     (proxy + redirect = high);
   - zero-FP: translate.google.com polos tanpa u= -> 0 sinyal clean;
   - fail-closed: daftar URL tanpa translation-service -> exit 2;
-    file hilang -> 2.
+    missing file -> 2.
 """
 from __future__ import annotations
 

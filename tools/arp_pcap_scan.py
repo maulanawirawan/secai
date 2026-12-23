@@ -1,41 +1,41 @@
-r"""[SAFETY: read-only] arp_pcap_scan — deteksi indikasi ARP poisoning dari
-capture Ethernet offline (pcap classic, stdlib murni, tanpa jaringan).
+r"""[SAFETY: read-only] arp_pcap_scan — detects ARP poisoning indicators in
+capture Ethernet offline (pcap classic, pure stdlib, no network).
 
-Input -> mekanisme -> output:
-  - Input : file pcap classic (linktype Ethernet 0x01) hasil capture
-            lab/berizin. Read-only, NOL jaringan — alat hanya membaca
-            byte file dan menganalisis frame ARP di dalamnya.
-  - Mekanisme: iterasi paket pcap -> Ethernet -> ethertype 0x0806 ->
-            parse ARP (oper 1=request, 2=reply) -> pemetaan pengumuman
-            (spa -> sha) berurutan waktu + hitungan per pengirim.
-  - Output: daftar temuan {check, severity, ip, macs, evidence, message}
-            + ringkasan (jumlah frame, pengumuman binding teratas).
+Input -> mechanism -> output:
+  - Input : a classic pcap file (Ethernet linktype 0x01) from a lab/authorised
+            capture. Read-only, ZERO network — the tool only reads the
+            file bytes and analyses the ARP frames inside.
+  - Mechanism: iterate pcap packets -> Ethernet -> ethertype 0x0806 ->
+            parse ARP (oper 1=request, 2=reply) -> time-ordered announcement
+            mapping (spa -> sha) + counts per sender.
+  - Output: a list of findings {check, severity, ip, macs, evidence, message}
+            + a summary (frame count, top binding announcements).
 
-Cek (semua verdict = LEAD indikator L2, bukan klaim kompromi — ARP sah
-juga bisa memicu beberapa cek, caveat ditulis di note):
-  duplicate-ip        (high)  : 1 IP diumumkan oleh >= 2 MAC berbeda.
-  mac-flip-flop       (high)  : pengumuman satu IP bergantian antar MAC
-                                  >= --flip-transitions kali (pola arpwatch
+Checks (all verdicts = L2 indicator LEADs, not compromise claims — legitimate ARP
+can also trigger some checks, the caveat is written in the note):
+  duplicate-ip        (high)  : 1 IP announced by >= 2 different MACs.
+  mac-flip-flop       (high)  : one IP's announcements alternate between MACs
+                                  >= --flip-transitions times (arpwatch
                                   "flip flop").
-  gateway-mac-change  (high)  : MAC terikat --gateway-ip berubah dari
-                                  pengamatan pertama (perlu --gateway-ip).
-  gratuitous-flood    (high)  : reply ARP gratis (spa == tpa) dari MAC
-                                  sama >= --flood-count dalam jendela
-                                  --flood-window. Catatan FP: failover/
-                                  VRRP sah juga mengirim gratuitous ARP.
+  gateway-mac-change  (high)  : the MAC bound to --gateway-ip changes from
+                                  the first observation (needs --gateway-ip).
+  gratuitous-flood    (high)  : gratuitous ARP replies (spa == tpa) from the
+                                  same MAC >= --flood-count within the
+                                  --flood-window. FP note: legitimate failover/
+                                  VRRP also send gratuitous ARP.
   arp-volume-spike    (medium): total frame ARP >= --volume-threshold
-                                  dalam jendela --volume-window detik.
+                                  within a --volume-window seconds window.
 
-Fail-closed: bukan pcap / magic tak dikenal -> error (exit 2); paket
-terpotong di akhir file dicatat (truncated) dan TIDAK dihitung bersih
-diam-diam; frame ARP dengan format tak wajar dicatat arp_malformed.
+Fail-closed: not a pcap / unknown magic -> error (exit 2); packets
+truncated at the end of the file are recorded (truncated) and NOT silently
+counted as clean; ARP frames with unusual formats are recorded as arp_malformed.
 
-Exit: 0 bersih; 1 ada temuan >= --fail-on (default high); 2 error input.
+Exit: 0 clean; 1 findings >= --fail-on (default high); 2 input error.
 
-Pemakaian:
+Usage:
   python tools/arp_pcap_scan.py --pcap capture.pcap
   python tools/arp_pcap_scan.py --pcap capture.pcap --gateway-ip 10.0.0.1
-  python tools/arp_pcap_scan.py --pcap capture.pcap --json --out hasil.json
+  python tools/arp_pcap_scan.py --pcap capture.pcap --json --out result.json
 """
 from __future__ import annotations
 
@@ -65,13 +65,13 @@ def ipv4_str(b: bytes) -> str:
 
 
 def iter_pcap(data: bytes):
-    """Yield (ts, linktype, packet, truncated) per paket pcap classic.
+    """Yield (ts, linktype, packet, truncated) per classic pcap packet.
 
-    Fail-closed: magic tidak dikenal -> ValueError; paket terakhir yang
-    terpotong diberi tanda truncated=True lalu iterasi berhenti.
+    Fail-closed: unknown magic -> ValueError; a truncated last packet
+    is marked truncated=True and iteration stops.
     """
     if len(data) < 24:
-        raise ValueError("file terlalu pendek untuk header pcap (24 byte)")
+        raise ValueError("file too short for a pcap header (24 bytes)")
     magic = data[:4]
     if magic == b"\xd4\xc3\xb2\xa1":
         endian, nano = "<", False
@@ -82,7 +82,7 @@ def iter_pcap(data: bytes):
     elif magic == b"\xa1\xb2\x3c\x4d":
         endian, nano = ">", True
     else:
-        raise ValueError(f"magic pcap tidak dikenal: {magic.hex()}")
+        raise ValueError(f"unknown pcap magic: {magic.hex()}")
     _vmaj, _vmin, _tz, _sig, _snap, linktype = struct.unpack(
         endian + "HHiIII", data[4:24])
     off = 24
@@ -100,10 +100,10 @@ def iter_pcap(data: bytes):
 
 
 def parse_arp_frame(pkt: bytes):
-    """Parse Ethernet + ARP. Return dict atau None bila bukan frame ARP.
+    """Parse Ethernet + ARP. Returns a dict or None when not an ARP frame.
 
-    Return keys: oper, sha, spa, tha, tpa (byte) — atau string
-    "malformed" bila ethertype ARP tetapi isi tidak lengkap.
+    Return keys: oper, sha, spa, tha, tpa (bytes) — or the string
+    "malformed" when the ethertype is ARP but the content is incomplete.
     """
     if len(pkt) < 14:
         return None
@@ -119,7 +119,7 @@ def parse_arp_frame(pkt: bytes):
     spa = body[14:18]
     tha = body[18:24]
     tpa = body[24:28]
-    # binding hanya untuk Ethernet/IPv4 dengan panjang standar
+    # bindings only for Ethernet/IPv4 with standard lengths
     if htype != 1 or ptype != 0x0800 or hlen != 6 or plen != 4:
         return {"oper": None, "sha": sha, "spa": spa, "tha": tha,
                 "tpa": tpa, "standard": False}
@@ -128,7 +128,7 @@ def parse_arp_frame(pkt: bytes):
 
 
 def _peak_window(stamps: "list[float]", window: float) -> "tuple[int, float, float] | None":
-    """Jumlah maksimum timestamp dalam jendela geser + batas jendelanya."""
+    """Maximum number of timestamps within a sliding window + the window bounds."""
     stamps = sorted(stamps)
     best: "tuple[int, float, float] | None" = None
     j = 0
@@ -145,8 +145,8 @@ def scan(data: bytes, *, flip_transitions: int = 3, flood_count: int = 10,
          flood_window: float = 10.0, volume_threshold: int = 50,
          volume_window: float = 10.0, gateway_ip: str | None = None,
          now_hint: str | None = None) -> dict:
-    """Scan penuh byte pcap -> ringkasan + daftar temuan. Tanpa jaringan."""
-    del now_hint  # tidak dipakai; disediakan agar CLI konsisten
+    """Full scan of pcap bytes -> summary + list of findings. No network."""
+    del now_hint  # unused; provided so the CLI stays consistent
     total = 0
     truncated = False
     arp_frames = 0
@@ -155,7 +155,7 @@ def scan(data: bytes, *, flip_transitions: int = 3, flood_count: int = 10,
     linktypes: Counter[int] = Counter()
     requests = replies = gratuitous = 0
     all_arp_ts: "list[float]" = []
-    # (ts, spa, sha, oper, gratuitous) berurutan waktu — pengumuman sender
+    # (ts, spa, sha, oper, gratuitous) in time order — sender announcements
     announcements: "list[tuple[float, str, str, int]]" = []
     gratuitous_by_sender: "dict[str, list[float]]" = {}
 
@@ -188,17 +188,17 @@ def scan(data: bytes, *, flip_transitions: int = 3, flood_count: int = 10,
             if spa == tpa:
                 gratuitous += 1
                 gratuitous_by_sender.setdefault(sha, []).append(ts)
-        # oper lain (mis. InARP=8) dicatat sebagai frame ARP biasa saja
+        # other opers (e.g. InARP=8) are recorded as plain ARP frames only
 
     findings: "list[dict]" = []
 
-    # binding unik per IP dari pengumuman sender (request maupun reply)
+    # unique bindings per IP from sender announcements (requests and replies)
     ip_macs: "dict[str, Counter[str]]" = {}
     mac_seq: "dict[str, list[tuple[float, str]]]" = {}
     for ts, spa, sha, _oper in announcements:
         ip_macs.setdefault(spa, Counter())[sha] += 1
         seq = mac_seq.setdefault(spa, [])
-        if not seq or seq[-1][1] != sha:  # transisi MAC
+        if not seq or seq[-1][1] != sha:  # MAC transition
             seq.append((ts, sha))
 
     for ip, cnt in sorted(ip_macs.items()):
@@ -208,8 +208,8 @@ def scan(data: bytes, *, flip_transitions: int = 3, flood_count: int = 10,
                 "severity": "high",
                 "ip": ip,
                 "macs": {m: c for m, c in cnt.most_common(10)},
-                "message": f"{ip} diumumkan oleh {len(cnt)} MAC berbeda "
-                           f"(binding bentrok di lantai 2).",
+                "message": f"{ip} announced by {len(cnt)} different MACs "
+                           f"(conflicting layer-2 binding).",
             })
 
     for ip, seq in sorted(mac_seq.items()):
@@ -221,8 +221,8 @@ def scan(data: bytes, *, flip_transitions: int = 3, flood_count: int = 10,
                 "ip": ip,
                 "transitions": len(seq) - 1,
                 "mac_sequence": [m for _, m in seq[:20]],
-                "message": f"{ip} bergantian diumumkan oleh MAC berbeda "
-                           f"{len(seq) - 1}x (pola flip-flop arpwatch).",
+                "message": f"{ip} alternately announced by different MACs "
+                           f"{len(seq) - 1}x (arpwatch flip-flop pattern).",
             })
 
     if gateway_ip:
@@ -233,8 +233,8 @@ def scan(data: bytes, *, flip_transitions: int = 3, flood_count: int = 10,
                 "severity": "high",
                 "ip": gateway_ip,
                 "mac_sequence": [m for _, m in gw_seq[:20]],
-                "message": f"MAC pengumuman gateway {gateway_ip} berubah "
-                           f"selama capture — cek failover sah dulu.",
+                "message": f"gateway {gateway_ip} announcement MAC changed "
+                           f"during the capture — check for legitimate failover first.",
             })
 
     for sender, stamps in sorted(gratuitous_by_sender.items()):
@@ -248,8 +248,8 @@ def scan(data: bytes, *, flip_transitions: int = 3, flood_count: int = 10,
                 "window_s": flood_window,
                 "from_ts": round(peak[1], 6),
                 "to_ts": round(peak[2], 6),
-                "message": f"{peak[0]} gratuitous ARP reply dari {sender} "
-                           f"dalam {flood_window:g}s (caveat: failover sah).",
+                "message": f"{peak[0]} gratuitous ARP replies from {sender} "
+                           f"within {flood_window:g}s (caveat: legitimate failover).",
             })
 
     peak_all = _peak_window(all_arp_ts, volume_window) if all_arp_ts else None
@@ -261,7 +261,7 @@ def scan(data: bytes, *, flip_transitions: int = 3, flood_count: int = 10,
             "window_s": volume_window,
             "from_ts": round(peak_all[1], 6),
             "to_ts": round(peak_all[2], 6),
-            "message": f"Lonjakan volume ARP: {peak_all[0]} frame dalam "
+            "message": f"ARP volume spike: {peak_all[0]} frames within "
                        f"{volume_window:g}s.",
         })
 
@@ -287,38 +287,38 @@ def scan(data: bytes, *, flip_transitions: int = 3, flood_count: int = 10,
         "bindings_top": top_bindings,
         "findings": findings,
         "verdict": verdict,
-        "note": "read-only DFIR L2; ARP tanpa autentikasi sehingga temuan "
-                "adalah LEAD indikator — grat/failover sah (VRRP) bisa "
-                "memenuhi cek flood/gateway; konfirmasi dengan owner "
-                "jaringan sebelum tindakan.",
+        "note": "read-only L2 DFIR; ARP has no authentication so findings "
+                "are indicator LEADs — legitimate grat/failover (VRRP) can "
+                "meet the flood/gateway checks; confirm with the network "
+                "owner before acting.",
     }
 
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="arp_pcap_scan — deteksi indikasi ARP poisoning dari "
-                    "pcap Ethernet (read-only, nol jaringan).")
+        description="arp_pcap_scan — detects ARP poisoning indicators in "
+                    "Ethernet pcaps (read-only, zero network).")
     ap.add_argument("--pcap", required=True, help="file pcap classic")
-    ap.add_argument("--gateway-ip", help="IP gateway utk cek ganti MAC")
+    ap.add_argument("--gateway-ip", help="gateway IP for the MAC change check")
     ap.add_argument("--flip-transitions", type=int, default=3,
-                    help="ambang transisi MAC utk flip-flop (default 3)")
+                    help="MAC transition threshold for flip-flop (default 3)")
     ap.add_argument("--flood-count", type=int, default=10,
-                    help="ambang gratuitous reply per jendela (default 10)")
+                    help="gratuitous reply threshold per window (default 10)")
     ap.add_argument("--flood-window", type=float, default=10.0,
-                    help="jendela flood detik (default 10)")
+                    help="flood window in seconds (default 10)")
     ap.add_argument("--volume-threshold", type=int, default=50,
-                    help="ambang total frame ARP per jendela (default 50)")
+                    help="total ARP frame threshold per window (default 50)")
     ap.add_argument("--volume-window", type=float, default=10.0,
-                    help="jendela volume detik (default 10)")
+                    help="volume window in seconds (default 10)")
     ap.add_argument("--fail-on", choices=["medium", "high"], default="high",
-                    help="severity minimum utk exit 1 (default high)")
-    ap.add_argument("--json", action="store_true", help="keluaran JSON")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="minimum severity for exit 1 (default high)")
+    ap.add_argument("--json", action="store_true", help="JSON output")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     path = Path(args.pcap)
     if not path.is_file():
-        print(f"[arp] file tidak ada: {path}", file=sys.stderr)
+        print(f"[arp] file not found: {path}", file=sys.stderr)
         return 2
     data = path.read_bytes()
     try:
@@ -332,7 +332,7 @@ def main(argv: "list[str] | None" = None) -> int:
             gateway_ip=args.gateway_ip,
         )
     except ValueError as exc:
-        print(f"[arp] pcap tidak valid (fail-closed): {exc}", file=sys.stderr)
+        print(f"[arp] invalid pcap (fail-closed): {exc}", file=sys.stderr)
         return 2
 
     text = json.dumps(result, indent=2, ensure_ascii=False)
@@ -348,7 +348,7 @@ def main(argv: "list[str] | None" = None) -> int:
         for f in result["findings"]:
             print(f"  [{f['severity']:6}] {f['check']}: {f['message']}")
         if result["truncated"]:
-            print("  CATATAN: paket terakhir terpotong (truncated)")
+            print("  NOTE: the last packet is truncated")
         print(f"note             : {result['note']}")
 
     worst = max((SEV_ORDER[f["severity"]] for f in result["findings"]),

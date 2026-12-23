@@ -1,54 +1,54 @@
-"""[SAFETY: read-only] zeek_lateral_scan — triase OFFLINE log Zeek (TSV
-atau JSON) untuk indikasi lateral movement: akses admin share SMB
-(C$/ADMIN$/IPC$), sebaran SMB 445 antar-host internal, operasi DCE/RPC
-remote service (svcctl/atsvc), NTLM spray (satu akun -> banyak host),
-dan penulisan file ke admin share.
+"""[SAFETY: read-only] zeek_lateral_scan — OFFLINE triage of Zeek logs (TSV
+or JSON) for signs of lateral movement: SMB admin share access
+(C$/ADMIN$/IPC$), SMB 445 spread between internal hosts, remote service DCE/RPC
+operations (svcctl/atsvc), NTLM spray (one account -> many hosts),
+and file writes to admin shares.
 
-Pembagian ranah dgn alat secai lain (anti-duplikasi):
-  - Beaconing/konektivitas DNS dari log Zeek -> tools/zeek_beacon_scan
-    (B13) + dns_log_triage (B07); di sini hanya lateral (SMB/DCE-RPC/
+Scope split with other secai tools (anti-duplication):
+  - Beaconing/DNS connectivity from Zeek logs -> tools/zeek_beacon_scan
+    (B13) + dns_log_triage (B07); here only lateral (SMB/DCE-RPC/
     NTLM).
-  - Log autentikasi Windows 4624/4625/7045 -> tools/win_auth_triage +
+  - Windows authentication logs 4624/4625/7045 -> tools/win_auth_triage +
     win_logon_triage.
 
-Input -> mekanisme -> output:
-  - Input : direktori Zeek (--dir, default nama file standar Zeek:
+Input -> mechanism -> output:
+  - Input : a Zeek directory (--dir, default standard Zeek file names:
             conn.log, smb_mapping.log, smb_files.log, dce_rpc.log,
-            ntlm.log) atau path file eksplisit per log. Format per file
-            dideteksi otomatis: TSV dgn header `#fields`, atau JSONL
-            (satu objek per baris; field nested `id.orig_h` didukung).
-  - Mekanisme: agregasi per host/akun -> cek ambang deterministik.
-  - Output: temuan {check, severity, src, detail} + stats + notes (JSON
-            deterministik). SEMUA temuan = LEAD jaringan.
+            ntlm.log) or explicit file paths per log. The format per file
+            is detected automatically: TSV with a `#fields` header, or JSONL
+            (one object per line; nested `id.orig_h` fields are supported).
+  - Mechanism: aggregation per host/account -> deterministic threshold checks.
+  - Output: findings {check, severity, src, detail} + stats + notes (deterministic
+            JSON). ALL findings = network LEADs.
 
-Cek (ambang di-echo di meta):
-  admin-share-access (high)  : smb_mapping path berakhir C$/ADMIN$/IPC$
-                               — >= --share-hosts host tujuan unik per
-                               host sumber (PsExec T1021.002).
+Checks (thresholds are echoed in meta):
+  admin-share-access (high)  : smb_mapping paths ending in C$/ADMIN$/IPC$
+                               — >= --share-hosts unique destination hosts per
+                               source host (PsExec T1021.002).
   smb-spread         (high)  : conn resp_p=445 — >= --smb-hosts host
-                               tujuan unik per host sumber.
+                               unique destination hosts per source host.
   dce-remote-service (high)  : dce_rpc endpoint/operation svcctl/
-                               atsvc/ITaskSchedulerService (buat service
-                               / task jarak jauh).
+                               atsvc/ITaskSchedulerService (remote service
+                               / task creation).
   dce-wmi            (medium) : dce_rpc endpoint/operation wbem
-                               (IWbemServices, T1047) — agregat per
-                               sumber.
-  ntlm-spray         (high)  : ntlm.log satu username -> >= --ntlm-hosts
-                               host tujuan unik (cred spraying,
+                               (IWbemServices, T1047) — aggregated per
+                               source.
+  ntlm-spray         (high)  : ntlm.log one username -> >= --ntlm-hosts
+                               unique destination hosts (cred spraying,
                                CrackMapExec-pattern).
   ntlm-fail-burst    (medium): ntlm.log success=F >= --ntlm-fails per
-                               host sumber.
-  smb-file-write     (high)  : smb_files action FILE_WRITE ke path
+                               source host.
+  smb-file-write     (high)  : smb_files FILE_WRITE actions to admin
                                admin share.
 
-Fail-closed: --dir tanpa log Zeek yang dikenali -> exit 2; file log
-yang dikenali tapi NOL baris ter-parse dicatat eksplisit di notes.
-Log yang tidak tersedia (mis. ntlm.log tidak diekspor) = catatan cek
-dilewati — tidak pernah disimpulkan "bersih" dari ketidakhadiran log.
+Fail-closed: --dir without recognised Zeek logs -> exit 2; recognised log
+files with ZERO parsed lines are recorded explicitly in notes.
+Logs that are not available (e.g. ntlm.log not exported) = a note that checks
+were skipped — never concluded as "clean" from a missing log.
 
-Exit: 0 selesai (temuan tetap exit 0); 2 input error.
+Exit: 0 done (findings still exit 0); 2 input error.
 
-Pemakaian:
+Usage:
   python tools/zeek_lateral_scan.py --dir /opt/zeek/logs/current
   python tools/zeek_lateral_scan.py --dir logs/ --smb-hosts 10
   python tools/zeek_lateral_scan.py --conn conn.log --ntlm ntlm.log
@@ -72,7 +72,7 @@ LOG_NAMES = ("conn", "smb_mapping", "smb_files", "dce_rpc", "ntlm")
 
 
 def _get(rec: dict, field: str) -> str:
-    """Ambil field Zeek; dukung flat 'id.orig_h' dan nested id.orig_h."""
+    """Take a Zeek field; supports flat 'id.orig_h' and nested id.orig_h."""
     if field in rec:
         v = rec[field]
     else:
@@ -92,8 +92,8 @@ def _unset(val: str) -> str:
 
 def load_zeek(path: Path, fields_wanted: "list[str]") \
         -> "tuple[list[dict], int]":
-    """Baca satu log Zeek (TSV #fields / JSONL) -> (records, baris
-    rusak). Hanya field yang diminta diambil."""
+    """Read one Zeek log (TSV #fields / JSONL) -> (records, broken
+    lines). Only the requested fields are taken."""
     recs: list[dict] = []
     bad = 0
     fmt_tsv = False
@@ -121,8 +121,8 @@ def load_zeek(path: Path, fields_wanted: "list[str]") \
                 bad += 1
                 continue
             recs.append(dict(zip(cols, parts)))
-        # baris TSV sebelum header #fields -> diabaikan (Zeek
-        # selalu menulis header dulu)
+        # TSV lines before the #fields header -> ignored (Zeek
+        # always writes the header first)
     return recs, bad
 
 
@@ -130,20 +130,20 @@ def _load_optional(path: Path | None, fields: "list[str]",
                    label: str, present: dict, notes: "list[str]") \
         -> "list[dict]":
     if path is None or not path.is_file():
-        notes.append(f"{label} tidak tersedia — cek yang butuh {label} "
-                     "dilewati (ketidakhadiran log bukan bukti bersih)")
+        notes.append(f"{label} not available — checks that need {label} "
+                     "are skipped (a missing log is not proof of clean)")
         return []
     try:
         if path.stat().st_size > MAX_FILE_BYTES:
-            raise ValueError(f"{label} melebihi {MAX_FILE_BYTES} byte")
+            raise ValueError(f"{label} exceeds {MAX_FILE_BYTES} bytes")
         recs, bad = load_zeek(path, fields)
     except ValueError as exc:
         raise
     present[label] = len(recs)
     if bad:
-        notes.append(f"{label}: {bad} baris rusak tidak dianalisis")
+        notes.append(f"{label}: {bad} broken lines not analysed")
     if not recs:
-        notes.append(f"{label}: nol baris ter-parse")
+        notes.append(f"{label}: zero lines parsed")
     return recs
 
 
@@ -164,7 +164,7 @@ def triage(data: "dict[str, list[dict]]", *, share_hosts: int,
             findings.append({
                 "check": "admin-share-access", "severity": "high",
                 "src": src,
-                "detail": f"{n} host tujuan dgn akses share admin "
+                "detail": f"{n} destination hosts with admin share access "
                           f"(C$/ADMIN$/IPC$, >= {share_hosts}) — "
                           "PsExec/lateral SMB (T1021.002)",
                 "unique_hosts": n,
@@ -183,8 +183,8 @@ def triage(data: "dict[str, list[dict]]", *, share_hosts: int,
             findings.append({
                 "check": "smb-spread", "severity": "high",
                 "src": src,
-                "detail": f"{n} host tujuan port 445 dari satu sumber "
-                          f"(>= {smb_hosts}) — sebaran SMB/lateral scan",
+                "detail": f"{n} destination hosts on port 445 from one source "
+                          f"(>= {smb_hosts}) — SMB spread/lateral scan",
                 "unique_hosts": n,
             })
 
@@ -204,7 +204,7 @@ def triage(data: "dict[str, list[dict]]", *, share_hosts: int,
         findings.append({
             "check": "dce-remote-service", "severity": "high",
             "src": src,
-            "detail": f"DCE/RPC service/task jarak jauh ke {dst}: "
+            "detail": f"remote DCE/RPC service/task to {dst}: "
                       f"{', '.join(sorted(ops))[:100]} (T1569.002/"
                       "T1053.005)",
         })
@@ -213,8 +213,8 @@ def triage(data: "dict[str, list[dict]]", *, share_hosts: int,
             findings.append({
                 "check": "dce-wmi", "severity": "medium",
                 "src": src,
-                "detail": f"DCE/RPC WMI (wbem) ke {len(dce_wmi[src])} "
-                          "host — eksekusi remote WMI kandidat (T1047)",
+                "detail": f"DCE/RPC WMI (wbem) to {len(dce_wmi[src])} "
+                          "hosts — remote WMI execution candidate (T1047)",
             })
 
     # ntlm-spray + fail-burst
@@ -235,9 +235,9 @@ def triage(data: "dict[str, list[dict]]", *, share_hosts: int,
             findings.append({
                 "check": "ntlm-spray", "severity": "high",
                 "src": user,
-                "detail": f"akun '{user}' autentikasi NTLM ke {n} host "
-                          f"unik (>= {ntlm_hosts}) — credential spray "
-                          "kandidat",
+                "detail": f"account '{user}' authenticated via NTLM to {n} unique "
+                          f"hosts (>= {ntlm_hosts}) — credential spray "
+                          "candidate",
                 "unique_hosts": n,
             })
     for src in sorted(ntlm_fails_by_src):
@@ -246,22 +246,22 @@ def triage(data: "dict[str, list[dict]]", *, share_hosts: int,
             findings.append({
                 "check": "ntlm-fail-burst", "severity": "medium",
                 "src": src,
-                "detail": f"{n} autentikasi NTLM gagal dari satu sumber "
+                "detail": f"{n} failed NTLM authentications from one source "
                           f"(>= {ntlm_fails}) — brute/cred-testing "
-                          "kandidat",
+                          "candidate",
             })
 
-    # smb-file-write ke admin share
+    # smb-file-write to admin shares
     for r in data.get("smb_files", []):
         if "file_write" in r.get("action", "").lower() and \
                 ADMIN_SHARE_RE.search(r.get("path", "")):
             findings.append({
                 "check": "smb-file-write", "severity": "high",
                 "src": _unset(r.get("id.orig_h")),
-                "detail": f"tulis file '{r.get('name', '?')}' ke share "
-                          f"admin {r.get('path', '')} di "
+                "detail": f"file '{r.get('name', '?')}' written to admin "
+                          f"share {r.get('path', '')} on "
                           f"{_unset(r.get('id.resp_h'))} — staging/"
-                          "penempatan payload",
+                          "payload placement",
             })
 
     order = {"high": 0, "medium": 1, "info": 2}
@@ -291,25 +291,25 @@ def _resolve(dirp: Path | None, overrides: dict) -> "dict[str, Path | None]":
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Triase offline log Zeek utk lateral movement "
+        description="Offline Zeek log triage for lateral movement "
                     "(SMB/DCE-RPC/NTLM) — LEAD.")
-    ap.add_argument("--dir", help="direktori log Zeek (conn.log dst)")
-    ap.add_argument("--conn", help="path conn.log eksplisit")
-    ap.add_argument("--smb-mapping", help="path smb_mapping.log eksplisit")
-    ap.add_argument("--smb-files", help="path smb_files.log eksplisit")
-    ap.add_argument("--dce-rpc", help="path dce_rpc.log eksplisit")
-    ap.add_argument("--ntlm", help="path ntlm.log eksplisit")
+    ap.add_argument("--dir", help="Zeek log directory (conn.log etc.)")
+    ap.add_argument("--conn", help="explicit conn.log path")
+    ap.add_argument("--smb-mapping", help="explicit smb_mapping.log path")
+    ap.add_argument("--smb-files", help="explicit smb_files.log path")
+    ap.add_argument("--dce-rpc", help="explicit dce_rpc.log path")
+    ap.add_argument("--ntlm", help="explicit ntlm.log path")
     ap.add_argument("--share-hosts", type=int, default=3,
-                    help="min host tujuan utk admin-share-access "
+                    help="min destination hosts for admin-share-access "
                          "(default 3)")
     ap.add_argument("--smb-hosts", type=int, default=10,
-                    help="min host tujuan utk smb-spread (default 10)")
+                    help="min destination hosts for smb-spread (default 10)")
     ap.add_argument("--ntlm-hosts", type=int, default=3,
-                    help="min host unik per akun utk ntlm-spray "
+                    help="min unique hosts per account for ntlm-spray "
                          "(default 3)")
     ap.add_argument("--ntlm-fails", type=int, default=10,
-                    help="min NTLM gagal per sumber (default 10)")
-    ap.add_argument("--out", help="tulis JSON ke file (selain stdout)")
+                    help="min failed NTLM per source (default 10)")
+    ap.add_argument("--out", help="write JSON to a file (in addition to stdout)")
     args = ap.parse_args(argv)
 
     overrides = {"conn": args.conn,
@@ -319,12 +319,12 @@ def main(argv: "list[str] | None" = None) -> int:
                  "ntlm": args.ntlm}
     dirp = Path(args.dir) if args.dir else None
     if dirp is not None and not dirp.is_dir():
-        print(f"[zeek-lateral-scan] input error: bukan direktori: {dirp}",
+        print(f"[zeek-lateral-scan] input error: not a directory: {dirp}",
               file=sys.stderr)
         return 2
     if dirp is None and not any(overrides.values()):
-        print("[zeek-lateral-scan] input error: --dir atau minimal satu "
-              "path log wajib", file=sys.stderr)
+        print("[zeek-lateral-scan] input error: --dir or at least one "
+              "log path is required", file=sys.stderr)
         return 2
 
     notes: "list[str]" = []
@@ -349,9 +349,9 @@ def main(argv: "list[str] | None" = None) -> int:
                 parsed_files += 1
             data[name] = recs
         if parsed_files == 0:
-            raise ValueError("tidak ada log Zeek yang dikenali "
+            raise ValueError("no recognised Zeek logs "
                              "(conn/smb_mapping/smb_files/dce_rpc/ntlm) "
-                             "— bukan ekspor Zeek?")
+                             "— not a Zeek export?")
     except ValueError as exc:
         print(f"[zeek-lateral-scan] input error: {exc}", file=sys.stderr)
         return 2
@@ -359,7 +359,7 @@ def main(argv: "list[str] | None" = None) -> int:
     result = triage(data, share_hosts=args.share_hosts,
                     smb_hosts=args.smb_hosts, ntlm_hosts=args.ntlm_hosts,
                     ntlm_fails=args.ntlm_fails)
-    result["notes"] = notes + result["notes"]  # catatan parser di depan
+    result["notes"] = notes + result["notes"]  # parser notes first
     result["stats"]["files_parsed"] = parsed_files
     rendered = json.dumps(result, ensure_ascii=False, indent=2,
                           sort_keys=True)

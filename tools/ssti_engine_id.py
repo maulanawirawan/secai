@@ -1,50 +1,50 @@
-r"""[SAFETY: read-only] ssti_engine_id — identifikasi mesin template dari
-BUKTI probe SSTI (JSON/JSONL offline) utk T1190/T1059.007. TANPA
-jaringan.
+r"""[SAFETY: read-only] ssti_engine_id — identifies the template engine from
+SSTI probe EVIDENCE (offline JSON/JSONL) for T1190/T1059.007. NO
+network.
 
-Input -> mekanisme -> output:
-  - Input : file JSON (array) atau JSONL, satu objek per baris:
-            {"payload": "<string yang dikirim>", "response": "<body>"}.
-            Alias diterima: probe/payload, response/body.
-  - Mekanisme: (1) deteksi EVALUASI aritmetika: hasil dihitung sendiri
+Input -> mechanism -> output:
+  - Input : a JSON file (array) or JSONL, one object per line:
+            {"payload": "<string sent>", "response": "<body>"}.
+            Accepted aliases: probe/payload, response/body.
+  - Mechanism: (1) arithmetic EVALUATION detection: results computed by us
             ({{7*7}} -> 49, {{8*7}} -> 56, ${7*7}, #{7*7}, <%= 7*7 %>,
-            {7*7}, {{= 7*7}}) lalu dicocokkan dgn respons — respons
-            yang meng-echo payload mentah ditolak (template di-escape);
-            (2) pohon keputusan MESIN dari pembeda publik:
+            {7*7}, {{= 7*7}}) then matched against the response — responses
+            that echo the raw payload are rejected (the template is escaped);
+            (2) an ENGINE decision tree from public discriminators:
             {{7*'7'}} -> 7777777 = Jinja2 / 49 = Twig; ${.now} = 
             Freemarker; #set($a=1)$a = Velocity; {php} = Smarty;
             {{'test'.class}} = Pebble; {{config}} = Flask/Jinja2;
-            (3) marker RCE: payload ber-token eksekusi (popen/exec/
-            system/Runtime) DAN respons berpola output perintah
-            (uid=/gid=) = bukti eksekusi nyata di bukti.
-  - Output: temuan {check, severity, payload, message} + identitas mesin
-            (name/confidence/discriminators) + notes pembeda yang BELUM
-            ada di bukti (fail-closed: engine tanpa pembeda TIDAK
-            pernah dilaporkan "aman").
+            (3) RCE markers: payloads with execution tokens (popen/exec/
+            system/Runtime) AND responses with command output patterns
+            (uid=/gid=) = proof of real execution in the evidence.
+  - Output: findings {check, severity, payload, message} + engine identity
+            (name/confidence/discriminators) + notes on discriminators NOT YET
+            in the evidence (fail-closed: an engine without discriminators is NEVER
+            reported as "clear").
 
-Cek:
-  ssti-eval-confirmed  (high)   : >= 2 payload aritmetika berbeda dievaluasi
-                                  dgn hasil benar (differensial) DAN payload
-                                  mentah tidak di-echo (T1190/T1059.007).
-  ssti-eval-lead       (medium) : satu payload cocok saja — butuh probe
-                                  pembeda kedua sebelum disebut confirmed.
-  rce-marker           (high)   : respons payload eksekusi memuat pola
+Checks:
+  ssti-eval-confirmed  (high)   : >= 2 different arithmetic payloads evaluated
+                                  with correct results (differential) AND the raw
+                                  payload is not echoed (T1190/T1059.007).
+  ssti-eval-lead       (medium) : only one payload matches — needs a second
+                                  discriminating probe before calling it confirmed.
+  rce-marker           (high)   : the response to an execution payload contains
                                   output shell (uid=/gid=...).
-  engine-identified    (info)   : mesin teridentifikasi dari pembeda
-                                  (tidak memicu exit 1).
+  engine-identified    (info)   : engine identified from discriminators
+                                  (does not trigger exit 1).
 
 Fail-closed:
-  - Bukti tidak valid / nol probe ter-parse -> exit 2.
-  - Pembeda mesin yang tidak tersedia di bukti dicatat di notes sebagai
-    probe yang direkomendasikan; keputusan mesin selalu dgn confidence
-    eksplisit ("tentative" bila hanya satu pembeda lemah).
-  - Respons yang meng-echo payload = TIDAK dihitung evaluasi (anti-FP
-    escape).
+  - Invalid evidence / zero parsed probes -> exit 2.
+  - Engine discriminators not available in the evidence are recorded in notes as
+    recommended probes; the engine decision always carries an explicit
+    confidence ("tentative" when there is only one weak discriminator).
+  - Responses that echo the payload are NOT counted as evaluation (escape
+    anti-FP).
 
-Exit: 0 bersih; 1 ada temuan >= --fail-on (default high); 2 error input.
+Exit: 0 clean; 1 findings >= --fail-on (default high); 2 input error.
 
-Pemakaian:
-  python tools/ssti_engine_id.py --probes bukti-probe.jsonl
+Usage:
+  python tools/ssti_engine_id.py --probes probe-evidence.jsonl
   python tools/ssti_engine_id.py --probes burp-intruder.json --fail-on medium
 """
 from __future__ import annotations
@@ -58,7 +58,7 @@ from pathlib import Path
 SCHEMA = "secai.ssti-engine-id/1"
 MAX_FILE_BYTES = 16 * 1024 * 1024
 
-# Payload aritmetika universal (per sintaks) -> hasil yang dihitung sendiri.
+# Universal arithmetic payloads (per syntax) -> results computed by us.
 MATH_PAYLOADS: "dict[str, int]" = {
     "{{7*7}}": 49,      # Jinja2, Twig
     "{{8*7}}": 56,
@@ -69,26 +69,26 @@ MATH_PAYLOADS: "dict[str, int]" = {
     "{{= 7*7}}": 49,    # doT.js
 }
 
-# Pembeda mesin (konsep publik PayloadsAllTheThings/SSTImap, ditulis ulang).
+# Engine discriminators (public PayloadsAllTheThings/SSTImap concepts, rewritten).
 DISCRIMINATORS: "list[dict]" = [
     {"payload": "{{7*'7'}}", "engine": "jinja2",
      "contains": "7777777", "note": "python str*int"},
     {"payload": "{{7*'7'}}", "engine": "twig",
      "contains": "49", "note": "php loose math"},
     {"payload": "${.now}", "engine": "freemarker",
-     "contains": None, "note": "tanggal/waktu ter-render"},
+     "contains": None, "note": "date/time rendered"},
     {"payload": "#set($a=1)$a", "engine": "velocity",
      "contains": "1", "note": "assign+ref"},
     {"payload": "{php}1{/php}", "engine": "smarty",
      "contains": "1", "note": "tag php (Smarty <3.1)"},
     {"payload": "{{'test'.class}}", "engine": "pebble",
-     "contains": None, "note": "introspeksi java"},
+     "contains": None, "note": "java introspection"},
     {"payload": "{{config}}", "engine": "jinja2-flask",
-     "contains": None, "note": "dump konfigurasi Flask"},
+     "contains": None, "note": "Flask configuration dump"},
 ]
 
-# Token eksekusi di payload + pola output shell di respons (anti-FP:
-# keduanya harus ada BERSAMAAN pada probe yang sama).
+# Execution tokens in the payload + shell output patterns in the response (anti-FP:
+# both must be present TOGETHER on the same probe).
 EXEC_TOKENS = re.compile(
     r"popen\(|\.exec\(|system\(|Runtime\.getRuntime|ExecuteShellCommand"
     r"|Execute\(", re.I)
@@ -98,24 +98,24 @@ _RE_JSONL = re.compile(r"^\s*(\[|\{)")
 
 
 def load_probes(path: Path) -> "list[dict]":
-    """Baca bukti probe JSON array / JSONL -> list {payload, response}."""
+    """Read JSON array / JSONL probe evidence -> list of {payload, response}."""
     try:
         raw = path.read_text(encoding="utf-8", errors="replace")
     except OSError as exc:
-        raise ValueError(f"bukti tidak terbaca: {exc}") from exc
+        raise ValueError(f"evidence unreadable: {exc}") from exc
     if len(raw.encode("utf-8")) > MAX_FILE_BYTES:
-        raise ValueError("bukti melebihi batas ukuran")
+        raise ValueError("evidence exceeds size limit")
     records: list[dict] = []
     stripped = raw.strip()
     if not stripped:
-        raise ValueError("bukti kosong")
+        raise ValueError("empty evidence")
     if stripped.startswith("["):
         try:
             data = json.loads(stripped)
         except json.JSONDecodeError as exc:
-            raise ValueError(f"JSON array tidak valid: {exc}") from exc
+            raise ValueError(f"invalid JSON array: {exc}") from exc
         if not isinstance(data, list):
-            raise ValueError("JSON bukan array")
+            raise ValueError("JSON is not an array")
         records = data
     else:
         for lineno, line in enumerate(raw.splitlines(), 1):
@@ -126,7 +126,7 @@ def load_probes(path: Path) -> "list[dict]":
                 records.append(json.loads(line))
             except json.JSONDecodeError as exc:
                 raise ValueError(
-                    f"JSONL baris {lineno} tidak valid: {exc}") from exc
+                    f"JSONL line {lineno} is invalid: {exc}") from exc
     probes: list[dict] = []
     for i, rec in enumerate(records):
         if not isinstance(rec, dict):
@@ -136,17 +136,17 @@ def load_probes(path: Path) -> "list[dict]":
         if isinstance(payload, str) and isinstance(response, str):
             probes.append({"payload": payload, "response": response})
     if not probes:
-        raise ValueError("nol probe valid (butuh field payload+response)")
+        raise ValueError("zero valid probes (needs payload+response fields)")
     return probes
 
 
 def _echoed(payload: str, response: str) -> bool:
-    """Payload mentah muncul persis di respons = di-escape, bukan evaluasi."""
+    """The raw payload appears exactly in the response = escaped, not evaluated."""
     return payload in response
 
 
 def analyze(probes: "list[dict]") -> "dict":
-    """Analisis bukti probe -> findings + engine + notes (deterministik)."""
+    """Analyse probe evidence -> findings + engine + notes (deterministic)."""
     by_payload: "dict[str, list[str]]" = {}
     for p in probes:
         by_payload.setdefault(p["payload"], []).append(p["response"])
@@ -167,21 +167,21 @@ def analyze(probes: "list[dict]") -> "dict":
             "check": "ssti-eval-confirmed", "severity": "high",
             "payload": sorted(evaluated)[0],
             "message": (
-                "Evaluasi template terkonfirmasi via differensial "
-                f"({len(evaluated)} payload aritmetika hasilnya muncul di "
-                "respons tanpa echo payload mentah) — input diproses "
-                "sebagai ekspresi oleh mesin template (T1190/T1059.007)."),
+                "Template evaluation confirmed via differential "
+                f"({len(evaluated)} arithmetic payload results appear in the "
+                "response without echoing the raw payload) — the input is processed "
+                "as an expression by the template engine (T1190/T1059.007)."),
         })
     elif len(evaluated) == 1:
         findings.append({
             "check": "ssti-eval-lead", "severity": "medium",
             "payload": sorted(evaluated)[0],
             "message": (
-                "Satu payload aritmetika ter-evaluasi (lead) — kirim probe "
-                "pembeda kedua (mis. {{8*7}} -> 56) sebelum confirmed."),
+                "One arithmetic payload evaluated (lead) — send a second "
+                "discriminating probe (e.g. {{8*7}} -> 56) before confirming."),
         })
 
-    # Marker RCE: token eksekusi di payload + pola output shell di respons.
+    # RCE marker: execution tokens in the payload + shell output patterns in the response.
     for p in probes:
         if not EXEC_TOKENS.search(p["payload"]):
             continue
@@ -190,13 +190,13 @@ def analyze(probes: "list[dict]") -> "dict":
                 "check": "rce-marker", "severity": "high",
                 "payload": p["payload"],
                 "message": (
-                    "Respons probe eksekusi memuat pola output shell "
-                    "(uid=/gid=) — bukti eksekusi perintah nyata; jangan "
-                    "kirim payload destruktif, catat sebagai RCE."),
+                    "The execution probe response contains shell output patterns "
+                    "(uid=/gid=) — proof of real command execution; do not "
+                    "send destructive payloads, record it as RCE."),
             })
             break
 
-    # Pohon keputusan mesin.
+    # Engine decision tree.
     engine_hits: "list[str]" = []
     weak_hits: "list[str]" = []
     for disc in DISCRIMINATORS:
@@ -207,8 +207,8 @@ def analyze(probes: "list[dict]") -> "dict":
                 if disc["contains"] in resp:
                     engine_hits.append(disc["engine"])
             else:
-                # Pembeda tanpa literal: ada respons non-echo berbeda dari
-                # math biasa = sinyal lemah (butuh konteks operator).
+                # Discriminators without a literal: a non-echo response that differs from
+                # plain math = a weak signal (needs operator context).
                 weak_hits.append(disc["engine"])
     engine = None
     if engine_hits:
@@ -224,28 +224,28 @@ def analyze(probes: "list[dict]") -> "dict":
             "check": "engine-identified", "severity": "info",
             "payload": "",
             "message": (
-                f"Mesin template: {engine['name']} "
-                f"(confidence {engine['confidence']}; pembeda: "
+                f"Template engine: {engine['name']} "
+                f"(confidence {engine['confidence']}; discriminators: "
                 f"{', '.join(engine['discriminators'])})."),
         })
 
-    # Notes fail-closed: pembeda yang belum ada di bukti.
+    # Fail-closed notes: discriminators not yet in the evidence.
     seen_payloads = {p["payload"] for p in probes}
     missing = [d["payload"] for d in DISCRIMINATORS
                if d["payload"] not in seen_payloads]
     notes: "list[str]" = []
     if missing:
         notes.append(
-            "pembeda belum diuji (kirim probe ini bila engine belum jelas): "
+            "discriminators not tested yet (send these probes when the engine is unclear): "
             + "; ".join(sorted(set(missing))))
     if not evaluated:
         notes.append(
-            "tidak ada payload aritmetika ter-evaluasi di bukti — TIDAK "
-            "dilaporkan bersih bila bukti tidak mencakup probe polyglot "
-            "standar; tambahkan {{7*7}}+{{8*7}} sebelum menyimpulkan.")
+            "no arithmetic payload evaluated in the evidence — NOT "
+            "reported as clean when the evidence does not cover the standard "
+            "polyglot probes; add {{7*7}}+{{8*7}} before concluding.")
     notes.append(
-        "analisis offline atas bukti probe; eksekusi probe live = ranah "
-        "SstiEvalPlaybook/lab berizin, bukan tool ini.")
+        "offline analysis of probe evidence; live probe execution = the "
+        "SstiEvalPlaybook/authorised lab domain, not this tool.")
 
     return {"findings": findings, "engine": engine, "notes": notes,
             "math_evaluated": sorted(evaluated)}
@@ -256,16 +256,16 @@ SEVERITY_ORDER = {"info": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Identifikasi mesin template dari bukti probe SSTI "
-                    "(offline, nol jaringan).")
+        description="Identify the template engine from SSTI probe evidence "
+                    "(offline, zero network).")
     ap.add_argument("--probes", required=True,
-                    help="bukti probe JSON array / JSONL "
+                    help="JSON array / JSONL probe evidence "
                          "(field: payload+response)")
     ap.add_argument("--fail-on", default="high",
                     choices=["medium", "high"],
-                    help="severity minimum yang memicu exit 1 (default high)")
+                    help="minimum severity that triggers exit 1 (default high)")
     ap.add_argument("--out", default=None,
-                    help="tulis laporan JSON ke file (default stdout)")
+                    help="write the JSON report to a file (default stdout)")
     args = ap.parse_args(argv)
 
     path = Path(args.probes)

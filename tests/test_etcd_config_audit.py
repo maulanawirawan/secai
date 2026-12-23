@@ -1,8 +1,8 @@
-"""Nol jaringan — test etcd_config_audit (audit konfigurasi etcd +
+"""Zero network — test etcd_config_audit (audit konfigurasi etcd +
 EncryptionConfiguration dari file statis).
 
 Fixture manifest dibangun inline sesuai bentuk kubeadm nyata (YAML
-subset). Tidak ada request jaringan.
+subset). No network requests.
 """
 from __future__ import annotations
 
@@ -182,7 +182,7 @@ class EtcdConfigAuditTest(unittest.TestCase):
         rc, doc = self._run(("etcd_manifest", p))
         self.assertEqual(rc, 1)
         titles = " || ".join(f["title"] for f in doc["findings"])
-        self.assertIn("client-cert-auth tidak aktif (false)", titles)
+        self.assertIn("client-cert-auth not enabled (false)", titles)
 
     def test_apiserver_missing_encryption(self) -> None:
         p = self._write(APISERVER_WEAK, "ka-pod.yaml")
@@ -205,7 +205,7 @@ class EtcdConfigAuditTest(unittest.TestCase):
         rc, doc = self._run(("encryption_config", p))
         self.assertEqual(rc, 1)
         titles = " || ".join(f["title"] for f in doc["findings"])
-        self.assertIn("provider PERTAMA identity", titles)
+        self.assertIn("FIRST provider identity", titles)
         self.assertIn("PLAINTEXT", titles)
         # nilai kunci TIDAK PERNAH muncul di output
         self.assertNotIn(K32, json.dumps(doc))
@@ -215,7 +215,7 @@ class EtcdConfigAuditTest(unittest.TestCase):
         rc, doc = self._run(("encryption_config", p))
         self.assertEqual(rc, 1)
         titles = " || ".join(f["title"] for f in doc["findings"])
-        self.assertIn("panjang 8 byte", titles)
+        self.assertIn("length 8 bytes", titles)
         # identity SETELAH aescbc = fallback sah (info, bukan high)
         self.assertFalse(any(
             f["severity"] == "high"
@@ -226,14 +226,14 @@ class EtcdConfigAuditTest(unittest.TestCase):
         rc, doc = self._run(("encryption_config", p))
         self.assertEqual(rc, 1)
         titles = " || ".join(f["title"] for f in doc["findings"])
-        self.assertIn("tidak mencakup resource", titles)
+        self.assertIn("does not cover the resource", titles)
         self.assertIn("secrets", titles)
 
     def test_fail_closed(self) -> None:
         out = self.tmp / "x.json"
         # tanpa input
         self.assertEqual(eca.main(["--out", str(out)]), 2)
-        # file tidak ada
+        # missing file
         self.assertEqual(eca.main(["--etcd-manifest",
                                    str(self.tmp / "no.yaml"),
                                    "--out", str(out)]), 2)
@@ -243,7 +243,7 @@ class EtcdConfigAuditTest(unittest.TestCase):
                                    "--out", str(out)]), 2)
         self.assertFalse(out.exists())
 
-    def test_flag_boolean_telanjang_dan_equal(self) -> None:
+    def test_bare_boolean_and_equals_flags(self) -> None:
         f = eca.extract_flags_text(
             "etcd --client-cert-auth --peer-client-cert-auth=true "
             "--listen-client-urls https://a:2379 --enable-v2 false")

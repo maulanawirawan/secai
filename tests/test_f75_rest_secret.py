@@ -45,7 +45,7 @@ def one(rows, needle):
 
 
 class RestSurfaceTest(unittest.TestCase):
-    def test_url_dari_evidence(self):
+    def test_url_from_evidence(self):
         html = ('<html><link rel="alternate" type="application/json" '
                 'href="https://site.example/wp-json/" /></html>')
         self.assertEqual(wrs.wpjson_url_from_evidence(html),
@@ -70,7 +70,7 @@ class RestSurfaceTest(unittest.TestCase):
             '{"routes": {"posts": {}}, "namespaces": ["x/v1"]}'))
         self.assertIsNone(wrs.strict_wpjson("<html>soft404</html>"))
 
-    def test_verify_wp_v2_difilter_tetap_l3_dengan_catatan(self):
+    def test_verify_wp_v2_filtered_stays_l3_with_note(self):
         rows, meta = wrs.audit(URL, "<html>wp-json ada</html>")
         body = ('{"routes": {"/oembed/1.0/embed": {}, "/jetpack/v4": {}},'
                 ' "namespaces": ["oembed/1.0", "jetpack/v4"]}')
@@ -79,12 +79,12 @@ class RestSurfaceTest(unittest.TestCase):
             {"status": 200, "body": body})
         lead = rows[0]
         self.assertEqual(lead["verdict"], 3)
-        self.assertIn("TIDAK terdaftar", lead["description"])
+        self.assertIn("NOT registered", lead["description"])
         self.assertIn("wp_v2_open", lead["response"])
         self.assertFalse(meta["verify"]["wp_v2_open"])
         self.assertEqual(validate_finding(lead), [])
 
-    def test_verify_naik_l3_kontrak_lengkap(self):
+    def test_verify_rises_l3_full_contract(self):
         rows, meta = wrs.audit(URL, "<html>wp-json ada</html>")
         self.assertEqual(rows[0]["verdict"], 1)
         rows, meta = wrs.apply_verify(
@@ -99,15 +99,15 @@ class RestSurfaceTest(unittest.TestCase):
         self.assertNotIn("/wp/v2/posts", lead["response"])
         self.assertIn("n_routes", lead["response"])
 
-    def test_verify_terlindungi_tetap_l1(self):
+    def test_verify_protected_stays_l1(self):
         rows, meta = wrs.audit(URL, "<html>wp-json ada</html>")
         rows, meta = wrs.apply_verify(rows, meta, URL + "/wp-json/",
                                       {"status": 401, "body": "denied"})
         self.assertEqual(meta["verify"]["outcome"], "protected")
         self.assertEqual(rows[0]["verdict"], 1)
-        self.assertIn("terlindungi", rows[0]["description"])
+        self.assertIn("protected", rows[0]["description"])
 
-    def test_verify_bukan_wp_dan_gagal_tetap_l1(self):
+    def test_verify_not_wp_and_failure_stay_l1(self):
         rows, meta = wrs.audit(URL, "<html>wp-json ada</html>")
         rows, meta = wrs.apply_verify(rows, meta, URL + "/wp-json/",
                                       {"status": 200,
@@ -121,7 +121,7 @@ class RestSurfaceTest(unittest.TestCase):
         self.assertEqual(meta2["verify"]["outcome"], "error")
         self.assertEqual(rows2[0]["verdict"], 1)
 
-    def test_verify_tanpa_lead_noop(self):
+    def test_verify_without_lead_noop(self):
         rows, meta = wrs.audit(URL, "<html>bersih</html>")
         rows, meta = wrs.apply_verify(rows, meta, URL + "/wp-json/",
                                       {"status": 200, "body": WPJSON})
@@ -130,7 +130,7 @@ class RestSurfaceTest(unittest.TestCase):
 
 
 class SecretScannerTest(unittest.TestCase):
-    def test_masking_nilai_kredensial(self):
+    def test_credential_value_masked(self):
         rows, meta = jss.audit(URL, SECRET)
         lead = one(rows, "JS secret-like")
         self.assertEqual(lead["verdict"], 1)
@@ -141,11 +141,11 @@ class SecretScannerTest(unittest.TestCase):
         self.assertEqual(lead["n_matches"], 1)
         self.assertTrue(all(validate_finding(r) == [] for r in rows))
 
-    def test_mask_format_panjang_tetap(self):
+    def test_mask_format_constant_length(self):
         s = jss.mask_sample('api_key: "ABCDEFGHIJKLMNOP"')
         self.assertIn("<masked:16-char>", s)
 
-    def test_verify_refetch_naik_l2(self):
+    def test_verify_refetch_rises_l2(self):
         rows, meta = jss.audit(URL, SECRET)
         rows, meta = jss.apply_verify(
             rows, meta, URL, {"status": 200, "body": SECRET + " x"})
@@ -158,16 +158,16 @@ class SecretScannerTest(unittest.TestCase):
                          json.dumps(lead))
         self.assertEqual(validate_finding(lead), [])
 
-    def test_verify_refetch_tanpa_pola_tetap_l1(self):
+    def test_verify_refetch_without_pattern_stays_l1(self):
         rows, meta = jss.audit(URL, SECRET)
         rows, meta = jss.apply_verify(
             rows, meta, URL, {"status": 200,
                               "body": "<html>konto berubah</html>"})
         self.assertEqual(meta["verify"]["outcome"], "not-reproduced")
         self.assertEqual(rows[0]["verdict"], 1)
-        self.assertIn("konten berubah", rows[0]["description"])
+        self.assertIn("content changed", rows[0]["description"])
 
-    def test_verify_gagal_jaringan_tetap_l1(self):
+    def test_verify_network_failure_stays_l1(self):
         rows, meta = jss.audit(URL, SECRET)
         rows, meta = jss.apply_verify(
             rows, meta, URL,
@@ -175,7 +175,7 @@ class SecretScannerTest(unittest.TestCase):
         self.assertEqual(meta["verify"]["outcome"], "error")
         self.assertEqual(rows[0]["verdict"], 1)
 
-    def test_tanpa_lead_js_verify_noop(self):
+    def test_no_js_lead_verify_noop(self):
         # hanya komentar HTML -> verify tidak berlaku (bukan jalur refetch)
         rows, meta = jss.audit(URL, "<!-- TODO: password lama -->")
         lead = one(rows, "HTML comment")

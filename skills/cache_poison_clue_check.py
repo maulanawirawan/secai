@@ -1,21 +1,21 @@
-"""[SAFETY: bounded-requests] cache-poison-clue-check — clue-level
-deteksi web cache poisoning (kelas berdampak massal yang sering
-dilaporkan di bug bounty): apakah respons cacheable dan apakah marker
-via header yang bisa dikontrol penyerang tercermin di respons yang
-kemungkinan ter-cache. Read-only, 3 GET ke path / (baseline, canary,
-canary-ulang), tanpa payload aktif — hasil = LEAD, bukan proof.
+"""[SAFETY: bounded-requests] cache-poison-clue-check: clue-level
+detection of web cache poisoning (a mass-impact class that is often
+reported in bug bounty): is the response cacheable, and is a marker sent
+via an attacker-controllable header reflected in a response that is
+likely cached. Read-only, 3 GETs to path / (baseline, canary,
+canary repeat), no active payload: the result = a LEAD, not proof.
 
-Sinyal (semua deterministik dari respons):
-  - cp-cacheable-response : respons baseline cacheable (Cache-Control
-    public/max-age tanpa no-store/private, ATAU X-Cache/CF-Cache-Status
-    hadir) — prasyarat kelas ini.
-  - cp-header-reflected   : respons canary memuat canary host (dari
-    X-Forwarded-Host) — header penyerang masuk konten.
-  - cp-replay-still-marked: GET canary kedua (identik) tetap memuat
-    canary DAN indikasi cache (X-Cache: HIT / Age>0 / CF-Cache-Status
-    HIT) — canary masuk salinan yang disajikan ulang; clue kuat.
-Fail-closed: semua GET gagal jaringan -> tanpa klaim AMAN. Respons
-tidak-cacheable -> temuan tidak diklaim (zero-FP).
+Signals (all deterministic from the responses):
+  - cp-cacheable-response : the baseline response is cacheable (Cache-Control
+    public/max-age without no-store/private, OR X-Cache/CF-Cache-Status
+    present): a precondition of this class.
+  - cp-header-reflected   : the canary response contains the canary host (from
+    X-Forwarded-Host): an attacker header reaches the content.
+  - cp-replay-still-marked: a second (identical) canary GET still contains the
+    canary AND a cache sign (X-Cache: HIT / Age>0 / CF-Cache-Status
+    HIT): the canary entered the copy that is served again; a strong clue.
+Fail-closed: every GET fails at the network level -> no CLEAR claim. A
+non-cacheable response -> no finding is claimed (zero-FP).
 """
 from __future__ import annotations
 
@@ -67,7 +67,7 @@ def _hdr_blob(res: dict) -> str:
 
 def audit(url: str, baseline: dict, marked: dict, replay: dict
           ) -> tuple[list[dict], dict]:
-    """Murni: tiga hasil fetch -> (rows, meta) kontrak."""
+    """Pure: three fetch results -> (rows, meta) contract."""
     base = url.rstrip("/")
     signals: list[str] = []
     rows: list[dict] = []
@@ -92,18 +92,18 @@ def audit(url: str, baseline: dict, marked: dict, replay: dict
         sev = "high" if "cp-replay-still-marked" in signals else "medium"
         rows.append(make_finding(
             tool="cache-poison-clue-check",
-            title="Kandidat cache poisoning (clue) di %s" % base,
+            title="Cache poisoning candidate (clue) on %s" % base,
             severity=sev,
-            description="Canary X-Forwarded-Host tercermin di respons "
-                        "cacheable%s. Ini CLUE statik — bukti poisoning "
-                        "butuh verifikasi dari klien lain (cache key "
-                        "berbeda per user-agent/cookie) sebelum klaim."
-                        % (" dan replay tetap canary dgn cache HIT"
+            description="The X-Forwarded-Host canary is reflected in a cacheable "
+                        "response%s. This is a static CLUE: poisoning evidence "
+                        "needs verification from another client (a cache key "
+                        "that differs per user-agent/cookie) before a claim."
+                        % (" and the replay still carries the canary with a cache HIT"
                            if "cp-replay-still-marked" in signals else ""),
-            recommendation="Audit cache key (semua header yang "
-                           "mempengaruhi origin request); normalisasi/"
-                           "allowlist Host; pertimbangkan no-store utk "
-                           "respons personal.",
+            recommendation="Audit the cache key (every header that "
+                           "affects the origin request); normalise/"
+                           "allowlist Host; consider no-store for "
+                           "personalised responses.",
             target_url=base,
             request="GET / (X-Forwarded-Host: %s) x2" % CANARY_HOST,
             response=(marked.get("body") or "")[:240].replace("\n", " "),
@@ -115,28 +115,28 @@ def audit(url: str, baseline: dict, marked: dict, replay: dict
     elif net_fail:
         rows.append(make_finding(
             tool="cache-poison-clue-check",
-            title="Gagal jaringan pada %s — tanpa klaim AMAN" % base,
+            title="Network failure on %s: no CLEAR claim" % base,
             severity="info",
-            description="Semua GET gagal jaringan; kegagalan koneksi "
-                        "BUKAN bukti tidak-rentan (fail-closed).",
+            description="Every GET failed at the network level; a connection failure "
+                        "is NOT evidence of being not vulnerable (fail-closed).",
             target_url=base,
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN", "safety_class": "bounded-requests",
+            extra={"category": "CLEAR", "safety_class": "bounded-requests",
                    "network_error": True,
                    "error": marked.get("error") or ""}))
     else:
         rows.append(make_finding(
             tool="cache-poison-clue-check",
-            title="Tidak ada clue cache poisoning pada %s" % base,
+            title="No cache poisoning clue on %s" % base,
             severity="info",
-            description="Tidak ada kombinasi cacheable + refleksi canary "
-                        "(AMAN/inventaris — clue tidak teramati pada GET "
-                        "/ dgn header satu arah; kelas lain tak diuji).",
+            description="No combination of cacheable + canary reflection "
+                        "(CLEAR/inventory: no clue observed on GET "
+                        "/ with a one-way header; other classes not tested).",
             target_url=base,
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN", "safety_class": "bounded-requests",
+            extra={"category": "CLEAR", "safety_class": "bounded-requests",
                    "signals": signals}))
 
     meta = {"url": base, "requests": MAX_GETS, "cacheable": cacheable,

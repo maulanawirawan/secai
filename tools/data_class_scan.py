@@ -1,51 +1,51 @@
-r"""[SAFETY: read-only] data_class_scan — klasifikasi OFFLINE data sensitif
-(PII/finansial/kredensial) di file teks lokal ala custom data
-identifier. TANPA jaringan, tanpa S3, tanpa ML.
+r"""[SAFETY: read-only] data_class_scan — OFFLINE classification of sensitive data
+(PII/financial/credentials) in local text files, in the style of custom data
+identifiers. NO network, no S3, no ML.
 
-Input -> mekanisme -> output:
-  - Input : file/direktori teks (utf-8; file biner dilewati dgn note);
-            --custom utk identifier milik organisasi (konsep Macie:
-            name=REGEX[|keyword1|keyword2]); --allow-regex utk allow
-            list (konsep Macie allow list).
-  - Mekanisme: detektor bawaan per file -> keyword proximity (utk SSN/
-            custom dgn keywords, jarak <= --max-distance) -> Luhn utk
-            kartu -> ladder severity per threshold kejadian.
-  - Output: temuan {check, severity, file, occurrences, sample_masked}
+Input -> mechanism -> output:
+  - Input : text files/directories (utf-8; binary files skipped with a note);
+            --custom for the organisation's own identifiers (Macie concept:
+            name=REGEX[|keyword1|keyword2]); --allow-regex for an allow
+            list (Macie allow list concept).
+  - Mechanism: built-in detectors per file -> keyword proximity (for SSN/
+            custom with keywords, distance <= --max-distance) -> Luhn for
+            cards -> a severity ladder per occurrence threshold.
+  - Output: findings {check, severity, file, occurrences, sample_masked}
             + summary + notes.
 
-Detektor bawaan (nilai minimum severity; naik dgn ladder kejadian
-1/10/50 -> info/medium/high, konsep severity-levels sumber):
+Built-in detectors (minimum severity; rises with the occurrence ladder
+1/10/50 -> info/medium/high, the source's severity-levels concept):
   pii-aws-access-key (high)  : AKIA[0-9A-Z]{16} / ASIA[0-9A-Z]{16} —
-                               kunci akses AWS adalah data kredensial.
-  fin-credit-card    (medium): 13-19 digit (dgn pemisah) yang lulus Luhn;
-                               kartu tak-valid TIDAK dilaporkan (anti-FP).
-  pii-ssn-us         (medium): \d{3}-\d{2}-\d{4} HANYA bila keyword
-                               (ssn/social security) di dalam jarak —
-                               format identik telepon AS, tanpa konteks
-                               = format-only (dihitung, tak diemisi).
-  pii-email          (info)  : alamat email (kategori PII Macie).
-  custom             (info)  : identifier organisasi (--custom).
+                               AWS access keys are credential data.
+  fin-credit-card    (medium): 13-19 digits (with separators) that pass Luhn;
+                               invalid cards are NOT reported (anti-FP).
+  pii-ssn-us         (medium): \d{3}-\d{2}-\d{4} ONLY when a keyword
+                               (ssn/social security) is within distance —
+                               the format is identical to US phone numbers, without context
+                               = format-only (counted, not emitted).
+  pii-email          (info)  : email addresses (a Macie PII category).
+  custom             (info)  : organisation identifiers (--custom).
 
-Sifat penting:
-  - SAMPEL DIMASKING (4 awal + ... + 4 akhir) — nilai PII penuh tidak
-    pernah diecho ke laporan (anti-bocor di artefak triase).
-  - allow list diterapkan SEBELUM hitung; jumlah yang tersupresi dicatat
-    di summary.suppressed (bukan diam-diam).
-  - file biner (byte NUL) dilewati + note; file kosong dihitung.
+Important properties:
+  - SAMPLES ARE MASKED (first 4 + ... + last 4) — full PII values are never
+    echoed into the report (anti-leak in triage artefacts).
+  - the allow list is applied BEFORE counting; the suppressed count is recorded
+    in summary.suppressed (not silently).
+  - binary files (NUL bytes) are skipped + a note; empty files are counted.
 
-Fail-closed: tanpa input -> exit 2; --custom tanpa '=' atau regex tak
-valid -> exit 2; direktori yang di-scan tanpa file teks -> exit 2 (bukan
-klaim bersih).
+Fail-closed: no input -> exit 2; --custom without '=' or an invalid
+regex -> exit 2; a scanned directory without text files -> exit 2 (not a
+clean claim).
 
-Exit: 0 bersih; 1 ada temuan >= --fail-on (default info); 2 input tidak
-valid.
+Exit: 0 clean; 1 findings >= --fail-on (default info); 2 invalid
+input.
 
-Pemakaian:
+Usage:
   python tools/data_class_scan.py --file dump.csv --file log.txt
   python tools/data_class_scan.py --dir exports/ --fail-on medium
   python tools/data_class_scan.py --dir exports/ \
       --custom "emp-id=EMP-[0-9]{6}|employee|staff" \
-      --allow-regex "@example\\.com" --json hasil.json
+      --allow-regex "@example\\.com" --json result.json
 """
 from __future__ import annotations
 
@@ -56,7 +56,7 @@ import sys
 from pathlib import Path
 
 SEV_ORDER = {"info": 0, "medium": 1, "high": 2}
-# konsep severity-levels Macie sumber: occurrencesThreshold -> severity
+# the source's Macie severity-levels concept: occurrencesThreshold -> severity
 LADDER = ((50, "high"), (10, "medium"), (1, "info"))
 MAX_FILE_BYTES = 50_000_000
 SSN_KEYWORDS = ("ssn", "social security", "social-security")
@@ -69,12 +69,12 @@ BUILTIN_MIN_SEV = {"pii-aws-access-key": "high", "fin-credit-card": "medium",
 
 
 def _sev_min(a: str, b: str) -> str:
-    """Severity lebih tinggi antara dua label (urutan info<medium<high)."""
+    """The higher severity of two labels (order info<medium<high)."""
     return a if SEV_ORDER[a] >= SEV_ORDER[b] else b
 
 
 def _mask(value: str) -> str:
-    """Masking bukti: 4 awal + ... + 4 akhir (nilai penuh tak diecho)."""
+    """Evidence masking: first 4 + ... + last 4 (full value not echoed)."""
     clean = value.strip()
     if len(clean) <= 8:
         return "*" * len(clean)
@@ -82,7 +82,7 @@ def _mask(value: str) -> str:
 
 
 def luhn_valid(digits: str) -> bool:
-    """Cek Luhn standar (ISO/IEC 7812-1) — ditulis sendiri, tanpa pustaka."""
+    """Standard Luhn check (ISO/IEC 7812-1) — written by us, no library."""
     if len(digits) < 13 or len(digits) > 19 or not digits.isdigit():
         return False
     total = 0
@@ -98,7 +98,7 @@ def luhn_valid(digits: str) -> bool:
 
 def _keyword_near(text: str, start: int, end: int, keywords: "list[str]",
                   max_distance: int) -> bool:
-    """Apakah keyword ada di jarak <= max_distance dari match (konsep
+    """Whether a keyword is within max_distance of the match (Macie's
     maximumMatchDistance Macie)."""
     window = text[max(0, start - max_distance):
                   min(len(text), end + max_distance)].lower()
@@ -106,10 +106,10 @@ def _keyword_near(text: str, start: int, end: int, keywords: "list[str]",
 
 
 def parse_custom(spec: str) -> dict:
-    """--custom 'name=REGEX|kw1|kw2' -> {name, regex, keywords} (konsep
-    custom data identifier Macie: regex + keywords)."""
+    """--custom 'name=REGEX|kw1|kw2' -> {name, regex, keywords} (Macie's
+    custom data identifier concept: regex + keywords)."""
     if "=" not in spec:
-        raise ValueError(f"--custom tidak valid: {spec!r} (butuh "
+        raise ValueError(f"invalid --custom: {spec!r} (needs "
                          "name=REGEX[|keyword|...])")
     name, rest = spec.split("=", 1)
     parts = rest.split("|")
@@ -118,18 +118,18 @@ def parse_custom(spec: str) -> dict:
     try:
         compiled = re.compile(pattern)
     except re.error as exc:
-        raise ValueError(f"--custom {name!r}: regex tidak valid: {exc}") \
+        raise ValueError(f"--custom {name!r}: invalid regex: {exc}") \
             from None
     name = name.strip()
     if not name or not re.match(r"^[a-zA-Z0-9_.-]+$", name):
-        raise ValueError(f"--custom nama tidak sah: {name!r}")
+        raise ValueError(f"--custom invalid name: {name!r}")
     return {"name": f"custom-{name}", "re": compiled, "keywords": keywords}
 
 
 def scan_text(text: str, customs: "list[dict]", allow_re: "re.Pattern | None",
               max_distance: int) -> "tuple[dict, dict]":
-    """Satu teks -> (hitungan per check + sampel masked, stat saringan).
-    Emisi severity final dilakukan caller (ladder per file)."""
+    """One text -> (counts per check + masked samples, filter stats).
+    The final severity emission is done by the caller (per-file ladder)."""
     hits: dict[str, list[str]] = {}
     suppressed = 0
     ssn_format_only = 0
@@ -164,7 +164,7 @@ def scan_text(text: str, customs: "list[dict]", allow_re: "re.Pattern | None",
             if cust["keywords"] and not _keyword_near(
                     text, m.start(), m.end(), cust["keywords"],
                     max_distance):
-                continue  # konsep Macie: keyword wajib dalam jarak
+                continue  # Macie concept: the keyword must be within distance
             record(cust["name"], m.group(0))
 
     return hits, {"suppressed": suppressed, "ssn_format_only": ssn_format_only}
@@ -191,16 +191,16 @@ def scan_files(paths: "list[Path]", customs: "list[dict]",
             continue
         try:
             if path.stat().st_size > MAX_FILE_BYTES:
-                notes.append(f"{path}: dilewati (ukuran > "
+                notes.append(f"{path}: skipped (size > "
                              f"{MAX_FILE_BYTES} B)")
                 continue
             raw = path.read_bytes()
         except OSError as exc:
-            notes.append(f"{path}: gagal dibaca ({exc})")
+            notes.append(f"{path}: failed to read ({exc})")
             continue
         if b"\x00" in raw:
             summary["binary_skipped"] += 1
-            notes.append(f"{path}: file biner dilewati (byte NUL)")
+            notes.append(f"{path}: binary file skipped (NUL bytes)")
             continue
         text = raw.decode("utf-8", errors="replace")
         saw_text = True
@@ -223,39 +223,39 @@ def scan_files(paths: "list[Path]", customs: "list[dict]",
                 "sample_masked": _mask(values[0]),
             })
     if not saw_text:
-        raise ValueError("tidak ada file teks yang dapat dipindai — "
-                         "tidak bisa disimpulkan bersih")
+        raise ValueError("no scannable text files — "
+                         "cannot be concluded as clean")
     return summary
 
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="data_class_scan — klasifikasi OFFLINE data sensitif "
-                    "(PII/finansial/kredensial) di file teks lokal; "
-                    "fail-closed; sampel selalu dimasking.")
+        description="data_class_scan — OFFLINE classification of sensitive data "
+                    "(PII/financial/credentials) in local text files; "
+                    "fail-closed; samples are always masked.")
     ap.add_argument("--file", action="append", default=[],
-                    help="file teks yang dipindai (boleh berulang)")
+                    help="text file to scan (repeatable)")
     ap.add_argument("--dir", default=None,
-                    help="direktori yang dipindai (non-rekursif; file di "
-                         "root-nya)")
+                    help="directory to scan (non-recursive; files at "
+                         "its root)")
     ap.add_argument("--custom", action="append", default=[],
-                    help="identifier organisasi konsep Macie: "
-                         "name=REGEX[|keyword1|keyword2] (boleh berulang)")
+                    help="organisation identifier, Macie concept: "
+                         "name=REGEX[|keyword1|keyword2] (repeatable)")
     ap.add_argument("--allow-regex", action="append", default=[],
-                    help="allow list: nilai yang cocok diabaikan (konsep "
-                         "Macie allow list; boleh berulang)")
+                    help="allow list: matching values are ignored (Macie "
+                         "allow list concept; repeatable)")
     ap.add_argument("--max-distance", type=int, default=50,
-                    help="jarak maksimum keyword dari match (default 50, "
-                         "konsep maximumMatchDistance)")
+                    help="maximum keyword distance from the match (default 50, "
+                         "maximumMatchDistance concept)")
     ap.add_argument("--json", default=None,
-                    help="tulis laporan JSON ke path ini (selain stdout)")
+                    help="write the JSON report to this path (in addition to stdout)")
     ap.add_argument("--fail-on", choices=sorted(SEV_ORDER), default="info",
-                    help="severity minimum yang memicu exit 1 (default "
+                    help="minimum severity that triggers exit 1 (default "
                          "info)")
     args = ap.parse_args(argv)
 
     if not args.file and not args.dir:
-        print("error: minimal satu input (--file / --dir)", file=sys.stderr)
+        print("error: at least one input (--file / --dir)", file=sys.stderr)
         return 2
     customs: list[dict] = []
     for spec in args.custom:
@@ -269,7 +269,7 @@ def main(argv: "list[str] | None" = None) -> int:
         try:
             allow_res.append(re.compile(pattern))
         except re.error as exc:
-            print(f"error: --allow-regex tidak valid: {exc}", file=sys.stderr)
+            print(f"error: invalid --allow-regex: {exc}", file=sys.stderr)
             return 2
     allow_re = re.compile("|".join(a.pattern for a in allow_res)) \
         if allow_res else None
@@ -278,12 +278,12 @@ def main(argv: "list[str] | None" = None) -> int:
     if args.dir:
         d = Path(args.dir)
         if not d.is_dir():
-            print(f"error: bukan direktori: {d}", file=sys.stderr)
+            print(f"error: not a directory: {d}", file=sys.stderr)
             return 2
         paths.extend(sorted(d.iterdir()))
     for p in paths:
         if not p.exists():
-            print(f"error: path tidak ada: {p}", file=sys.stderr)
+            print(f"error: path not found: {p}", file=sys.stderr)
             return 2
 
     findings: list[dict] = []
@@ -310,13 +310,13 @@ def main(argv: "list[str] | None" = None) -> int:
     counted = [f for f in findings
                if SEV_ORDER[f["severity"]] >= threshold]
     if counted:
-        print(f"-- {len(counted)} temuan >= {args.fail_on} "
+        print(f"-- {len(counted)} findings >= {args.fail_on} "
               f"(high={sum(1 for f in findings if f['severity'] == 'high')} "
               f"medium={sum(1 for f in findings if f['severity'] == 'medium')} "
               f"info={sum(1 for f in findings if f['severity'] == 'info')})",
               file=sys.stderr)
     else:
-        print(f"-- bersih: tidak ada temuan >= {args.fail_on}",
+        print(f"-- clean: no findings >= {args.fail_on}",
               file=sys.stderr)
     for n in notes:
         print(f"note: {n}", file=sys.stderr)

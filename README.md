@@ -90,7 +90,7 @@ In a second terminal:
 <!-- example:readme-quickstart -->
 ```bash
 python skills/banner_posture.py --url http://127.0.0.1:8777/ --save-raw evidence.html --out banner.json
-python skills/http_security_headers.py --url http://127.0.0.1:8777/ --from-raw evidence.html --out headers.json   # expect: 8 temuan (2 AMAN) (0 request)
+python skills/http_security_headers.py --url http://127.0.0.1:8777/ --from-raw evidence.html --out headers.json   # expect: 8 findings (2 CLEAR) (0 request)
 python secai.py validate headers.json   # expect: 8 findings valid
 ```
 <!-- /example -->
@@ -98,8 +98,8 @@ python secai.py validate headers.json   # expect: 8 findings valid
 Output:
 
 ```console
-banner-posture: 1 temuan (0 AMAN) (1 request) -> banner.json
-http-security-headers: 8 temuan (2 AMAN) (0 request) -> headers.json
+banner-posture: 1 findings (0 CLEAR) (1 request) -> banner.json
+http-security-headers: 8 findings (2 CLEAR) (0 request) -> headers.json
 [OK      ] headers.json: 8 findings valid against the contract
 ```
 
@@ -125,10 +125,6 @@ These three commands are executed by `tests/test_quickstart_docs.py` in
 CI on every pull request and every push to `main`. [docs/QUICKSTART.md](docs/QUICKSTART.md) has four more tested
 examples: *no evidence, no claim*, offline triage, the lab-gated proof
 tier, and taint analysis.
-
-> **Language note:** some status lines are still in Indonesian:
-> `temuan` = findings, `AMAN` = clear, `bukti` = evidence. An English
-> output mode is on the [roadmap](#roadmap).
 
 ### Optional components
 
@@ -243,8 +239,8 @@ Security issues in secai itself: see [SECURITY.md](.github/SECURITY.md)
 
 ## Roadmap
 
-- [ ] **English output mode**: status lines and the mode board are still
-      partly Indonesian; a `--lang en` option is planned.
+- [x] **English output**: skills, tools, the Rust core and the docs print
+      and read in English.
 - [ ] **Packaged install**: no `pyproject.toml` yet, so `pipx install` is
       not possible; today it is `git clone`, `install.sh`, or `docker build`.
 - [x] **More report formats**: `tools/submission_report.py` drafts

@@ -1,6 +1,6 @@
 """Test F53 — CRX (Chrome extension) + ELF section awareness.
 
-NOL jaringan. Yang dikunci:
+ZERO network. Locked in:
   - CRX3: magic Cr24 + offset ZIP dari header_len -> entri di-scan;
     magic salah / offset ZIP tidak valid = error meta fail-closed;
   - ELF: URL di .rodata membawa provenance section; file non-ELF

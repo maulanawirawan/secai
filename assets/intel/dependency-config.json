@@ -1,5 +1,5 @@
 {
- "note": "Konfigurasi default audit dependensi. osv_default=false = lokal-first: TIDAK ada request keluar tanpa --osv (nama+versi paket tidak dikirim ke jaringan). Set true bila operator mengizinkan query OSV.dev otomatis. osv_cache_ttl_hours = umur cache per (ecosystem,name,version).",
+ "note": "Default dependency audit configuration. osv_default=false = local-first: NO outgoing requests without --osv (package name+version are not sent to the network). Set true when the operator allows automatic OSV.dev queries. osv_cache_ttl_hours = cache age per (ecosystem,name,version).",
  "osv_default": false,
  "osv_cache_ttl_hours": 24
 }

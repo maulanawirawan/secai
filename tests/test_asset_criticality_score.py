@@ -1,4 +1,4 @@
-"""Nol jaringan — test asset_criticality_score (model kritikalitas aset,
+"""Zero network — test asset_criticality_score (model kritikalitas aset,
 tier 1-5, modifier SLA; fail-closed)."""
 from __future__ import annotations
 
@@ -212,7 +212,7 @@ class CliAssess(unittest.TestCase):
             g = by_sev[("ghost-host", "high")]
             self.assertEqual(g["tier"], 3)
             self.assertEqual(g["adjusted_sla_days"], 30)
-            # info = tanpa SLA
+            # info = no SLA
             self.assertIsNone(by_sev[("wiki", "info")]
                               ["adjusted_sla_days"])
             checks = {f["check"] for f in out["findings"]}
@@ -306,7 +306,7 @@ class CliAssess(unittest.TestCase):
             code, _, err = _run_cli(["--assets", str(tmp / "missing.json")])
             self.assertEqual(code, 2)
             bad = tmp / "bad.json"
-            bad.write_text("{bukan json", encoding="utf-8")
+            bad.write_text("{not json", encoding="utf-8")
             code, _, _ = _run_cli(["--assets", str(bad)])
             self.assertEqual(code, 2)
             # weights tidak valid (jumlah 0.6) -> exit 2

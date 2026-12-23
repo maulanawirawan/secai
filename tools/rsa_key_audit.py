@@ -1,56 +1,56 @@
-r"""[AUDIT: read-only] rsa_key_audit — audit OFFLINE kekuatan & penyimpanan
-kunci RSA (PEM PKCS#1/PKCS#8/SPKI, OpenSSH privat, kunci publik SSH)
-sesuai NIST SP 800-57: ukuran modulus, eksponen, passphrase, dan izin
-berkas. TANPA mengeksekusi/menyentuh material kripto lebih jauh.
+r"""[AUDIT: read-only] rsa_key_audit — OFFLINE audit of RSA key strength & storage
+(PEM PKCS#1/PKCS#8/SPKI, OpenSSH private, SSH public keys)
+per NIST SP 800-57: modulus size, exponent, passphrase and file
+permissions. WITHOUT executing/touching the crypto material any further.
 
-Ranah dibagi eksplisit:
-  - cert_chain_audit : sertifikat X.509 (chain, expiry, algoritme
-    tanda) — sudah cek rsa-pendek PADA sertifikat. Tool ini melayani
-    KUNCI BARE (file kunci privat/publik, authorized_keys) yang tidak
-    punya sertifikat — input kelas berbeda.
-  - ssl_tls_analyzer / tls_cipher_suites_checker : negosiasi live
-    target — di luar kelas offline tool ini.
+Explicitly split domains:
+  - cert_chain_audit : X.509 certificates (chain, expiry, signature
+    algorithm) — already checks short RSA ON certificates. This tool serves
+    BARE KEYS (private/public key files, authorized_keys) that have no
+    certificate — a different input class.
+  - ssl_tls_analyzer / tls_cipher_suites_checker : live target
+    negotiation — outside this offline tool's class.
 
-Input -> mekanisme -> output:
-  - Input : --key FILE[,FILE...] dan/atau --dir DIR (ekstensi apa pun;
-            file dicoba deteksi format, bukan ditebak dari nama).
-            --min-bits (default 2048) — di bawah ini = temuan high.
-  - Mekanisme: (1) PEM armor -> base64 -> DER; (2) walker ASN.1
-            minimalis: PKCS#1 privat (n=INTEGER ke-2, e=ke-3), PKCS#1
-            publik (n,e), PKCS#8 privat (OID rsaEncryption -> OCTET
-            STRING -> PKCS#1), SPKI publik (BIT STRING -> PKCS#1
-            publik), OpenSSH privat (magic "openssh-key-v1" + cipher
-            name), wire kunci publik SSH ("ssh-rsa" + mpint e + mpint
-            n); (3) cek deterministik di bawah.
-  - Cek    : rsa-kecil          (high)  : bits < --min-bits (1024 =
-            faktorisasi praktis; NIST 800-57: >=2048 utk 112-bit).
-            rsa-rekomendasi-2030 (info) : 2048 <= bits < 3072 — aman
-            s.d. 2030; >=3072 utk pasca-2030 (catatan, bukan gagal).
-            eksponen-lemah      (high)  : e == 3 (PKCS#1 v1.5 rentan);
-            e bukan 3/65537     (info)  : tidak lazim.
-            privat-tanpa-passphrase (medium): PEM privat tanpa ENCRYPTED
+Input -> mechanism -> output:
+  - Input : --key FILE[,FILE...] and/or --dir DIR (any extension;
+            files are format-detected, not guessed from the name).
+            --min-bits (default 2048) — below this = a high finding.
+  - Mechanism: (1) PEM armor -> base64 -> DER; (2) minimal ASN.1
+            walker: PKCS#1 private (n=2nd INTEGER, e=3rd), PKCS#1
+            public (n,e), PKCS#8 private (OID rsaEncryption -> OCTET
+            STRING -> PKCS#1), SPKI public (BIT STRING -> PKCS#1
+            public), OpenSSH private (magic "openssh-key-v1" + cipher
+            name), SSH public key wire format ("ssh-rsa" + mpint e + mpint
+            n); (3) deterministic checks below.
+  - Checks : rsa-small          (high)  : bits < --min-bits (1024 =
+            practical factoring; NIST 800-57: >=2048 for 112-bit).
+            rsa-recommend-2030 (info) : 2048 <= bits < 3072 — safe
+            until 2030; >=3072 for post-2030 (note, not a failure).
+            weak-exponent       (high)  : e == 3 (PKCS#1 v1.5 vulnerable);
+            e not 3/65537       (info)  : unusual.
+            private-no-passphrase (medium): private PEM without ENCRYPTED
             (PKCS#8 "BEGIN PRIVATE KEY", PKCS#1 "BEGIN RSA PRIVATE
-            KEY", atau OpenSSH cipher=none).
-            izin-terbuka        (medium): POSIX group/other bisa baca
-            kunci privat (Windows: dilewati, dicatat di meta).
-            parse-gagal         (dihitung di meta, bukan temuan;
-            fail-closed — TIDAK pernah dianggap "bukan kunci = aman").
-  - Output: findings.json (kontrak secai) + meta distribusi ukuran
-            kunci; setiap temuan membawa poc ringkas (bit-length,
-            eksponen, format) = bukti parse aritmetika.
+            KEY", or OpenSSH cipher=none).
+            open-permissions    (medium): POSIX group/other can read
+            the private key (Windows: skipped, recorded in meta).
+            parse-failed        (counted in meta, not a finding;
+            fail-closed — NEVER treated as "not a key = safe").
+  - Output: findings.json (secai contract) + meta key size
+            distribution; every finding carries a short poc (bit length,
+            exponent, format) = arithmetic parse evidence.
 
-Verdict: fakta struktur kunci terbukti dari artefak -> status
+Verdict: key structure facts proven from the artifact -> status
 confirmed, evidence_kind "arithmetic", verdict L3 DETERMINISTICALLY_
-VERIFIED dgn poc non-kosong (kontrak make_finding terpenuhi).
+VERIFIED with a non-empty poc (the make_finding contract is met).
 
-Fail-closed: file tidak ada / tidak ada kunci ter-parse -> exit 2;
-file lain (EC/DSA/sertifikat/bukan-kunci) dicatat skipped dgn alasan,
-tidak diam-diam. NOL jaringan.
+Fail-closed: file missing / no key parsed -> exit 2;
+other files (EC/DSA/certificates/non-keys) are recorded as skipped with a reason,
+not silently. ZERO network.
 
-Pemakaian:
+Usage:
   python tools/rsa_key_audit.py --key id_rsa,id_rsa.pub --out f.json
   python tools/rsa_key_audit.py --dir keys/ --min-bits 2048
-Exit: 0 bersih, 1 ada temuan, 2 error input.
+Exit: 0 clean, 1 findings, 2 input error.
 """
 from __future__ import annotations
 
@@ -71,7 +71,7 @@ from findings import make_finding, write_findings  # noqa: E402
 SCHEMA = "secai.rsa-key-audit/1"
 MAX_FILE_BYTES = 8 * 1024 * 1024
 MIN_BITS_DEFAULT = 2048
-RE_2030 = 3072  # NIST 800-57: >=3072 utk 128-bit (pasca-2030)
+RE_2030 = 3072  # NIST 800-57: >=3072 for 128-bit (post-2030)
 STD_EXPONENT = 65537
 
 RE_PEM = re.compile(
@@ -95,32 +95,32 @@ def _der_read_len(buf: bytes, pos: int) -> tuple[int, int]:
         return b, pos
     n = b & 0x7F
     if n == 0 or n > 4 or pos + n > len(buf):
-        raise DERError("panjang DER tidak wajar")
+        raise DERError("unreasonable DER length")
     length = int.from_bytes(buf[pos:pos + n], "big")
     return length, pos + n
 
 
 def der_children(buf: bytes) -> list[tuple[int, bytes]]:
-    """Parse STREAM TLV -> [(tag, value_bytes), ...] (minimalis: hanya
-    struktur yang dipakai RSA; bukan parser ASN.1 umum)."""
+    """Parse a TLV STREAM -> [(tag, value_bytes), ...] (minimal: only
+    the structures RSA uses; not a general ASN.1 parser)."""
     out = []
     pos = 0
     while pos < len(buf):
         if pos + 2 > len(buf):
-            raise DERError("struktur DER terpotong")
+            raise DERError("DER structure truncated")
         tag = buf[pos]
         length, pos2 = _der_read_len(buf, pos + 1)
         if pos2 + length > len(buf):
-            raise DERError("value melebihi buffer")
+            raise DERError("value exceeds the buffer")
         out.append((tag, buf[pos2:pos2 + length]))
         pos = pos2 + length
     return out
 
 
 def _seq_contents(buf: bytes) -> bytes:
-    """buf = satu TLV SEQUENCE utuh -> kembalikan ISINYA; stream TLV
-    -> apa adanya. Ini yang membuat pemanggil der_children selalu
-    bekerja pada stream, bukan pada wrapper tag 0x30."""
+    """buf = one whole SEQUENCE TLV -> return its CONTENT; a TLV stream
+    -> as is. This keeps der_children callers always
+    working on a stream, not on the 0x30 tag wrapper."""
     if buf and buf[0] == 0x30:
         _, pos2 = _der_read_len(buf, 1)
         return buf[pos2:]
@@ -128,16 +128,16 @@ def _seq_contents(buf: bytes) -> bytes:
 
 
 def _ints_from_pkcs1(buf: bytes) -> tuple[int, int] | None:
-    """PKCS#1: privat = SEQUENCE{version, n, e, ...} (3 INTEGER
-    pertama), publik = SEQUENCE{n, e} (2 INTEGER). -> (n, e)."""
+    """PKCS#1: private = SEQUENCE{version, n, e, ...} (first 3
+    INTEGERs), public = SEQUENCE{n, e} (2 INTEGERs). -> (n, e)."""
     try:
         children = der_children(_seq_contents(buf))
     except DERError:
         return None
     ints = [v for t, v in children if t == 0x02]
-    if len(ints) >= 3:  # privat: version, n, e
+    if len(ints) >= 3:  # private: version, n, e
         n, e = ints[1], ints[2]
-    elif len(ints) == 2:  # publik: n, e
+    elif len(ints) == 2:  # public: n, e
         n, e = ints[0], ints[1]
     else:
         return None
@@ -156,7 +156,7 @@ def _pem_body(body_b64: str) -> bytes | None:
 
 
 def parse_pem_key(text: str) -> dict | None:
-    """Kembalikan info kunci RSA dari PEM, atau None bila bukan."""
+    """Return RSA key info from PEM, or None when it is not one."""
     m = RE_PEM.search(text)
     if not m:
         return None
@@ -170,9 +170,9 @@ def parse_pem_key(text: str) -> dict | None:
         info["kind"] = "private"
         if pem_type == "ENCRYPTED PRIVATE KEY" or \
                 "PROC-TYPE:" in text.upper():
-            # PKCS#8 terenkripsi / PKCS#1 legacy terenkripsi (headers
-            # Proc-Type:4,ENCRYPTED) — materi tak terbaca tanpa
-            # passphrase; itu justru kondisi yang benar.
+            # encrypted PKCS#8 / encrypted legacy PKCS#1 (headers
+            # Proc-Type:4,ENCRYPTED) — material unreadable without the
+            # passphrase; that is exactly the correct condition.
             info["encrypted"] = True
             return info
         info["encrypted"] = False
@@ -200,7 +200,7 @@ def parse_pem_key(text: str) -> dict | None:
                         if t2 == 0x06 and v2[:9] == bytes(
                                 [0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D,
                                  0x01, 0x01, 0x01]):
-                            # rsaEncryption 1.2.840.113549.1.1.1 lengkap
+                            # full rsaEncryption 1.2.840.113549.1.1.1
                             oid_rsa = True
                 if t == 0x04 and octet is None:
                     octet = v
@@ -220,7 +220,7 @@ def parse_pem_key(text: str) -> dict | None:
                 bit = next((v for t, v in inner if t == 0x03), None)
                 if bit is None or len(bit) < 2:
                     return {"kind": "pem-unreadable", "pem_type": pem_type}
-                target = bit[1:]  # buang byte unused-bits
+                target = bit[1:]  # drop the unused-bits byte
         except DERError:
             return {"kind": "pem-unreadable", "pem_type": pem_type}
         ints = _ints_from_pkcs1(target)
@@ -242,7 +242,7 @@ def parse_pem_key(text: str) -> dict | None:
         except (struct.error, IndexError):
             return {"kind": "pem-unreadable", "pem_type": pem_type}
         return info
-    return None  # PEM lain (CERTIFICATE/EC PARAMETERS/...) = bukan kunci
+    return None  # other PEM (CERTIFICATE/EC PARAMETERS/...) = not a key
 
 
 def _safe_children(buf: bytes) -> list[tuple[int, bytes]]:
@@ -253,7 +253,7 @@ def _safe_children(buf: bytes) -> list[tuple[int, bytes]]:
 
 
 def parse_ssh_public(line: str) -> dict | None:
-    """'ssh-rsa AAAA... comment' -> info; None bila bukan kunci SSH."""
+    """'ssh-rsa AAAA... comment' -> info; None when not an SSH key."""
     parts = line.split()
     if len(parts) < 2 or parts[0] not in SSH_KEY_TYPES:
         return None
@@ -286,7 +286,7 @@ def parse_ssh_public(line: str) -> dict | None:
 
 
 def parse_file(path: Path) -> dict | None:
-    """Deteksi format: PEM dulu, lalu baris SSH publik; None = bukan."""
+    """Format detection: PEM first, then SSH public lines; None = not a key."""
     raw = path.read_bytes()
     if len(raw) > MAX_FILE_BYTES:
         return None
@@ -316,7 +316,7 @@ def _posix_public_read(path: Path) -> bool:
 
 def audit_file(path: Path, min_bits: int,
                platform: str) -> tuple[list[dict], dict]:
-    """Audit satu file kunci -> (findings, note)."""
+    """Audit one key file -> (findings, note)."""
     notes: dict = {}
     try:
         raw_head = path.read_bytes()[:8192]
@@ -325,18 +325,18 @@ def audit_file(path: Path, min_bits: int,
                     "detail": str(e)}
     if len(path.read_bytes()) > MAX_FILE_BYTES:
         return [], {"path": str(path), "status": "skipped",
-                    "detail": "terlalu besar"}
+                    "detail": "too large"}
     info = parse_file(path)
     if info is None:
         if b"-----BEGIN" in raw_head:
-            kind = "pem-lain"
+            kind = "pem-other"
             m = RE_PEM.search(raw_head.decode("utf-8", "replace"))
-            label = m.group(1) if m else "tidak dikenal"
+            label = m.group(1) if m else "unknown"
             return [], {"path": str(path), "status": "skipped",
-                        "detail": f"PEM '{label}' — bukan kunci RSA "
+                        "detail": f"PEM '{label}' — not an RSA key "
                                   "(cert = cert_chain_audit)"}
         return [], {"path": str(path), "status": "skipped",
-                    "detail": "bukan PEM/kunci SSH"}
+                    "detail": "not PEM/an SSH key"}
     if info.get("kind") in ("pem-unreadable", "non-rsa"):
         return [], {"path": str(path), "status": "skipped",
                     "detail": info.get("pem_type")
@@ -360,16 +360,16 @@ def audit_file(path: Path, min_bits: int,
         if bits < min_bits:
             findings.append(make_finding(
                 tool="rsa_key_audit",
-                title=f"kunci RSA {bits} bit < {min_bits} bit",
+                title=f"RSA key {bits} bits < {min_bits} bits",
                 severity="high",
                 description=(
-                    f"Kunci {fmt} bermodulus {bits} bit — di bawah "
-                    f"ambang {min_bits}. {bits}-bit RSA (1024 atau "
-                    f"lebih kecil) = faktorisasi praktis; NIST SP "
-                    f"800-57 mensyaratkan >= 2048 bit (112-bit) dan "
-                    f">= 3072 bit untuk pasca-2030."),
-                recommendation="Ganti kunci dengan RSA >= 3072 bit "
-                               "(atau Ed25519) dan rotasi penggunaannya.",
+                    f"{fmt} key with a {bits}-bit modulus — below the "
+                    f"threshold {min_bits}. {bits}-bit RSA (1024 or "
+                    f"smaller) = practical factoring; NIST SP "
+                    f"800-57 requires >= 2048 bits (112-bit) and "
+                    f">= 3072 bits for post-2030."),
+                recommendation="Replace the key with RSA >= 3072 bits "
+                               "(or Ed25519) and rotate its usage.",
                 file_path=str(path),
                 status="confirmed",
                 evidence_kind="arithmetic",
@@ -381,15 +381,15 @@ def audit_file(path: Path, min_bits: int,
         elif bits < RE_2030:
             findings.append(make_finding(
                 tool="rsa_key_audit",
-                title=f"kunci RSA {bits} bit (112-bit, cukup s.d. 2030)",
+                title=f"RSA key {bits} bits (112-bit, sufficient until 2030)",
                 severity="info",
                 description=(
-                    f"Kunci {fmt} bermodulus {bits} bit = kekuatan "
-                    f"112-bit: masih valid hingga ~2030 menurut NIST "
-                    f"SP 800-57; untuk pasca-2030 pakai >= 3072 bit. "
-                    f"Catatan perencanaan, bukan kegagalan."),
-                recommendation="Masukkan ke rencana rotasi kunci "
-                               "jangka panjang (3072 bit / Ed25519).",
+                    f"{fmt} key with a {bits}-bit modulus = 112-bit "
+                    f"strength: still valid until ~2030 per NIST "
+                    f"SP 800-57; for post-2030 use >= 3072 bits. "
+                    f"Planning note, not a failure."),
+                recommendation="Add it to the long-term key rotation "
+                               "plan (3072 bits / Ed25519).",
                 file_path=str(path),
                 status="confirmed",
                 evidence_kind="arithmetic",
@@ -401,13 +401,13 @@ def audit_file(path: Path, min_bits: int,
     if exp is not None and exp == 3:
         findings.append(make_finding(
             tool="rsa_key_audit",
-            title="eksponen RSA e=3",
+            title="RSA exponent e=3",
             severity="high",
             description=(
-                f"Kunci {fmt} memakai eksponen publik e=3 — dengan "
-                f"padding tidak benar (PKCS#1 v1.5) rentan serangan "
-                f" Bleichenbacher-style; e=65537 standar aman."),
-            recommendation="Regenerasi kunci dengan e=65537.",
+                f"{fmt} key uses public exponent e=3 — with "
+                f"incorrect padding (PKCS#1 v1.5) it is vulnerable to "
+                f" Bleichenbacher-style attacks; e=65537 is the safe standard."),
+            recommendation="Regenerate the key with e=65537.",
             file_path=str(path),
             status="confirmed",
             evidence_kind="arithmetic",
@@ -419,14 +419,14 @@ def audit_file(path: Path, min_bits: int,
     elif exp is not None and exp != STD_EXPONENT:
         findings.append(make_finding(
             tool="rsa_key_audit",
-            title=f"eksponen RSA tidak lazim (e={exp})",
+            title=f"unusual RSA exponent (e={exp})",
             severity="info",
             description=(
-                f"Kunci {fmt} memakai e={exp} (bukan 65537 standar). "
-                f"Bukan otomatis lemah, tapi di luar praktik umum — "
-                f"layak dikonfirmasi."),
-            recommendation="Verifikasi kebijakan kunci pemilik; "
-                           "standarkan ke 65537.",
+                f"{fmt} key uses e={exp} (not the standard 65537). "
+                f"Not automatically weak, but outside common practice — "
+                f"worth confirming."),
+            recommendation="Verify the owner's key policy; "
+                           "standardise on 65537.",
             file_path=str(path),
             status="confirmed",
             evidence_kind="arithmetic",
@@ -438,16 +438,16 @@ def audit_file(path: Path, min_bits: int,
     if is_private and not info.get("encrypted", False):
         findings.append(make_finding(
             tool="rsa_key_audit",
-            title="kunci privat tanpa passphrase",
+            title="private key without a passphrase",
             severity="medium",
             description=(
-                f"Kunci privat {fmt} TIDAK terenkripsi (passphrase "
-                f"absen{' — OpenSSH cipher=none' if info.get('cipher') == 'none' else ''})."
-                f" Siapa pun yang membaca berkas memakai kuncinya "
-                f"langsung; NIST SP 800-57 mensyaratkan proteksi "
-                f"penyimpanan (mis. AES-256 passphrase / agent)."),
-            recommendation="Enkripsi kunci privat (PKCS#8 ENCRYPTED "
-                           "atau OpenSSH bcrypt) + simpan 0600.",
+                f"{fmt} private key is NOT encrypted (passphrase "
+                f"absent{' — OpenSSH cipher=none' if info.get('cipher') == 'none' else ''})."
+                f" Anyone who reads the file uses the key "
+                f"directly; NIST SP 800-57 requires storage "
+                f"protection (e.g. AES-256 passphrase / agent)."),
+            recommendation="Encrypt the private key (PKCS#8 ENCRYPTED "
+                           "or OpenSSH bcrypt) + store it 0600.",
             file_path=str(path),
             status="confirmed",
             evidence_kind="artifact-parse",
@@ -461,13 +461,13 @@ def audit_file(path: Path, min_bits: int,
     if is_private and platform == "posix" and _posix_public_read(path):
         findings.append(make_finding(
             tool="rsa_key_audit",
-            title="izin berkas kunci privat terbuka",
+            title="private key file permissions open",
             severity="medium",
             description=(
-                f"Kunci privat {str(path)} bisa dibaca group/other "
-                f"(mode bukan 0600) — melanggar NIST SP 800-57 "
-                f"penyimpanan kunci privat."),
-            recommendation="chmod 600 kunci privat.",
+                f"Private key {str(path)} readable by group/other "
+                f"(mode not 0600) — violates NIST SP 800-57 "
+                f"private key storage."),
+            recommendation="chmod 600 the private key.",
             file_path=str(path),
             status="confirmed",
             evidence_kind="artifact-parse",
@@ -481,9 +481,9 @@ def audit_file(path: Path, min_bits: int,
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
-        description="audit kekuatan kunci RSA (offline, stdlib)")
-    ap.add_argument("--key", help="koma-pisah daftar file kunci")
-    ap.add_argument("--dir", help="direktori pemindaian kunci")
+        description="RSA key strength audit (offline, stdlib)")
+    ap.add_argument("--key", help="comma-separated list of key files")
+    ap.add_argument("--dir", help="key scan directory")
     ap.add_argument("--min-bits", type=int, default=MIN_BITS_DEFAULT)
     ap.add_argument("--out", default="findings.json")
     args = ap.parse_args(argv)
@@ -495,22 +495,22 @@ def main(argv: list[str] | None = None) -> int:
             if part:
                 p = Path(part)
                 if not p.is_file():
-                    print(f"[rsa_key_audit] file tidak ada: {part}",
+                    print(f"[rsa_key_audit] file not found: {part}",
                           file=sys.stderr)
                     return 2
                 paths.append(p)
     if args.dir:
         d = Path(args.dir)
         if not d.is_dir():
-            print(f"[rsa_key_audit] direktori tidak ada: {args.dir}",
+            print(f"[rsa_key_audit] directory does not exist: {args.dir}",
                   file=sys.stderr)
             return 2
         for p in sorted(d.rglob("*")):
             if p.is_file() and not p.name.startswith("."):
                 paths.append(p)
     if not paths:
-        print("[rsa_key_audit] tanpa --key/--dir: tidak ada kunci "
-              "-> tidak ada kesimpulan (fail-closed)", file=sys.stderr)
+        print("[rsa_key_audit] no --key/--dir: no keys "
+              "-> no conclusion (fail-closed)", file=sys.stderr)
         return 2
 
     platform = "posix" if os.name == "posix" else "windows"
@@ -529,11 +529,11 @@ def main(argv: list[str] | None = None) -> int:
             bits_hist[bucket] = bits_hist.get(bucket, 0) + 1
 
     if not any(n["status"] == "parsed" for n in notes) and not findings:
-        # tidak ada kunci ter-parse sama sekali = input tidak mengandung
-        # kunci RSA yang bisa dinilai — fail-closed, bukan "bersih"
+        # no key parsed at all = the input contains no
+        # assessable RSA key — fail-closed, not "clean"
         skipped = sum(1 for n in notes if n["status"] == "skipped")
-        print(f"[rsa_key_audit] 0 kunci ter-parse dari {len(notes)} file "
-              f"({skipped} skipped) — tidak ada kesimpulan (fail-closed)",
+        print(f"[rsa_key_audit] 0 keys parsed from {len(notes)} files "
+              f"({skipped} skipped) — no conclusion (fail-closed)",
               file=sys.stderr)
         return 2
 
@@ -547,15 +547,15 @@ def main(argv: list[str] | None = None) -> int:
         "min_bits": args.min_bits,
         "perm_check": platform,
         "notes": notes,
-        "nist_note": "<2048 high; 2048-3071 = 112-bit cukup s.d. 2030; "
-                     ">=3072 disarankan pasca-2030 (SP 800-57)",
+        "nist_note": "<2048 high; 2048-3071 = 112-bit sufficient until 2030; "
+                     ">=3072 recommended post-2030 (SP 800-57)",
     }
     write_findings(args.out, findings, meta)
     if findings:
-        print(f"[rsa_key_audit] {len(findings)} temuan dari "
-              f"{parsed} kunci ter-parse -> {args.out}")
+        print(f"[rsa_key_audit] {len(findings)} findings from "
+              f"{parsed} parsed keys -> {args.out}")
         return 1
-    print(f"[rsa_key_audit] {parsed} kunci bersih (min {args.min_bits} "
+    print(f"[rsa_key_audit] {parsed} clean keys (min {args.min_bits} "
           f"bit) -> {args.out}")
     return 0
 

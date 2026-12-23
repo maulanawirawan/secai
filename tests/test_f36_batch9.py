@@ -2,7 +2,7 @@
 2 playbook (api-version-auth, session-invalidation tier-2) + skill
 favicon-fingerprint (mmh3 stdlib clean-room).
 
-NOL jaringan eksternal (lab 127.0.0.1 + mock). Yang dikunci:
+ZERO external network (lab 127.0.0.1 + mock). Locked in:
   - mmh3_x86_32: vektor TERVERIFIKASI terhadap referensi resmi
     (mmh3 5.3.1, sesi riset — kosong=0, hello=613153351, seed 42,
     tail 11/12 byte) + properti (deterministik, seed-sensitif);
@@ -94,11 +94,11 @@ class FaviconFingerprintTest(unittest.TestCase):
         self.assertEqual(rows[0]["verdict"], 1)
         self.assertEqual(rows[0]["category"], "SURFACE")
 
-    def test_404_is_aman(self):
+    def test_404_is_clear(self):
         rows, meta = ff.audit(URL, {"status": 404, "body": b"",
                                     "content_type": ""})
         self.assertIsNone(meta["hash"])
-        self.assertEqual(one(rows, "tidak ada favicon")["verdict"], 0)
+        self.assertEqual(one(rows, "no favicon")["verdict"], 0)
 
     def test_network_error_unconfirmed(self):
         rows, meta = ff.audit(URL, {"status": None, "body": b"",
@@ -161,7 +161,7 @@ class Batch9E2E(LabTestCase):
                                            "/api/v1/orders/1002"],
                                  "marker": "bob@example.com"}})
             self.assertEqual(rows[0]["verdict"], 0)
-            self.assertIn("bukan regresi", rows[0]["title"])
+            self.assertIn("not a regression", rows[0]["title"])
 
     def test_api_version_auth_all_protected_not_proven(self):
         with tempfile.TemporaryDirectory() as td:
@@ -171,7 +171,7 @@ class Batch9E2E(LabTestCase):
                                            "/api/v2/orders/1002"],
                                  "marker": "bob@example.com"}})
             self.assertEqual(rows[0]["verdict"], 0)
-            self.assertIn("auth ditegakkan", rows[0]["title"])
+            self.assertIn("auth enforced", rows[0]["title"])
 
     def test_api_version_auth_single_path_fail_closed(self):
         with tempfile.TemporaryDirectory() as td:
@@ -180,7 +180,7 @@ class Batch9E2E(LabTestCase):
                                  "paths": ["/api/v1/orders/1002"],
                                  "marker": "bob@example.com"}})
             self.assertEqual(rows[0]["verdict"], 0)
-            self.assertIn(">=2 path", rows[0]["title"])
+            self.assertIn(">=2 version paths", rows[0]["title"])
 
     def test_api_version_auth_over_bound_fail_closed(self):
         with tempfile.TemporaryDirectory() as td:
@@ -199,7 +199,7 @@ class Batch9E2E(LabTestCase):
                                            "/api/v2/orders/1002"],
                                  "marker": "bukan-marker-apa-pun"}})
             self.assertEqual(rows[0]["verdict"], 0)
-            self.assertIn("tidak sesuai asumsi", rows[0]["title"])
+            self.assertIn("does not match the assumptions", rows[0]["title"])
 
     # --- session-invalidation ---------------------------------------------
 
@@ -218,7 +218,7 @@ class Batch9E2E(LabTestCase):
                                  "logout_path": "/logout-secure"}},
                              mode="mutate")
             self.assertEqual(rows[0]["verdict"], 0)
-            self.assertIn("invalidasi ditegakkan", rows[0]["title"])
+            self.assertIn("invalidation enforced", rows[0]["title"])
 
     def test_session_invalidation_control_leaks_not_proven(self):
         with tempfile.TemporaryDirectory() as td:
@@ -227,7 +227,7 @@ class Batch9E2E(LabTestCase):
                                  "safe_logout_path": "/logout"}},
                              mode="mutate")
             self.assertEqual(rows[0]["verdict"], 0)
-            self.assertIn("tidak dapat dipercaya", rows[0]["title"])
+            self.assertIn("cannot be trusted", rows[0]["title"])
 
 
 if __name__ == "__main__":

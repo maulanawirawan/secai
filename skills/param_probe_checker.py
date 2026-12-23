@@ -1,21 +1,21 @@
-"""[SAFETY: bounded-requests] param-probe-checker — penemuan parameter
-tersembunyi (CWE-471/200), konsep publik ala Arjun versi bounded.
+"""[SAFETY: bounded-requests] param-probe-checker: discovery of hidden
+parameters (CWE-471/200), a public concept like Arjun, bounded version.
 
-Metode (zero-FP dengan kontrol ganda):
-  1. GET baseline  (tanpa param tambahan)
-  2. GET kontrol   (?randomcanary-<hex>=<hex> — menangkap wildcard/404
-     generik yang merespons sama untuk nama apa pun)
-  3. SATU GET per kandidat nama-param dari wordlist internal (maks
-     MAX_PARAMS) dengan nilai marker unik.
+Method (zero-FP with a double control):
+  1. baseline GET  (no extra param)
+  2. control GET   (?randomcanary-<hex>=<hex>: catches generic wildcard/404
+     pages that respond the same for any name)
+  3. ONE GET per candidate param name from the internal wordlist (max
+     MAX_PARAMS) with a unique marker value.
 
-Klasifikasi per kandidat (HARUS beda dari baseline DAN kontrol):
-  - marker MUNCUL di respons -> L2 lead "param diterima + direfleksikan"
-  - status/panjang respons berubah signifikan -> L1 lead
-    "param mempengaruhi perilaku"
-Refleksi tidak di-claim XSS (konteks belum diverifikasi — jalur
-xss-reflect-check). Fail-closed: endpoint error di baseline = stop.
+Classification per candidate (MUST differ from the baseline AND the control):
+  - the marker APPEARS in the response -> L2 lead "param accepted + reflected"
+  - the response status/length changes significantly -> L1 lead
+    "param affects behaviour"
+Reflection is not claimed as XSS (the context is not verified yet: the
+xss-reflect-check path). Fail-closed: an endpoint error at baseline = stop.
 
-Pemakaian:
+Usage:
   python skills/param_probe_checker.py --url https://host/api/profile \
       --out f.json
 """
@@ -35,9 +35,9 @@ from findings import make_finding, write_findings  # noqa: E402
 from ua import user_agent  # noqa: E402
 
 UA = user_agent()
-MAX_PARAMS = 12  # total request = 2 + MAX_PARAMS (dokumentasikan di desc)
+MAX_PARAMS = 12  # total requests = 2 + MAX_PARAMS (documented in desc)
 
-# wordlist internal pendek — nama param high-signal ala Arjun (subset)
+# a short internal wordlist: high-signal param names like Arjun (subset)
 WORDLIST = [
     "debug", "test", "admin", "api_key", "apikey", "callback", "redirect",
     "next", "url", "return", "returnTo", "file", "path", "template",
@@ -56,7 +56,7 @@ def _get(url: str, timeout: float = 15.0) -> dict:
         try:
             body = (e.read(16_000) or b"").decode("utf-8", "replace")
         except Exception:
-            body = ""  # body 4xx bisa hang/terputus — status tetap dicatat
+            body = ""  # a 4xx body may hang/cut off: the status is still recorded
         return {"status": e.code, "len": len(body), "body": body,
                 "body_error": body == ""}
     except Exception as exc:
@@ -66,7 +66,7 @@ def _get(url: str, timeout: float = 15.0) -> dict:
 
 def probe(url: str, params: list[str], marker: str, nonce: str,
           timeout: float = 15.0) -> dict:
-    """Baseline + kontrol random + 1 GET per kandidat (bounded)."""
+    """Baseline + random control + 1 GET per candidate (bounded)."""
     sep = "&" if "?" in url else "?"
     out = {"baseline": _get(url, timeout)}
     out["control"] = _get(f"{url}{sep}rc{nonce[:8]}={nonce[:12]}", timeout)
@@ -92,8 +92,8 @@ def audit(url: str, results: dict, marker: str) \
         rows.append(make_finding(
             tool="param-probe-checker", title=f"Control failed on {url}",
             severity="info",
-            description="kontrol random-param gagal — hasil tidak bisa "
-                        "dipercaya (fail-closed, tidak ada klaim)",
+            description="the random-param control failed: the results cannot "
+                        "be trusted (fail-closed, no claim)",
             target_url=url, evidence_kind="request-response",
             finding_class="posture", status="unconfirmed", verdict=1,
             extra={"category": "MISC", "safety_class": "bounded-requests"}))
@@ -101,9 +101,9 @@ def audit(url: str, results: dict, marker: str) \
 
     base_key = (base["status"], base["len"])
     ctrl_key = (ctrl["status"], ctrl["len"])
-    # FP-guard wildcard: kalau kontrol random-param JUGA merefleksikan
-    # markernya, halaman menggemakan query apa pun — klaim per-param
-    # tidak valid (satu observasi wildcard, bukan N hidden param)
+    # wildcard FP guard: if the random-param control ALSO reflects its
+    # marker, the page echoes any query, so per-param claims are not
+    # valid (one wildcard observation, not N hidden params)
     wildcard = marker in ctrl.get("body", "")
     accepted: list[dict] = []
     for name, res in results.items():
@@ -111,7 +111,7 @@ def audit(url: str, results: dict, marker: str) \
             continue
         if (res["status"], res["len"]) == base_key \
                 or (res["status"], res["len"]) == ctrl_key:
-            continue  # identik baseline/kontrol = tidak menarik (zero-FP)
+            continue  # identical to baseline/control = not interesting (zero-FP)
         if marker in res.get("body", ""):
             accepted.append({"param": name, "kind": "reflected"})
         else:
@@ -124,13 +124,13 @@ def audit(url: str, results: dict, marker: str) \
                 title=f"Hidden param accepted+reflected on {url}: "
                       f"{a['param']}",
                 severity="medium",
-                description=f"Parameter '{a['param']}' (tidak ada di "
-                            "halaman/JS publik) mengubah respons DAN "
-                            "merefleksikan nilai — kandidat kuat untuk "
-                            "uji manual (injection/reflection) dalam "
-                            "scope. L2 lead, bukan klaim kerentanan.",
-                recommendation="Verifikasi konteks refleksi manual; uji "
-                               "injection hanya dalam scope program.",
+                description=f"Parameter '{a['param']}' (absent from the "
+                            "public page/JS) changes the response AND "
+                            "reflects the value: a strong candidate for "
+                            "manual testing (injection/reflection) in "
+                            "scope. L2 lead, not a vulnerability claim.",
+                recommendation="Verify the reflection context manually; test "
+                               "injection only within program scope.",
                 cwe="CWE-471",
                 target_url=url, response=f"param={a['param']} kind="
                                          f"{a['kind']}",
@@ -146,12 +146,12 @@ def audit(url: str, results: dict, marker: str) \
                 title=f"Hidden param changes behavior on {url}: "
                       f"{a['param']}",
                 severity="low",
-                description=f"Parameter '{a['param']}' mengubah "
-                            "status/panjang respons (beda dari baseline "
-                            "DAN kontrol random) — param diterima server; "
-                            "makanya perlu verifikasi manual (L1 lead).",
-                recommendation="Petakan efek param secara manual dalam "
-                               "scope; cek mass-assignment/debug.",
+                description=f"Parameter '{a['param']}' changes the "
+                            "response status/length (different from the baseline "
+                            "AND the random control): the server accepts the param; "
+                            "so it needs manual verification (L1 lead).",
+                recommendation="Map the param's effect manually within "
+                               "scope; check mass-assignment/debug.",
                 cwe="CWE-471",
                 target_url=url, response=f"param={a['param']} kind="
                                          f"{a['kind']}",
@@ -164,21 +164,21 @@ def audit(url: str, results: dict, marker: str) \
     if wildcard:
         rows.append(make_finding(
             tool="param-probe-checker",
-            title=f"Wildcard query reflection on {url} (bukan per-param)",
+            title=f"Wildcard query reflection on {url} (not per-param)",
             severity="low",
-            description="Kontrol random-param (nama tak ada di wordlist) "
-                        "JUGA direfleksikan — halaman menggemakan query "
-                        "apa pun; klaim hidden-param individual "
-                        "dibatalkan (satu perilaku refleksi, bukan N "
-                        "parameter). Verifikasi konteks refleksi manual "
-                        "sebelum klaim apa pun.",
-            recommendation="Cek di mana query digemakan (JS location."
-                           "search / canonical / header) lalu tangani "
-                           "satu titik refleksi itu.",
+            description="The random-param control (a name not in the wordlist) "
+                        "is ALSO reflected: the page echoes any "
+                        "query; individual hidden-param claims are "
+                        "cancelled (one reflection behaviour, not N "
+                        "parameters). Verify the reflection context manually "
+                        "before any claim.",
+            recommendation="Check where the query is echoed (JS location."
+                           "search / canonical / header), then handle "
+                           "that single reflection point.",
             cwe="CWE-200",
             target_url=url,
-            response=f"kontrol direfleksikan; {len(results) - 2} "
-                     "kandidat dilewati",
+            response=f"control reflected; {len(results) - 2} "
+                     "candidates skipped",
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=1,
             extra={"category": "SURFACE",
@@ -187,18 +187,18 @@ def audit(url: str, results: dict, marker: str) \
     rows.append(make_finding(
         tool="param-probe-checker",
         title=f"Param probe posture on {url}", severity="info",
-        description=("wildcard reflection — klaim per-param dibatalkan"
+        description=("wildcard reflection: per-param claims cancelled"
                      if wildcard else
-                     f"{len(accepted)} dari {len(results) - 2} kandidat "
-                     f"berdampak: {accepted}" if accepted else
-                     "Tidak ada param tersembunyi yang berdampak pada "
-                     f"{len(results) - 2} kandidat (AMAN/inventaris)."),
+                     f"{len(accepted)} of {len(results) - 2} candidates "
+                     f"have an effect: {accepted}" if accepted else
+                     "No hidden param has an effect among the "
+                     f"{len(results) - 2} candidates (CLEAR/inventory)."),
         target_url=url, response=json.dumps(
             {"baseline": base_key, "control": ctrl_key})[:300],
         evidence_kind="request-response", finding_class="posture",
         confidence=1.0, status="confirmed", verdict=1 if accepted else 0,
         extra={"category": ("SURFACE" if (accepted or wildcard)
-                            else "AMAN"),
+                            else "CLEAR"),
                "safety_class": "bounded-requests",
                "accepted": accepted,
                "detected": detected,
@@ -212,7 +212,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--url", required=True)
     ap.add_argument("--param", action="append", default=None,
-                    help="override wordlist (boleh diulang, maks "
+                    help="override the wordlist (repeatable, max "
                          f"{MAX_PARAMS})")
     ap.add_argument("--out", default="param_probe_findings.json")
     args = ap.parse_args()
@@ -223,9 +223,9 @@ def main() -> int:
     rows, meta = audit(args.url, results, marker)
     write_findings(args.out, rows, {**meta,
                                     "safety_class": "bounded-requests"})
-    # meta jalur error tidak bawa 'accepted'/'requests' — jangan crash
-    print(f"param-probe-checker: {len(rows)} temuan "
-          f"({len(meta.get('accepted', []))} berdampak, "
+    # meta on the error path has no 'accepted'/'requests': do not crash
+    print(f"param-probe-checker: {len(rows)} findings "
+          f"({len(meta.get('accepted', []))} with effect, "
           f"{meta.get('requests', 0)} request) -> {args.out}")
     return 0
 

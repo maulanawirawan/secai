@@ -1,4 +1,4 @@
-"""Nol jaringan — test diff_risk_scan (#0026, pindai diff perubahan risiko)."""
+"""Zero network — test diff_risk_scan (#0026, pindai diff perubahan risiko)."""
 from __future__ import annotations
 
 import json
@@ -52,7 +52,7 @@ class TestParse(unittest.TestCase):
 
 
 class TestScan(unittest.TestCase):
-    def test_protection_disabled_dan_debug(self):
+    def test_protection_disabled_and_debug(self):
         files = drs.parse_unified_diff(DIFF_SAMPLE)
         res = drs.scan_diff_files(files)
         cats = {}
@@ -62,7 +62,7 @@ class TestScan(unittest.TestCase):
         self.assertIn("debug-statement", cats)
         self.assertIn("secret-strong", cats)  # dari file tests/ tapi AKIA kuat
 
-    def test_secret_di_test_file_diturunkan_low(self):
+    def test_secret_in_test_file_downgraded_low(self):
         files = drs.parse_unified_diff(DIFF_SAMPLE)
         res = drs.scan_diff_files(files)
         akia = [f for f in res if f["category"] == "secret-strong"]
@@ -78,7 +78,7 @@ class TestScan(unittest.TestCase):
         self.assertIn("auth-area-changed",
                       {f["category"] for f in res})
 
-    def test_komentar_tak_dinilai(self):
+    def test_comment_not_assessed(self):
         diff = ("diff --git a/app/api.py b/app/api.py\n"
                 "--- a/app/api.py\n+++ b/app/api.py\n"
                 "@@ -1,2 +1,3 @@\n"
@@ -87,14 +87,14 @@ class TestScan(unittest.TestCase):
         res = drs.scan_diff_files(drs.parse_unified_diff(diff))
         self.assertNotIn("protection-disabled", {f["category"] for f in res})
 
-    def test_tanpa_temuan(self):
+    def test_no_findings(self):
         diff = ("diff --git a/readme.md b/readme.md\n"
                 "--- a/readme.md\n+++ b/readme.md\n"
                 "@@ -1,2 +1,3 @@\n+doc line\n")
         res = drs.scan_diff_files(drs.parse_unified_diff(diff))
         self.assertEqual(res, [])
 
-    def test_dedup_identik(self):
+    def test_dedup_identical(self):
         diff = ("diff --git a/app/api.py b/app/api.py\n"
                 "--- a/app/api.py\n+++ b/app/api.py\n"
                 "@@ -1,2 +1,4 @@\n"
@@ -106,9 +106,9 @@ class TestScan(unittest.TestCase):
 
 
 class TestGitRange(unittest.TestCase):
-    """Repo git lokal sementara — subprocess git lokal saja, nol jaringan."""
+    """Repo git lokal sementara — subprocess git lokal saja, zero network."""
 
-    def test_git_range_jalan(self):
+    def test_git_range_runs(self):
         tmp = Path(tempfile.mkdtemp())
         def git(*a):
             subprocess.run(["git", *a], cwd=tmp, capture_output=True,
@@ -125,7 +125,7 @@ class TestGitRange(unittest.TestCase):
         self.assertEqual(res["files_in_diff"], 1)
         self.assertIn("secret-assignment", res["by_category"])
 
-    def test_bukan_repo_exit2(self):
+    def test_not_repo_exit2(self):
         tmp = Path(tempfile.mkdtemp())
         with self.assertRaises(ValueError):
             drs.scan_source(None, "HEAD~1..HEAD", repo=str(tmp))
@@ -138,7 +138,7 @@ class TestCli(unittest.TestCase):
         rc = drs.main(["--file", str(fd)])
         self.assertEqual(rc, 1)
 
-    def test_cli_bersih_exit0(self):
+    def test_cli_clean_exit0(self):
         fd = Path(tempfile.mkdtemp()) / "d.diff"
         fd.write_text("diff --git a/r.md b/r.md\n--- a/r.md\n+++ b/r.md\n"
                       "@@ -1 +1,2 @@\n+doc\n", encoding="utf-8")

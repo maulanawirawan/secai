@@ -1,6 +1,6 @@
-"""Test usb_device_triage — NOL jaringan, artefak USB di-mock.
+"""Test usb_device_triage — ZERO network, artefak USB mocked.
 
-Kontrak yang dikunci:
+Contracts locked in:
   - .reg USBSTOR 3 device + setupapi install minggu ini -> usbstor-entry
     + usb-friendlyname + setupapi-usb-install + usb-install-recent =
     high; serial ter-inventaris;
@@ -8,7 +8,7 @@ Kontrak yang dikunci:
     tanpa riwayat USB tidak dilaporkan "bersih palsu";
   - --days/--many/--now eksplisit (deterministik);
   - setupapi VID/PID parse; serial >= --many -> usb-serial-many;
-  - file hilang -> 2.
+  - missing file -> 2.
 """
 from __future__ import annotations
 

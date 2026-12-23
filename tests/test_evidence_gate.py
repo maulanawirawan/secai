@@ -26,7 +26,7 @@ def _confirmed_l3(**over):
 
 
 class TestMakeFindingGate(unittest.TestCase):
-    def test_unconfirmed_strong_kind_derives_l1_bukan_l3(self):
+    def test_unconfirmed_strong_kind_derives_l1_not_l3(self):
         # dulu: unconfirmed + evidence_kind request-response -> L3 reportable
         f = make_finding(
             tool="t", title="x", severity="high", description="d",
@@ -35,14 +35,14 @@ class TestMakeFindingGate(unittest.TestCase):
         self.assertEqual(f["verdict"], 1)
         self.assertFalse(f["reportable"])
 
-    def test_unconfirmed_dengan_verdict_l3_ditolak(self):
+    def test_unconfirmed_with_verdict_l3_rejected(self):
         with self.assertRaises(ValueError):
             make_finding(
                 tool="t", title="x", severity="high", description="d",
                 status="unconfirmed", verdict=3,
             )
 
-    def test_false_positive_wajib_minus_satu(self):
+    def test_false_positive_must_be_minus_one(self):
         self.assertEqual(
             make_finding(tool="t", title="x", severity="info",
                          description="d", status="false-positive")["verdict"],
@@ -52,7 +52,7 @@ class TestMakeFindingGate(unittest.TestCase):
             make_finding(tool="t", title="x", severity="info",
                          description="d", status="false-positive", verdict=0)
 
-    def test_confirmed_l3_tanpa_bukti_ditolak(self):
+    def test_confirmed_l3_without_evidence_rejected(self):
         with self.assertRaises(ValueError):
             make_finding(
                 tool="t", title="x", severity="critical", description="d",
@@ -62,7 +62,7 @@ class TestMakeFindingGate(unittest.TestCase):
         with self.assertRaises(ValueError):
             _confirmed_l3(request="   ", response="", poc=None)
 
-    def test_confirmed_l3_dengan_bukti_lolos(self):
+    def test_confirmed_l3_with_evidence_passes(self):
         f = _confirmed_l3()
         self.assertEqual(f["verdict"], 3)
         self.assertTrue(f["reportable"])
@@ -70,7 +70,7 @@ class TestMakeFindingGate(unittest.TestCase):
         f2 = _confirmed_l3(request=None, response="HTTP/1.1 200 OK")
         self.assertTrue(f2["reportable"])
 
-    def test_confirmed_verdict_rendah_tanpa_bukti_boleh(self):
+    def test_confirmed_low_verdict_without_evidence_allowed(self):
         # posture inventory: confirmed L0 tanpa bukti request/response
         f = make_finding(
             tool="t", title="x", severity="info", description="d",
@@ -78,19 +78,19 @@ class TestMakeFindingGate(unittest.TestCase):
         )
         self.assertFalse(f["reportable"])
 
-    def test_confirmed_tidak_boleh_minus_satu(self):
+    def test_confirmed_must_not_be_minus_one(self):
         with self.assertRaises(ValueError):
             _confirmed_l3(verdict=-1)
 
 
 class TestValidateFindingGate(unittest.TestCase):
-    def test_unconfirmed_l3_via_dict_ditolak(self):
+    def test_unconfirmed_l3_via_dict_rejected(self):
         f = _confirmed_l3()
         f["status"] = "unconfirmed"
         errs = validate_finding(f)
         self.assertTrue(any("unconfirmed" in e for e in errs), errs)
 
-    def test_l3_tanpa_bukti_via_dict_ditolak(self):
+    def test_l3_without_evidence_via_dict_rejected(self):
         f = _confirmed_l3()
         f["request"] = None
         f["response"] = None
@@ -98,7 +98,7 @@ class TestValidateFindingGate(unittest.TestCase):
         errs = validate_finding(f)
         self.assertTrue(any("without evidence" in e for e in errs), errs)
 
-    def test_false_positive_verdict_non_minus_satu_ditolak(self):
+    def test_false_positive_verdict_non_minus_one_rejected(self):
         f = _confirmed_l3()
         f["status"] = "false-positive"
         f["verdict"] = 3
@@ -107,7 +107,7 @@ class TestValidateFindingGate(unittest.TestCase):
         errs = validate_finding(f)
         self.assertTrue(any("false-positive" in e for e in errs), errs)
 
-    def test_confidence_string_ditolak_sesuai_rust(self):
+    def test_confidence_string_rejected_like_rust(self):
         # sync: serde f64 di contract.rs menolak "0.5" string saat parse;
         # python validator tidak boleh lebih longgar (drift dua-bahasa)
         f = _confirmed_l3(confidence=0.9)
@@ -115,13 +115,13 @@ class TestValidateFindingGate(unittest.TestCase):
         errs = validate_finding(f)
         self.assertTrue(any("confidence" in e for e in errs), errs)
 
-    def test_confidence_bool_ditolak(self):
+    def test_confidence_bool_rejected(self):
         f = _confirmed_l3(confidence=0.9)
         f["confidence"] = True
         errs = validate_finding(f)
         self.assertTrue(any("confidence" in e for e in errs), errs)
 
-    def test_temuan_lead_tanpa_bukti_valid(self):
+    def test_lead_finding_without_evidence_valid(self):
         f = make_finding(
             tool="t", title="x", severity="low", description="d",
             evidence_kind="header", status="unconfirmed",

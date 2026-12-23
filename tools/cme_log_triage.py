@@ -1,32 +1,32 @@
-r"""[SAFETY: read-only] cme_log_triage — wave-7 triase OFFLINE output/
-log tool eksekusi-lateral keluarga SMB-execution ("CrackMapExec" /
-"netexec / nxc" — format output konsol yang banyak dipakai di kampanye
-lateral; parser dibangun dari nol, stdlib murni, tanpa jaringan).
-Nilai DFIR: baris keberhasilan autentikasi, marker akses admin, dan
-indikasi dumping kredensial di konsol operator.
+r"""[SAFETY: read-only] cme_log_triage — wave-7 OFFLINE triage of the output/
+logs of SMB-execution family lateral-execution tools ("CrackMapExec" /
+"netexec / nxc" — a console output format widely used in lateral
+lateral; parser built from scratch, pure stdlib, no network).
+DFIR value: authentication success lines, admin access markers, and
+signs of credential dumping in the operator console.
 
-Sinyal per artefak (semua deterministik dari data):
-  - cme-admin-access : marker admin ("Pwn3d!") pada baris auth sukses —
-                       kredensial yang dipakai punya hak admin.
-  - cme-auth-success : baris [+] autentikasi sukses (domain\user:...).
-  - cme-cred-dump    : indikasi dumping (Dumped NTLM/LSA/SAM hashes,
-                       NTDS.dit, drsuapi, --sam/--lsa/--ntds) — kredensial
-                       dikumpulkan.
-  - cme-smb-signing  : temuan "SMB signing is disabled" — konteks
-                       relay/intercept.
-  - cme-lateral-hosts: >= --many host berbeda menerima sukses (default
-                       3) — pergerakan lateral luas.
-Skor = jumlah sinyal; >= 3 high, == 2 medium, == 1 low, 0 info. Output
-yang SEMUA barisnya kegagalan [-] -> 0 sinyal (zero-FP; percobaan
-gagal tidak dihitung temuan).
+Signals per artefact (all deterministic from the data):
+  - cme-admin-access : admin marker ("Pwn3d!") on a successful auth line —
+                       the credentials used have admin rights.
+  - cme-auth-success : [+] successful authentication lines (domain\user:...).
+  - cme-cred-dump    : dumping indicators (Dumped NTLM/LSA/SAM hashes,
+                       NTDS.dit, drsuapi, --sam/--lsa/--ntds) — credentials
+                       collected.
+  - cme-smb-signing  : "SMB signing is disabled" findings — relay/intercept
+                       context.
+  - cme-lateral-hosts: >= --many different hosts accepted a success (default
+                       3) — broad lateral movement.
+Score = number of signals; >= 3 high, == 2 medium, == 1 low, 0 info. Output
+in which EVERY line is a [-] failure -> 0 signals (zero-FP; failed
+attempts are not counted as findings).
 
-Fail-closed: teks tanpa konteks output CME/nxc (pola host-port-SMB /
-bracket marker / nama tool) sama sekali -> exit 2; file tidak ada ->
-exit 2. Temuan = LEAD (log bisa lab/kursus — konfirmasi perizinan).
+Fail-closed: text without any CME/nxc output context (host-port-SMB pattern /
+bracket marker / tool name) -> exit 2; missing file ->
+exit 2. Findings = LEAD (the log may come from a lab/course — confirm authorisation).
 
-Pemakaian:
-  python tools/cme_log_triage.py --file cme.txt --out hasil.json
-Exit: 0 sukses; 2 input error.
+Usage:
+  python tools/cme_log_triage.py --file cme.txt --out result.json
+Exit: 0 success; 2 input error.
 """
 from __future__ import annotations
 
@@ -43,7 +43,7 @@ _RE_HOSTLINE = re.compile(
     r"(?:SMB|HTTP|SSH|WINRM|MSSQL|LDAP|FTP|RDP)\s+\d{1,3}(?:\.\d{1,3}){3}"
     r"\s+\d{2,5}\s+\S+", re.I)
 _RE_BRACKET = re.compile(r"[\[\(][+\-\*x][\]\)]")
-_RE_OK_MARK = re.compile(r"[\[\(][+\*x][\]\)]")  # sukses saja ([-] gagal)
+_RE_OK_MARK = re.compile(r"[\[\(][+\*x][\]\)]")  # success only ([-] = failure)
 _RE_IP = re.compile(r"\b(\d{1,3}(?:\.\d{1,3}){3})\b")
 _RE_CTX = re.compile(r"\b(?:crackmapexec|netexec|nxc)\b|"
                      r"(?:SMB|WINRM|HTTP)\s+\d{1,3}(?:\.\d{1,3}){3}\s+\d{2,5}",
@@ -60,12 +60,12 @@ _RE_SIGNING = re.compile(r"SMB signing (?:is )?disabled", re.I)
 
 
 def triage_text(text: str, *, many: int = 3) -> dict:
-    """Triase output CME/nxc -> dict hasil. Raise ValueError bila tanpa
-    konteks."""
+    """Triage CME/nxc output -> result dict. Raises ValueError when there is no
+    context."""
     if not (_RE_TOOL.search(text) or _RE_CTX.search(text) or
             (_RE_HOSTLINE.search(text) and _RE_BRACKET.search(text))):
-        raise ValueError("teks tidak mengandung konteks output eksekusi "
-                         "lateral (CME/nxc) — bukan target triase ini")
+        raise ValueError("text contains no lateral-execution output context "
+                         "(CME/nxc) — not a target for this triage")
 
     signals: "list[str]" = []
     evidence: dict[str, str] = {}
@@ -124,9 +124,9 @@ def triage_text(text: str, *, many: int = 3) -> dict:
                        "signals": signals,
                        "evidence": evidence}] if score > 0 else []),
         "clean_count": 0 if score > 0 else 1,
-        "note": "output CME/nxc bisa dari lab/kursus/red-team berizin — "
-                "konfirmasi perizinan; baris [-] (gagal) tidak dihitung "
-                "temuan, hanya konteks",
+        "note": "CME/nxc output may come from an authorised lab/course/red team — "
+                "confirm authorisation; [-] (failure) lines are not counted as "
+                "findings, only as context",
         "read_only": True,
     }
 
@@ -134,15 +134,15 @@ def triage_text(text: str, *, many: int = 3) -> dict:
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--file", required=True,
-                    help="output konsol / log CME, netexec, nxc")
+                    help="console output / log of CME, netexec, nxc")
     ap.add_argument("--many", type=int, default=3,
-                    help="ambang cme-lateral-hosts (default 3)")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="cme-lateral-hosts threshold (default 3)")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     path = Path(args.file)
     if not path.is_file():
-        print(f"ERROR: file tidak ada: {path}", file=sys.stderr)
+        print(f"ERROR: file not found: {path}", file=sys.stderr)
         return 2
     text = path.read_text(encoding="utf-8", errors="replace")
     try:

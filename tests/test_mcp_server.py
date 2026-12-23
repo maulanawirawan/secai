@@ -1,6 +1,6 @@
 """Guard MCP server — allowlist, gerbang tier0, validasi kontrak fail-closed.
 
-Nol jaringan: end-to-end memakai registry sementara dengan skill python
+Zero network: end-to-end memakai registry sementara dengan skill python
 inline yang menulis findings.json (pola sama dengan test orchestrator).
 """
 from __future__ import annotations
@@ -145,7 +145,7 @@ class RunSkillTest(unittest.TestCase):
         rp = fake_registry(GOOD_SCRIPT)
         out = json.loads(ms.run_skill("fake-evidence", registry_path=rp))
         self.assertFalse(out["ok"])
-        self.assertIn("bukti", out["error"])
+        self.assertIn("needs evidence", out["error"])
 
 
 if __name__ == "__main__":

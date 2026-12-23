@@ -1,22 +1,22 @@
-"""[F48] Agent-tooling safety audit — audit statis codebase MCP/CLI
-AI-agent (inspirasi kelas dari review tooling agent 2026; CLEAN-ROOM,
-NOL request, read-only).
+"""[F48] Agent-tooling safety audit — static audit of MCP/CLI AI-agent
+codebases (class inspiration from the 2026 agent tooling review; CLEAN-ROOM,
+ZERO requests, read-only).
 
-Kelas yang diperiksa (hanya pola SPESIFIK yang terverifikasi berbahaya
-— zero-FP, tanpa heuristik kabur):
-  1. exec/spawn dengan template-literal interplolasi (CWE-78) — bentuk
-     `exec...(`...${...}...)` di baris yang sama;
-  2. eval()/new Function( di kode produksi (CWE-95);
-  3. spawn dengan opsi shell:true (CWE-78);
-  4. Math.random dekat penamaan token/secret/nonce/capability (CWE-338)
-     — jarak <=3 baris, penamaan eksplisit;
-  5. installer curl|bash (catatan rantai pasok, fakta bukan klaim
-     kerentanan — keberadaan pola saja).
-Semua temuan = lead L1 (wajib review manusia); bersih = satu baris
-AMAN; path tidak ada = exit 2 fail-closed. File test/fixture tetap
-dipindai tapi diberi tanda di meta.
+Classes checked (only SPECIFIC patterns verified to be dangerous
+— zero-FP, no fuzzy heuristics):
+  1. exec/spawn with template-literal interpolation (CWE-78) — the
+     `exec...(`...${...}...)` form on the same line;
+  2. eval()/new Function( in production code (CWE-95);
+  3. spawn with the shell:true option (CWE-78);
+  4. Math.random near token/secret/nonce/capability naming (CWE-338)
+     — distance <=3 lines, explicit naming;
+  5. curl|bash installers (a supply chain note, a fact not a vulnerability
+     claim — the pattern's existence only).
+All findings = L1 leads (human review required); clean = a single
+CLEAR row; missing path = exit 2 fail-closed. Test/fixture files are still
+scanned but marked in meta.
 
-Pemakaian:
+Usage:
   python tools/agent_tool_audit.py --repo <path-codebase> \\
       --out findings/agent-tool-audit.json
 """
@@ -36,7 +36,7 @@ from findings import make_finding, write_findings  # noqa: E402
 SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "dist", "build",
              "__pycache__", "target"}
 SCAN_EXT = {".ts", ".js", ".mjs", ".cjs", ".py", ".sh", ".bash"}
-MAX_FILES = 5000  # bounded; lebih besar = dilewati tercatat di meta
+MAX_FILES = 5000  # bounded; larger = skipped and recorded in meta
 MAX_FILE_BYTES = 512_000
 
 _RE_EXEC_TPL = re.compile(
@@ -57,8 +57,8 @@ _RE_TEST_PATH = re.compile(
 
 
 def _iter_files(root: Path) -> list[Path]:
-    """File produksi saja — file test bukan permukaan risiko (eval di
-    test adalah cara kerja test, bukan temuan)."""
+    """Production files only — test files are not a risk surface (eval in
+    tests is how tests work, not a finding)."""
     files: list[Path] = []
     for dirpath, dirnames, filenames in root.walk():
         dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
@@ -76,12 +76,12 @@ def _iter_files(root: Path) -> list[Path]:
 
 def _lead(rel: str, lineno: int, title: str, desc: str, cwe: str | None,
           extra: dict) -> dict:
-    """Satu baris lead (L1) — kategori AGENT-TOOL-AUDIT."""
+    """One lead row (L1) — AGENT-TOOL-AUDIT category."""
     return make_finding(
         tool="agent-tool-audit", title=title, severity="medium",
         description=f"{desc} ({rel}:{lineno})",
-        recommendation="Review manual + lapor privat via kanal "
-                       "SECURITY.md proyek.",
+        recommendation="Manual review + private report via the project's "
+                       "SECURITY.md channel.",
         cwe=cwe, target_url=f"repo:{rel}",
         evidence_kind="file-manifest", finding_class="posture",
         confidence=1.0, status="confirmed", verdict=1,
@@ -89,11 +89,11 @@ def _lead(rel: str, lineno: int, title: str, desc: str, cwe: str | None,
 
 
 def audit_codebase(root: Path) -> tuple[list[dict], dict]:
-    """Murni: pindai pola statis -> (rows, meta) kontrak. Lead L1 maks;
-    tanpa pola = satu baris AMAN."""
+    """Pure: scan static patterns -> contract (rows, meta). L1 leads max;
+    no patterns = a single CLEAR row."""
     rows: list[dict] = []
     if not root.is_dir():
-        return rows, {"error": f"repo tidak ada: {root}"}
+        return rows, {"error": f"repo not found: {root}"}
     files = _iter_files(root)
     truncated = len(files) >= MAX_FILES
     checked = 0
@@ -112,65 +112,65 @@ def audit_codebase(root: Path) -> tuple[list[dict], dict]:
         for lineno, line in enumerate(stripped, 1):
             code = line.lstrip()
             if code.startswith(("//", "*", "/*", "#")):
-                continue  # baris komentar bukan kode (anti-FP eval di doc)
+                continue  # comment lines are not code (anti-FP for eval in docs)
             if _RE_EXEC_TPL.search(line):
                 rows.append(_lead(rel, lineno, 
-                    "exec/spawn dengan interpolasi template-literal",
-                    "Proses anak dipanggil lewat string yang "
-                    "diinterpolasi — kanal injeksi argumen/perintah "
-                    "klasik bila input mencapai string ini.",
+                    "exec/spawn with template-literal interpolation",
+                    "A child process is invoked through an interpolated "
+                    "string — a classic argument/command injection channel "
+                    "if input reaches this string.",
                     "CWE-78", {"pattern": "exec-template-literal",
                                "line": lineno}))
             if _RE_EVAL.search(line):
                 rows.append(_lead(rel, lineno, 
-                    "eval()/new Function() di kode produksi",
-                    "Eksekusi kode dinamis — payload teks bisa menjadi "
-                    "kode bila input mencapai sini.",
+                    "eval()/new Function() in production code",
+                    "Dynamic code execution — a text payload can become "
+                    "code if input reaches here.",
                     "CWE-95", {"pattern": "eval", "line": lineno}))
             if _RE_SHELL_TRUE.search(line):
                 rows.append(_lead(rel, lineno, 
-                    "spawn dengan shell:true",
-                    "Proses anak lewat shell — argumen yang mengandung "
-                    "metakarakter dieksekusi, bukan diteruskan.",
+                    "spawn with shell:true",
+                    "Child process through a shell — arguments containing "
+                    "metacharacters are executed, not passed through.",
                     "CWE-78", {"pattern": "shell-true", "line": lineno}))
             if (_RE_MATHRANDOM.search(line)
                     and (_RE_TOKEN_NAME.search(line)
                          or _RE_TOKEN_NAME.search(
                              _nearby(text, lineno)))):
                 rows.append(_lead(rel, lineno, 
-                    "Math.random dekat penamaan token/secret",
-                    "PRNG non-kripto di dekat nilai yang tampak "
-                    "token/secret — keterdugaan harus diverifikasi "
-                    "manual (bisa false positive untuk jitter/delay).",
+                    "Math.random near token/secret naming",
+                    "A non-crypto PRNG near a value that looks like a "
+                    "token/secret — predictability must be verified "
+                    "manually (may be a false positive for jitter/delay).",
                     "CWE-338", {"pattern": "mathrandom-near-token",
                                 "line": lineno}))
             if is_installer and _RE_CURL_PIPE.search(line):
                 guarded = bool(_RE_GUARD_HINT.search(text))
                 rows.append(_lead(rel, lineno, 
-                    "Installer memakai pola curl|bash",
-                    "Pola curl|bash = keputusan rantai pasok (eksekusi "
-                    "konten remote); status guard unduhan terpotong: "
-                    + ("TERDETEKSI - mitigasi" if guarded else
-                       "TIDAK terdeteksi - risiko eksekusi setengah "
-                       "jadi") + ".",
+                    "Installer uses the curl|bash pattern",
+                    "The curl|bash pattern = a supply chain decision (executing "
+                    "remote content); truncated-download guard status: "
+                    + ("DETECTED - mitigated" if guarded else
+                       "NOT detected - risk of executing a half-downloaded "
+                       "script") + ".",
                     None, {"pattern": "curl-pipe-shell", "line": lineno,
                            "guard_hint": guarded}))
     if not rows:
             rows.append(make_finding(
                 tool="agent-tool-audit",
-                title="Tidak ada pola berisiko yang cocok",
+                title="No risky patterns matched",
                 severity="info",
-                description=f"{checked} file diperiksa (batas "
-                            f"{MAX_FILES}) — kelas exec-template, eval, "
+                description=f"{checked} files checked (limit "
+                            f"{MAX_FILES}) — exec-template, eval, "
                             "shell:true, Math.random-token, curl|bash "
-                            "tidak ditemukan (AMAN/inventaris).",
+                            "classes not found (CLEAR/inventory).",
                 target_url=f"repo:{root.name}",
                 evidence_kind="file-manifest", finding_class="posture",
                 confidence=1.0, status="confirmed", verdict=0,
-                extra={"category": "AMAN"}))
+                extra={"category": "CLEAR"}))
     meta = {"root": str(root), "files_checked": checked,
             "files_found": len(files), "truncated": truncated,
-            # hitung LEAD saja — baris ringkasan AMAN bukan temuan
+            # count LEADs only — the CLEAR summary row is not a finding
             "findings": sum(1 for r in rows
                             if r.get("category") == "AGENT-TOOL-AUDIT")}
     return rows, meta
@@ -191,14 +191,14 @@ def main() -> int:
     args = ap.parse_args()
     root = Path(args.repo)
     if not root.is_dir():
-        print(f"repo tidak ada: {root} (fail-closed)", file=sys.stderr)
+        print(f"repo not found: {root} (fail-closed)", file=sys.stderr)
         return 2
     rows, meta = audit_codebase(root)
     write_findings(args.out, rows,
                    {**meta, "run": "agent-tool-audit",
                     "safety_class": "read-only", "requests": 0})
     print(f"agent-tool-audit: {meta['files_checked']} file -> "
-          f"{meta['findings']} temuan -> {args.out}")
+          f"{meta['findings']} findings -> {args.out}")
     return 0
 
 

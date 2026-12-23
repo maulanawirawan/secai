@@ -2,8 +2,8 @@
 
 Port playbook terbukti dari SecAI-legacy lewat pipeline wajib:
 ssti-eval (CWE-1336), lfi-traversal (CWE-22), nosqli-login (CWE-943).
-NOL jaringan eksternal — lawan uji lab_target 127.0.0.1 port ephemeral.
-Yang dikunci:
+ZERO external network — lawan uji lab_target 127.0.0.1 port ephemeral.
+Locked in:
   - 3 playbook terbukti L3 di lab via engine (kontrak findings valid);
   - FP-guard: target tak sesuai asumsi -> L0 "not proven", bukan temuan;
   - ssti: echo biasa TIDAK dihitung evaluasi (differensial 49/56);
@@ -216,7 +216,7 @@ class Batch1FpGuard(LabTestCase):
                                  {"lfi-traversal":
                                   {"baseline_file": "ghost.txt"}})
             self.assertEqual(rows[0]["verdict"], 0)
-            self.assertIn("asumsi", rows[0]["title"])
+            self.assertIn("assumptions", rows[0]["title"])
 
     def test_nosqli_wrong_canary_user_is_not_proven(self):
         # sesi pasca-injeksi = svc-canary; klaim canary_user lain -> L0

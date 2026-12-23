@@ -1,5 +1,5 @@
 """test_cryptojack_log_triage — indikasi cryptojacking di log proxy/DNS,
-nol jaringan.
+zero network.
 
 Fixture = squid access log / DNS sederhana / format simple sintetis +
 kontrol false-positive (traffic normal tidak boleh memicu pool-domain).
@@ -31,7 +31,7 @@ def _tmp(tmp_path: Path, name: str, text: str) -> Path:
     return p
 
 
-# ---------- unit kecil ----------
+# ---------- small units ----------
 
 def test_pool_hit():
     assert clt._pool_hit("xmrpool.eu") == "xmrpool"

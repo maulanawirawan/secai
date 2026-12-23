@@ -1,19 +1,19 @@
-"""[SAFETY: bounded-requests] agent-instruction-exposure — file instruksi
-agen AI ter-expose di webroot (F66e; latar tren Oktober 2026: hijack
-agen coding via AGENTS.md/CLAUDE.md — laporan BleepingComputer
-2026-10-25; file instruksi internal yang publik = peta prompt/tool +
-pintu prompt injection untuk agen yang membaca repo).
+"""[SAFETY: bounded-requests] agent-instruction-exposure: AI agent
+instruction files exposed in the webroot (F66e; October 2026 trend: coding
+agent hijacks via AGENTS.md/CLAUDE.md, BleepingComputer report
+2026-10-25; a public internal instruction file = a map of prompts/tools +
+a prompt injection door for agents that read the repo).
 
-Bounded MAKS 5 GET: /AGENTS.md, /CLAUDE.md, /.cursorrules, /.mcp.json,
-/.windsurfrules. Signature ketat + anti-fallback SPA:
-  - tolak body HTML (<!doctype/<html) walau status 200;
+Bounded to MAX 5 GETs: /AGENTS.md, /CLAUDE.md, /.cursorrules, /.mcp.json,
+/.windsurfrules. Strict signatures + SPA anti-fallback:
+  - reject an HTML body (<!doctype/<html) even with status 200;
   - AGENTS.md: heading '# AGENTS' / 'agent instructions' / 'AGENTS.md';
-  - CLAUDE.md: token 'claude' + (heading markdown ATAU 'instruction');
-  - .mcp.json: JSON valid dengan key 'mcpServers' = L2 (peta server MCP);
-  - .cursorrules/.windsurfrules: token konfigurasi eksplisit = L1 lead
-    (bisa jadi file aturan biasa — bukan klaim sensitif otomatis).
-AGENTS/CLAUDE/MCP = L2 (CWE-538). Tanpa marker = AMAN; semua probe
-gagal jaringan = tanpa klaim AMAN.
+  - CLAUDE.md: a 'claude' token + (a markdown heading OR 'instruction');
+  - .mcp.json: valid JSON with an 'mcpServers' key = L2 (an MCP server map);
+  - .cursorrules/.windsurfrules: an explicit configuration token = L1 lead
+    (it may be an ordinary rules file: not automatically a sensitive claim).
+AGENTS/CLAUDE/MCP = L2 (CWE-538). No marker = CLEAR; every probe failing at
+the network level = no CLEAR claim.
 """
 from __future__ import annotations
 
@@ -57,7 +57,7 @@ def _get(base: str, path: str):
 
 
 def _text_ok(body: str) -> bool:
-    """Anti-fallback SPA: halaman HTML 200 bukan file konfigurasi."""
+    """SPA anti-fallback: an HTML 200 page is not a configuration file."""
     low = body.lstrip().lower()
     if low.startswith(("<!doctype", "<html")):
         return False
@@ -73,7 +73,7 @@ def _mcp_json(body: str) -> bool:
 
 
 def _classify(path: str, body: str) -> tuple[bool, bool, str]:
-    """(cocok, kuat/L2, marker) — signature per path."""
+    """(match, strong/L2, marker): per-path signature."""
     if not _text_ok(body):
         return False, False, ""
     if path == "/AGENTS.md":
@@ -95,7 +95,7 @@ def _classify(path: str, body: str) -> tuple[bool, bool, str]:
 
 
 def audit(url: str) -> tuple[list[dict], dict]:
-    """Murni(ish): maks 5 GET -> (rows, meta) kontrak."""
+    """Pure(ish): max 5 GETs -> (rows, meta) contract."""
     base = url.rstrip("/")
     if base and not base.startswith(("http://", "https://")):
         base = "https://" + base
@@ -116,26 +116,26 @@ def audit(url: str) -> tuple[list[dict], dict]:
         exposed.append(path)
         rows.append(make_finding(
             tool="agent-instruction-exposure",
-            title=(f"File instruksi agen ter-expose: {path}"
+            title=(f"Agent instruction file exposed: {path}"
                    if strong else
-                   f"File aturan agen kandidat ter-expose: {path}"),
+                   f"Candidate agent rules file exposed: {path}"),
             severity="medium" if strong else "low",
             description=(
-                f"GET {path} -> 200 dengan signature '{marker}' "
-                "(bukan fallback HTML). File instruksi agen yang publik "
-                "membocorkan prompt/tool/perilaku agen dan menjadi "
-                "pintu prompt injection/hijack bila repo dibaca agen "
-                "coding — CWE-538."
+                f"GET {path} -> 200 with the '{marker}' signature "
+                "(not an HTML fallback). A public agent instruction file "
+                "leaks the agent's prompts/tools/behaviour and becomes "
+                "a prompt injection/hijack door when a coding agent "
+                "reads the repo: CWE-538."
                 if strong else
-                f"GET {path} -> 200 dengan token aturan ('{marker}') — "
-                "lead (bisa file aturan biasa); verifikasi isi manual."),
-            recommendation=("Pindahkan file instruksi ke luar webroot, "
-                            "blokir akses publik (deny rule), atau "
-                            "simpan di repo privat; audit prompt untuk "
-                            "secret/instruksi sensitif."
+                f"GET {path} -> 200 with a rules token ('{marker}'): "
+                "lead (it may be an ordinary rules file); verify the content manually."),
+            recommendation=("Move instruction files out of the webroot, "
+                            "block public access (a deny rule), or "
+                            "keep them in a private repo; audit the prompts for "
+                            "secrets/sensitive instructions."
                             if strong else
-                            "Pastikan file aturan agen tidak perlu "
-                            "publik; blokir bila tidak."),
+                            "Make sure the agent rules file does not need to be "
+                            "public; block it if not."),
             cwe="CWE-538", target_url=base + path,
             request=f"GET {path} -> 200",
             response=body[:150],
@@ -151,31 +151,31 @@ def audit(url: str) -> tuple[list[dict], dict]:
         if responded == 0:
             rows.append(make_finding(
                 tool="agent-instruction-exposure",
-                title=f"Gagal jaringan pada {base} — tanpa klaim AMAN",
+                title=f"Network failure on {base}: no CLEAR claim",
                 severity="info",
-                description=f"{MAX_GETS} GET ke {', '.join(PROBES)} "
-                            "semua gagal jaringan; kegagalan koneksi "
-                            "BUKAN bukti tidak-ada-file (fail-closed).",
+                description=f"All {MAX_GETS} GETs to {', '.join(PROBES)} "
+                            "failed at the network level; a connection failure "
+                            "is NOT evidence that the files are absent (fail-closed).",
                 target_url=base,
                 evidence_kind="request-response",
                 finding_class="posture", confidence=1.0,
                 status="confirmed", verdict=0,
-                extra={"category": "AMAN", "safety_class":
+                extra={"category": "CLEAR", "safety_class":
                        "bounded-requests", "network_error": True}))
         else:
             rows.append(make_finding(
                 tool="agent-instruction-exposure",
-                title=f"Tidak ada file yang dicari pada {base} "
-                      f"({responded}/{MAX_GETS} respons)",
+                title=f"None of the searched files on {base} "
+                      f"({responded}/{MAX_GETS} responses)",
                 severity="info",
-                description="Tidak ada file konfigurasi agen yang "
-                            "terbaca dengan signature sah (fallback "
-                            "HTML ditolak) — AMAN/inventaris.",
+                description="No agent configuration file is "
+                            "readable with a valid signature (HTML "
+                            "fallbacks rejected): CLEAR/inventory.",
                 target_url=base,
                 evidence_kind="request-response",
                 finding_class="posture", confidence=1.0,
                 status="confirmed", verdict=0,
-                extra={"category": "AMAN", "safety_class":
+                extra={"category": "CLEAR", "safety_class":
                        "bounded-requests"}))
 
     meta = {"url": base, "requests": responded, "exposed": exposed}
@@ -191,7 +191,7 @@ def main() -> int:
     write_findings(args.out, rows, {**meta,
                                     "safety_class": "bounded-requests"})
     print(f"agent-instruction-exposure: exposed={meta['exposed']} "
-          f"({meta['requests']} respons) -> {args.out}")
+          f"({meta['requests']} responses) -> {args.out}")
     return 0
 
 

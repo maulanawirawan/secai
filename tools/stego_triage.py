@@ -1,58 +1,58 @@
-"""[SAFETY: read-only] stego_triage — deteksi OFFLINE steganografi pada
-media terformat: JPEG, PNG, WAV, BMP. TANPA jaringan, read-only — file
-media tidak pernah ditulis.
+"""[SAFETY: read-only] stego_triage — OFFLINE steganography detection in
+formatted media: JPEG, PNG, WAV, BMP. NO network, read-only — media
+files are never written.
 
-Ranah EKSPLISIT:
-  - carve_scan (#0817/#0818): carve blob MENTAH format-agnostic — di
-    sini analisis SADAR-STRUKTUR media (marker EOF, chunk, sampel) yang
-    carve_scan tidak tahu;
-  - browser_history_triage / sqlite_forensics: artefak browser/chat —
-    di sini media gambar/audio;
-  - NOT-VISIBLE-DETERMINISTIC: steganografi DCT (steghide di JPEG) dan
-    domain-frekuensi audio TIDAK bisa dibaca stdlib — di luar kelas
-    tool ini (butuh alat pihak ketiga); diuji: trailing-data, archive
-    signature, LSB bit-plane, integritas struktur.
+EXPLICIT domain:
+  - carve_scan (#0817/#0818): format-agnostic RAW blob carving — here
+    STRUCTURE-AWARE media analysis (EOF markers, chunks, samples) that
+    carve_scan does not know;
+  - browser_history_triage / sqlite_forensics: browser/chat artifacts —
+    here image/audio media;
+  - NOT-VISIBLE-DETERMINISTIC: DCT steganography (steghide in JPEG) and
+    audio frequency domain CANNOT be read with stdlib — outside this
+    tool's class (needs third-party tools); tested: trailing data, archive
+    signatures, LSB bit-plane, structural integrity.
 
-Mekanisme per format:
-  JPEG  : mulai FFD8; data SETELAH marker EOI FFD9 terakhir = trailing
-          (dipindai magic); tanpa EOI = truncated (lead); archive
-          signature di mana pun = embedded lead;
-  PNG   : signature 8-b + chunk walk (length/type/CRC): data setelah
-          IEND = trailing; CRC chunk mismatch = tampering lead; tanpa
+Mechanism per format:
+  JPEG  : starts FFD8; data AFTER the last EOI marker FFD9 = trailing
+          (scanned for magic); no EOI = truncated (lead); archive
+          signature anywhere = embedded lead;
+  PNG   : 8-byte signature + chunk walk (length/type/CRC): data after
+          IEND = trailing; chunk CRC mismatch = tampering lead; no
           IEND = truncated; tEXt/zTXt/iTXt = metadata info; LSB bit-
           plane (color type 2/6, depth 8, non-interlaced): IDAT di-
-          dekode (zlib + unfilter 0..4) -> rasio bit per kanal + bit-
-          stream dipindai signature di 64-b pertama;
-  WAV   : RIFF walk -> fmt (PCM 16-bit wajib) + data; LSB sampel 16-b:
-          rasio + bit-stream dipindai signature; data chunk tak sesuai
-          ukuran = lead;
+          decoded (zlib + unfilter 0..4) -> bit ratio per channel + bit
+          stream scanned for signatures in the first 64 bytes;
+  WAV   : RIFF walk -> fmt (PCM 16-bit required) + data; 16-bit sample LSB:
+          ratio + bit stream scanned for signatures; data chunk not matching
+          its size = lead;
   BMP   : BITMAPFILEHEADER + BITMAPINFOHEADER (bpp 24/32): LSB pixel
-          array (row stride padded, bottom-up) -> rasio + signature.
+          array (padded row stride, bottom-up) -> ratio + signature.
 
-Anti-FP (disiplin NO-FP secai):
-  - magic probe minimal 4 byte (MZ/gzip 2-b TIDAK diprobe — FP pada
-    data acak); signature hanya dicari di trailing, dan di LSB hanya
-    di 64-b pertama (payload LSB selalu mulai dari byte 0-nya);
-  - deviasi rasio LSB dari 0.5 TIDAK PERNAH jadi temuan berdiri
-    sendiri — rasio tidak rata itu alami pada gambar asli; hanya jadi
-    info-lead dgn sampel >= 4096 bit (di bawah itu = noise dominan,
-    tidak dihitung sama sekali);
-  - tidak ada claim "stego terkonfirmasi" — semua temuan = lead yang
-    butuh konfirmasi ekstraksi alat pihak ketiga;
-  - zero-temuan = "diperiksa, tanpa indikasi" bukan klaim bersih.
+Anti-FP (secai NO-FP discipline):
+  - magic probe at least 4 bytes (2-byte MZ/gzip is NOT probed — FP on
+    random data); signatures are only searched in trailing data, and in LSB only
+    in the first 64 bytes (an LSB payload always starts at its byte 0);
+  - LSB ratio deviation from 0.5 NEVER becomes a standalone
+    finding — uneven ratios are natural in real images; it only becomes an
+    info lead with a sample >= 4096 bits (below that noise dominates,
+    not counted at all);
+  - no "stego confirmed" claim — every finding = a lead that
+    needs confirmation by extraction with third-party tools;
+  - zero findings = "checked, no indication", not a clean claim.
 
 Fail-closed:
-  - file tidak ada / terlalu besar (default 32 MB) / magic tak cocok
-    format mana pun / WAV tanpa fmt atau data / BMP header invalid ->
+  - file missing / too large (default 32 MB) / magic matches no
+    format / WAV without fmt or data / invalid BMP header ->
     exit 2;
-  - struktur terpotong di tengah = TEMUAN lead (bukan error) — file
-    forensic memang sering terpotong, analisis tetap jalan;
-  - --fail-on <level|any> -> exit 1 bila temuan setinggi itu ada.
+  - a structure truncated in the middle = a lead FINDING (not an error) — forensic
+    files are often truncated, analysis still runs;
+  - --fail-on <level|any> -> exit 1 when a finding that high exists.
 
-Pemakaian:
-  python tools/stego_triage.py --source gambar.png
-  python tools/stego_triage.py --source dir --out hasil.json --fail-on any
-Exit: 0 selesai; 1 temuan >= --fail-on; 2 input/parse error.
+Usage:
+  python tools/stego_triage.py --source image.png
+  python tools/stego_triage.py --source dir --out results.json --fail-on any
+Exit: 0 done; 1 findings >= --fail-on; 2 input/parse error.
 """
 from __future__ import annotations
 
@@ -66,10 +66,10 @@ from pathlib import Path
 
 SCHEMA = "secai.stego-triage/1"
 MAX_FILE_BYTES = 32 * 1024 * 1024
-MAX_IDAT_RAW = 64 * 1024 * 1024      # batas dekompresi IDAT (bounded)
-LSB_MIN_BITS_FOR_RATIO = 4096        # di bawah ini rasio tak dinilai
-LSB_SIG_WINDOW = 64                  # probe signature di 64-b pertama
-RATIO_LEAD_DEVIATION = 0.05          # deviasi dari 0.5 untuk info-lead
+MAX_IDAT_RAW = 64 * 1024 * 1024      # IDAT decompression limit (bounded)
+LSB_MIN_BITS_FOR_RATIO = 4096        # below this the ratio is not assessed
+LSB_SIG_WINDOW = 64                  # signature probe in the first 64 bytes
+RATIO_LEAD_DEVIATION = 0.05          # deviation from 0.5 for an info lead
 PNG_SIG = b"\x89PNG\r\n\x1a\n"
 JPEG_SOI = b"\xff\xd8"
 JPEG_EOI = b"\xff\xd9"
@@ -78,7 +78,7 @@ ARCHIVE_MAGIC = (
     ("rar", b"Rar!\x1a\x07"),
     ("sevenzip", b"7z\xbc\xaf\x27\x1c"),
     ("cab", b"MSCF"),
-    ("gzip", b"\x1f\x8b\x08"),       # 3 byte: header + method wajib
+    ("gzip", b"\x1f\x8b\x08"),       # 3 bytes: header + method required
     ("bzip2", b"BZh"),
     ("gif", b"GIF8"),
     ("png", b"\x89PNG"),
@@ -86,7 +86,7 @@ ARCHIVE_MAGIC = (
 
 
 def find_magic(data: bytes) -> "tuple[str, int] | None":
-    """Magic archive/image pertama dalam blob (None bila tak ada)."""
+    """First archive/image magic in the blob (None when absent)."""
     best = None
     for name, magic in ARCHIVE_MAGIC:
         idx = data.find(magic)
@@ -97,7 +97,7 @@ def find_magic(data: bytes) -> "tuple[str, int] | None":
 
 def probe_first_window(data: bytes, window: int = LSB_SIG_WINDOW) -> \
         "tuple[str, int] | None":
-    """Signature di window pertama bit-stream LSB (offset byte)."""
+    """Signature in the first window of the LSB bit stream (byte offset)."""
     for name, magic in ARCHIVE_MAGIC:
         idx = data[:window].find(magic)
         if idx != -1:
@@ -114,8 +114,8 @@ def bits_to_bytes(bits: "list[int]") -> bytes:
 
 
 def lsb_report(bits: "list[int]", channel: str) -> "dict | None":
-    """Rasio LSB satu kanal -> info-lead bila signifikan; None bila
-    sampel terlalu sedikit untuk dinilai (anti-FP)."""
+    """LSB ratio of one channel -> info lead when significant; None when
+    the sample is too small to assess (anti-FP)."""
     if len(bits) < LSB_MIN_BITS_FOR_RATIO:
         return None
     ones = sum(bits)
@@ -128,13 +128,13 @@ def lsb_report(bits: "list[int]", channel: str) -> "dict | None":
         "channel": channel,
         "bits": len(bits),
         "ones_ratio": round(ratio, 4),
-        "note": "deviasi rasio LSB dari 0.5 (bisa alami pada gambar "
-                "asli — lead, bukan temuan)",
+        "note": "LSB ratio deviates from 0.5 (can be natural in real "
+                "images — lead, not a finding)",
     }
 
 
 class MediaFormatError(Exception):
-    """Format tidak didukung / magic tidak cocok / struktur fatal."""
+    """Unsupported format / magic mismatch / fatal structure."""
 
 
 # ---------------------------------------------------------------- JPEG
@@ -144,7 +144,7 @@ def scan_jpeg(data: bytes) -> tuple[list[dict], dict]:
     if end == -1:
         findings.append({
             "id": "structure/truncated", "level": "medium",
-            "note": "marker EOI (FFD9) tidak ada — JPEG terpotong",
+            "note": "EOI marker (FFD9) missing — truncated JPEG",
         })
         trailing = b""
     else:
@@ -156,23 +156,23 @@ def scan_jpeg(data: bytes) -> tuple[list[dict], dict]:
                     "id": "trailing/embedded-payload", "level": "high",
                     "bytes": len(trailing), "signature": sig[0],
                     "offset": end + 2 + sig[1],
-                    "note": "data setelah EOI berisi signature dikenal "
-                            "(pola lampiran stego/ekspor)",
+                    "note": "data after EOI contains a known signature "
+                            "(stego/export attachment pattern)",
                 })
             else:
                 findings.append({
                     "id": "trailing/data", "level": "medium",
                     "bytes": len(trailing),
-                    "note": "data menggantung setelah EOI — bukan bagian "
-                            "stream JPEG sah",
+                    "note": "dangling data after EOI — not part of "
+                            "a valid JPEG stream",
                 })
     mid = find_magic(data)
     if mid and (end == -1 or mid[1] < end):
         findings.append({
             "id": "embedded/signature", "level": "medium",
             "signature": mid[0], "offset": mid[1],
-            "note": "signature archive di dalam stream JPEG (lead — "
-                    "bisa juga bagian thumbnail sah)",
+            "note": "archive signature inside the JPEG stream (lead — "
+                    "may also be part of a legitimate thumbnail)",
         })
     return findings, {"format": "jpeg", "trailing_bytes": len(trailing)}
 
@@ -193,7 +193,7 @@ def scan_png(data: bytes) -> tuple[list[dict], dict]:
         if length > MAX_FILE_BYTES or off + 12 + length > len(data):
             findings.append({
                 "id": "structure/truncated", "level": "medium",
-                "note": f"chunk {ctype} melampaui batas file",
+                "note": f"chunk {ctype} exceeds the file boundary",
             })
             break
         chunk = data[off + 8:off + 8 + length]
@@ -214,7 +214,7 @@ def scan_png(data: bytes) -> tuple[list[dict], dict]:
         if not any(f["id"] == "structure/truncated" for f in findings):
             findings.append({
                 "id": "structure/truncated", "level": "medium",
-                "note": "chunk IEND tidak ditemukan — PNG terpotong",
+                "note": "IEND chunk not found — truncated PNG",
             })
     else:
         assert off_after_iend is not None
@@ -226,37 +226,37 @@ def scan_png(data: bytes) -> tuple[list[dict], dict]:
                     "id": "trailing/embedded-payload", "level": "high",
                     "bytes": len(trailing), "signature": sig[0],
                     "offset": off_after_iend + sig[1],
-                    "note": "data setelah IEND berisi signature dikenal",
+                    "note": "data after IEND contains a known signature",
                 })
             else:
                 findings.append({
                     "id": "trailing/data", "level": "medium",
                     "bytes": len(trailing),
-                    "note": "data menggantung setelah IEND",
+                    "note": "dangling data after IEND",
                 })
     if crc_bad:
         findings.append({
             "id": "png/crc-mismatch", "level": "low", "chunks": crc_bad,
-            "note": "CRC chunk tidak cocok — file dimodifikasi di luar "
-                    "enkode PNG sah (lead)",
+            "note": "chunk CRC mismatch — file modified outside "
+                    "valid PNG encoding (lead)",
         })
     if text_chunks:
         findings.append({
             "id": "png/text-chunks", "level": "info",
             "chunks": text_chunks,
-            "note": "metadata tekstual ada (bisa sah; payload terenkode "
-                    "kadang disembunyikan di sini)",
+            "note": "textual metadata present (may be legitimate; encoded payloads "
+                    "are sometimes hidden here)",
         })
     meta.update({"chunks_crc_bad": crc_bad, "text_chunks": text_chunks,
                  "trailing_bytes": (len(data) - off_after_iend)
                  if saw_iend else None})
-    # ---- LSB bit-plane bila struktur gambar didukung ----
+    # ---- LSB bit-plane when the image structure is supported ----
     findings += _png_lsb(data, idat, meta)
     return findings, meta
 
 
 def _png_lsb(data: bytes, idat: bytearray, meta: dict) -> list[dict]:
-    # IHDR harus ada dan di awal chunk stream
+    # IHDR must exist and be at the start of the chunk stream
     if len(data) < 33:
         return []
     (length,) = struct.unpack_from(">I", data, 8)
@@ -267,29 +267,29 @@ def _png_lsb(data: bytes, idat: bytearray, meta: dict) -> list[dict]:
     meta.update({"width": width, "height": height, "depth": depth,
                  "color_type": ctype, "interlace": interlace})
     if depth != 8 or ctype not in (2, 6) or interlace != 0:
-        return []  # di luar ranah — tidak dianalisis, bukan temuan
+        return []  # outside the domain — not analysed, not a finding
     channels = 3 if ctype == 2 else 4
     if len(idat) == 0:
         return [{
             "id": "png/idat-missing", "level": "medium",
-            "note": "PNG dengan dimensi sah tapi tanpa chunk IDAT",
+            "note": "PNG with valid dimensions but no IDAT chunk",
         }]
     if width == 0 or height == 0:
-        raise MediaFormatError("dimensi PNG nol")
+        raise MediaFormatError("zero PNG dimensions")
     raw_needed = height * (1 + width * channels)
     if raw_needed > MAX_IDAT_RAW:
-        return []  # melewati batas analisis — dicatat di meta
+        return []  # exceeds the analysis limit — recorded in meta
     try:
         raw = zlib.decompress(bytes(idat))
     except zlib.error:
         return [{
             "id": "png/idat-corrupt", "level": "medium",
-            "note": "stream IDAT gagal didekode zlib (lead)",
+            "note": "IDAT stream failed zlib decoding (lead)",
         }]
     if len(raw) < raw_needed:
         return [{
             "id": "png/idat-short", "level": "medium",
-            "note": "data IDAT lebih pendek dari kebutuhan dimensi",
+            "note": "IDAT data shorter than the dimensions require",
         }]
     # unfilter (PNG filter 0..4)
     stride = width * channels
@@ -323,7 +323,7 @@ def _png_lsb(data: bytes, idat: bytearray, meta: dict) -> list[dict]:
                 v = (x + pr) & 0xFF
             else:
                 raise MediaFormatError(
-                    f"filter PNG tak dikenal: {ftype}")
+                    f"unknown PNG filter: {ftype}")
             cur[i] = v
         for ch in range(channels):
             planes[ch].extend(cur[ch::channels][k] & 1
@@ -343,9 +343,9 @@ def _png_lsb(data: bytes, idat: bytearray, meta: dict) -> list[dict]:
                 "level": "high" if sig[1] == 0 else "medium",
                 "channel": name, "signature": sig[0],
                 "offset": sig[1],
-                "note": "bit-plane LSB kanal " + name +
-                        " berawalan signature dikenal (indikasi kuat "
-                        "payload ter-embed)",
+                "note": "LSB bit-plane of channel " + name +
+                        " starts with a known signature (strong indication "
+                        "of an embedded payload)",
             })
     return findings
 
@@ -353,7 +353,7 @@ def _png_lsb(data: bytes, idat: bytearray, meta: dict) -> list[dict]:
 # ----------------------------------------------------------------- WAV
 def scan_wav(data: bytes) -> tuple[list[dict], dict]:
     if len(data) < 12 or data[0:4] != b"RIFF" or data[8:12] != b"WAVE":
-        raise MediaFormatError("bukan RIFF/WAVE sah")
+        raise MediaFormatError("not a valid RIFF/WAVE")
     findings: list[dict] = []
     meta: dict = {"format": "wav"}
     off = 12
@@ -368,9 +368,9 @@ def scan_wav(data: bytes) -> tuple[list[dict], dict]:
             findings.append({
                 "id": "structure/truncated", "level": "medium",
                 "note": f"chunk {cid.decode('ascii', errors='replace')} "
-                        "melampaui batas file",
+                        "exceeds the file boundary",
             })
-            body = data[off + 8:]  # pakai apa yang tersisa (forensik)
+            body = data[off + 8:]  # use whatever remains (forensics)
         else:
             body = data[off + 8:off + 8 + csize]
         if cid == b"fmt " and fmt is None:
@@ -382,19 +382,19 @@ def scan_wav(data: bytes) -> tuple[list[dict], dict]:
         if csize > avail:
             break
     if fmt is None or pcm_data is None:
-        raise MediaFormatError("WAV tanpa chunk fmt/data — tidak bisa "
-                               "dianalisis")
+        raise MediaFormatError("WAV without fmt/data chunk — cannot be "
+                               "analysed")
     audio_fmt, ch, _rate, _br, _ba, bits = struct.unpack_from(
         "<HHIIHH", fmt[:16])
     meta.update({"audio_format": audio_fmt, "channels": ch,
                  "bits": bits, "data_bytes": data_declared})
     if audio_fmt != 1 or bits != 16:
-        return findings, meta  # non-PCM16: LSB tak bermakna — bukan lead
+        return findings, meta  # non-PCM16: LSB meaningless — not a lead
     if data_declared is not None and len(pcm_data) < data_declared:
         findings.append({
             "id": "wav/data-short", "level": "medium",
             "declared": data_declared, "present": len(pcm_data),
-            "note": "chunk data lebih pendek dari ukuran terdeklarasi",
+            "note": "data chunk shorter than its declared size",
         })
     n_samples = len(pcm_data) // 2
     samples = struct.unpack_from("<%dH" % n_samples, pcm_data, 0)
@@ -410,7 +410,7 @@ def scan_wav(data: bytes) -> tuple[list[dict], dict]:
             "level": "high" if sig[1] == 0 else "medium",
             "channel": "audio16", "signature": sig[0],
             "offset": sig[1],
-            "note": "LSB sampel audio berawalan signature dikenal",
+            "note": "audio sample LSB starts with a known signature",
         })
     return findings, meta
 
@@ -418,7 +418,7 @@ def scan_wav(data: bytes) -> tuple[list[dict], dict]:
 # ----------------------------------------------------------------- BMP
 def scan_bmp(data: bytes) -> tuple[list[dict], dict]:
     if len(data) < 54 or data[0:2] != b"BM":
-        raise MediaFormatError("bukan BMP sah")
+        raise MediaFormatError("not a valid BMP")
     (file_size, _res, pix_off) = struct.unpack_from("<III", data, 2)
     (hdr_size, width, height, _planes, bpp, _comp) = struct.unpack_from(
         "<IiiHHI", data, 14)
@@ -429,22 +429,22 @@ def scan_bmp(data: bytes) -> tuple[list[dict], dict]:
         findings.append({
             "id": "bmp/size-mismatch", "level": "medium",
             "declared": file_size, "present": len(data),
-            "note": "ukuran terdeklarasi header != ukuran file "
-                    "(data tertambah/terpotong)",
+            "note": "header-declared size != file size "
+                    "(data appended/truncated)",
         })
     if bpp not in (24, 32) or width <= 0 or height == 0:
-        return findings, meta  # di luar ranah LSB — bukan lead
+        return findings, meta  # outside the LSB domain — not a lead
     channels = bpp // 8
     stride = ((bpp * width + 31) // 32) * 4
     rows = abs(height)
     if pix_off + rows * stride > len(data):
         findings.append({
             "id": "structure/truncated", "level": "medium",
-            "note": "array pixel melampaui batas file",
+            "note": "pixel array exceeds the file boundary",
         })
         rows = (len(data) - pix_off) // stride
     if rows <= 0:
-        raise MediaFormatError("BMP tanpa data pixel terbaca")
+        raise MediaFormatError("BMP without readable pixel data")
     names = ("B", "G", "R") + ("A",) if channels == 4 else ("B", "G", "R")
     planes: list[list[int]] = [[] for _ in range(channels)]
     for r in range(rows):
@@ -465,8 +465,8 @@ def scan_bmp(data: bytes) -> tuple[list[dict], dict]:
                 "level": "high" if sig[1] == 0 else "medium",
                 "channel": name, "signature": sig[0],
                 "offset": sig[1],
-                "note": "LSB pixel kanal " + name +
-                        " berawalan signature dikenal",
+                "note": "pixel LSB of channel " + name +
+                        " starts with a known signature",
             })
     return findings, meta
 
@@ -476,14 +476,14 @@ SCANNERS = {
     "png": (PNG_SIG, scan_png),
     "bmp": (b"BM", scan_bmp),
 }
-# WAV dicek khusus (magic 12-b)
+# WAV is checked specially (12-byte magic)
 
 
 def scan(source: Path) -> dict:
     raw = source.read_bytes()
     if len(raw) > MAX_FILE_BYTES:
         raise MediaFormatError(
-            f"file terlalu besar (> {MAX_FILE_BYTES} byte)")
+            f"file too large (> {MAX_FILE_BYTES} byte)")
     if len(raw) >= 12 and raw[0:4] == b"RIFF" and raw[8:12] == b"WAVE":
         findings, meta = scan_wav(raw)
     else:
@@ -491,8 +491,8 @@ def scan(source: Path) -> dict:
                     if raw[:len(magic)] == magic), None)
         if fmt is None:
             raise MediaFormatError(
-                "format tidak didukung (hanya JPEG/PNG/WAV/BMP dgn magic "
-                "sah — magic tak cocok ekstensi juga ditolak)")
+                "unsupported format (only JPEG/PNG/WAV/BMP with a valid "
+                "magic — magic not matching the extension is rejected too)")
         findings, meta = SCANNERS[fmt][1](raw)
     findings.sort(key=lambda f: ({"high": 0, "medium": 1, "low": 2,
                                   "info": 3}[f["level"]], f["id"]))
@@ -516,15 +516,15 @@ LEVEL_RANK = {"high": 0, "medium": 1, "low": 2, "info": 3}
 
 def _parse_args(argv: "list[str] | None" = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(
-        description="stego_triage — deteksi steganografi offline "
-                    "(JPEG/PNG/WAV/BMP; read-only, nol jaringan, "
+        description="stego_triage — offline steganography detection "
+                    "(JPEG/PNG/WAV/BMP; read-only, zero network, "
                     "fail-closed).")
     ap.add_argument("--source", required=True,
-                    help="berkas media atau direktori")
+                    help="media file or directory")
     ap.add_argument("--fail-on",
                     choices=("any", "high", "medium", "low"),
-                    help="exit 1 bila ada temuan setinggi itu")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="exit 1 when a finding that high exists")
+    ap.add_argument("--out", help="write the JSON result to a file")
     return ap.parse_args(argv)
 
 
@@ -532,12 +532,12 @@ def main(argv: "list[str] | None" = None) -> int:
     args = _parse_args(argv)
     src = Path(args.source)
     if not src.exists():
-        print(f"[stego-triage] source tidak ada: {src}", file=sys.stderr)
+        print(f"[stego-triage] source does not exist: {src}", file=sys.stderr)
         return 2
     targets = ([src] if src.is_file()
                else sorted(p for p in src.iterdir() if p.is_file()))
     if not targets:
-        print("[stego-triage] tidak ada file untuk dipindai",
+        print("[stego-triage] no files to scan",
               file=sys.stderr)
         return 2
     results: list[dict] = []
@@ -545,11 +545,11 @@ def main(argv: "list[str] | None" = None) -> int:
         try:
             results.append(scan(path))
         except (MediaFormatError, OSError) as exc:
-            print(f"[stego-triage] {path.name}: gagal: {exc}",
+            print(f"[stego-triage] {path.name}: failed: {exc}",
                   file=sys.stderr)
             return 2
         except struct.error as exc:
-            print(f"[stego-triage] {path.name}: struktur tidak valid: "
+            print(f"[stego-triage] {path.name}: invalid structure: "
                   f"{exc}", file=sys.stderr)
             return 2
     out = {
@@ -563,16 +563,16 @@ def main(argv: "list[str] | None" = None) -> int:
                                  for r in results)
                          for lv in LEVEL_RANK},
         },
-        "note": "semua temuan = lead yang butuh konfirmasi ekstraksi "
-                "(steghide/zsteg/alat pihak ketiga); DCT & domain-"
-                "frekuensi di luar kelas alat ini.",
+        "note": "every finding = a lead that needs extraction confirmation "
+                "(steghide/zsteg/third-party tools); DCT & frequency "
+                "domain are outside this tool's class.",
     }
     rendered = json.dumps(out, indent=2, ensure_ascii=False)
     if args.out:
         Path(args.out).write_text(rendered + "\n", encoding="utf-8")
     s = out["summary"]
     dist = ", ".join(f"{k}={v}" for k, v in s["by_level"].items())
-    print(f"[stego-triage] {len(results)} file, {s['total']} temuan "
+    print(f"[stego-triage] {len(results)} files, {s['total']} findings "
           f"({dist})")
     for res in results:
         for f in res["findings"]:

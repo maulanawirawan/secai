@@ -81,7 +81,7 @@
       ],
       "safety_class": "1-request",
       "needs": "target",
-      "desc": "cors-checker — SATU GET dengan Origin asing; refleksi+kredensial = lead CWE-942; wildcard = terbatas; flag opsional --origin-suffix (+1 request, opt-in manual) menguji trust wildcard-subdomain (refleksi+kredensial = L2)"
+      "desc": "cors-checker — ONE GET with a foreign Origin; reflection+credentials = CWE-942 lead; wildcard = limited; optional flag --origin-suffix (+1 request, manual opt-in) tests wildcard-subdomain trust (reflection+credentials = L2)"
     },
     {
       "name": "debug-page-detector",
@@ -132,7 +132,7 @@
       "safety_class": "read-only",
       "needs": "target",
       "requires_evidence": true,
-      "desc": "Kanonik keluarga header: presence 6 header keamanan (HSTS/CSP/XFO/XCTO/Referrer/Permissions) + sub-check bocor versi Server/X-Powered-By dari bukti tersimpan — 0 request"
+      "desc": "Canonical header family: presence of 6 security headers (HSTS/CSP/XFO/XCTO/Referrer/Permissions) + sub-check for Server/X-Powered-By version leaks from stored evidence — 0 requests"
     },
     {
       "name": "http2-support-checker",
@@ -163,7 +163,7 @@
       ],
       "safety_class": "bounded-requests",
       "needs": "target",
-      "desc": "robots-txt-surface — kondisi benchmark: vulnerable robots non-HTML (canary -> 500 = inkonklusif, lead tetap); hardened robots 404 (canary tidak dijalankan) = AMAN. Kelas bounded-requests (maks 2 GET)"
+      "desc": "robots-txt-surface — benchmark condition: vulnerable non-HTML robots (canary -> 500 = inconclusive, lead stays); hardened robots 404 (canary not run) = CLEAR. Bounded-requests class (max 2 GET)"
     },
     {
       "name": "server-version-disclosure",
@@ -215,7 +215,7 @@
       "needs": "target",
       "requires_evidence": true,
       "lab_only": false,
-      "desc": "Fingerprint teknologi dari HTML evidence: WordPress/Joomla/Drupal/Zimbra/Nextcloud/Outlook — 0 request (SURFACE)"
+      "desc": "Technology fingerprint from HTML evidence: WordPress/Joomla/Drupal/Zimbra/Nextcloud/Outlook — 0 requests (SURFACE)"
     },
     {
       "name": "error-oracle",
@@ -229,7 +229,7 @@
       ],
       "safety_class": "1-request",
       "needs": "target",
-      "desc": "error-oracle — SATU GET path canary acak; signature ketat error DB / stack trace / debug framework di error page = L2/L1 (CWE-209); 404 generik = AMAN; 403/429 = tanpa klaim",
+      "desc": "error-oracle — ONE GET of a random canary path; strict DB error / stack trace / framework debug signature on the error page = L2/L1 (CWE-209); generic 404 = CLEAR; 403/429 = no claim",
       "requires_evidence": false
     },
     {
@@ -247,9 +247,9 @@
       ],
       "safety_class": "bounded-requests",
       "needs": "target",
-      "desc": "antibot-posture — postur anti-bot (kondisi benchmark: tanpa rate-limit header + N-trial 3 GET tanpa 429 = L2 reproduced; hardened: header X-RateLimit terpasang = AMAN). --no-login agar total request = 5 (estimasi kelas bounded-requests tetap jujur); --ntrial penuh (3..10) tersedia manual",
+      "desc": "antibot-posture — anti-bot posture (benchmark condition: no rate-limit header + N-trial 3 GET without 429 = L2 reproduced; hardened: X-RateLimit header present = CLEAR). --no-login so the total request count = 5 (bounded-requests class estimate stays honest); full --ntrial (3..10) available manually",
       "requires_evidence": false
     }
   ],
-  "note": "mini benchmark registry: 11 skill ground-truth + 3 noise (analytics-tracker-surface, http2-support-checker, tech-fingerprint). cdn-detector + waf-fingerprint dikeluarkan 2026-10-30: verdict by-absence (header CDN/WAF tidak ada = lead) selalu menyala di lab tanpa CDN — bukan pengukur akurasi deteksi kondisi ditanam."
+  "note": "mini benchmark registry: 11 ground-truth skills + 3 noise (analytics-tracker-surface, http2-support-checker, tech-fingerprint). cdn-detector + waf-fingerprint removed 2026-10-30: by-absence verdict (no CDN/WAF header = lead) always fires in a lab without a CDN — not a measure of detection accuracy for planted conditions."
 }

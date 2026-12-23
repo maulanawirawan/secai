@@ -29,7 +29,7 @@ class MetricsTest(unittest.TestCase):
         self.assertEqual(m["precision"], 1.0)
         self.assertEqual(m["recall"], 1.0)
 
-    def test_fp_mengurangi_precision_tidak_recall(self):
+    def test_fp_reduces_precision_not_recall(self):
         expected = {"a", "b"}
         rows = [row("a"), row("b"), row("backend-error-noise")]
         m = ba.metrics(expected, rows)
@@ -38,7 +38,7 @@ class MetricsTest(unittest.TestCase):
         self.assertAlmostEqual(m["precision"], 2 / 3, delta=0.001)
         self.assertEqual(m["recall"], 1.0)
 
-    def test_fn_mengurangi_recall_tidak_precision(self):
+    def test_fn_reduces_recall_not_precision(self):
         expected = {"a", "b", "c"}
         rows = [row("a"), row("b")]  # c tidak ditemukan
         m = ba.metrics(expected, rows)
@@ -47,13 +47,13 @@ class MetricsTest(unittest.TestCase):
         self.assertEqual(m["precision"], 1.0)
         self.assertAlmostEqual(m["recall"], 2 / 3, delta=0.001)
 
-    def test_hardened_scan_semua_deteksi_adalah_fp(self):
+    def test_hardened_scan_every_detection_is_fp(self):
         # mode hardened: expected kosong — deteksi apa pun = FP
         m = ba.metrics(set(), [row("http-security-headers"), row("cdn-detector")])
         self.assertEqual(m["fp_count"], 2)
         self.assertEqual(m["precision"], 0.0)
 
-    def test_l0_inventory_tidak_dihitung_deteksi(self):
+    def test_l0_inventory_not_counted_as_detection(self):
         doc = {"findings": [
             row("rdap-whois", verdict=0, title="postur"),
             row("http-security-headers", verdict=1, title="header hilang"),
@@ -67,7 +67,7 @@ class MetricsTest(unittest.TestCase):
         self.assertEqual(m["precision"], 1.0)
         self.assertEqual(m["fp_count"], 0)
 
-    def test_ground_truth_mencakup_11_kondisi(self):
+    def test_ground_truth_covers_11_conditions(self):
         # dokumentasi desain: 11 kondisi ditanam (10 awal + error-oracle)
         self.assertGreaterEqual(len(ba.GROUND_TRUTH), 10)
         tools = {t for t, _ in ba.GROUND_TRUTH}
@@ -140,7 +140,7 @@ class RobotsFetchHttpErrorTest(unittest.TestCase):
     (noise). 4xx harus balik status asli (dapat dinilai: No resource =
     AMAN); 5xx tetap fail-closed (None)."""
 
-    def test_httperror_4xx_status_asli_5xx_fail_closed(self):
+    def test_httperror_4xx_keeps_status_5xx_fail_closed(self):
         import io
         import importlib
         import urllib.error

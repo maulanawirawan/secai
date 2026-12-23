@@ -1,8 +1,8 @@
-"""Test entra_posture — NOL jaringan, probe di-mock.
+"""Test entra_posture — ZERO network, probes mocked.
 
-Kontrak: issuer login.microsoftonline -> inventori verdict 0 + tenant
-id di evidence; /adfs/ls marker ADFS -> lead medium; IdP generik ->
-zero-FP; network fail -> fail-closed.
+Contract: a login.microsoftonline issuer -> inventory verdict 0 +
+tenant id in the evidence; /adfs/ls with an ADFS marker -> medium lead;
+a generic IdP -> zero-FP; a network failure -> fail-closed.
 """
 from __future__ import annotations
 
@@ -64,7 +64,7 @@ class EntraPostureTest(unittest.TestCase):
             res("/", None, "", error="Err"),
             res("/adfs/ls/idpinitiatedsignon.htm", None, "", error="Err"),
         ])
-        self.assertTrue(any("tanpa klaim AMAN" in r["title"] for r in rows))
+        self.assertTrue(any("no CLEAR claim" in r["title"] for r in rows))
 
 
 if __name__ == "__main__":

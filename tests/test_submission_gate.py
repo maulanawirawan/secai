@@ -1,4 +1,4 @@
-"""Test submission_gate — nol jaringan, fixture finding + profil inline."""
+"""Test submission_gate — zero network, fixture finding + profil inline."""
 
 import json
 import sys

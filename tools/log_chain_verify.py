@@ -1,48 +1,48 @@
-r"""[SAFETY: read-only + local-write] log_chain_verify — rantai integritas
-log tamper-evident: bangun ledger hash-chain SHA-256 atas baris log,
-verifikasi rantai, dan lokalisasi entry yang dirusak. "Blockchain" di
-sini = hash chaining append-only (setiap chain_hash mengikat prev_hash +
-content_hash), BUKAN jaringan P2P — checkpoint ke timestamp service
-eksternal = live ops, di luar tool.
+r"""[SAFETY: read-only + local-write] log_chain_verify — tamper-evident log
+integrity chain: builds a SHA-256 hash-chain ledger over log lines,
+verifies the chain, and localises tampered entries. "Blockchain" here
+= append-only hash chaining (every chain_hash binds prev_hash +
+content_hash), NOT a P2P network — checkpointing to an external timestamp service
+= live ops, outside the tool.
 
-Deviasi dari sumber yang DOKUMENTASIKAN: chain_hash sumber memasukkan
-timestamp ingestion ke dalam hash; di sini chain_hash = SHA-256(
-prev_hash + "|" + content_hash) — deterministik dan bisa diverifikasi
-ulang kapan pun tanpa side-channel, sementara timestamp ingestion
-disimpan sebagai METADATA entri (tidak masuk hash) agar verifikasi
-tidak bergantung pada ketersediaan jam kolektor.
+DOCUMENTED deviation from the source: the source's chain_hash includes the
+ingestion timestamp in the hash; here chain_hash = SHA-256(
+prev_hash + "|" + content_hash) — deterministic and re-verifiable
+at any time without a side channel, while the ingestion timestamp
+is stored as entry METADATA (not in the hash) so verification
+does not depend on the collector clock being available.
 
-Ranah tool tetangga: session_ledger = memori jangka panjang sesi
-agent (bukan log target); secret_history_scan/zeroize_scan = isi
-rahasia. Tool ini = bukti log TIDAK DIUBAH setelah ledger dibangun —
-untuk chain-of-custody (cf. METHODS seksi 40) log lab/berizin.
+Neighbouring tool scopes: session_ledger = long-term session memory of an
+agent (not target logs); secret_history_scan/zeroize_scan = secret
+content. This tool = proof that logs were NOT CHANGED after the ledger was built —
+for chain of custody (cf. METHODS section 40) of lab/authorised logs.
 
-Sub-perintah:
+Subcommands:
   chain     : --logs FILE[,FILE...] / --dir DIR --out LEDGER.jsonl
-              (satu baris log = satu entri: {i, src, line,
+              (one log line = one entry: {i, src, line,
               content_hash, prev_hash, chain_hash, ts}; genesis
               prev_hash = 64x'0')
   verify    : --ledger LEDGER.jsonl [--recheck FILE[,FILE...]]
-              -> temuan tamper (lokalisasi entry pertama yang putus)
-  checkpoint: --ledger LEDGER.jsonl -> SHA-256 dari chain_hash
-              terakhir (bahan anchor eksternal; pengiriman ke TSA =
-              langkah manual/live ops)
+              -> tamper findings (localises the first broken entry)
+  checkpoint: --ledger LEDGER.jsonl -> SHA-256 of the last chain_hash
+              (input for an external anchor; sending it to a TSA =
+              a manual/live ops step)
 
-Temuan verify (semua high, deterministik, zero-FP atas ledger):
-  ledger-malformed  : baris ledger bukan JSON valid / field hilang
-  ledger-gap        : indeks tidak kontigu (entri hilang/sisipan)
-  prev-hash-break   : prev_hash entri != chain_hash entri sebelumnya
-  chain-hash-break  : chain_hash tidak cocok rekomputasi (TITIK
-                      TAMPER PERTAMA — semua setelahnya ikut putus)
-  content-drift     : --recheck: isi file sekarang != content_hash
-  source-missing    : --recheck: file sumber tidak ada / terpotong
+verify findings (all high, deterministic, zero-FP over the ledger):
+  ledger-malformed  : a ledger line is not valid JSON / fields missing
+  ledger-gap        : non-contiguous indexes (missing/inserted entries)
+  prev-hash-break   : an entry's prev_hash != the previous entry's chain_hash
+  chain-hash-break  : chain_hash does not match the recomputation (FIRST
+                      TAMPER POINT — everything after it breaks too)
+  content-drift     : --recheck: the file content now != content_hash
+  source-missing    : --recheck: the source file is missing / truncated
 
-Fail-closed: input tidak terbaca / ledger kosong / nol baris log ->
-exit 2 (bukti kosong tidak pernah "bersih"). File log >64MB ditolak
-(explisit, bukan parse diam-diam sebagian).
+Fail-closed: unreadable input / empty ledger / zero log lines ->
+exit 2 (empty evidence is never "clean"). Log files >64MB are refused
+(explicitly, not silently parsed in part).
 
-Exit: chain/checkpoint -> 0 sukses, 2 error input.
-      verify -> 0 utuh; 1 ada tamper/drift; 2 error input.
+Exit: chain/checkpoint -> 0 success, 2 input error.
+      verify -> 0 intact; 1 tamper/drift present; 2 input error.
 """
 from __future__ import annotations
 
@@ -66,9 +66,9 @@ def _sha256_hex(data: bytes) -> str:
 
 def _read_lines(path: Path) -> "list[tuple[int, str]]":
     if not path.is_file():
-        raise ValueError(f"file tidak ada: {path}")
+        raise ValueError(f"file not found: {path}")
     if path.stat().st_size > MAX_BYTES:
-        raise ValueError(f"melebihi batas ukuran 64MB: {path}")
+        raise ValueError(f"exceeds size limit 64MB: {path}")
     text = path.read_text(encoding="utf-8", errors="replace")
     out = []
     for n, raw in enumerate(text.splitlines(), 1):
@@ -83,17 +83,17 @@ def _collect_files(logs_arg: "str | None", dir_arg: "str | None") \
         for part in logs_arg.split(","):
             p = Path(part.strip())
             if not p.is_file():
-                raise ValueError(f"file log tidak ada: {p}")
+                raise ValueError(f"log file not found: {p}")
             files.append(p)
     if dir_arg:
         d = Path(dir_arg)
         if not d.is_dir():
-            raise ValueError(f"bukan direktori: {d}")
+            raise ValueError(f"not a directory: {d}")
         files.extend(sorted(p for p in d.rglob("*")
                             if p.is_file() and p.suffix.lower()
                             in {".log", ".txt", ".jsonl"}))
     if not files:
-        raise ValueError("tidak ada input log (fail-closed)")
+        raise ValueError("no log input (fail-closed)")
     return files
 
 
@@ -114,7 +114,7 @@ def cmd_chain(args: argparse.Namespace) -> int:
             prev = chain_hash
     if not entries:
         print(json.dumps({"schema": SCHEMA,
-                          "error": "nol baris log — fail-closed"}),
+                          "error": "zero log lines — fail-closed"}),
               file=sys.stderr)
         return 2
     out = Path(args.out)
@@ -131,9 +131,9 @@ def cmd_chain(args: argparse.Namespace) -> int:
 
 def _load_ledger(path: Path) -> "list[dict]":
     if not path.is_file():
-        raise ValueError(f"ledger tidak ada: {path}")
+        raise ValueError(f"ledger not found: {path}")
     if path.stat().st_size > MAX_BYTES:
-        raise ValueError(f"melebihi batas ukuran 64MB: {path}")
+        raise ValueError(f"exceeds size limit 64MB: {path}")
     entries: "list[dict]" = []
     header_seen = False
     for n, raw in enumerate(path.read_text(
@@ -153,11 +153,11 @@ def _load_ledger(path: Path) -> "list[dict]":
             continue
         entries.append(obj)
     if not entries:
-        raise ValueError("ledger kosong — bukti kosong bukan 'bersih' "
+        raise ValueError("empty ledger — empty evidence is not 'clean' "
                          "(fail-closed)")
     if not header_seen:
-        raise ValueError("header ledger tidak dikenali (bukan output "
-                         "secai log_chain_verify)")
+        raise ValueError("unrecognised ledger header (not secai "
+                         "log_chain_verify output)")
     return entries
 
 
@@ -173,34 +173,34 @@ def cmd_verify(args: argparse.Namespace) -> int:
     for e in entries:
         if "_malformed_line" in e:
             add("ledger-malformed", e["_malformed_line"],
-                f"baris ledger #{e['_malformed_line']} bukan entri "
-                "JSON valid — ledger dimodifikasi/rusak.")
+                f"ledger line #{e['_malformed_line']} is not a valid JSON "
+                "entry — the ledger was modified/broken.")
             prev_chain = None
             expected_i += 1
             continue
         i = e.get("i")
         if i != expected_i:
             add("ledger-gap", i,
-                f"indeks {i} tidak kontigu (diharapkan {expected_i}) "
-                "— entri hilang atau disisipkan.")
+                f"index {i} is not contiguous (expected {expected_i}) "
+                "— entries missing or inserted.")
         stored_prev = e.get("prev_hash")
         if prev_chain is not None and stored_prev != prev_chain:
             add("prev-hash-break", i,
-                f"prev_hash entri {i} tidak cocok chain_hash entri "
-                "sebelumnya — rantai diputus di sini.")
+                f"prev_hash of entry {i} does not match the previous entry's "
+                "chain_hash — the chain is broken here.")
         recomputed = _sha256_hex(
             f"{stored_prev}|{e.get('content_hash')}".encode("ascii"))
         if recomputed != e.get("chain_hash"):
             add("chain-hash-break", i,
-                f"chain_hash entri {i} tidak cocok rekomputasi — "
-                "TITIK TAMPER PERTAMA (semua entri setelahnya ikut "
-                "putus).")
+                f"chain_hash of entry {i} does not match the recomputation — "
+                "FIRST TAMPER POINT (every entry after it breaks "
+                "too).")
             prev_chain = None
         else:
             prev_chain = e.get("chain_hash")
         expected_i += 1
 
-    # --recheck: bandingkan isi sumber sekarang vs content_hash ledger
+    # --recheck: compare the current source content vs the ledger content_hash
     if args.recheck:
         ledger_files: "dict[str, list[dict]]" = {}
         for e in entries:
@@ -216,8 +216,8 @@ def cmd_verify(args: argparse.Namespace) -> int:
                 continue
             if not srcp.is_file():
                 add("source-missing", ents[0].get("i"),
-                    f"sumber {src} tidak ada — bukti hilang, entri "
-                    "ledger tak bisa dipertanggungjawabkan.")
+                    f"source {src} is missing — evidence lost, the ledger "
+                    "entries cannot be accounted for.")
                 continue
             try:
                 lines = _read_lines(srcp)
@@ -226,8 +226,8 @@ def cmd_verify(args: argparse.Namespace) -> int:
                 continue
             if len(lines) < len(ents):
                 add("source-missing", ents[-1].get("i"),
-                    f"{src} kini {len(lines)} baris vs ledger "
-                    f"{len(ents)} entri — baris dihapus.")
+                    f"{src} now has {len(lines)} lines vs {len(ents)} ledger "
+                    f"entries — lines were deleted.")
             for e in ents:
                 idx = e.get("line")
                 if not isinstance(idx, int) or idx > len(lines):
@@ -235,8 +235,8 @@ def cmd_verify(args: argparse.Namespace) -> int:
                 cur = _sha256_hex(lines[idx - 1][1].encode("utf-8"))
                 if cur != e.get("content_hash"):
                     add("content-drift", e.get("i"),
-                        f"{src}:{idx} berubah vs ledger — isi file "
-                        "dimodifikasi SETELAH ledger dibangun.")
+                        f"{src}:{idx} changed vs the ledger — the file content "
+                        "was modified AFTER the ledger was built.")
 
     print(json.dumps({"schema": SCHEMA,
                       "entries": len(entries),
@@ -245,10 +245,10 @@ def cmd_verify(args: argparse.Namespace) -> int:
                                       if findings else None),
                       "findings": findings,
                       "notes": [
-                          "verifikasi menyatakan LEDGER internally "
-                          "consistent + (bila --recheck) isi sumber "
-                          "cocok; keaslian ledger sendiri dijaga "
-                          "checkpoint eksternal (TSA = live ops).",
+                          "verification states the LEDGER is internally "
+                          "consistent + (with --recheck) the source content "
+                          "matches; the ledger's own authenticity is guarded by an "
+                          "external checkpoint (TSA = live ops).",
                       ]}, ensure_ascii=False, indent=2))
     return 1 if findings else 0
 
@@ -261,42 +261,42 @@ def cmd_checkpoint(args: argparse.Namespace) -> int:
             last = e.get("chain_hash")
     if not last:
         print(json.dumps({"schema": SCHEMA,
-                          "error": "tidak ada chain_hash valid "
-                                   "dalam ledger"}),
+                          "error": "no valid chain_hash "
+                                   "in the ledger"}),
               file=sys.stderr)
         return 2
     checkpoint = _sha256_hex(last.encode("ascii"))
     print(json.dumps({"schema": SCHEMA, "ledger_head": last,
                       "checkpoint": checkpoint,
-                      "note": "anchor checkpoint ini ke timestamp "
-                              "service eksternal secara manual "
-                              "(live ops, tanpa jaringan dari tool)"},
+                      "note": "anchor this checkpoint to an external timestamp "
+                              "service manually "
+                              "(live ops, no network from the tool)"},
                      ensure_ascii=False))
     return 0
 
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Ledger hash-chain tamper-evident untuk log lab "
-                    "(stdlib, nol jaringan).")
+        description="Tamper-evident hash-chain ledger for lab logs "
+                    "(stdlib, zero network).")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    p_chain = sub.add_parser("chain", help="bangun ledger dari log")
+    p_chain = sub.add_parser("chain", help="build a ledger from logs")
     p_chain.add_argument("--logs", default=None,
-                         help="file log dipisah koma (urutan = order)")
+                         help="comma-separated log files (order = order)")
     p_chain.add_argument("--dir", default=None,
-                         help="direktori *.log/*.txt/*.jsonl")
+                         help="directory of *.log/*.txt/*.jsonl")
     p_chain.add_argument("--out", required=True)
     p_chain.set_defaults(func=cmd_chain)
 
-    p_verify = sub.add_parser("verify", help="verifikasi ledger")
+    p_verify = sub.add_parser("verify", help="verify a ledger")
     p_verify.add_argument("--ledger", required=True)
     p_verify.add_argument("--recheck", default=None,
-                          help="file sumber dipisah koma utk cek drift")
+                          help="comma-separated source files for drift checks")
     p_verify.set_defaults(func=cmd_verify)
 
     p_cp = sub.add_parser("checkpoint",
-                          help="checkpoint hash kepala ledger")
+                          help="checkpoint the ledger head hash")
     p_cp.add_argument("--ledger", required=True)
     p_cp.set_defaults(func=cmd_checkpoint)
 

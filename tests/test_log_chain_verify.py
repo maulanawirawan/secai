@@ -1,4 +1,4 @@
-"""Nol jaringan — test log_chain_verify (ledger hash-chain tamper-evident)."""
+"""Zero network — test log_chain_verify (ledger hash-chain tamper-evident)."""
 from __future__ import annotations
 
 import hashlib

@@ -1,55 +1,54 @@
-# LEGION-METHOD — cara kerja multi-fase untuk asessment panjang
+# LEGION-METHOD — a multi-phase way of working for long assessments
 
-*(Bahasa Indonesia — bahasa kerja repo ini.)*
+This document describes three mechanisms secai adopted from the "legion"
+method — a multi-agent way of working proven in offensive-security
+competitions — built from scratch on top of the secai contract (evidence
+first, claims later; fail-closed).
 
-Dokumen ini mendokumentasikan tiga mekanisme yang diadopsi secai dari
-metode "legion" — cara kerja multi-agen yang terbukti di kompetisi
-offensive-security — dibangun from scratch di atas kontrak secai
-(bukti dulu, klaim belakangan; fail-closed).
+**Attribution**: the method is inspired by [sapper-v2](https://github.com/N1nEmAn/sapper-v2)
+(MIT) — the autonomous AI force that took first place in the online
+qualifier of the Tencent Intelligent Attack-Defense Challenge (634 teams,
+8 hours unattended, 1B tokens). No code was copied; what was taken is the
+working pattern, and the implementation is subject to secai's licence and
+rules.
 
-**Atribusi**: metode ini terinspirasi [sapper-v2](https://github.com/N1nEmAn/sapper-v2)
-(MIT) — pasukan AI otonom juara 1 kualifikasi online Tencent Intelligent
-Attack-Defense Challenge (634 tim, 8 jam tanpa pengawasan, 1B token).
-Tidak ada kode yang disalin; yang diambil adalah pola kerjanya, dan
-implementasinya tunduk pada lisensi serta rambu secai.
+## Mechanism → secai tool map
 
-## Peta mekanisme → alat secai
-
-| Mekanisme (sapper) | Implementasi secai | Status |
+| Mechanism (sapper) | secai implementation | Status |
 |---|---|---|
-| **Scout** — recon murah menentukan tebal tipisnya tenaga | `tools/target_scout.py` — maks. 2 GET jinak per target → tier `SOFT / GUARDED / UNREACHABLE` + bukti | ✅ alat |
-| **History** — fact-intent graph 3 lapis (judul/ringkasan/bukti) | `tools/session_ledger.py` — ledger JSONL append-only; sesi mati, graph survive; intent harus bertumpu fakta | ✅ alat |
-| **Watchdog zero-strategy** — keep-alive terpisah dari keputusan | `schtasks` + `tools/nightrun.py` (exit code jujur untuk scheduler) | ✅ sudah ada |
-| **Endgame reconciliation** — akhir sesi: semua temuan sudah dilaporkan? | `tools/verdict_audit.py` + gerbang bukti "No proof, no report" | ✅ sudah ada |
-| **Economy** — model tiering (otak besar memutuskan, otak murah mengerjakan) | belum dibutuhkan — secai tidak meng-orkestrasi LLM saat ini | 💡 catatan desain |
-| **Family transfer** — satu pola pecah, seluruh keluarga soal di-garap | `docs/AWARENESS-PATTERNS.md` + `tools/exploit_playbooks.py` | ✅ sudah ada |
+| **Scout** — cheap recon decides how much effort to spend | `tools/target_scout.py` — max 2 benign GETs per target → tier `SOFT / GUARDED / UNREACHABLE` + evidence | ✅ tool |
+| **History** — three-layer fact-intent graph (title/summary/evidence) | `tools/session_ledger.py` — append-only JSONL ledger; the session dies, the graph survives; an intent must rest on facts | ✅ tool |
+| **Zero-strategy watchdog** — keep-alive separated from decisions | `schtasks` + `tools/nightrun.py` (honest exit codes for the scheduler) | ✅ already there |
+| **Endgame reconciliation** — end of session: has every finding been reported? | `tools/verdict_audit.py` + the "No proof, no report" evidence gate | ✅ already there |
+| **Economy** — model tiering (the big brain decides, the cheap brain works) | not needed yet — secai does not orchestrate LLMs today | 💡 design note |
+| **Family transfer** — one pattern cracks, the whole family of problems is worked | `docs/AWARENESS-PATTERNS.md` + `tools/exploit_playbooks.py` | ✅ already there |
 
-## Cara pakai pasangan scout → scan → ledger
+## Using scout → scan → ledger together
 
 ```bash
-# 1. scout dulu — tenaga mahal jangan diboroskan ke target mati
+# 1. scout first — do not waste expensive effort on a dead target
 python tools/target_scout.py --targets targets.txt --out scout.json
 
-# 2. tier0 hanya untuk target yang layak (nightrun config: budget 0 = SKIP)
+# 2. tier0 only for targets worth it (nightrun config: budget 0 = SKIP)
 python tools/nightrun.py --config nightrun.json
 
-# 3. catat hasil ke ledger — sesi berikutnya tidak mulai dari nol
-python tools/session_ledger.py fact "staging X: tier0 3 temuan, 1 confirmed" \
-    --summary "permukaan lembut, lanjut proof tier" \
+# 3. record the results in the ledger — the next session does not start from zero
+python tools/session_ledger.py fact "staging X: tier0 3 findings, 1 confirmed" \
+    --summary "soft surface, continue to the proof tier" \
     --evidence "findings/staging-x/tier0.json"
-python tools/session_ledger.py intent --from F001 "proof tier untuk temuan F001"
+python tools/session_ledger.py intent --from F001 "proof tier for finding F001"
 
-# sesi berikutnya:
-python tools/session_ledger.py recall --layer title        # kejelasan isyarat (gist)
-python tools/session_ledger.py recall --layer summary      # untuk keputusan
-python tools/session_ledger.py recall --layer evidence     # untuk verifikasi
+# next session:
+python tools/session_ledger.py recall --layer title        # the gist
+python tools/session_ledger.py recall --layer summary      # for decisions
+python tools/session_ledger.py recall --layer evidence     # for verification
 ```
 
-## Rambu yang tidak boleh dilanggar
+## Rules that must not be broken
 
-- Scout **bukan scanner**: 2 GET jinak, tanpa eksploitasi, tanpa klaim
-  kerentanan — tier-nya heuristik permukaan, bukan verdict.
-- Ledger hanya menyimpan **fakta terkonfirmasi**; intent tanpa dasar
-  fakta ditolak. Baris korup dilaporkan, tidak diracuni senyap.
-- Semua alat tetap tunduk pada rambu repo: target berizin, fail-closed,
-  "No proof, no report".
+- The scout is **not a scanner**: 2 benign GETs, no exploitation, no
+  vulnerability claims — its tier is a surface heuristic, not a verdict.
+- The ledger only stores **confirmed facts**; an intent without a factual
+  basis is rejected. Corrupt lines are reported, never silently absorbed.
+- Every tool stays subject to the repo rules: authorised targets,
+  fail-closed, "No proof, no report".

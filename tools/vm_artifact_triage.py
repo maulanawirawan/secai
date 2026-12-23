@@ -1,38 +1,38 @@
-r"""[SAFETY: read-only] vm_artifact_triage — wave-3: skor OFFLINE dump
-teks (strings binary, script, config, log) terhadap ARTIFAK VM/sandbox/
-tool analisis yang biasanya DIKONGKAL malware sebelum menembak — untuk
-(a) tim biru: "sampel ini mengecek lingkungan analisis apa saja?",
-(b) tim merah: "VM analisis saya bocor lewat artefak apa?" (pola pafish).
+r"""[SAFETY: read-only] vm_artifact_triage — wave-3: OFFLINE scoring of text
+dumps (binary strings, scripts, configs, logs) against VM/sandbox/
+analysis-tool ARTEFACTS that malware usually PROBES before firing — for
+(a) blue team: "which analysis environments does this sample check for?",
+(b) red team: "which artefacts leak my analysis VM?" (pafish pattern).
 
-Sinyal per dump (semua deterministik dari data):
-  - vm-process       : nama proses guest tools (vmtoolsd, VBoxService,
+Signals per dump (all deterministic from the data):
+  - vm-process       : guest tools process names (vmtoolsd, VBoxService,
                        qemu-ga, prl_tools, vmms, ...)
-  - vm-driver        : nama driver guest (.sys) — vmci, vmhgfs,
+  - vm-driver        : guest driver names (.sys) — vmci, vmhgfs,
                        vmmouse, vboxguest, vboxsf, prl_tg, xen*
   - vm-registry      : key registry guest-additions / ACPI VBOX/VMware
   - hypervisor-brand : string brand CPUID (VMwareVMware, KVMKVMKVM,
                        XenVMMXenVMM, Microsoft Hv, prl hyperv) — dump
-                       memuat kode yang MEMBANDINGKAN brand ini
+                       contains code that COMPARES these brands
   - mac-prefix-check : prefix MAC vendor VM (00:0C:29/00:05:69/
                        00:1C:14 VMware, 08:00:27 VirtualBox, 00:16:3e Xen)
-  - analysis-tool    : nama tool analisis (wireshark, procmon, x64dbg,
+  - analysis-tool    : analysis tool names (wireshark, procmon, x64dbg,
                        ghidra, ida, pestudio, cuckoo, fakenet, inetsim,
                        sysinternals suite, ...)
-  - sandbox-path     : path analisis klasik (C:\analysis, C:\cuckoo,
+  - sandbox-path     : classic analysis paths (C:\analysis, C:\cuckoo,
                        C:\sample, C:\sandbox, /tmp/sample, ...)
-Skor = jumlah sinyal; >= 4 high, 2-3 medium, 1 low, 0 info (bersih —
-zero-FP). Temuan = LEAD; keberadaan string TIDAK membuktikan kode
-mengeksekusi cek tersebut (LIMITASI JUJUR — verifikasi dengan disasm).
+Score = number of signals; >= 4 high, 2-3 medium, 1 low, 0 info (clean —
+zero-FP). Findings = LEAD; the presence of a string does NOT prove the code
+executes that check (HONEST LIMITATION — verify with disassembly).
 
-Fail-closed: dump < 32 char atau tidak ada teks -> exit 2.
+Fail-closed: dump < 32 chars or no text -> exit 2.
 
-Referensi konsep: entri "Check if you are in a virtual machine"
-(A-poc/RedTeam-Tools) + pendekatan pafish — kode dibangun from scratch.
+Concept reference: the "Check if you are in a virtual machine" entry
+(A-poc/RedTeam-Tools) + the pafish approach — code built from scratch.
 
-Pemakaian:
+Usage:
   python tools/vm_artifact_triage.py --file strings.txt --out f.json
   python tools/vm_artifact_triage.py --file dropper.ps1
-Exit: 0 sukses; 2 input error.
+Exit: 0 success; 2 input error.
 """
 from __future__ import annotations
 
@@ -71,7 +71,7 @@ _SANDBOX_PATH = re.compile(
     r"C:\\\\?sandbox|C:\\\\?users\\\\?(sandbox|user|analyst)\b|"
     r"/tmp/(sample|analysis)|/home/(sandbox|analyst))", re.I)
 
-# keyword -> compile map untuk histogram sinyal
+# keyword -> compile map for the signal histogram
 _SIGNALS = (
     ("vm-process", _VM_PROCESS),
     ("vm-driver", _VM_DRIVER),
@@ -85,7 +85,7 @@ _SIGNALS = (
 
 def triage_text(text: str) -> dict:
     if len(text.strip()) < 32:
-        raise ValueError("dump terlalu pendek (<32 char) — bukan dump analisis")
+        raise ValueError("dump too short (<32 chars) — not an analysis dump")
     signals: list[str] = []
     evidence: dict[str, list[str]] = {}
     for name, rx in _SIGNALS:
@@ -111,9 +111,9 @@ def triage_text(text: str) -> dict:
                        "signals": signals,
                        "evidence": evidence}] if score > 0 else []),
         "clean_count": 0 if score > 0 else 1,
-        "note": "keberadaan string TIDAK membuktikan eksekusi cek "
-                "anti-VM — verifikasi dengan disasm/debug; dump kosong "
-                "dari VM nyata TIDAK berarti aman",
+        "note": "the presence of a string does NOT prove the anti-VM check "
+                "is executed — verify with disasm/debug; an empty dump "
+                "from a real VM does NOT mean it is clear",
         "read_only": True,
     }
 
@@ -121,13 +121,13 @@ def triage_text(text: str) -> dict:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--file", required=True,
-                    help="dump teks: strings binary / script / config")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="text dump: binary strings / script / config")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     path = Path(args.file)
     if not path.is_file():
-        print(f"ERROR: file tidak ada: {path}", file=sys.stderr)
+        print(f"ERROR: file not found: {path}", file=sys.stderr)
         return 2
     text = path.read_text(encoding="utf-8", errors="replace")
     try:

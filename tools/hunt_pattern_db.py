@@ -1,45 +1,45 @@
-"""[ABH-W3: pattern memory] hunt_pattern_db — basis pengetahuan pola
-LINTAS-SESI/LINTAS-TARGET dari hasil hunt yang terkonfirmasi.
+"""[ABH-W3: pattern memory] hunt_pattern_db — a knowledge base of
+CROSS-SESSION/CROSS-TARGET patterns from confirmed hunt results.
 
-RANAH EKSPLISIT (mini-program ABH-PORT — anti-tabrakan):
-  - session_ledger.py = rantai bukti PER-SESI (fact/intent) — TIDAK
-    disentuh; tool ini bukan jurnal sesi dan tidak menyimpan bukti mentah.
-  - triage_advisor.py = loop belajar PRIORITAS dari outcomes laporan —
-    TIDAK disentuh; tool ini tidak menilai prioritas.
-  - tool ini (W3)     = pengetahuan lintas-sesi/lintas-target: "kelas
-    vuln X lewat teknik Y pernah berhasil di tech-stack Z".
+EXPLICIT SCOPE (ABH-PORT mini-programme — anti-collision):
+  - session_ledger.py = the PER-SESSION evidence chain (fact/intent) — NOT
+    touched; this tool is not a session journal and does not store raw evidence.
+  - triage_advisor.py = the PRIORITY learning loop from report outcomes —
+    NOT touched; this tool does not assess priority.
+  - this tool (W3)    = cross-session/cross-target knowledge: "vuln class
+    X via technique Y once worked on tech stack Z".
 
-Entri (JSONL, satu baris = satu pola):
-  target, vuln_class, technique : wajib non-kosong; dedup per triplet
+Entries (JSONL, one line = one pattern):
+  target, vuln_class, technique : required non-empty; dedup per triplet
                                   (target, vuln_class, technique)
-  tech_stack    : daftar teknologi (opsional); match = irisan SEBAGIAN
-                  dihitung (satu token yang sama sudah cukup)
+  tech_stack    : list of technologies (optional); match = a PARTIAL
+                  intersection counts (one shared token is enough)
   outcome       : accepted | duplicate | informative | not_applicable |
-                  false_positive | pending (default pending; nilai lain
-                  ditolak — fail-closed)
-  evidence_ref  : wajib non-kosong — tanpa rujukan bukti pola TIDAK
-                  disimpan ("no proof, no memory")
-  ts            : ISO-8601 UTC, diisi otomatis saat add
+                  false_positive | pending (default pending; other values
+                  are denied — fail-closed)
+  evidence_ref  : required non-empty — without an evidence reference the pattern is NOT
+                  stored ("no proof, no memory")
+  ts            : ISO-8601 UTC, filled in automatically on add
 
-Rotasi: otomatis saat add bila ukuran file >= --max-bytes (backup
-file.1 .. file.N terbatas --keep, terlama dihapus); subkomando rotate
-memicu rotasi dengan ambang sama. Baris JSONL rusak TIDAK pernah
-diabaikan diam-diam: dihitung di meta (lines_corrupt + detail baris &
-galat) pada SETIAP operasi. Baris rusak tak mungkin menabrak dedup
-(kuncinya tak terbaca), jadi add tetap jalan — tapi hitungannya
-selalu dilaporkan.
+Rotation: automatic on add when the file size is >= --max-bytes (backups
+file.1 .. file.N limited by --keep, oldest deleted); the rotate subcommand
+triggers rotation with the same threshold. Broken JSONL lines are NEVER
+silently ignored: they are counted in meta (lines_corrupt + line &
+error details) on EVERY operation. Broken lines cannot collide with dedup
+(their key is unreadable), so add still runs — but the count is
+always reported.
 
 Subkomando:
   add    --target T --vuln-class K --technique Q [--tech-stack a,b]
          [--outcome accepted] --evidence-ref R [--db F] [--max-bytes N]
-         [--keep N]      -> 0 tersimpan; 1 duplikat; 2 input rusak
+         [--keep N]      -> 0 stored; 1 duplicate; 2 broken input
   match  [--vuln-class K] [--tech-stack a,b] [--db F] [--limit N]
-                          -> 0 ada kena; 1 tanpa kena; 2 file tak ada/rusak
+                          -> 0 hits; 1 no hits; 2 missing/broken file
   rotate [--db F] [--max-bytes N] [--keep N]
-                          -> 0 (rotated true/false sesuai ambang); 2 galat
-  stats  [--db F]        -> 0; 2 file tak ada
+                          -> 0 (rotated true/false per threshold); 2 error
+  stats  [--db F]        -> 0; 2 missing file
 
-Pemakaian:
+Usage:
   python tools/hunt_pattern_db.py add --target shop.example.com \
       --vuln-class idor --technique numeric-id-swap \
       --tech-stack python,django --outcome accepted \
@@ -49,7 +49,7 @@ Pemakaian:
   python tools/hunt_pattern_db.py rotate --db hunt-patterns.jsonl
   python tools/hunt_pattern_db.py stats
 
-Nol jaringan: seluruh operasi murni I/O file lokal.
+Zero network: every operation is pure local file I/O.
 """
 
 from __future__ import annotations
@@ -70,13 +70,13 @@ DEFAULT_KEEP = 3
 REQUIRED_FIELDS = ("target", "vuln_class", "technique")
 KNOWN_OUTCOMES = ("accepted", "duplicate", "informative", "not_applicable",
                   "false_positive", "pending")
-# Urutan kepercayaan untuk sorting match (tinggi dulu).
+# Trust order for match sorting (highest first).
 OUTCOME_RANK = {"accepted": 4, "pending": 3, "duplicate": 2, "informative": 2,
                 "not_applicable": 1, "false_positive": 0}
 
 
 class InputError(ValueError):
-    """Input rusak/invalid — dipetakan ke exit 2 (fail-closed)."""
+    """Broken/invalid input — mapped to exit 2 (fail-closed)."""
 
 
 def _norm(s: str) -> str:
@@ -84,7 +84,7 @@ def _norm(s: str) -> str:
 
 
 def dedup_key(entry: dict) -> tuple[str, str, str]:
-    """Kunci dedup: (target, vuln_class, technique) ternormalisasi."""
+    """Dedup key: normalised (target, vuln_class, technique)."""
     return (_norm(entry.get("target", "")),
             _norm(entry.get("vuln_class", "")),
             _norm(entry.get("technique", "")))
@@ -93,24 +93,24 @@ def dedup_key(entry: dict) -> tuple[str, str, str]:
 def validate_entry(target: str, vuln_class: str, technique: str,
                    tech_stack: str, outcome: str,
                    evidence_ref: str) -> dict:
-    """Susun + validasi satu entri; galat = InputError (exit 2)."""
+    """Assemble + validate one entry; errors = InputError (exit 2)."""
     vals = {"target": (target or "").strip(),
             "vuln_class": (vuln_class or "").strip(),
             "technique": (technique or "").strip()}
     for k, v in vals.items():
         if not v:
-            raise InputError(f"field wajib '{k}' kosong (fail-closed)")
+            raise InputError(f"required field '{k}' is empty (fail-closed)")
     stack = [t.strip() for t in (tech_stack or "").split(",") if t.strip()]
     out = (outcome or "pending").strip()
     if out not in KNOWN_OUTCOMES:
         raise InputError(
-            f"outcome '{out}' tidak dikenal (harus salah satu dari "
+            f"unknown outcome '{out}' (must be one of "
             f"{', '.join(KNOWN_OUTCOMES)})")
     ref = (evidence_ref or "").strip()
     if not ref:
         raise InputError(
-            "evidence_ref wajib non-kosong — tanpa rujukan bukti pola "
-            "tidak disimpan (no proof, no memory)")
+            "evidence_ref must be non-empty — without an evidence reference the pattern "
+            "is not stored (no proof, no memory)")
     entry = {"target": vals["target"],
              "vuln_class": vals["vuln_class"],
              "technique": vals["technique"],
@@ -123,17 +123,17 @@ def validate_entry(target: str, vuln_class: str, technique: str,
 
 
 def read_db(path: Path, required: bool = True) -> tuple[list[dict], dict]:
-    """Baca seluruh baris JSONL + meta.
+    """Read all JSONL lines + meta.
 
-    Baris rusak (bukan JSON) dihitung dan dilaporkan di meta.corrupt —
-    tidak pernah dibuang diam-diam. required=True dan file tak ada =
+    Broken lines (not JSON) are counted and reported in meta.corrupt —
+    never silently dropped. required=True and a missing file =
     InputError (exit 2, fail-closed).
     """
     meta = {"lines_total": 0, "lines_ok": 0, "lines_corrupt": 0,
             "corrupt": []}
     if not path.exists():
         if required:
-            raise InputError(f"basis pola tidak ada: {path}")
+            raise InputError(f"pattern base not found: {path}")
         return [], meta
     entries: list[dict] = []
     with open(path, "r", encoding="utf-8") as f:
@@ -151,7 +151,7 @@ def read_db(path: Path, required: bool = True) -> tuple[list[dict], dict]:
             if not isinstance(e, dict):
                 meta["lines_corrupt"] += 1
                 meta["corrupt"].append(
-                    {"line": lineno, "error": "baris bukan objek JSON"})
+                    {"line": lineno, "error": "line is not a JSON object"})
                 continue
             meta["lines_ok"] += 1
             entries.append(e)
@@ -166,8 +166,8 @@ def needs_rotation(path: Path, max_bytes: int) -> bool:
 
 
 def rotate_file(path: Path, keep: int) -> bool:
-    """Geser file -> file.1 -> file.2 ... terbatas --keep. True bila file
-    digeser. Pemanggil menjamin operasi ini berjalan satu-proses."""
+    """Shift file -> file.1 -> file.2 ... limited by --keep. True when the file
+    was shifted. The caller guarantees this runs in a single process."""
     oldest = Path(str(path) + f".{keep}")
     if oldest.exists():
         oldest.unlink()
@@ -201,8 +201,8 @@ def op_add(args: argparse.Namespace) -> tuple[int, dict]:
                        "saved": False, "duplicate": True,
                        "dedup_key": list(dedup_key(entry)),
                        "meta": meta,
-                       "note": "duplikat (target, vuln_class, technique) "
-                               "— tidak ditulis ulang"}
+                       "note": "duplicate (target, vuln_class, technique) "
+                               "— not rewritten"}
     else:
         meta = {"lines_total": 0, "lines_ok": 0, "lines_corrupt": 0,
                 "corrupt": []}
@@ -238,7 +238,7 @@ def op_match(args: argparse.Namespace) -> tuple[int, dict]:
             estack = {_norm(t) for t in (e.get("tech_stack") or [])}
             matched = sorted(q_stack & estack)
             if not matched:
-                continue  # irisan kosong = bukan kena; sebagian pun dihitung
+                continue  # empty intersection = no hit; partial ones count
         hit = dict(e)
         hit["matched_tech"] = matched
         hits.append(hit)
@@ -246,22 +246,22 @@ def op_match(args: argparse.Namespace) -> tuple[int, dict]:
                              h.get("ts", "")), reverse=True)
     if args.limit is not None:
         if args.limit < 1:
-            raise InputError("--limit harus >= 1")
+            raise InputError("--limit must be >= 1")
         hits = hits[:args.limit]
     return (0 if hits else 1), {
         "schema": SCHEMA, "op": "match", "file": str(args.db),
         "query": {"vuln_class": args.vuln_class,
                   "tech_stack": sorted(q_stack) if q_stack else None},
         "matches": hits, "count": len(hits), "meta": meta,
-        "note": "match = kelas vuln eksak + irisan tech-stack sebagian "
-                "(satu token sama sudah kena); sort outcome-tertinggi "
-                "lalu terbaru"}
+        "note": "match = exact vuln class + partial tech-stack intersection "
+                "(one shared token is a hit); sorted by highest outcome "
+                "then newest"}
 
 
 def op_rotate(args: argparse.Namespace) -> tuple[int, dict]:
     path = args.db
     if not path.exists():
-        raise InputError(f"basis pola tidak ada: {path}")
+        raise InputError(f"pattern base not found: {path}")
     rotated = False
     if needs_rotation(path, args.max_bytes):
         rotated = rotate_file(path, args.keep)
@@ -270,8 +270,8 @@ def op_rotate(args: argparse.Namespace) -> tuple[int, dict]:
                "rotated": rotated, "max_bytes": args.max_bytes,
                "keep": args.keep, "backups": list_backups(path, args.keep),
                "meta": meta,
-               "note": "rotasi hanya bila ukuran >= max_bytes; backup "
-                       "file.1..file.N terbatas keep"}
+               "note": "rotation only when size >= max_bytes; backups "
+                       "file.1..file.N limited by keep"}
 
 
 def op_stats(args: argparse.Namespace) -> tuple[int, dict]:
@@ -302,38 +302,38 @@ def build_parser() -> argparse.ArgumentParser:
 
     def common(p: argparse.ArgumentParser) -> None:
         p.add_argument("--db", type=Path, default=Path(DEFAULT_DB),
-                       help=f"file JSONL basis pola (default "
+                       help=f"JSONL pattern base file (default "
                             f"{DEFAULT_DB})")
         p.add_argument("--max-bytes", type=int, default=DEFAULT_MAX_BYTES,
-                       help="ambang rotasi otomatis (default 10 MB)")
+                       help="automatic rotation threshold (default 10 MB)")
         p.add_argument("--keep", type=int, default=DEFAULT_KEEP,
-                       help="jumlah backup rotasi dipertahankan "
+                       help="number of rotation backups kept "
                             "(default 3)")
         p.add_argument("--out", type=Path, default=None,
-                       help="tulis laporan JSON ke file (default stdout)")
+                       help="write the JSON report to a file (default stdout)")
 
-    p_add = sub.add_parser("add", help="simpan satu pola")
+    p_add = sub.add_parser("add", help="store one pattern")
     p_add.add_argument("--target", required=True)
     p_add.add_argument("--vuln-class", required=True, dest="vuln_class")
     p_add.add_argument("--technique", required=True)
     p_add.add_argument("--tech-stack", default="",
-                       help="teknologi dipisah koma, mis. python,django")
+                       help="comma-separated technologies, e.g. python,django")
     p_add.add_argument("--outcome", default="pending",
                        help="|".join(KNOWN_OUTCOMES))
     p_add.add_argument("--evidence-ref", required=True, dest="evidence_ref")
     common(p_add)
 
-    p_match = sub.add_parser("match", help="cari pola kena")
+    p_match = sub.add_parser("match", help="find matching patterns")
     p_match.add_argument("--vuln-class", default=None, dest="vuln_class")
     p_match.add_argument("--tech-stack", default=None,
-                         help="irisan sebagian dihitung (koma)")
+                         help="partial intersection counts (comma)")
     p_match.add_argument("--limit", type=int, default=None)
     common(p_match)
 
-    p_rot = sub.add_parser("rotate", help="rotasi bila lewat ambang")
+    p_rot = sub.add_parser("rotate", help="rotate when past the threshold")
     common(p_rot)
 
-    p_stats = sub.add_parser("stats", help="statistik basis pola")
+    p_stats = sub.add_parser("stats", help="pattern base statistics")
     common(p_stats)
     return ap
 

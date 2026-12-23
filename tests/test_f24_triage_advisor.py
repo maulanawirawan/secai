@@ -55,7 +55,7 @@ class StatsTest(unittest.TestCase):
     def test_load_outcomes_fail_soft_with_notes(self):
         o, notes = ta.load_outcomes([Path("TIDAK/ADA.json"), FIXTURE])
         self.assertGreater(len(o), 0)
-        self.assertTrue(any("tidak ada" in n for n in notes))
+        self.assertTrue(any("missing" in n for n in notes))
 
 
 class AdviseTest(unittest.TestCase):
@@ -74,12 +74,12 @@ class AdviseTest(unittest.TestCase):
         adv = ta.advise("rate-limit-missing", _outcomes())
         self.assertEqual(adv["accepted_fixing"], 1)
         self.assertEqual(adv["warnings"], [])
-        self.assertIn("diterima triage", adv["hint_extra"])
+        self.assertIn("accepted by triage", adv["hint_extra"])
 
     def test_unknown_class_is_not_green(self):
         adv = ta.advise("kelas-asing", _outcomes())
         self.assertEqual(adv["seen"], 0)
-        self.assertTrue(any("belum ada riwayat" in w
+        self.assertTrue(any("no history" in w
                             for w in adv["warnings"]))
 
 
@@ -96,7 +96,7 @@ class EnrichNarrativeTest(unittest.TestCase):
     def test_accepted_class_gets_auto_hint(self):
         data = inp.build("rate-limit-missing", "x.example")
         data = ta.enrich_narrative(data, [FIXTURE])
-        self.assertIn("diterima triage", data["acceptance_hint"])
+        self.assertIn("accepted by triage", data["acceptance_hint"])
         self.assertEqual(data["learning"]["warnings"], [])
 
     def test_no_learning_data_leaves_narrative_untouched(self):
@@ -166,7 +166,7 @@ class ReportPdfIntegrationTest(unittest.TestCase):
         data2 = rp.build_data([doc], None, "Judul", "Sub")
         self.assertEqual(data2["class_history"], [])
 
-    @unittest.skipUnless(TYPST_OK, "typst tidak tersedia")
+    @unittest.skipUnless(TYPST_OK, "typst not available")
     def test_render_includes_class_history_table(self):
         import fitz
         f = ROOT / "tests/fixtures/report-fixture.json"

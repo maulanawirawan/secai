@@ -1,17 +1,17 @@
-"""[SAFETY: read-only] smuggling-clue-checker — clue HTTP request
-smuggling dari KEPUTUSAN header (konsep publik ala smuggler, versi
-PASIF — NOL payload desync dikirim).
+"""[SAFETY: read-only] smuggling-clue-checker: HTTP request smuggling clues
+from header FRAMING decisions (a public concept like smuggler, the PASSIVE
+version: ZERO desync payloads are sent).
 
-Menganalisis evidence header respons/request yang tersimpan (.headers)
-dan mendeteksi bentuk-bentuk yang menandai permukaan desync:
-  - dua header Content-Length dengan nilai berbeda
-  - Content-Length DAN Transfer-Encoding hadir sekaligus
-  - Transfer-Encoding nilai non-"chunked" (varian TE.TE obfuscation)
+Analyses the stored response/request header evidence (.headers) and
+detects the shapes that mark a desync surface:
+  - two Content-Length headers with different values
+  - Content-Length AND Transfer-Encoding present together
+  - a non-"chunked" Transfer-Encoding value (TE.TE obfuscation variants)
 
-Clue = L1 lead "permukaan perlu uji desync manual dalam scope" — skill
-ini SENGAJA tidak menguji desync (payload desync bisa mencemari cache
-front-end orang lain; uji nyata = playbook/staging terotorisasi).
-Fail-closed: tanpa header relevan = AMAN L0.
+A clue = an L1 lead "this surface needs manual desync testing in scope": this
+skill deliberately does NOT test desync (a desync payload can poison other
+people's front-end cache; real testing = an authorised playbook/staging).
+Fail-closed: no relevant headers = CLEAR L0.
 """
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ def _load_headers(from_raw, headers_file):
     if headers_file:
         p = Path(headers_file)
         if not p.exists():
-            print(f"WARN: headers-file {p} tidak ditemukan",
+            print(f"WARN: headers-file {p} not found",
                   file=sys.stderr)
             return {}
         try:
@@ -51,9 +51,9 @@ def _load_headers(from_raw, headers_file):
 
 
 def _find_all(headers: dict, needle: str) -> list[str]:
-    """Semua nilai header dengan nama sama (duplikat dipertahankan
-    email.Message items(); di dict JSON duplikat sudah lebur —
-    dukung bentuk list bila ada)."""
+    """Every value of a header with the same name (duplicates are kept by
+    email.Message items(); in a JSON dict duplicates are already merged,
+    so a list form is supported when present)."""
     vals = []
     for k, v in headers.items():
         if k.lower() == needle:
@@ -70,11 +70,11 @@ def audit(url: str, headers: dict) -> tuple[list[dict], dict]:
     te = _find_all(headers, "transfer-encoding")
     clues: list[str] = []
     if len(set(cl)) > 1:
-        clues.append(f"duplikat Content-Length beda nilai: {cl}")
+        clues.append(f"duplicate Content-Length with different values: {cl}")
     if len(cl) > 1 and len(set(cl)) == 1:
-        clues.append(f"duplikat Content-Length identik: {cl}")
+        clues.append(f"duplicate identical Content-Length: {cl}")
     if cl and te:
-        clues.append("Content-Length + Transfer-Encoding sekaligus")
+        clues.append("Content-Length + Transfer-Encoding together")
     for v in te:
         if v.strip().lower() not in ("chunked", ""):
             clues.append(f"Transfer-Encoding non-chunked: {v!r}")
@@ -83,14 +83,14 @@ def audit(url: str, headers: dict) -> tuple[list[dict], dict]:
             tool="smuggling-clue-checker",
             title=f"Request smuggling clue on {url}",
             severity="low",
-            description="; ".join(clues) + " — bentuk header yang "
-                        "dikenal memicu perbedaan interpretasi antara "
-                        "front-end/back-end (permukaan desync). NOL "
-                        "payload desync dikirim; uji nyata butuh scope "
-                        "+ staging terotorisasi (jalur playbook).",
-            recommendation="Normalisasi: satu Content-Length ATAU "
-                           "Transfer-Encoding chunked, bukan keduanya; "
-                           "tolak header duplikat di edge.",
+            description="; ".join(clues) + ": header shapes known "
+                        "to trigger different interpretations between "
+                        "front-end/back-end (a desync surface). ZERO "
+                        "desync payloads sent; real testing needs scope "
+                        "+ authorised staging (the playbook path).",
+            recommendation="Normalise: one Content-Length OR "
+                           "chunked Transfer-Encoding, never both; "
+                           "reject duplicate headers at the edge.",
             cwe="CWE-444",
             target_url=url, response="; ".join(clues)[:300],
             evidence_kind="header", finding_class="posture",
@@ -101,15 +101,15 @@ def audit(url: str, headers: dict) -> tuple[list[dict], dict]:
         rows.append(make_finding(
             tool="smuggling-clue-checker",
             title=f"No smuggling clue on {url}", severity="info",
-            description="Header keputusan framing konsisten (CL tunggal "
-                        "atau TE chunked, tanpa kombinasi ambigu) — "
-                        "tidak ada permukaan desync yang terlihat "
-                        "(AMAN, bukan jaminan).",
+            description="The framing headers are consistent (a single CL "
+                        "or chunked TE, no ambiguous combination): "
+                        "no visible desync surface "
+                        "(CLEAR, not a guarantee).",
             target_url=url,
             response=f"CL={cl} TE={te}",
             evidence_kind="header", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN", "safety_class": "read-only"}))
+            extra={"category": "CLEAR", "safety_class": "read-only"}))
     return rows, {"url": url, "requests": 0, "clues": clues,
                   "checked": "content-length+transfer-encoding"}
 
@@ -127,7 +127,7 @@ def main() -> int:
     rows, meta = audit(args.url, headers)
     meta["safety_class"] = "read-only"
     write_findings(args.out, rows, meta)
-    print(f"smuggling-clue-checker: {len(rows)} temuan "
+    print(f"smuggling-clue-checker: {len(rows)} findings "
           f"({len(meta.get('clues', []))} clue) (0 request) -> {args.out}")
     return 0
 

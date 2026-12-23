@@ -1,5 +1,5 @@
-"""Konstanta FORMAT JScript.Encode/VBE (tabel substitusi publik,
-bagian spesifikasi format Microsoft — lihat tools/vbs_decode_triage.py)."""
+"""JScript.Encode/VBE FORMAT constants (public substitution table,
+part of the Microsoft format specification — see tools/vbs_decode_triage.py)."""
 
 _DECODE_RAW = {
     9: b'Wn{', 10: b'JLA', 11: b'\x0b\x0b\x0b', 12: b'\x0c\x0c\x0c',

@@ -1,19 +1,19 @@
-"""[F17] Novelty & duplicate-risk classifier — pelajaran triage lapangan.
+"""[F17] Novelty & duplicate-risk classifier — lessons from field triage.
 
-Dari 5 laporan lapangan: 2 ditolak karena DUPLIKAT (email-posture + wp-user-
-enumeration). Fungsi ini menilai risiko duplikat SEBELUM laporan dikirim:
+Out of 5 field reports: 2 were rejected as DUPLICATES (email-posture + wp-user-
+enumeration). This function scores the duplicate risk BEFORE a report is sent:
 
-  risiko TINGGI : temuan kelas "widely-known" (email-posture, wp-user-enum,
-                  security-header, tls-posture) di domain besar/terkenal —
-                  pelapor lain hampir pasti sudah melaporkan duluan.
-  risiko SEDANG : kelas behavioral di subdomain aplikasi (rate-limit,
-                  debug-page) — duplikat mungkin bila aplikasi populer.
-  risiko RENDAH : temuan dengan bukti khusus (chain, IDOR spesifik,
-                  endpoint jarang) — nilai baru paling tinggi.
+  HIGH risk   : "widely-known" class findings (email-posture, wp-user-enum,
+                  security-header, tls-posture) on large/well-known domains —
+                  other reporters have almost certainly reported it first.
+  MEDIUM risk : behavioural classes on application subdomains (rate-limit,
+                  debug-page) — a duplicate is likely if the application is popular.
+  LOW risk    : findings with specific evidence (chains, specific IDOR,
+                  rare endpoints) — highest novelty value.
 
-Sumber cek opsional: arsip Open Bug Bounty untuk domain (1 GET, read-only).
+Optional check source: the Open Bug Bounty archive for the domain (1 GET, read-only).
 
-Pemakaian (dipakai pipeline laporan, bukan berdiri sendiri):
+Usage (used by the report pipeline, not standalone):
   from tools.novelty_check import classify
   flag = classify(finding, domain_tier="major-org")
 """
@@ -23,12 +23,12 @@ import json
 import urllib.request
 from pathlib import Path
 
-# Kelas temuan yang cenderung sudah dilaporkan orang lain (dari data
-# triage nyata: 2/5 laporan lapangan ditolak karena duplikat di kelas ini)
+# Finding classes that tend to have been reported by others already (from
+# real triage data: 2/5 field reports rejected as duplicates in these classes)
 WIDELY_KNOWN_CLASSES = {
     "email-posture", "wp-user-enumeration", "security-header",
     "tls-posture", "email-posture-dns", "posture", "surface",
-    "rate-limit-missing (domain utama)",
+    "rate-limit-missing (main domain)",
 }
 TITLE_HINTS_HIGH = (
     "DMARC", "SPF", "security header", "missing security",
@@ -51,38 +51,38 @@ def classify(title: str, finding_class: str | None = None,
     else:
         level = "LOW"
     advice = {
-        "HIGH": "CEK DULU: laporan sejenis hampir pasti sudah ada "
-                "(data triage: 2/5 ditolak duplikat di kelas ini). "
-                "Tanyakan known-list ke program / cek arsip OBB; "
-                "jangan kirim sebagai laporan utama.",
-        "MEDIUM": "Perkuat dengan bukti spesifik + dampak terukur "
-                  "sebelum kirim.",
-        "LOW": "Nilai baru tinggi — kirim dengan bukti lengkap.",
+        "HIGH": "CHECK FIRST: a similar report almost certainly exists already "
+                "(triage data: 2/5 rejected as duplicates in this class). "
+                "Ask the program for its known list / check the OBB archive; "
+                "do not send it as the main report.",
+        "MEDIUM": "Strengthen with specific evidence + measured impact "
+                  "before sending.",
+        "LOW": "High novelty value — send with complete evidence.",
     }[level]
     return {"duplicate_risk": level, "advice": advice}
 
 
 def check_obb_archive(domain: str, timeout: float = 15.0) -> dict:
-    """Cek arsip Open Bug Bounty untuk domain (1 GET, read-only).
-    Return jumlah indikasi laporan terbuka; error fail-closed."""
+    """Check the Open Bug Bounty archive for the domain (1 GET, read-only).
+    Returns the number of open-report indications; errors fail-closed."""
     url = f"https://www.openbugbounty.org/search/?search={domain}&type=host"
     try:
         req = urllib.request.Request(url, headers={
             "User-Agent": "secai-audit/0.1"})
         with urllib.request.urlopen(req, timeout=timeout) as r:
             body = r.read(64_000).decode("utf-8", errors="replace")
-        # hitung indikasi entri laporan domain tsb di hasil pencarian
+        # count indications of report entries for that domain in the search results
         count = body.lower().count(f"{domain.lower()}")
         return {"checked": True, "mentions": count,
-                "note": "indikasi Mentions di arsip OBB — verifikasi manual"}
+                "note": "Mentions indication in the OBB archive — verify manually"}
     except Exception as exc:
         return {"checked": False, "error": f"{type(exc).__name__}: {exc}"}
 
 
 def stamp_report_findings(findings: list[dict],
                           domain_tier: str = "major-org") -> list[dict]:
-    """Tandai tiap temuan laporan dengan risiko duplikat + urutan kirim
-    (risiko rendah dulu). TIDAK mengubah verdict — hanya metadata."""
+    """Tag each report finding with a duplicate risk + send order
+    (low risk first). Does NOT change the verdict — metadata only."""
     ranked = []
     for f in findings:
         flag = classify(f.get("title", ""), f.get("finding_class"),

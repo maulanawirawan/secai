@@ -1,5 +1,5 @@
 """[SAFETY: read-only] xss-protection-header-checker — X-XSS-Protection vs CSP posture — 0 request
-Nol request — hanya baca evidence headers JSON sibling (.headers).
+Zero requests — only reads the sibling JSON header evidence (.headers).
 """
 from __future__ import annotations
 import argparse, json, sys, re
@@ -14,7 +14,7 @@ def _load_headers(from_raw, headers_file):
     An empty JSON object IS evidence (a response with no such headers)."""
     p = Path(headers_file) if headers_file else Path(str(from_raw) + ".headers")
     if not p.exists():
-        print(f"WARN: header evidence {p} tidak ditemukan", file=sys.stderr)
+        print(f"WARN: header evidence {p} not found", file=sys.stderr)
         return None
     try:
         d = json.loads(p.read_text(encoding="utf-8-sig"))
@@ -22,7 +22,7 @@ def _load_headers(from_raw, headers_file):
         print(f"WARN: header evidence {p}: {e}", file=sys.stderr)
         return None
     if not isinstance(d, dict):
-        print(f"WARN: header evidence {p} bukan object JSON", file=sys.stderr)
+        print(f"WARN: header evidence {p} is not a JSON object", file=sys.stderr)
         return None
     return {str(k).lower(): v for k, v in d.items()}
 
@@ -33,9 +33,9 @@ def audit(url, headers):
     val=low.get("x-xss-protection")
     sval=str(val).strip() if val else ""
     if sval:
-        rows.append(make_finding(tool="xss-protection-header-checker", title=f"X-XSS-Protection present on {url}", severity="info", description=f"X-XSS-Protection: {sval[:200]}", target_url=url, response=sval[:300], evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=0, extra={"category":"AMAN","safety_class":"read-only","header":"x-xss-protection"}))
+        rows.append(make_finding(tool="xss-protection-header-checker", title=f"X-XSS-Protection present on {url}", severity="info", description=f"X-XSS-Protection: {sval[:200]}", target_url=url, response=sval[:300], evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=0, extra={"category":"CLEAR","safety_class":"read-only","header":"x-xss-protection"}))
     else:
-        rows.append(make_finding(tool="xss-protection-header-checker", title=f"X-XSS-Protection absent on {url}", severity="low", description="X-XSS-Protection tidak ada (CSP lebih utama) — belum dikonfigurasi (lead).", recommendation="Gunakan CSP; X-XSS-Protection legacy", cwe="CWE-693", target_url=url, response=f"headers present: {sorted(low.keys())}", evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=1, extra={"category":"MISC","safety_class":"read-only","header":"x-xss-protection"}))
+        rows.append(make_finding(tool="xss-protection-header-checker", title=f"X-XSS-Protection absent on {url}", severity="low", description="X-XSS-Protection absent (CSP matters more) — not configured yet (lead).", recommendation="Use CSP; X-XSS-Protection is legacy", cwe="CWE-693", target_url=url, response=f"headers present: {sorted(low.keys())}", evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=1, extra={"category":"MISC","safety_class":"read-only","header":"x-xss-protection"}))
     return rows, {"url":url, "requests":0, "checked":"x-xss-protection"}
 
 
@@ -45,9 +45,9 @@ def main(url, headers):
     val=low.get("x-xss-protection")
     has=bool(val and str(val).strip())
     if has:
-        rows.append(make_finding(tool="xss-protection-header-checker", title=f"X-XSS-Protection present on {url}", severity="info", description=f"{check_desc}: {str(val)[:200]}", target_url=url, response=str(val)[:300], evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=0, extra={"category":"AMAN","safety_class":"read-only","header":"x-xss-protection"}))
+        rows.append(make_finding(tool="xss-protection-header-checker", title=f"X-XSS-Protection present on {url}", severity="info", description=f"{check_desc}: {str(val)[:200]}", target_url=url, response=str(val)[:300], evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=0, extra={"category":"CLEAR","safety_class":"read-only","header":"x-xss-protection"}))
     else:
-        rows.append(make_finding(tool="xss-protection-header-checker", title=f"X-XSS-Protection absent on {url}", severity="low", description=f"X-XSS-Protection tidak ada (CSP lebih utama) — belum dikonfigurasi (lead).", recommendation="Gunakan CSP; X-XSS-Protection legacy", cwe="CWE-693", target_url=url, response=f"headers present: {sorted(low.keys())}", evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=1, extra={"category":"MISC","safety_class":"read-only","header":"x-xss-protection"}))
+        rows.append(make_finding(tool="xss-protection-header-checker", title=f"X-XSS-Protection absent on {url}", severity="low", description=f"X-XSS-Protection absent (CSP matters more) — not configured yet (lead).", recommendation="Use CSP; X-XSS-Protection is legacy", cwe="CWE-693", target_url=url, response=f"headers present: {sorted(low.keys())}", evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=1, extra={"category":"MISC","safety_class":"read-only","header":"x-xss-protection"}))
     return rows, {"url":url, "requests":0, "checked":"x-xss-protection"}
 
 def main():
@@ -59,15 +59,15 @@ def main():
     args=ap.parse_args()
     headers=_load_headers(args.from_raw, args.headers_file)
     if headers is None:
-        print("xss-protection-header-checker: tidak ada bukti header (.headers) -> tidak ada "
-              "klaim (fail-closed; jalankan banner_posture --save-raw "
-              "dulu atau beri --headers-file)", file=sys.stderr)
+        print("xss-protection-header-checker: no header evidence (.headers) -> no "
+              "claim (fail-closed; run banner_posture --save-raw "
+              "first or pass --headers-file)", file=sys.stderr)
         return 2
     rows,meta=audit(args.url, headers)
     meta["safety_class"]="read-only"
     write_findings(args.out, rows, meta)
-    aman=sum(1 for r in rows if r.get("category")=="AMAN")
-    print(f"xss-protection-header-checker: {len(rows)} temuan ({aman} AMAN) (0 request) -> {args.out}")
+    clear=sum(1 for r in rows if r.get("category")=="CLEAR")
+    print(f"xss-protection-header-checker: {len(rows)} findings ({clear} CLEAR) (0 request) -> {args.out}")
     return 0
 if __name__=="__main__":
     raise SystemExit(main())

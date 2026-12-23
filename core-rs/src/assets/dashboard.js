@@ -1,8 +1,8 @@
-// Dashboard secai — tanpa build step, tanpa dependency.
-// Audit 2026-10: data scan dirender via textContent + DOM terstruktur —
-// nama path dari findings tidak boleh ditafsirkan sebagai markup.
-// F2: auth header-only - token diambil dari sessionStorage (diisi
-// operator), tidak pernah lewat query string.
+// secai dashboard — no build step, no dependencies.
+// Audit 2026-10: scan data is rendered via textContent + a structured DOM —
+// path names from findings must not be interpreted as markup.
+// F2: header-only auth - the token is read from sessionStorage (filled in by the
+// operator), never via the query string.
 const AUTH = sessionStorage.getItem('secai_token') || '';
 fetch('/api/runs', {headers: AUTH ? {'Authorization': AUTH} : {}})
   .then(r=>r.json()).then(rows=>{
@@ -35,7 +35,7 @@ fetch('/api/runs', {headers: AUTH ? {'Authorization': AUTH} : {}})
     const tr=document.createElement('tr');
     const c=document.createElement('td');
     c.colSpan=5;
-    c.textContent='belum ada findings.json di direktori ini';
+    c.textContent='no findings.json in this directory yet';
     tr.appendChild(c);
     b.appendChild(tr);
   }

@@ -17,7 +17,7 @@ import audit_offline  # noqa: E402
 
 
 class BuildEnvTest(unittest.TestCase):
-    def test_env_membawa_guard_dan_pythonpath(self):
+    def test_env_carries_guard_and_pythonpath(self):
         import tempfile
         with tempfile.TemporaryDirectory() as td:
             out = Path(td) / "out"
@@ -36,7 +36,7 @@ class BuildEnvTest(unittest.TestCase):
             self.assertEqual(json.loads(budget.read_text(encoding="utf-8")),
                              {"limit": 0, "used": 0})
 
-    def test_pythonpath_duplikat_tidak_terjadi(self):
+    def test_pythonpath_not_duplicated(self):
         import tempfile
         with tempfile.TemporaryDirectory() as td:
             base = {"PATH": "x",
@@ -48,7 +48,7 @@ class BuildEnvTest(unittest.TestCase):
 
 
 class EnforceTest(unittest.TestCase):
-    def test_subprocess_dengan_env_ditolak_sebelum_connect(self):
+    def test_subprocess_with_env_rejected_before_connect(self):
         """End-to-end pola net-guard: python + env audit-offline ->
         koneksi apapun ditolak SEBELUM connect (server tak menerima)."""
         import tempfile
@@ -69,7 +69,7 @@ class EnforceTest(unittest.TestCase):
             self.assertIn("BLOCKED True", proc.stdout,
                           f"stdout={proc.stdout!r} stderr={proc.stderr!r}")
 
-    def test_denied_count_dari_audit_log(self):
+    def test_denied_count_from_audit_log(self):
         import tempfile
         with tempfile.TemporaryDirectory() as td:
             audit = Path(td) / "audit.jsonl"
@@ -84,7 +84,7 @@ class EnforceTest(unittest.TestCase):
 
 
 class MainFailClosedTest(unittest.TestCase):
-    def test_source_hilang_exit_2(self):
+    def test_missing_source_exit_2(self):
         import tempfile
         with tempfile.TemporaryDirectory() as td:
             rc = audit_offline.main.__wrapped__() if hasattr(
@@ -99,7 +99,7 @@ class MainFailClosedTest(unittest.TestCase):
                 sys.argv = old_argv
             self.assertEqual(rc, 2)
 
-    def test_binary_hilang_exit_2(self):
+    def test_missing_binary_exit_2(self):
         import tempfile
         with tempfile.TemporaryDirectory() as td:
             src = Path(td) / "src"
@@ -124,7 +124,7 @@ class EndToEndTest(unittest.TestCase):
         b = ROOT / "core-rs" / "target" / "release" / exe
         return b if b.exists() else None
 
-    def test_e2e_scan_fixture_nol_request(self):
+    def test_e2e_scan_fixture_zero_requests(self):
         import tempfile
         b = self._binary()
         if b is None:

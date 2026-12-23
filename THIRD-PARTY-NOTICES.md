@@ -3,8 +3,8 @@
 SecAI stands on other people's work. This is where that work gets
 credited, along with how each piece is licensed and how SecAI uses it.
 
-*(Catatan ini sengaja ditulis dalam bahasa Inggris agar atribusi lisensi
-mudah dirujuk lintas negara.)*
+*(This notice is deliberately written in English so the licence
+attribution is easy to reference across countries.)*
 
 ## Intel data sources
 

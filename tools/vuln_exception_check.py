@@ -1,36 +1,36 @@
-"""[AUDIT: read-only] vuln_exception_check — gerbang validasi + kedaluwarsa
-pengecualian (risk acceptance) kerentanan.
+"""[AUDIT: read-only] vuln_exception_check — validation + expiry gate for
+vulnerability exceptions (risk acceptance).
 
-Kebijakan yang diekstrak (deterministik):
-  kategori        maks hari   butuh kontrol-kompensasi
-  remediation_delay   30      ya
-  no_fix              90      ya
-  business_critical   60      ya
-  compensating_control 180    ya
-  false_positive     365      tidak
-  - durasi keberlakuan = expires_at - approved_at (fallback
-    requested_at); melebihi maks kategori = pelanggaran;
-  - field wajib: id, category valid, justification non-kosong,
+Policy extracted (deterministic):
+  category        max days   needs compensating control
+  remediation_delay   30      yes
+  no_fix              90      yes
+  business_critical   60      yes
+  compensating_control 180    yes
+  false_positive     365      no
+  - validity duration = expires_at - approved_at (fallback
+    requested_at); exceeding the category max = violation;
+  - required fields: id, valid category, non-empty justification,
     expires_at, requested_by;
-  - status approved/active wajib punya approved_by + durasi;
-    status pending dicatat pending_approval (bukan dianggap sah);
-  - kedaluwarsa: expires_at < as-of -> expired; dalam --warn-days
+  - approved/active status must have approved_by + a duration;
+    pending status is recorded as pending_approval (not treated as valid);
+  - expiry: expires_at < as-of -> expired; within --warn-days
     (default 14) -> expiring_soon;
-  - false_positive tanpa batas praktis dibatasi 365 hari (siklus
-    audit tahunan) — pilihan ketat, bukan 'permanen'.
+  - false_positive without a practical limit is capped at 365 days (annual
+    audit cycle) — a strict choice, not 'permanent'.
 
 Fail-closed:
-  - source tidak ada / JSON tidak valid / bukan list      -> exit 2;
-  - tanggal tak bisa diurai / kategori tak dikenal / field wajib
-    hilang -> item berstatus invalid + alasan di "issues"; TIDAK
-    pernah dianggap valid diam-diam;
-  - as-of tanpa --as-of = hari ini UTC (tes memakai --as-of tetap).
+  - missing source / invalid JSON / not a list      -> exit 2;
+  - unparseable dates / unknown category / missing required
+    fields -> the item gets an invalid status + reasons in "issues"; it is NEVER
+    silently treated as valid;
+  - as-of without --as-of = today UTC (tests use a fixed --as-of).
 
-Pemakaian:
+Usage:
   python tools/vuln_exception_check.py --source exceptions.json \
       --as-of 2026-11-08 --out check.json
   python tools/vuln_exception_check.py --source exc.json --fail-on expired
-Exit: 0 selesai; 1 temuan gagal ambang --fail-on; 2 input error.
+Exit: 0 done; 1 findings fail the --fail-on threshold; 2 input error.
 """
 from __future__ import annotations
 
@@ -43,7 +43,7 @@ from pathlib import Path
 SCHEMA = "secai.vuln-exception-check/1"
 MAX_FILE_BYTES = 4 * 1024 * 1024
 
-# kategori -> (maks hari, butuh kontrol kompensasi)
+# category -> (max days, needs compensating control)
 CATEGORIES: dict[str, tuple[int, bool]] = {
     "remediation_delay": (30, True),
     "no_fix": (90, True),
@@ -63,26 +63,26 @@ def _norm_category(value: str) -> str:
 def _parse_date(value: str, field: str, ref: str) -> date:
     text = (value or "").strip()
     if not text:
-        raise ValueError(f"{ref}: {field} kosong")
+        raise ValueError(f"{ref}: {field} is empty")
     try:
         return datetime.fromisoformat(text.replace("Z", "+00:00")).date()
     except ValueError:
-        raise ValueError(f"{ref}: {field} bukan tanggal ISO: {value!r}")
+        raise ValueError(f"{ref}: {field} is not an ISO date: {value!r}")
 
 
 def check_record(rec: dict, as_of: date, warn_days: int) -> tuple[dict,
                                                                   list[str]]:
-    """Validasi satu pengecualian -> (row, issues)."""
+    """Validate one exception -> (row, issues)."""
     issues: list[str] = []
     ref = str(rec.get("id") or rec.get("finding_id")
-              or rec.get("cve_id") or "#tanpa-id")
+              or rec.get("cve_id") or "#no-id")
     category = _norm_category(str(rec.get("category", "")))
     if category not in CATEGORIES:
-        issues.append(f"kategori tak dikenal: {rec.get('category')!r}")
+        issues.append(f"unknown category: {rec.get('category')!r}")
 
     for field in ("justification", "requested_by"):
         if not str(rec.get(field) or "").strip():
-            issues.append(f"field wajib kosong: {field}")
+            issues.append(f"required field empty: {field}")
 
     expires: date | None = None
     approved: date | None = None
@@ -118,27 +118,27 @@ def check_record(rec: dict, as_of: date, warn_days: int) -> tuple[dict,
         start = approved if approved is not None else requested
         if start is not None:
             if expires < start:
-                issues.append(f"expires_at ({expires}) sebelum "
+                issues.append(f"expires_at ({expires}) before "
                               f"{('approved_at' if approved is not None else 'requested_at')} ({start})")
             else:
                 duration_days = (expires - start).days
 
     max_days, need_control = CATEGORIES.get(category, (None, None))
     if category in CATEGORIES and need_control and not controls:
-        issues.append("kategori ini wajib mencantumkan "
+        issues.append("this category must list "
                       "compensating_controls")
     if category in CATEGORIES and max_days is not None \
             and duration_days is not None and duration_days > max_days:
-        issues.append(f"durasi {duration_days} hari melebihi maks "
-                      f"kategori {category} ({max_days} hari)")
+        issues.append(f"duration {duration_days} days exceeds the max for "
+                      f"category {category} ({max_days} days)")
 
     if status in ("approved", "active"):
         if not approved_by:
-            issues.append("status approved/active tanpa approved_by")
+            issues.append("approved/active status without approved_by")
     elif status == "pending":
-        pass  # ditangani sebagai state pending_approval di bawah
+        pass  # handled as the pending_approval state below
     else:
-        issues.append(f"status tak dikenal: {status!r}")
+        issues.append(f"unknown status: {status!r}")
 
     days_left: int | None = None
     if expires is not None:
@@ -149,7 +149,7 @@ def check_record(rec: dict, as_of: date, warn_days: int) -> tuple[dict,
     elif status == "pending":
         state = "pending_approval"
     elif days_left is None:
-        state = "invalid"  # tak mungkin: expires kosong sudah menghasilkan issue
+        state = "invalid"  # impossible: an empty expires already produced an issue
     elif days_left < 0:
         state = "expired"
     elif days_left <= warn_days:
@@ -179,7 +179,7 @@ def assess(records: list[dict], as_of: date, warn_days: int) -> dict:
     counts = {s: 0 for s in FINAL_STATES}
     for idx, rec in enumerate(records):
         if not isinstance(rec, dict):
-            errors.append(f"#index-{idx}: record bukan objek")
+            errors.append(f"#index-{idx}: record is not an object")
             counts["invalid"] += 1
             continue
         row, _ = check_record(rec, as_of, warn_days)
@@ -199,18 +199,18 @@ def assess(records: list[dict], as_of: date, warn_days: int) -> dict:
 
 def _parse_args(argv: "list[str] | None" = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(
-        description="vuln_exception_check — validasi register pengecualian "
-                    "kerentanan (read-only, nol jaringan, fail-closed).")
+        description="vuln_exception_check — validates a vulnerability exception "
+                    "register (read-only, zero network, fail-closed).")
     ap.add_argument("--source", required=True,
-                    help="file JSON register pengecualian (list)")
-    ap.add_argument("--as-of", help="tanggal acuan (ISO, default hari ini)")
+                    help="exception register JSON file (list)")
+    ap.add_argument("--as-of", help="reference date (ISO, default today)")
     ap.add_argument("--warn-days", type=int, default=14,
-                    help="ambang expiring_soon (default 14 hari)")
+                    help="expiring_soon threshold (default 14 days)")
     ap.add_argument("--fail-on",
                     choices=("expired", "expiring_soon", "invalid",
                              "pending", "over-max", "any"),
-                    help="exit 1 bila kondisi itu ada")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="exit 1 when that condition is present")
+    ap.add_argument("--out", help="write the JSON result to a file")
     return ap.parse_args(argv)
 
 
@@ -218,7 +218,7 @@ def main(argv: "list[str] | None" = None) -> int:
     args = _parse_args(argv)
     source = Path(args.source)
     if not source.exists():
-        print(f"[exc-check] source tidak ada: {source}", file=sys.stderr)
+        print(f"[exc-check] source not found: {source}", file=sys.stderr)
         return 2
     if args.as_of:
         try:
@@ -231,15 +231,15 @@ def main(argv: "list[str] | None" = None) -> int:
     try:
         raw = source.read_bytes()
         if len(raw) > MAX_FILE_BYTES:
-            raise ValueError(f"file terlalu besar (> {MAX_FILE_BYTES} byte)")
+            raise ValueError(f"file too large (> {MAX_FILE_BYTES} byte)")
         data = json.loads(raw.decode("utf-8-sig", errors="replace"))
     except (OSError, ValueError) as exc:
-        print(f"[exc-check] gagal: {exc}", file=sys.stderr)
+        print(f"[exc-check] failed: {exc}", file=sys.stderr)
         return 2
     if isinstance(data, dict):
         data = data.get("exceptions")
     if not isinstance(data, list):
-        print("[exc-check] JSON harus list atau objek berisi 'exceptions'",
+        print("[exc-check] JSON must be a list or an object containing 'exceptions'",
               file=sys.stderr)
         return 2
     result = assess(data, as_of, max(0, args.warn_days))
@@ -259,7 +259,7 @@ def main(argv: "list[str] | None" = None) -> int:
         Path(args.out).write_text(rendered + "\n", encoding="utf-8")
     s = result["summary"]
     c = s["counts"]
-    print(f"[exc-check] {s['total']} pengecualian "
+    print(f"[exc-check] {s['total']} exceptions "
           f"(as-of {as_of.isoformat()}): valid={c['valid']} "
           f"expiring={c['expiring_soon']} expired={c['expired']} "
           f"pending={c['pending_approval']} invalid={c['invalid']}")
@@ -267,7 +267,7 @@ def main(argv: "list[str] | None" = None) -> int:
         if row["state"] != "valid":
             line = f"  [{row['state']:16}] {row['id']}"
             if row["days_left"] is not None:
-                line += f" (sisa {row['days_left']} hari)"
+                line += f" ({row['days_left']} days left)"
             print(line)
             for issue in row["issues"]:
                 print(f"      - {issue}")

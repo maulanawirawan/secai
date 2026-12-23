@@ -1,4 +1,4 @@
-"""Nol jaringan — test slsa_provenance_audit (struktur in-toto/DSSE,
+"""Zero network — test slsa_provenance_audit (struktur in-toto/DSSE,
 ikatan digest subjek vs artefak, kebijakan builder/sumber; fail-closed
 tanpa klaim verifikasi signature)."""
 from __future__ import annotations
@@ -288,7 +288,7 @@ class EvaluateDoc(unittest.TestCase):
                "payload_type": "https://in-toto.io/Statement/v1",
                "statement": stmt}
         res = spa.evaluate_doc(doc, {}, {}, [])
-        self.assertIn("TIDAK diverifikasi", res["signature"]["status"])
+        self.assertIn("NOT verified", res["signature"]["status"])
         self.assertFalse(any(f["class"] == "no_signatures"
                              for f in res["findings"]))
 
@@ -336,8 +336,8 @@ class Assess(unittest.TestCase):
         res = spa.assess_documents(docs, {}, {}, [])
         self.assertEqual(len(res["audited"]), 1)
         self.assertEqual(len(res["errors"]), 2)
-        self.assertIn("baris 2", res["errors"][0])
-        self.assertIn("baris 3", res["errors"][1])
+        self.assertIn("line 2", res["errors"][0])
+        self.assertIn("line 3", res["errors"][1])
 
 
 class Cli(unittest.TestCase):
@@ -385,7 +385,7 @@ class Cli(unittest.TestCase):
                            "signature"])
             self.assertEqual(rc, 1)
 
-    def test_artifact_tidak_ada_exit2(self) -> None:
+    def test_artifact_missing_exit2(self) -> None:
         with tempfile.TemporaryDirectory() as d:
             _, prov = self._setup(d, mk_statement_v1("a" * 64))
             rc = spa.main(["--provenance", str(prov),
@@ -403,7 +403,7 @@ class Cli(unittest.TestCase):
                            "--policy", str(policy)])
             self.assertEqual(rc, 2)
 
-    def test_provenance_rusak_exit2(self) -> None:
+    def test_provenance_broken_exit2(self) -> None:
         with tempfile.TemporaryDirectory() as d:
             art = Path(d) / "artifact.bin"
             art.write_bytes(b"x")

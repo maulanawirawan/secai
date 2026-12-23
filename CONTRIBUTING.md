@@ -63,7 +63,7 @@ the first three. Anything active is `lab_only: true` and refuses to run
 without its gate (`--lab` / `LAB=1`; exploit-lab: `LAB=1` only, checked by
 `core/lab_gate.py`, refusal = exit 2 before the first request). Declare an
 honest `est_requests` if you send more than the class default. Add a
-curation line for your skill to `STRATEGI` in `tools/verdict_audit.py`
+curation line for your skill to `STRATEGY` in `tools/verdict_audit.py`
 (how its verdict could ever be raised, or `"-"` if it is pure posture).
 
 **4. Zero-false-positive contract.**
@@ -92,7 +92,7 @@ curation line for your skill to `STRATEGI` in `tools/verdict_audit.py`
 
 Adding a skill or a tool changes public numbers. In the **same** PR:
 
-1. `skills/registry.json` entry (skills only) and the `STRATEGI` line.
+1. `skills/registry.json` entry (skills only) and the `STRATEGY` line.
 2. Counts in `README.md`, `README.es.md`, `README.zh.md`, `AGENTS.md`,
    `SKILL.md` — `tests/test_doc_counts_truth.py` derives the real numbers
    and tells you every stale line.
@@ -141,7 +141,7 @@ source-available project. A merged PR puts you in the contributors list.
   offline) vs **exploit-lab** (`LAB=1`) vs **playbook** (`docs/`).
 - Empat kontrak skill: (1) output via `make_finding`/`write_findings`;
   (2) `audit()` murni → `(rows, meta)`, `main(argv=None)`;
-  (3) `safety_class` + registry + gate + `STRATEGI`; (4) zero-FP:
+  (3) `safety_class` + registry + gate + `STRATEGY`; (4) zero-FP:
   input buruk/tanpa bukti = exit 2 tanpa klaim, wajib test FP-control,
   aman di konsol cp1252.
 - Jumlah berubah? Perbarui README ×3, AGENTS, SKILL, test literal, dan

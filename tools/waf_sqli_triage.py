@@ -1,47 +1,47 @@
-r"""[SAFETY: read-only] waf_sqli_triage — triase OFFLINE log WAF
-(ModSecurity audit log, atau JSON/JSONL event WAF generik) untuk
-kampanye SQL injection: klasifikasi keluarga payload, agregasi sumber,
-dan penanda kemungkinan bypass (request SQLi yang mendapat respons 2xx).
-TANPA jaringan.
+r"""[SAFETY: read-only] waf_sqli_triage — OFFLINE triage of WAF logs
+(ModSecurity audit logs, or generic WAF JSON/JSONL events) for
+SQL injection campaigns: payload family classification, source aggregation,
+and possible-bypass markers (SQLi requests that got a 2xx response).
+NO network.
 
-Input -> mekanisme -> output:
-  - Input : satu file log — ModSecurity audit log (bagian
-            --txid-A--/[ts]/-B--/-H--/-Z--), ATAU JSON/JSONL event
-            generik (field uri/url/path + message/ruleMessage +
-            ip/clientIp + status, field opsional diambil bila ada).
-  - Mekanisme: ekstraksi (waktu, ip, URI, pesan rule, status) ->
-            klasifikasi keluarga SQLi dari URI ter-dekode + pesan ->
-            agregasi per IP.
-  - Output: temuan {check, severity, ip, family, ...} + stats +
-            notes; URI asli (mentah) tetap disimpan sbg bukti.
+Input -> mechanism -> output:
+  - Input : one log file — a ModSecurity audit log (sections
+            --txid-A--/[ts]/-B--/-H--/-Z--), OR generic JSON/JSONL
+            events (uri/url/path + message/ruleMessage +
+            ip/clientIp + status fields, optional fields taken when present).
+  - Mechanism: extraction (time, ip, URI, rule message, status) ->
+            SQLi family classification from the decoded URI + message ->
+            aggregation per IP.
+  - Output: findings {check, severity, ip, family, ...} + stats +
+            notes; the original (raw) URI is kept as evidence.
 
-Klasifikasi keluarga (regex ditulis sendiri):
+Family classification (regexes written by us):
   union-select    UNION [ALL] SELECT
   boolean-taut    ' OR 1=1 / ' AND '1'='1 dst.
   time-based      SLEEP()/BENCHMARK()/pg_sleep()/WAITFOR DELAY
   error-based     extractvalue()/updatexml()
   stacked-query   ; DROP/DELETE/INSERT/UPDATE/EXEC
-  info-schema     information_schema / sys.tables (enumerasi DB)
+  info-schema     information_schema / sys.tables (DB enumeration)
 
-Cek:
-  sqli-attempt    (high)   : satu request terklasifikasi SQLi
-                             (LEAD "upaya teramati di log").
-  waf-bypass-possible (high): request SQLi mendapat respons 2xx dari
-                             aplikasi — kandidat bypass (bukti
-                             keberhasilan butuh verifikasi manual).
-  sqli-campaign   (high)   : >= --campaign-threshold request SQLi dari
-                             satu IP dalam window --window detik.
-  sqlmap-ua       (medium) : UA alat uji SQLi otomatis (sqlmap/
-                             havij/jsql) pada request apa pun.
+Checks:
+  sqli-attempt    (high)   : one request classified as SQLi
+                             (LEAD "attempt observed in the log").
+  waf-bypass-possible (high): an SQLi request got a 2xx response from
+                             the application — a bypass candidate (proof
+                             of success needs manual verification).
+  sqli-campaign   (high)   : >= --campaign-threshold SQLi requests from
+                             one IP within a --window seconds window.
+  sqlmap-ua       (medium) : UA of an automated SQLi testing tool (sqlmap/
+                             havij/jsql) on any request.
 
 Fail-closed:
-  - file tak ada / format tak dikenal / NOL transaksi/event ter-parse
-    -> exit 2 (bukti kosong tidak dilaporkan bersih).
-  - baris rusak dicatat di meta (maks 10 contoh), tidak dibuang diam.
+  - missing file / unknown format / ZERO parsed transactions/events
+    -> exit 2 (empty evidence is not reported as clean).
+  - broken lines are recorded in meta (max 10 examples), not silently dropped.
 
-Exit: 0 bersih; 1 ada temuan >= --fail-on (default high); 2 error.
+Exit: 0 clean; 1 findings >= --fail-on (default high); 2 error.
 
-Pemakaian:
+Usage:
   python tools/waf_sqli_triage.py --log /var/log/modsec_audit.log
   python tools/waf_sqli_triage.py --log awswaf.jsonl --fail-on medium
   python tools/waf_sqli_triage.py --log modsec.log --campaign-threshold 10
@@ -77,7 +77,7 @@ _ATTR_RE = re.compile(r"\[(id|msg|severity|tag)\s+\"([^\"]*)\"\]")
 _REQ_RE = re.compile(r"^(?P<method>[A-Z]+)\s+(?P<uri>\S+)"
                      r"(?:\s+(?P<proto>HTTP/[\d.]+))?\s*$")
 
-# ---------- taksonomi SQLi (ditulis sendiri) ----------
+# ---------- SQLi taxonomy (written by us) ----------
 _FAMILIES: list[tuple[str, str, re.Pattern[str]]] = [
     ("union-select", "high",
      re.compile(r"union(\s+all)?\s+select", re.I)),
@@ -129,7 +129,7 @@ def _family_sev(family: str) -> str:
 
 
 def parse_modsec(text: str, src: str) -> tuple[list[dict], list[str]]:
-    """Parser audit log ModSecurity -> daftar transaksi terurut."""
+    """ModSecurity audit log parser -> sorted list of transactions."""
     tx: dict | None = None
     section = ""
     txs: list[dict] = []
@@ -181,7 +181,7 @@ def parse_modsec(text: str, src: str) -> tuple[list[dict], list[str]]:
                 tx["messages"].append(attrs)
     out = [t for t in txs if t.get("method")]
     if not out:
-        raise ValueError(f"{src}: nol transaksi ModSecurity ter-parse")
+        raise ValueError(f"{src}: zero ModSecurity transactions parsed")
     out.sort(key=lambda t: (t.get("time") is None,
                             t.get("time") or datetime.min.replace(
                                 tzinfo=timezone.utc)))
@@ -189,8 +189,8 @@ def parse_modsec(text: str, src: str) -> tuple[list[dict], list[str]]:
 
 
 def parse_json_waf(text: str, src: str) -> tuple[list[dict], list[str]]:
-    """Parser JSON/JSONL event WAF generik (AWS WAF/Cloudflare/NGINX
-    JSON) — field dinormalkan, field tak dikenal diabaikan."""
+    """Generic WAF JSON/JSONL event parser (AWS WAF/Cloudflare/NGINX
+    JSON) — fields are normalised, unknown fields ignored."""
     records: list[dict] = []
     unparsed: list[str] = []
     decoder = json.JSONDecoder()
@@ -204,7 +204,7 @@ def parse_json_waf(text: str, src: str) -> tuple[list[dict], list[str]]:
             elif line.startswith("{"):
                 items = [decoder.decode(line)]
             else:
-                raise ValueError("bukan JSON")
+                raise ValueError("not JSON")
         except ValueError:
             unparsed.append(f"L{idx}:{line[:120]}")
             continue
@@ -212,7 +212,7 @@ def parse_json_waf(text: str, src: str) -> tuple[list[dict], list[str]]:
             items = [items]
         for item in items:
             if not isinstance(item, dict):
-                unparsed.append(f"L{idx}: bukan objek")
+                unparsed.append(f"L{idx}: not an object")
                 continue
             uri = next((item[k] for k in
                         ("uri", "url", "path", "httpRequest", "request")
@@ -263,7 +263,7 @@ def parse_json_waf(text: str, src: str) -> tuple[list[dict], list[str]]:
             })
     out = [r for r in records if r["uri"] or r["messages"][0]["msg"]]
     if not out:
-        raise ValueError(f"{src}: nol event WAF JSON ter-parse")
+        raise ValueError(f"{src}: zero WAF JSON events parsed")
     out.sort(key=lambda t: (t["time"] is None,
                             t["time"] or datetime.min.replace(
                                 tzinfo=timezone.utc)))
@@ -300,22 +300,22 @@ def triage(recs: list[dict], campaign_threshold: int,
             findings.append({
                 "check": "sqli-attempt",
                 "severity": _family_sev(family),
-                "message": f"upaya SQLi terklasifikasi {family}",
+                "message": f"SQLi attempt classified as {family}",
                 **base, **evidence,
             })
             st = rec.get("status")
             if st and 200 <= st < 300:
                 findings.append({
                     "check": "waf-bypass-possible", "severity": "high",
-                    "message": "request SQLi mendapat respons "
-                               f"{st} dari aplikasi — kandidat bypass "
-                               "(verifikasi manual diperlukan)",
+                    "message": "SQLi request got a "
+                               f"{st} response from the application — bypass candidate "
+                               "(manual verification required)",
                     **base, **evidence,
                 })
         if ua and _SQLMAP_UA_RE.search(ua):
             findings.append({
                 "check": "sqlmap-ua", "severity": "medium",
-                "message": f"user-agent alat uji SQLi otomatis "
+                "message": f"user-agent of an automated SQLi testing tool "
                            f"({ua[:80]})",
                 **base, "uri": raw_uri[:MAX_EVIDENCE_CHARS],
             })
@@ -342,8 +342,8 @@ def triage(recs: list[dict], campaign_threshold: int,
     for ip, burst in sorted(campaigns):
         findings.append({
             "check": "sqli-campaign", "severity": "high", "ip": ip,
-            "message": f"{burst} request SQLi dalam {int(window_s)}s "
-                       f"(>= ambang {campaign_threshold})",
+            "message": f"{burst} SQLi requests within {int(window_s)}s "
+                       f"(>= threshold {campaign_threshold})",
             "burst": burst,
         })
 
@@ -356,9 +356,9 @@ def triage(recs: list[dict], campaign_threshold: int,
     }
     notes: list[str] = []
     if not per_ip:
-        notes.append("tidak ada request terklasifikasi SQLi di log "
-                     "ini — bukan bukti tidak ada serangan (window "
-                     "log/coverage rule terbatas)")
+        notes.append("no requests classified as SQLi in this "
+                     "log — not proof that there was no attack (limited log "
+                     "window/rule coverage)")
     findings.sort(key=lambda f: (f["check"], f.get("ts", ""),
                                  f.get("ip", "")))
     return findings, stats, notes
@@ -368,7 +368,7 @@ def _load_recs(args: argparse.Namespace) -> tuple[list[dict],
                                                    list[str]]:
     path = Path(args.log)
     if not path.exists():
-        raise FileNotFoundError(f"{args.log}: file tidak ada")
+        raise FileNotFoundError(f"{args.log}: file not found")
     if path.stat().st_size > MAX_FILE_BYTES:
         raise ValueError(f"{args.log} > {MAX_FILE_BYTES} byte")
     text = path.read_text(encoding="utf-8", errors="replace")
@@ -382,15 +382,15 @@ def _load_recs(args: argparse.Namespace) -> tuple[list[dict],
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Triase OFFLINE log WAF (ModSecurity/JSON) utk "
-                    "kampanye SQLi — nol jaringan, read-only")
+        description="OFFLINE WAF log triage (ModSecurity/JSON) for "
+                    "SQLi campaigns — zero network, read-only")
     ap.add_argument("--log", required=True, help="file log WAF")
     ap.add_argument("--campaign-threshold", type=int, default=5)
     ap.add_argument("--window", type=float, default=300.0,
-                    help="window geser kampanye detik (default 300)")
+                    help="campaign sliding window in seconds (default 300)")
     ap.add_argument("--fail-on", choices=["medium", "high"],
                     default="high")
-    ap.add_argument("--out", help="tulis hasil JSON ke file ini")
+    ap.add_argument("--out", help="write the JSON result to this file")
     args = ap.parse_args(argv)
 
     try:

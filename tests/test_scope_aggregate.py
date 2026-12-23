@@ -1,4 +1,4 @@
-"""Nol jaringan — test scope_aggregate (konsolidasi kebijakan multi-program).
+"""Zero network — test scope_aggregate (konsolidasi kebijakan multi-program).
 
 Fixture kebijakan inline (tempfile) — tidak ada request, tidak ada socket.
 Semantik yang dijaga: carve-out satu program BUKAN konflik; tabrakan eksak
@@ -56,13 +56,13 @@ class RuleKeyTest(unittest.TestCase):
         self.assertEqual(sa._rule_key(self.parse("TARGET.com")),
                          sa._rule_key(self.parse("target.com")))
 
-    def test_port_dan_path_membedakan(self):
+    def test_port_and_path_distinguish(self):
         self.assertNotEqual(sa._rule_key(self.parse("target.com")),
                             sa._rule_key(self.parse("target.com:8443")))
         self.assertNotEqual(sa._rule_key(self.parse("target.com")),
                             sa._rule_key(self.parse("target.com/api/")))
 
-    def test_wildcard_dan_ip(self):
+    def test_wildcard_and_ip(self):
         self.assertEqual(sa._rule_key(self.parse("*.dev.io")), "*.dev.io")
         self.assertEqual(sa._rule_key(self.parse("10.0.0.5")), "10.0.0.5/32")
         self.assertEqual(sa._rule_key(self.parse("10.0.0.0/24")),
@@ -72,7 +72,7 @@ class RuleKeyTest(unittest.TestCase):
 class ConflictTest(unittest.TestCase):
     """Deteksi konflik intra/cross pada level semantik."""
 
-    def test_cross_eksak(self):
+    def test_cross_exact(self):
         tmp = tempfile.TemporaryDirectory()
         try:
             pols = load_policies(tmp,
@@ -91,7 +91,7 @@ class ConflictTest(unittest.TestCase):
         finally:
             tmp.cleanup()
 
-    def test_cross_semantik_wildcard_vs_eksak(self):
+    def test_cross_semantic_wildcard_vs_exact(self):
         tmp = tempfile.TemporaryDirectory()
         try:
             pols = load_policies(tmp,
@@ -104,7 +104,7 @@ class ConflictTest(unittest.TestCase):
         finally:
             tmp.cleanup()
 
-    def test_cross_semantik_eksak_vs_wildcard(self):
+    def test_cross_semantic_exact_vs_wildcard(self):
         tmp = tempfile.TemporaryDirectory()
         try:
             pols = load_policies(tmp,
@@ -119,7 +119,7 @@ class ConflictTest(unittest.TestCase):
         finally:
             tmp.cleanup()
 
-    def test_intra_eksak_kontradiktif(self):
+    def test_intra_exact_contradiction(self):
         tmp = tempfile.TemporaryDirectory()
         try:
             pols = load_policies(tmp,
@@ -132,7 +132,7 @@ class ConflictTest(unittest.TestCase):
         finally:
             tmp.cleanup()
 
-    def test_carve_out_satu_program_bukan_konflik(self):
+    def test_single_program_carve_out_not_conflict(self):
         # struktur kebijakan yang wajar: wildcard in-scope + eksklusi
         # subdomain sendiri = bukan kontradiksi (deny-dinilai-dulu)
         tmp = tempfile.TemporaryDirectory()
@@ -152,7 +152,7 @@ class ConflictTest(unittest.TestCase):
         finally:
             tmp.cleanup()
 
-    def test_oos_eksak_apex_vs_wildcard_program_lain_adalah_konflik(self):
+    def test_exact_oos_apex_vs_other_program_wildcard_is_conflict(self):
         # OOS eksak "target.com" di B melarang host DAN subdomennya
         # (semantik eksklusi) -> bertentangan dgn "*.target.com" in-scope
         # di A yang mengizinkan semua subdomain -> konflik nyata
@@ -167,7 +167,7 @@ class ConflictTest(unittest.TestCase):
         finally:
             tmp.cleanup()
 
-    def test_tidak_ada_konflik_di_luar_cakupan(self):
+    def test_no_conflict_outside_coverage(self):
         # OOS wildcard "*.staging.target.com" di B vs in eksak
         # "target.com" di A: apex tak tertutup wildcard OOS -> bukan konflik
         tmp = tempfile.TemporaryDirectory()
@@ -181,7 +181,7 @@ class ConflictTest(unittest.TestCase):
         finally:
             tmp.cleanup()
 
-    def test_carve_out_sama_antar_program_bukan_konflik(self):
+    def test_same_carve_out_across_programs_not_conflict(self):
         # pelajaran live-verify robinhood: kedua program SAMA-SAMA
         # meng-exclude affiliates.robinhood.com — kebijakan in-side sudah
         # menolak aset yang disengketakan -> tidak ada pertentangan.
@@ -202,7 +202,7 @@ class ConflictTest(unittest.TestCase):
         finally:
             tmp.cleanup()
 
-    def test_cross_cidr_beririsan_dan_bersih(self):
+    def test_cross_cidr_overlapping_and_clean(self):
         tmp = tempfile.TemporaryDirectory()
         try:
             pols = load_policies(tmp,
@@ -217,7 +217,7 @@ class ConflictTest(unittest.TestCase):
         finally:
             tmp.cleanup()
 
-    def test_ipv4_vs_ipv6_tidak_pernah_konflik(self):
+    def test_ipv4_vs_ipv6_never_conflict(self):
         tmp = tempfile.TemporaryDirectory()
         try:
             pols = load_policies(tmp,
@@ -230,7 +230,7 @@ class ConflictTest(unittest.TestCase):
         finally:
             tmp.cleanup()
 
-    def test_port_berbeda_tetap_konflik_luas(self):
+    def test_different_port_still_broad_conflict(self):
         # in "target.com:8443" (alpha) vs OOS "target.com" (beta):
         # OOS beta melarang semua port termasuk 8443 -> konflik
         tmp = tempfile.TemporaryDirectory()
@@ -257,14 +257,14 @@ class ConflictTest(unittest.TestCase):
             self.assertEqual(res["summary"]["multi_program_in_scope"], 1)
             rec = res["assets"][0]
             self.assertEqual(sorted(rec["in_programs"]), ["alpha", "beta"])
-            self.assertIn("di-klaim in-scope oleh >= 2 program", rec["note"])
+            self.assertIn("claimed in-scope by >= 2 programs", rec["note"])
             self.assertFalse(rec["conflict"])  # klaim ganda = info, bukan temuan
         finally:
             tmp.cleanup()
 
 
 class ConsolidateSummaryTest(unittest.TestCase):
-    def test_ringkasan_per_program(self):
+    def test_per_program_summary(self):
         tmp = tempfile.TemporaryDirectory()
         try:
             pols = load_policies(tmp,
@@ -292,7 +292,7 @@ class MainExitCodesTest(unittest.TestCase):
     def write(self, data, name):
         return write_policy(self.tmp, data, name)
 
-    def test_bersih_exit_0(self):
+    def test_clean_exit_0(self):
         a = self.write({"program": "alpha", "in_scope": ["x.io"],
                         "out_of_scope": ["stg.x.io"]}, "a.json")
         b = self.write({"program": "beta", "in_scope": ["y.io"]}, "b.json")
@@ -311,18 +311,18 @@ class MainExitCodesTest(unittest.TestCase):
         # aset out-of-scope-only tidak masuk daftar bersih
         self.assertNotIn("stg.x.io", lines)
 
-    def test_konflik_exit_1_dan_fail_on_none(self):
+    def test_conflict_exit_1_and_fail_on_none(self):
         a = self.write({"program": "alpha", "in_scope": ["dev.target.com"]},
                        "a.json")
         b = self.write({"program": "beta",
                         "out_of_scope": ["dev.target.com"]}, "b.json")
         code, out = run_main(["--policy", a, "--policy", b])
         self.assertEqual(code, 1)
-        self.assertIn("KONFLIK-CROSS (medium): dev.target.com", out)
+        self.assertIn("CONFLICT-CROSS (medium): dev.target.com", out)
         code, _ = run_main(["--policy", a, "--policy", b, "--fail-on", "none"])
         self.assertEqual(code, 0)
 
-    def test_konflik_dibuang_dari_list(self):
+    def test_conflict_dropped_from_list(self):
         # dev.target.com in-scope di beta TAPI tertentang wildcard alpha
         # -> aset disengketakan keluar dari daftar bersih walau ada klaim in
         a = self.write({"program": "alpha", "in_scope": ["*.target.com"]},
@@ -338,7 +338,7 @@ class MainExitCodesTest(unittest.TestCase):
         self.assertEqual(sorted(lines), ["*.target.com", "other.io"])
         self.assertNotIn("dev.target.com", lines)
 
-    def test_satu_kebijakan_gagal_semua_gagal_exit_2(self):
+    def test_one_policy_fails_all_fail_exit_2(self):
         a = self.write({"program": "alpha", "in_scope": ["x.io"]}, "a.json")
         bad = self.write({"program": "bad", "in_scope": ["*.com"]}, "bad.json")
         code, _ = run_main(["--policy", a, "--policy", bad])
@@ -348,7 +348,7 @@ class MainExitCodesTest(unittest.TestCase):
                             "--policy", str(Path(self.tmp.name) / "nope.json")])
         self.assertEqual(code, 2)
 
-    def test_program_fallback_nama_file(self):
+    def test_program_falls_back_to_file_name(self):
         a = self.write({"in_scope": ["x.io"]}, "tanpa-program.json")
         code, out = run_main(["--policy", a])
         self.assertEqual(code, 0)

@@ -1,4 +1,4 @@
-"""Test seatbelt_output_triage — NOL jaringan, output enum di-mock.
+"""Test seatbelt_output_triage — ZERO network, output enum mocked.
 
 Kontrak: autologon dgn DefaultPassword -> high-tier signal (isi tidak
 dicetak); AlwaysInstallElevated 1 di 2 hive -> high penuh / 1 hive ->
@@ -83,7 +83,7 @@ class SeatbeltOutputTriageTest(unittest.TestCase):
                 self.assertIn(sig, d["signals"])
             self.assertEqual(d["severity"], "high")
             # isi password TIDAK pernah dicetak
-            self.assertIn("tidak dicetak", d["evidence"]["autologon"])
+            self.assertIn("not printed", d["evidence"]["autologon"])
             self.assertNotIn("Sup3rSecret1", json.dumps(d))
 
     def test_clean_zero_fp(self):

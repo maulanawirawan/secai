@@ -6,7 +6,7 @@ HANYA bila resource menjawab 200. Yang dikunci (pola sama utk 3 skill):
       * resource HTML -> tetap unconfirmed (bukti deterministik di desc);
       * resource non-HTML -> lead DITOLAK L-x (status false-positive,
         verdict -1, kategori FP-ELIMINATED) — kontrak validate lolos;
-  - canary 4xx -> lead dipertahankan + catatan "SPESIFIK";
+  - canary 4xx -> lead dipertahankan + catatan "SPECIFIC";
   - canary 4xx pada HTML -> tetap unconfirmed + catatan spesifik;
   - canary gagal jaringan / beda konten -> tanpa kesimpulan;
   - tanpa canary (result tanpa kunci) -> perilaku lama utuh
@@ -40,7 +40,7 @@ def one(rows, needle):
 
 
 class CanaryRobotsTest(unittest.TestCase):
-    def test_html_plus_wildcard_proven_bukti_deterministik(self):
+    def test_html_plus_wildcard_proven_deterministic_evidence(self):
         res = {"status": 200, "headers": {"content-type": "text/html"},
                "body": HTML, "canary": {"status": 200, "body": HTML}}
         rows, meta = rbt.audit(URL, res)
@@ -48,75 +48,75 @@ class CanaryRobotsTest(unittest.TestCase):
         f = one(rows, "soft-404 suspicion")
         self.assertEqual(f["verdict"], 1)
         self.assertEqual(f["status"], "unconfirmed")
-        self.assertIn("wildcard-200 TERBUKTI", f["description"])
+        self.assertIn("PROVEN", f["description"])
         self.assertIn(".cx-canary-robots-7f3a.txt", f["description"])
         self.assertEqual(meta["canary"], "wildcard-proven")
         self.assertEqual(meta["requests"], 2)
 
-    def test_nonhtml_plus_wildcard_proven_ditolak_lx(self):
+    def test_nonhtml_plus_wildcard_proven_rejected_lx(self):
         res = {"status": 200, "headers": {"content-type": "text/plain"},
                "body": ROBOTS, "canary": {"status": 200, "body": ROBOTS}}
         rows, meta = rbt.audit(URL, res)
         self.assertTrue(all(validate_finding(r) == [] for r in rows))
-        f = one(rows, "DITOLAK")
+        f = one(rows, "REJECTED")
         self.assertIsNotNone(f)
         self.assertEqual(f["verdict"], -1)
         self.assertEqual(f["status"], "false-positive")
         self.assertEqual(f["category"], "FP-ELIMINATED")
-        self.assertIn("body IDENTIK", f["description"])
+        self.assertIn("IDENTICAL body", f["description"])
         self.assertEqual(meta["canary"], "wildcard-proven")
         # tidak ada lead yang tersisa dari skill ini
-        self.assertIsNone(one(rows, "exposes resource — 1 GET"))
+        self.assertIsNone(one(rows, "exposes resource: 1 GET"))
 
     def test_nonhtml_plus_canary_404_lead_diperkuat(self):
         res = {"status": 200, "headers": {"content-type": "text/plain"},
                "body": ROBOTS, "canary": {"status": 404, "body": ""}}
         rows, meta = rbt.audit(URL, res)
-        f = one(rows, "exposes resource — 1 GET")
+        f = one(rows, "exposes resource: 1 GET")
         self.assertEqual(f["verdict"], 1)
         self.assertEqual(f["status"], "confirmed")
-        self.assertIn("SPESIFIK", f["description"])
+        self.assertIn("SPECIFIC", f["description"])
         self.assertEqual(meta["canary"], "specific-404")
 
-    def test_html_plus_canary_404_tetap_unconfirmed(self):
+    def test_html_plus_canary_404_stays_unconfirmed(self):
         res = {"status": 200, "headers": {"content-type": "text/html"},
                "body": HTML, "canary": {"status": 404, "body": ""}}
         rows, meta = rbt.audit(URL, res)
         f = one(rows, "soft-404 suspicion")
         self.assertEqual(f["verdict"], 1)
         self.assertEqual(f["status"], "unconfirmed")
-        self.assertIn("SPESIFIK, bukan", f["description"])
+        self.assertIn("SPECIFIC resource response, not", f["description"])
 
-    def test_canary_error_tanpa_kesimpulan(self):
+    def test_canary_error_without_conclusion(self):
         res = {"status": 200, "headers": {"content-type": "text/plain"},
                "body": ROBOTS, "canary": {"status": None, "body": "__error__"}}
         rows, meta = rbt.audit(URL, res)
-        f = one(rows, "exposes resource — 1 GET")
+        f = one(rows, "exposes resource: 1 GET")
         self.assertEqual(f["verdict"], 1)
-        self.assertIn("tanpa kesimpulan", f["description"])
+        self.assertIn("no conclusion", f["description"])
         self.assertEqual(meta["canary"], "error")
 
-    def test_canary_beda_konten_inkonklusif(self):
+    def test_canary_different_content_inconclusive(self):
         res = {"status": 200, "headers": {"content-type": "text/plain"},
                "body": ROBOTS, "canary": {"status": 200,
                                           "body": "<html>beda</html>"}}
         rows, meta = rbt.audit(URL, res)
-        f = one(rows, "exposes resource — 1 GET")
+        f = one(rows, "exposes resource: 1 GET")
         self.assertEqual(f["verdict"], 1)
-        self.assertIn("inkonklusif", f["description"])
+        self.assertIn("inconclusive", f["description"])
         self.assertEqual(meta["canary"], "inconclusive")
 
-    def test_tanpa_canary_backward_compat(self):
+    def test_without_canary_backward_compat(self):
         res = {"status": 200, "headers": {"content-type": "text/plain"},
                "body": ROBOTS}
         rows, meta = rbt.audit(URL, res)
-        f = one(rows, "exposes resource — 1 GET")
+        f = one(rows, "exposes resource: 1 GET")
         self.assertEqual(f["verdict"], 1)
         self.assertEqual(f["status"], "confirmed")
         self.assertEqual(meta["requests"], 1)
         self.assertEqual(meta["canary"], "none")
 
-    def test_404_tanpa_canary_aman(self):
+    def test_404_without_canary_is_clear(self):
         rows, meta = rbt.audit(URL, {"status": 404, "body": ""})
         self.assertEqual(one(rows, "No resource")["verdict"], 0)
         self.assertEqual(meta["requests"], 1)
@@ -128,21 +128,21 @@ class CanaryFamilyTest(unittest.TestCase):
     def _skills(self):
         return ((smc, "sitemap"), (wkc, "wellknown"))
 
-    def test_reject_lx_pola_sama(self):
+    def test_reject_lx_same_pattern(self):
         for mod, tag in self._skills():
             res = {"status": 200,
                    "headers": {"content-type": "text/plain"},
                    "body": "data", "canary": {"status": 200,
                                               "body": "data"}}
             rows, meta = mod.audit(f"https://contoh.example/{tag}", res)
-            f = one(rows, "DITOLAK")
+            f = one(rows, "REJECTED")
             self.assertIsNotNone(f, tag)
             self.assertEqual(f["verdict"], -1, tag)
             self.assertEqual(f["status"], "false-positive", tag)
             self.assertTrue(validate_finding(f) == [], tag)
             self.assertEqual(meta["requests"], 2, tag)
 
-    def test_canary_path_unik_per_skill(self):
+    def test_canary_path_unique_per_skill(self):
         paths = {rbt.CANARY_PATH, smc.CANARY_PATH, wkc.CANARY_PATH}
         self.assertEqual(len(paths), 3,
                          "canary path wajib unik per skill (kontrol "

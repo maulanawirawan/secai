@@ -1,33 +1,33 @@
-r"""[SAFETY: read-only] zeek_beacon_scan — deteksi pola beacon C2 dari Zeek
-conn.log secara OFFLINE (TSV classic atau JSON lines, stdlib murni).
+r"""[SAFETY: read-only] zeek_beacon_scan — detects C2 beacon patterns in Zeek
+conn.log OFFLINE (classic TSV or JSON lines, pure stdlib).
 
-Input -> mekanisme -> output:
-  - Input : file conn.log Zeek (TSV dengan header #fields, atau JSON
-            lines dengan field ts/id.orig_h/id.resp_h/id.resp_p).
-            Read-only, NOL jaringan — analisis log milik sendiri/lab.
-  - Mekanisme: parse tiap koneksi -> grup per (orig, resp, port) ->
-            urutkan ts -> interval antar koneksi -> mean, stdev,
-            koefisien variasi CV = stdev/mean.
-  - Output: kandidat beacon {pair, conns, mean_interval_s, stdev_s, cv,
-            regularity} — LEAD statistik, bukan klaim C2 (perangkat sah
-            yang polling juga reguler; konfirmasi butuh konteks
-            reputasi dst/port/URL).
+Input -> mechanism -> output:
+  - Input : a Zeek conn.log file (TSV with a #fields header, or JSON
+            lines with the ts/id.orig_h/id.resp_h/id.resp_p fields).
+            Read-only, ZERO network — analysis of your own/lab logs.
+  - Mechanism: parse each connection -> group per (orig, resp, port) ->
+            sort ts -> intervals between connections -> mean, stdev,
+            coefficient of variation CV = stdev/mean.
+  - Output: beacon candidates {pair, conns, mean_interval_s, stdev_s, cv,
+            regularity} — a statistical LEAD, not a C2 claim (legitimate devices
+            that poll are regular too; confirmation needs dst/port/URL
+            reputation context).
 
-Kriteria (semua threshold bisa diatur):
+Criteria (all thresholds configurable):
   conns >= --min-conns (default 10)
-  cv    <= --max-cv    (default 0.25)   [CV kecil = interval konsisten]
-  mean  >= --min-interval (default 5s; membuang burst konkurensi)
-  severity: high jika conns >= --strong-conns (default 50) DAN cv lolos;
-            selain itu medium.
+  cv    <= --max-cv    (default 0.25)   [small CV = consistent intervals]
+  mean  >= --min-interval (default 5s; drops concurrency bursts)
+  severity: high when conns >= --strong-conns (default 50) AND cv passes;
+            otherwise medium.
 
-Fail-closed: file tidak ada -> exit 2; log tanpa header #fields dan bukan
-JSON valid -> exit 2; NOL koneksi ter-parse -> exit 2 (bukti kosong tidak
-boleh dilaporkan "bersih"); baris tak ter-parse dicatat (maks 10 contoh)
-dan tidak pernah dibuang diam-diam.
+Fail-closed: missing file -> exit 2; a log without a #fields header that is not
+valid JSON -> exit 2; ZERO parsed connections -> exit 2 (empty evidence must not
+be reported as "clean"); unparsed lines are recorded (max 10 examples)
+and never silently dropped.
 
-Exit: 0 bersih; 1 ada kandidat >= --fail-on (default medium); 2 error.
+Exit: 0 clean; 1 candidate >= --fail-on (default medium); 2 error.
 
-Pemakaian:
+Usage:
   python tools/zeek_beacon_scan.py --log conn.log
   python tools/zeek_beacon_scan.py --log conn.json --format json
   python tools/zeek_beacon_scan.py --log conn.log --min-conns 20 --json
@@ -54,7 +54,7 @@ def _pstdev(values: "list[float]", mu: float) -> float:
 
 
 def _parse_tsv_header(lines: "list[str]") -> "tuple[dict[str, int], int] | None":
-    """Kembalikan pemetaan nama kolom -> index + baris data pertama."""
+    """Return the column name -> index mapping + the first data row."""
     for i, line in enumerate(lines[:60]):
         if line.startswith("#fields"):
             parts = line.split("\t")
@@ -66,10 +66,10 @@ def _parse_tsv_header(lines: "list[str]") -> "tuple[dict[str, int], int] | None"
 
 
 def parse_conn_log(text: str) -> "tuple[list[dict], list[str]]":
-    """Parse isi conn.log -> (koneksi [ts, orig, resp, port], baris_gagal).
+    """Parse conn.log content -> (connections [ts, orig, resp, port], failed_lines).
 
-    Format ditentukan otomatis: TSV (ada #fields) atau JSON lines.
-    Baris komentar/tak ter-parse dikumpulkan (maks 10 contoh).
+    The format is detected automatically: TSV (has #fields) or JSON lines.
+    Comment/unparsed lines are collected (max 10 examples).
     """
     lines = [ln for ln in text.splitlines() if ln.strip()]
     conns: "list[dict]" = []
@@ -80,7 +80,7 @@ def parse_conn_log(text: str) -> "tuple[list[dict], list[str]]":
         col, start = header
         need = {"ts", "id.orig_h", "id.resp_h"}
         if not need.issubset(col):
-            return [], [f"#fields tanpa kolom wajib: {need - set(col)}"]
+            return [], [f"#fields missing required columns: {need - set(col)}"]
         port_col = col.get("id.resp_p")
         for line in lines[start:]:
             if line.startswith("#"):
@@ -126,7 +126,7 @@ def parse_conn_log(text: str) -> "tuple[list[dict], list[str]]":
 
 def scan(conns: "list[dict]", *, min_conns: int = 10, max_cv: float = 0.25,
          min_interval: float = 5.0, strong_conns: int = 50) -> dict:
-    """Agregat per pasangan + skor keteraturan interval. Tanpa jaringan."""
+    """Aggregate per pair + interval regularity score. No network."""
     groups: "dict[tuple[str, str, int], list[float]]" = {}
     for c in conns:
         groups.setdefault((c["orig"], c["resp"], c["port"]), []).append(c["ts"])
@@ -159,9 +159,9 @@ def scan(conns: "list[dict]", *, min_conns: int = 10, max_cv: float = 0.25,
             "last_ts": stamps[-1],
             "severity": ("high" if len(stamps) >= strong_conns
                          else "medium"),
-            "message": (f"{orig} -> {resp}:{port} terhubung "
-                        f"{len(stamps)}x dgn interval mean {mu:.1f}s, "
-                        f"CV {cv:.3f} (konsisten = kandidat beacon)."),
+            "message": (f"{orig} -> {resp}:{port} connected "
+                        f"{len(stamps)}x with a mean interval of {mu:.1f}s, "
+                        f"CV {cv:.3f} (consistent = beacon candidate)."),
         })
 
     candidates.sort(key=lambda c: (-c["conns"], c["cv"]))
@@ -176,40 +176,40 @@ def scan(conns: "list[dict]", *, min_conns: int = 10, max_cv: float = 0.25,
         "candidates": candidates,
         "verdict": ("BEACON_PATTERN_DETECTED" if candidates
                     else "CLEAN_NO_REGULAR_PAIR"),
-        "note": "LEAD statistik — layanan sah yang polling (agent update, "
-                "monitoring) juga reguler; konfirmasi dgn reputasi host, "
-                "port, volume data sebelum tindakan.",
+        "note": "statistical LEAD — legitimate polling services (update agents, "
+                "monitoring) are regular too; confirm with host reputation, "
+                "port, and data volume before acting.",
     }
 
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="zeek_beacon_scan — deteksi kandidat beacon C2 dari "
-                    "Zeek conn.log (read-only, nol jaringan).")
+        description="zeek_beacon_scan — detects C2 beacon candidates in "
+                    "Zeek conn.log (read-only, zero network).")
     ap.add_argument("--log", required=True, help="file conn.log (TSV/JSON)")
     ap.add_argument("--min-conns", type=int, default=10,
-                    help="koneksi minimum per pasangan (default 10)")
+                    help="minimum connections per pair (default 10)")
     ap.add_argument("--max-cv", type=float, default=0.25,
-                    help="CV maksimum (default 0.25; kecil = konsisten)")
+                    help="maximum CV (default 0.25; small = consistent)")
     ap.add_argument("--min-interval", type=float, default=5.0,
-                    help="mean interval minimum detik (default 5; buang "
-                         "burst konkuren)")
+                    help="minimum mean interval in seconds (default 5; drops "
+                         "concurrent bursts)")
     ap.add_argument("--strong-conns", type=int, default=50,
-                    help="koneksi utk severity high (default 50)")
+                    help="connections for high severity (default 50)")
     ap.add_argument("--fail-on", choices=["medium", "high"], default="medium")
     ap.add_argument("--json", action="store_true")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     path = Path(args.log)
     if not path.is_file():
-        print(f"[zeek] file tidak ada: {path}", file=sys.stderr)
+        print(f"[zeek] file not found: {path}", file=sys.stderr)
         return 2
     conns, bad = parse_conn_log(path.read_text(encoding="utf-8",
                                               errors="replace"))
     if not conns:
-        print("[zeek] NOL koneksi ter-parse (fail-closed); contoh baris "
-              f"gagal: {bad[:3]}", file=sys.stderr)
+        print("[zeek] ZERO connections parsed (fail-closed); sample failed "
+              f"lines: {bad[:3]}", file=sys.stderr)
         return 2
 
     result = scan(conns, min_conns=args.min_conns, max_cv=args.max_cv,

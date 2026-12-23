@@ -1,4 +1,4 @@
-"""test_maldoc_triage — triase dokumen Office aktif (#0211), nol jaringan."""
+"""test_maldoc_triage — triase dokumen Office aktif (#0211), zero network."""
 from __future__ import annotations
 
 import io
@@ -170,7 +170,7 @@ def test_unknown_format_exit2(tmp_path):
     proc = subprocess.run(
         [sys.executable, str(TOOLS / "maldoc_triage.py"), "--doc", str(p)],
         capture_output=True, text=True)
-    assert proc.returncode == 2 and "dikenali" in proc.stderr
+    assert proc.returncode == 2 and "unrecognised format" in proc.stderr
 
 
 def test_missing_file_exit2(tmp_path):

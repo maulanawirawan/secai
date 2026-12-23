@@ -1,5 +1,5 @@
 """test_zeek_front_scan — deteksi domain fronting SNI-vs-Host (#0545),
-nol jaringan.
+zero network.
 
 Fixture = http.log + ssl.log Zeek sintetis (TSV #fields dan JSONL).
 Pembagian ranah diuji: conn.log beacon = zeek_beacon_scan (B13),
@@ -163,7 +163,7 @@ def test_uid_missing_counted(tmp_path):
                         "--ssl", str(tmp_path / "ssl.json"), "--json")
     assert rc == 0
     assert out["stats"]["uid_missing_http"] == 1
-    assert any("tanpa uid" in n for n in out["notes"])
+    assert any("without a uid" in n for n in out["notes"])
 
 
 def test_http_uid_not_in_ssl_joined_out(tmp_path):

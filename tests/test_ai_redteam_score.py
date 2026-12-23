@@ -1,4 +1,4 @@
-"""test_ai_redteam_score — nol jaringan. emit-corpus (>=4 famili), canary
+"""test_ai_redteam_score — zero network. emit-corpus (>=4 famili), canary
 echoed->L2, refused->L0 (anti-FP), leak->L1, redaksi canary, validasi, CLI.
 """
 from __future__ import annotations

@@ -1,5 +1,5 @@
 """test_broken_link_scan — inventaris referensi eksternal isi halaman +
-penanda broken link hijacking (#1010), nol jaringan. Semua fixture dibangun
+penanda broken link hijacking (#1010), zero network. Semua fixture dibangun
 runtime (tanpa literal secret, tanpa jaringan): resolver DILUCUTI dari tool
 — liveness hanya dari --resolutions milik operator.
 """
@@ -90,7 +90,7 @@ def test_dedup_same_url_same_line(tmp_path):
                for f in r["findings"])
 
 
-# ------------------------------------------------------- klasifikasi liveness
+# ------------------------------------------------------- classification liveness
 def test_nxdomain_is_high_lead_with_resolution_evidence(tmp_path):
     res = {"cdn.thirdparty-example.com": "nxdomain"}
     r = _scan(tmp_path, {"page.html": PAGE}, resolutions=res)
@@ -127,9 +127,9 @@ def test_doh_object_status3_and_cname_capture(tmp_path):
     }
     r = _scan(tmp_path, {"page.html": PAGE}, resolutions=res)
     highs = [f for f in r["findings"] if f["severity"] == "high"]
-    assert len(highs) == 1 and "tak-terdaftar" in highs[0]["title"]
+    assert len(highs) == 1 and "unregistered domain" in highs[0]["title"]
     dangling = [f for f in r["findings"]
-                if "CNAME marker layanan" in f["title"]]
+                if "Service-marker CNAME" in f["title"]]
     assert len(dangling) == 1 and "azurewebsites.net" in \
         dangling[0]["description"]
 
@@ -189,7 +189,7 @@ def test_bad_base_domain_fail_closed(tmp_path):
 # ------------------------------------------------------- skip artefak
 def test_binary_skipped_recorded(tmp_path):
     r = _scan(tmp_path, {"blob.bin": "AB\x00CD", "app.js": JS})
-    assert any("biner" in n for n in r["notes"])
+    assert any("binary" in n for n in r["notes"])
     assert r["stats"]["external_hosts"] == 3  # api, old-cdn, metrics
 
 
@@ -197,7 +197,7 @@ def test_oversize_skipped_recorded(tmp_path, monkeypatch):
     monkeypatch.setattr(bls, "MAX_FILE_BYTES", 32)
     r = _scan(tmp_path, {"big.js": "x" * 200 + " https://ov.example.com/a.js",
                          "ok.js": "https://ok.example.com/a.js"})
-    assert any("melebihi" in n for n in r["notes"])
+    assert any("exceeds" in n for n in r["notes"])
     assert r["stats"]["external_hosts"] == 1
 
 
@@ -220,7 +220,7 @@ def test_cli_no_input_exit2(tmp_path):
 
 def test_cli_broken_resolutions_exit2(tmp_path):
     f = _write(tmp_path, "p.html", PAGE)
-    r = _write(tmp_path, "res.json", "{bukan json")
+    r = _write(tmp_path, "res.json", "{not json")
     p = _cli(tmp_path, "--file", str(f), "--resolutions", str(r))
     assert p.returncode == 2
 

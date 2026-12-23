@@ -1,19 +1,21 @@
-"""[SAFETY: bounded-requests] ntlm-exposure-check — cek apakah target
-mengiklankan autentikasi NTLM/Negotiate lewat HTTP POLos (WWW-Authenticate
-terkirim TANPA TLS — token NTLM bisa disadap jaringan; kelas relay/
-intercept). Read-only, maks 3 GET ke /, /rpc, /autodiscover/autodiscover.xml.
-Beda ranah dari win_auth_triage (parser event log offline).
+"""[SAFETY: bounded-requests] ntlm-exposure-check — checks whether the
+target advertises NTLM/Negotiate authentication over PLAIN HTTP
+(WWW-Authenticate sent WITHOUT TLS — the NTLM token can be sniffed on
+the network; relay/intercept class). Read-only, max 3 GETs to /, /rpc,
+/autodiscover/autodiscover.xml. Different domain from win_auth_triage
+(offline event-log parser).
 
-Sinyal (semua deterministik dari header respons):
-  - ntlm-advertised-plain-http : WWW-Authenticate memuat NTLM/Negotiate
-    pada koneksi http:// — kredensial challenge-response dapat
-    disadap (high lead).
-  - ntlm-https-inventory       : header NTLM pada https:// (inventori —
-    lazy; NTLM tetap kelas lama tapi tidak terintersep di jalur).
-  - negotiate-only-https       : hanya Negotiate/Kerberos pada https
-    (info — tak ada NTLM teriklan).
-Fail-closed jaringan; target yang tidak mengiklankan NTLM sama sekali =
-AMAN/inventaris.
+Signals (all deterministic, from response headers):
+  - ntlm-advertised-plain-http : WWW-Authenticate carries NTLM/Negotiate
+    on an http:// connection — the challenge-response credential can be
+    sniffed (high lead).
+  - ntlm-https-inventory       : NTLM header over https:// (inventory —
+    low priority; NTLM is still a legacy class but is not intercepted
+    on the wire).
+  - negotiate-only-https       : only Negotiate/Kerberos over https
+    (info — no NTLM advertised).
+Network fail-closed; a target that does not advertise NTLM at all =
+CLEAR/inventory.
 """
 from __future__ import annotations
 
@@ -56,7 +58,7 @@ def _fetch(base: str, path: str) -> dict:
 
 
 def _auth_blob(headers: dict) -> str:
-    """Gabung SEMUA nilai WWW-Authenticate (bisa multi-header)."""
+    """Join ALL WWW-Authenticate values (there may be several)."""
     out = []
     for k, v in (headers or {}).items():
         if k.lower() == "www-authenticate":
@@ -65,7 +67,7 @@ def _auth_blob(headers: dict) -> str:
 
 
 def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
-    """Murni: hasil probe -> (rows, meta) kontrak."""
+    """Pure: probe results -> (rows, meta) contract."""
     base = url.rstrip("/")
     scheme = base.split("://")[0].lower() if "://" in base else "https"
     rows: list[dict] = []
@@ -91,15 +93,15 @@ def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
         signals = ["ntlm-advertised-plain-http"]
         rows.append(make_finding(
             tool="ntlm-exposure-check",
-            title="NTLM diiklankan lewat HTTP polos di %s" % base,
+            title="NTLM advertised over plain HTTP on %s" % base,
             severity="high",
-            description="WWW-Authenticate: NTLM pada koneksi tanpa TLS "
-                        "(path %s) — challenge/response NTLM dapat "
-                        "disadap dan diputar (relay) di jalur jaringan."
+            description="WWW-Authenticate: NTLM on a connection without "
+                        "TLS (path %s) — the NTLM challenge/response can "
+                        "be sniffed and relayed on the network path."
                         % ", ".join(ntlm_paths[:3]),
-            recommendation="Wajibkan HTTPS (HSTS), nonaktifkan NTLMv1, "
-                           "migrasi Kerberos/OIDC; pasang signing/ "
-                           "channel binding.",
+            recommendation="Require HTTPS (HSTS), disable NTLMv1, migrate "
+                           "to Kerberos/OIDC; enable signing/channel "
+                           "binding.",
             target_url=base,
             request="GET %s (http)" % ", ".join(ntlm_paths[:3]),
             response=_auth_blob((results[0] or {}).get("headers") or {})[:160],
@@ -111,43 +113,45 @@ def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
     elif ntlm_paths:
         rows.append(make_finding(
             tool="ntlm-exposure-check",
-            title="NTLM diiklankan di %s (HTTPS — inventori)" % base,
+            title="NTLM advertised on %s (HTTPS — inventory)" % base,
             severity="info",
-            description="WWW-Authenticate: NTLM pada %s lewat TLS "
-                        "(inventori — NTLM tetap kelas protokol lama; "
-                        "pertimbangkan migrasi)." % ", ".join(ntlm_paths[:3]),
+            description="WWW-Authenticate: NTLM on %s over TLS "
+                        "(inventory — NTLM is still a legacy protocol "
+                        "class; consider migrating)."
+                        % ", ".join(ntlm_paths[:3]),
             target_url=base, evidence_kind="request-response",
             finding_class="posture", confidence=1.0, status="confirmed",
             verdict=0,
-            extra={"category": "AMAN", "safety_class": "bounded-requests",
+            extra={"category": "CLEAR", "safety_class": "bounded-requests",
                    "ntlm-paths": ntlm_paths[:6], "scheme": scheme}))
     elif nego_paths:
         rows.append(make_finding(
             tool="ntlm-exposure-check",
-            title="Hanya Negotiate/Kerberos di %s (tanpa NTLM)" % base,
+            title="Only Negotiate/Kerberos on %s (no NTLM)" % base,
             severity="info",
-            description="WWW-Authenticate: Negotiate pada %s; NTLM tidak "
-                        "diiklankan (postur baik)." % ", ".join(nego_paths[:3]),
+            description="WWW-Authenticate: Negotiate on %s; NTLM is not "
+                        "advertised (good posture)."
+                        % ", ".join(nego_paths[:3]),
             target_url=base, evidence_kind="request-response",
             finding_class="posture", confidence=1.0, status="confirmed",
             verdict=0,
-            extra={"category": "AMAN", "safety_class": "bounded-requests",
+            extra={"category": "CLEAR", "safety_class": "bounded-requests",
                    "scheme": scheme}))
     else:
         net_fail = all(r.get("status") is None for r in results)
         rows.append(make_finding(
             tool="ntlm-exposure-check",
-            title=("Gagal jaringan pada %s — tanpa klaim AMAN" if net_fail
-                   else "Tidak ada NTLM/Negotiate diiklankan di %s") % base,
+            title=("Network failure on %s — no CLEAR claim" if net_fail
+                   else "No NTLM/Negotiate advertised on %s") % base,
             severity="info",
-            description=("Semua GET gagal jaringan (fail-closed)."
+            description=("All GETs failed on the network (fail-closed)."
                          if net_fail else
-                         "Tidak ada header WWW-Authenticate NTLM/"
-                         "Negotiate pada probe (AMAN/inventaris)."),
+                         "No NTLM/Negotiate WWW-Authenticate header on "
+                         "the probes (CLEAR/inventory)."),
             target_url=base, evidence_kind="request-response",
             finding_class="posture", confidence=1.0, status="confirmed",
             verdict=0,
-            extra={"category": "AMAN", "safety_class": "bounded-requests",
+            extra={"category": "CLEAR", "safety_class": "bounded-requests",
                    "network_error": net_fail,
                    "error": (results[0].get("error") if results else "") or ""}))
 

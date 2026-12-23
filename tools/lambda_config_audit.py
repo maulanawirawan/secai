@@ -1,82 +1,82 @@
-r"""[AUDIT: read-only] lambda_config_audit — audit OFFLINE konfigurasi
-serverless (AWS Lambda utama; GCP Cloud Functions ringkas) dari ekspor
+r"""[AUDIT: read-only] lambda_config_audit — OFFLINE audit of serverless
+configuration (mainly AWS Lambda; GCP Cloud Functions briefly) from CLI
 JSON CLI: list-functions/get-function-configuration (runtime EOL, env
-var sensitif, VPC), get-policy (invoke publik),
-list-function-url-configs (function URL tanpa auth), kebijakan role
-eksekusi (wildcard action), gcloud functions list (ingress ALLOW_ALL,
-service account default). TANPA jaringan, tanpa boto3/gcloud.
+vars, VPC), get-policy (public invoke),
+list-function-url-configs (function URL without auth), execution role
+policy (wildcard action), gcloud functions list (ingress ALLOW_ALL,
+default service account). NO network, no boto3/gcloud.
 
-Pembagian ranah (TIDAK diduplikasi):
-  - eskalasi IAM lintas-akun/jalur PassRole -> iam_escalation_scan
-  - evaluasi Config-rule berbasis configuration-item -> aws_config_audit
-  - temuan scanner (Checkov/Prowler SARIF/ASFF) -> sarif_ingest /
+Scope split (NOT duplicated):
+  - cross-account IAM escalation/PassRole paths -> iam_escalation_scan
+  - configuration-item based Config-rule evaluation -> aws_config_audit
+  - scanner findings (Checkov/Prowler SARIF/ASFF) -> sarif_ingest /
     cspm_finding_ingest
-  - analisis KODE fungsi (SAST ala Bandit) = di luar kelas ini — ranah
-    review kode manual; triase event-source injection = checklist
-    PORT-AGENT-METHODS (seksi 87)
-  - di sini: konfigurasi fungsi + kebijakan invoke + env var + runtime.
+  - function CODE analysis (Bandit-style SAST) = outside this class — the
+    domain of manual code review; event-source injection triage = checklist
+    PORT-AGENT-METHODS (section 87)
+  - here: function configuration + invoke policy + env vars + runtime.
 
-Input -> mekanisme -> output:
-  - Input : --functions JSON (ekspor `aws lambda list-functions`:
-            {"Functions":[...]} ATAU array), --configs JSON (ekspor
-            `get-function-configuration`, objek/array; merge by
-            FunctionName), --policies JSON (ekspor `get-policy`:
-            [{FunctionName, Policy: <string-JSON|objek>}] atau
-            {nama: policy}), --urls JSON (ekspor
+Input -> mechanism -> output:
+  - Input : --functions JSON (export of `aws lambda list-functions`:
+            {"Functions":[...]} OR array), --configs JSON (export of
+            `get-function-configuration`, object/array; merged by
+            FunctionName), --policies JSON (export of `get-policy`:
+            [{FunctionName, Policy: <string-JSON|object>}] or
+            {name: policy}), --urls JSON (export of
             `list-function-url-configs`: {"FunctionUrlConfigs":[...]}
-            ATAU {nama: [...]} ATAU [{FunctionName, FunctionUrlConfigs:
+            OR {name: [...]} OR [{FunctionName, FunctionUrlConfigs:
             [...]}]), --gcp-functions JSON (`gcloud functions list
             --format=json`), --runtime-eol JSON (array runtime EOL
-            tambahan). Minimal satu sumber; baca-saja.
-  - Mekanisme: merge fungsi by name -> cek deterministik per fungsi ->
-            temuan severity + poc (nama fungsi + sumber).
+            runtimes). At least one source; read-only.
+  - Mechanism: merge functions by name -> deterministic checks per function ->
+            findings with severity + poc (function name + source).
   - Output: JSON {schema, stats, functions, findings, notes, verdict}.
 
-Cek:
-  env-secret-value      (high)  : nilai env var cocok pola kredensial
-                         berkeyakinan tinggi (AKIA/ASIA{16}, ghp_/gho_/
+Checks:
+  env-secret-value      (high)  : env var value matches a high-confidence
+                         credential pattern (AKIA/ASIA{16}, ghp_/gho_/
                          github_pat_, xox[baprs]-, JWT eyJ.eyJ., header
-                         PRIVATE KEY, sk_live_, db://user:pass@) — NILAI
-                         TIDAK PERNAH keluar; bukti = nama var + nama
-                         pola + panjang.
-  env-sensitive-name    (medium): nama var memuat token sensitif
+                         PRIVATE KEY, sk_live_, db://user:pass@) — the VALUE
+                         NEVER leaves; evidence = var name + pattern
+                         name + length.
+  env-sensitive-name    (medium): var name contains a sensitive token
                          (password/secret/token/credential/api_key/
-                         access_key/private_key) tanpa kecocokan nilai
-                         — review migrasi ke Secrets Manager.
-  public-invoke         (high)  : resource policy Statement Allow dgn
-                         Principal "*" / {"AWS":"*"}; bila ada Condition
-                         SourceAccount/ArnLike -> medium (terkendali,
-                         tetap review).
-  policy-unparseable    (medium): Policy string bukan JSON valid
-                         (fail-closed, tidak dianggap bersih).
+                         access_key/private_key) without a value match
+                         — review migration to Secrets Manager.
+  public-invoke         (high)  : resource policy Statement Allow with
+                         Principal "*" / {"AWS":"*"}; when a Condition
+                         SourceAccount/ArnLike exists -> medium (constrained,
+                         still review).
+  policy-unparseable    (medium): Policy string is not valid JSON
+                         (fail-closed, not treated as clean).
   url-no-auth           (high)  : FunctionUrlConfig AuthType NONE
-                         (endpoint publik tanpa API Gateway).
-  role-wildcard         (high)  : kebijakan role eksekusi (--role-
-                         policies) punya Allow Action "*" / "svc:*"
-                         + Resource "*" — blast radius penuh akun.
-  runtime-eol           (medium): runtime di tabel EOL statis (bisa
-                         diperluas --runtime-eol); runtime tak dikenal
-                         TIDAK ditemukan (anti-FP — runtime baru sah).
-  no-vpc                (info)  : tanpa VpcConfig.VpcId — banyak fungsi
-                         sah; dicatat sbg info cakupan, bukan temuan.
+                         (public endpoint without API Gateway).
+  role-wildcard         (high)  : execution role policy (--role-
+                         policies) has Allow Action "*" / "svc:*"
+                         + Resource "*" — full-account blast radius.
+  runtime-eol           (medium): runtime in the static EOL table (can be
+                         extended with --runtime-eol); unknown runtimes
+                         are NOT flagged (anti-FP — new runtimes are valid).
+  no-vpc                (info)  : no VpcConfig.VpcId — many functions are
+                         legitimate; recorded as coverage info, not a finding.
   gcp-ingress-allow-all (high)  : ingressSettings ALLOW_ALL.
-  gcp-default-sa        (medium): serviceAccountEmail default proyek
+  gcp-default-sa        (medium): project default serviceAccountEmail
                          (*-compute@developer... / *@appspot...).
 
 Fail-closed:
-  - salah satu --*-file JSON rusak -> exit 2.
-  - nol fungsi dikenali dari SEMUA sumber -> exit 2.
-  - Policy string per-fungsi rusak -> temuan policy-unparseable
-    (medium), bukan senyap.
-  - nilai env var TIDAK PERNAH ditulis ke output (redaksi panjang).
+  - any broken --*-file JSON -> exit 2.
+  - zero functions recognised from ALL sources -> exit 2.
+  - a broken per-function Policy string -> policy-unparseable finding
+    (medium), not silent.
+  - env var values are NEVER written to output (length redaction).
 
-Anti-FP: pola nilai beranchored; nama-var butuh token sensitif eksplisit
-(dipisah non-alfanumerik, bukan substring "key" liar); wildcard hanya
-string "*" persis / sufiks ":*"; tabel runtime EOL eksplisit.
+Anti-FP: value patterns are anchored; var names need an explicit sensitive token
+(separated by non-alphanumerics, not a stray "key" substring); wildcard only
+the exact string "*" / ":*" suffix; explicit runtime EOL table.
 
-Exit: 0 bersih; 1 ada temuan >= --fail-on (default medium); 2 error input.
+Exit: 0 clean; 1 findings >= --fail-on (default medium); 2 input error.
 
-Pemakaian:
+Usage:
   python tools/lambda_config_audit.py --functions functions.json
   python tools/lambda_config_audit.py --functions functions.json \
       --policies policies.json --urls urls.json \
@@ -96,8 +96,8 @@ SEV_ORDER = {"info": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
 
 MAX_FILE_BYTES = 64 * 1024 * 1024
 
-# Runtime Lambda yang sudah EOL/deprecated (tabel statis kurasi; bisa
-# diperluas via --runtime-eol). Runtime tak dikenal = TIDAK ditemukan.
+# Lambda runtimes that are already EOL/deprecated (curated static table; can be
+# extended via --runtime-eol). Unknown runtime = NOT flagged.
 EOL_RUNTIMES = {
     "python2.7", "python3.6", "python3.7", "python3.8",
     "nodejs4.3", "nodejs4.3-edge", "nodejs6.10", "nodejs8.10",
@@ -106,14 +106,14 @@ EOL_RUNTIMES = {
     "java8", "go1.x", "ruby2.5", "ruby2.7", "provided",
 }
 
-# service account DEFAULT (dua bentuk bawaan proyek)
+# DEFAULT service accounts (the two built-in project forms)
 GCP_DEFAULT_SA_SUFFIXES = (
     "-compute@developer.gserviceaccount.com",   # Compute default
     "@appspot.gserviceaccount.com",             # App Engine default
 )
 
-# Pola nilai kredensial berkeyakinan tinggi (dari repo ini: paste_triage/
-# repo-secret-scan kosakata — pola anchored, anti-FP).
+# High-confidence credential value patterns (from this repo: paste_triage/
+# repo-secret-scan vocabulary — anchored patterns, anti-FP).
 VALUE_PATTERNS = (
     ("aws-access-key-id", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
     ("aws-temp-cred", re.compile(r"\bASIA[0-9A-Z]{16}\b")),
@@ -128,7 +128,7 @@ VALUE_PATTERNS = (
         r"://[^/\s:@]+:[^/\s:@]+@")),
 )
 
-# Token nama env var yang sensitif (dipisah non-alfanumerik, lowercase).
+# Sensitive env var name tokens (separated by non-alphanumerics, lowercase).
 SENSITIVE_NAME_TOKENS = {
     "password", "passwd", "pwd", "secret", "secrets", "token", "tokens",
     "credential", "credentials", "api_key", "apikey", "access_key",
@@ -146,16 +146,16 @@ def _load_json(path: str, label: str) -> object:
     p = Path(path)
     try:
         if not p.is_file():
-            raise ValueError(f"{label} tak ada: {path}")
+            raise ValueError(f"{label} does not exist: {path}")
         if p.stat().st_size > MAX_FILE_BYTES:
-            raise ValueError(f"{label} melebihi batas ukuran: {path}")
+            raise ValueError(f"{label} exceeds size limit: {path}")
         return json.loads(p.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        raise ValueError(f"{label} JSON rusak: {path}: {exc}") from exc
+        raise ValueError(f"{label} corrupt JSON: {path}: {exc}") from exc
 
 
 def _as_list(data: object, list_keys: "tuple[str, ...]") -> "list[dict]":
-    """Terima array polos atau objek pembungkus {"Kunci": [...]}."""
+    """Accept a plain array or a wrapper object {"Key": [...]}."""
     if isinstance(data, list):
         return [x for x in data if isinstance(x, dict)]
     if isinstance(data, dict):
@@ -200,9 +200,9 @@ def _check_env_vars(name: str, env: object,
         for pname, pattern in VALUE_PATTERNS:
             if pattern.search(value):
                 _add(findings, "env-secret-value", "high",
-                     f"{name}: env var '{key}' cocok pola "
-                     f"kredensial '{pname}' (panjang {len(value)}) — "
-                     f"migrasi ke Secrets Manager + rotasi",
+                     f"{name}: env var '{key}' matches credential "
+                     f"pattern '{pname}' (length {len(value)}) — "
+                     f"migrate to Secrets Manager + rotate",
                      f"{name}:{key}:<redacted len={len(value)}>")
                 stats["env_secret_hits"] = \
                     stats.get("env_secret_hits", 0) + 1
@@ -210,13 +210,13 @@ def _check_env_vars(name: str, env: object,
         else:
             if _sensitive_name(key):
                 _add(findings, "env-sensitive-name", "medium",
-                     f"{name}: env var '{key}' bernama sensitif tanpa "
-                     f"kecocokan pola — review (jangan klaim aman)",
+                     f"{name}: env var '{key}' has a sensitive name without "
+                     f"a pattern match — review (do not claim safe)",
                      f"{name}:{key}")
 
 
 def _policy_statements(policy: object) -> "tuple[list[dict], bool]":
-    """(statements, ok) — terima objek atau string JSON."""
+    """(statements, ok) — accepts an object or a JSON string."""
     if isinstance(policy, str):
         try:
             policy = json.loads(policy)
@@ -245,8 +245,8 @@ def _check_policy(name: str, policy: object,
     stmts, ok = _policy_statements(policy)
     if not ok:
         _add(findings, "policy-unparseable", "medium",
-             f"{name}: resource policy bukan JSON valid — invoke "
-             f"TIDAK bisa dinilai (fail-closed)", f"{name}:policy")
+             f"{name}: resource policy is not valid JSON — invoke "
+             f"CANNOT be assessed (fail-closed)", f"{name}:policy")
         stats["policy_unparseable"] = \
             stats.get("policy_unparseable", 0) + 1
         return
@@ -259,9 +259,9 @@ def _check_policy(name: str, policy: object,
         constrained = isinstance(cond, dict) and bool(cond)
         _add(findings, "public-invoke",
              "medium" if constrained else "high",
-             f"{name}: invoke publik (Principal wildcard) "
-             f"{'dgn Condition pembatas — review' if constrained else
-              'TANPA pembatas — siapa pun bisa invoke'}",
+             f"{name}: public invoke (Principal wildcard) "
+             f"{'with a constraining Condition — review' if constrained else
+              'WITHOUT constraint — anyone can invoke'}",
              f"{name}:{stmt.get('Sid', 'no-sid')}")
         stats["public_invoke_hits"] = \
             stats.get("public_invoke_hits", 0) + 1
@@ -269,10 +269,10 @@ def _check_policy(name: str, policy: object,
 
 def _iter_url_entries(
         udata: object) -> "list[tuple[str, list[dict]]]":
-    """Normalisasi bentuk ekspor list-function-url-configs:
-    {"FunctionUrlConfigs":[...]}, {nama: [cfg]}, {nama: [{FunctionName,
+    """Normalise the list-function-url-configs export shapes:
+    {"FunctionUrlConfigs":[...]}, {name: [cfg]}, {name: [{FunctionName,
     FunctionUrlConfigs:[...]}]}, [{FunctionName, FunctionUrlConfigs}],
-    [{cfg dengan FunctionName}]."""
+    [{cfg with FunctionName}]."""
     out: "list[tuple[str, list[dict]]]" = []
     if isinstance(udata, dict) and "FunctionUrlConfigs" in udata:
         for ent in udata["FunctionUrlConfigs"]:
@@ -309,7 +309,7 @@ def _iter_url_entries(
 
 
 def _name_from_arn(arn: object) -> "str | None":
-    """arn:aws:lambda:...:function:NAMA -> NAMA."""
+    """arn:aws:lambda:...:function:NAME -> NAME."""
     if not isinstance(arn, str):
         return None
     m = re.search(r":function:([^:]+)$", arn)
@@ -323,8 +323,8 @@ def _check_urls(name: str, urlcfgs: "list[dict]",
             continue
         if str(cfg.get("AuthType", "")).upper() == "NONE":
             _add(findings, "url-no-auth", "high",
-                 f"{name}: function URL tanpa auth (AuthType NONE) — "
-                 f"endpoint publik langsung ke fungsi",
+                 f"{name}: function URL without auth (AuthType NONE) — "
+                 f"public endpoint straight to the function",
                  f"{name}:{cfg.get('FunctionUrl', '')}")
 
 
@@ -332,16 +332,16 @@ def _check_runtime(name: str, runtime: object, eol: "set[str]",
                    findings: "list[dict]") -> None:
     if isinstance(runtime, str) and runtime in eol:
         _add(findings, "runtime-eol", "medium",
-             f"{name}: runtime '{runtime}' sudah EOL/deprecated — "
-             f"naikkan ke runtime yang didukung", f"{name}:{runtime}")
+             f"{name}: runtime '{runtime}' is EOL/deprecated — "
+             f"upgrade to a supported runtime", f"{name}:{runtime}")
 
 
 def _check_vpc(name: str, rec: dict, findings: "list[dict]") -> None:
     vpc = rec.get("VpcConfig") or {}
     if not isinstance(vpc, dict) or not vpc.get("VpcId"):
         _add(findings, "no-vpc", "info",
-             f"{name}: tanpa VPC — cakupan akses data tak terkendali "
-             f"jaringan (info, banyak fungsi sah)", f"{name}:vpc")
+             f"{name}: no VPC — data access scope not constrained by the "
+             f"network (info, many functions are legitimate)", f"{name}:vpc")
 
 
 def _role_from_arn(arn: object) -> "str | None":
@@ -358,7 +358,7 @@ def _check_role_policies(funcs: "dict[str, dict]",
                          findings: "list[dict]", stats: dict) -> None:
     if not isinstance(role_policies, dict):
         return
-    # bentuk: {role_name: policy-dok} atau {role_name: {"policy": dok}}
+    # shape: {role_name: policy-doc} or {role_name: {"policy": doc}}
     by_role: "dict[str, object]" = {}
     for role, doc in role_policies.items():
         if isinstance(doc, dict) and "policy" in doc:
@@ -372,8 +372,8 @@ def _check_role_policies(funcs: "dict[str, dict]",
         stmts, ok = _policy_statements(by_role[role])
         if not ok:
             _add(findings, "policy-unparseable", "medium",
-                 f"{fname}: kebijakan role '{role}' bukan JSON valid — "
-                 f"eskalasi TIDAK bisa dinilai (fail-closed)",
+                 f"{fname}: role policy '{role}' is not valid JSON — "
+                 f"escalation CANNOT be assessed (fail-closed)",
                  f"{fname}:{role}")
             stats["policy_unparseable"] = \
                 stats.get("policy_unparseable", 0) + 1
@@ -395,8 +395,8 @@ def _check_role_policies(funcs: "dict[str, dict]",
             if wildcard_actions and star_resource:
                 _add(findings, "role-wildcard", "high",
                      f"{fname}: role '{role}' Allow "
-                     f"{','.join(wildcard_actions[:3])} pada Resource "
-                     f"'*' — blast radius penuh akun",
+                     f"{','.join(wildcard_actions[:3])} on Resource "
+                     f"'*' — full-account blast radius",
                      f"{fname}:{role}")
                 stats["role_wildcard_hits"] = \
                     stats.get("role_wildcard_hits", 0) + 1
@@ -413,35 +413,35 @@ def _check_gcp(data: object, findings: "list[dict]",
         n += 1
         if rec.get("ingressSettings") == "ALLOW_ALL":
             _add(findings, "gcp-ingress-allow-all", "high",
-                 f"{name}: ingressSettings ALLOW_ALL — dapat diakses "
-                 f"dari internet tanpa pembatasan",
+                 f"{name}: ingressSettings ALLOW_ALL — reachable "
+                 f"from the internet without restriction",
                  f"gcp:{name}")
             stats["gcp_ingress_hits"] = \
                 stats.get("gcp_ingress_hits", 0) + 1
         sa = rec.get("serviceAccountEmail") or ""
         if sa.endswith(GCP_DEFAULT_SA_SUFFIXES):
             _add(findings, "gcp-default-sa", "medium",
-                 f"{name}: service account default proyek ({sa}) — "
+                 f"{name}: project default service account ({sa}) — "
                  f"review least-privilege", f"gcp:{name}:{sa}")
     return n
 
 
 def _parse_args(argv: "list[str] | None") -> argparse.Namespace:
     ap = argparse.ArgumentParser(
-        description="Audit offline konfigurasi serverless dari ekspor "
+        description="Offline audit of serverless configuration from "
                     "JSON (AWS Lambda / GCP Cloud Functions)")
-    ap.add_argument("--functions", help="ekspor aws lambda list-functions")
-    ap.add_argument("--configs", help="ekspor get-function-configuration")
-    ap.add_argument("--policies", help="ekspor get-policy per fungsi")
-    ap.add_argument("--urls", help="ekspor list-function-url-configs")
+    ap.add_argument("--functions", help="export of aws lambda list-functions")
+    ap.add_argument("--configs", help="export of get-function-configuration")
+    ap.add_argument("--policies", help="export of get-policy per function")
+    ap.add_argument("--urls", help="export of list-function-url-configs")
     ap.add_argument("--role-policies",
-                    help="{role: policy-doc} kebijakan role eksekusi")
+                    help="{role: policy-doc} execution role policies")
     ap.add_argument("--gcp-functions",
-                    help="ekspor gcloud functions list --format=json")
+                    help="export of gcloud functions list --format=json")
     ap.add_argument("--runtime-eol", help="JSON array runtime EOL "
-                    "tambahan (melengkapi tabel statis)")
+                    "additions (supplements the static table)")
     ap.add_argument("--fail-on", choices=list(SEV_ORDER), default="medium")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+    ap.add_argument("--out", help="write the JSON result to a file")
     return ap.parse_args(argv)
 
 
@@ -457,7 +457,7 @@ def main(argv: "list[str] | None" = None) -> int:
     given = [(label, path) for label, path in sources if path]
     if not given:
         print(json.dumps({"schema": SCHEMA,
-                          "error": "butuh minimal satu --*-file"}),
+                          "error": "needs at least one --*-file"}),
               file=sys.stderr)
         return 2
     try:
@@ -477,7 +477,7 @@ def main(argv: "list[str] | None" = None) -> int:
         if isinstance(extra, list):
             eol |= {r for r in extra if isinstance(r, str)}
         else:
-            notes.append("--runtime-eol bukan array — diabaikan")
+            notes.append("--runtime-eol is not an array — ignored")
 
     raw_funcs = _as_list(loaded.get("functions", []),
                          ("Functions",)) \
@@ -509,7 +509,7 @@ def main(argv: "list[str] | None" = None) -> int:
 
     if "urls" in loaded:
         for name, cfgs in _iter_url_entries(loaded["urls"]):
-            _check_urls(name or "(tanpa-nama)", cfgs, findings)
+            _check_urls(name or "(no-name)", cfgs, findings)
 
     if "role-policies" in loaded:
         _check_role_policies(funcs, loaded["role-policies"],
@@ -522,14 +522,14 @@ def main(argv: "list[str] | None" = None) -> int:
     total = stats.get("aws_functions", 0) + stats.get("gcp_functions", 0)
     if total == 0:
         print(json.dumps({"schema": SCHEMA,
-                          "error": "nol fungsi dikenali dari semua "
-                                   "sumber (bentuk tak dikenal?)"}),
+                          "error": "zero functions recognised from all "
+                                   "sources (unrecognised shape?)"}),
               file=sys.stderr)
         return 2
 
     if stats.get("policy_unparseable"):
-        notes.append("ada policy yang gagal di-parse — fail-closed: "
-                     "dilaporkan sbg temuan, bukan dianggap bersih")
+        notes.append("some policies failed to parse — fail-closed: "
+                     "reported as findings, not treated as clean")
 
     findings.sort(key=lambda f: -SEV_ORDER.get(f["severity"], 0))
     threshold = SEV_ORDER[args.fail_on]

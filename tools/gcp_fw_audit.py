@@ -1,71 +1,71 @@
-r"""[AUDIT: read-only] gcp_fw_audit — audit OFFLINE aturan VPC firewall GCP
-dari ekspor JSON gcloud: klasifikasi risiko rule yang terlalu terbuka
-(open-to-world), tanpa target, disabled, dan postur egress/logging.
+r"""[AUDIT: read-only] gcp_fw_audit — OFFLINE audit of GCP VPC firewall rules
+from a gcloud JSON export: risk classification of rules that are too open
+(open-to-world), untargeted, disabled, and the egress/logging posture.
 
-Pembagian ranah (TIDAK diduplikasi):
-  - konfigurasi IaC Terraform  -> terraform_audit (B09, #0270)
-  - log aktivitas CloudTrail   -> cloudtrail_scan (B13, #0383)
-  - eskalasi IAM               -> iam_escalation_scan (B13, #0386)
-  - di sini: firewall rules VPC (ekspor gcloud).
+Scope split (NOT duplicated):
+  - Terraform IaC configuration  -> terraform_audit (B09, #0270)
+  - CloudTrail activity logs     -> cloudtrail_scan (B13, #0383)
+  - IAM escalation               -> iam_escalation_scan (B13, #0386)
+  - here: VPC firewall rules (gcloud export).
 
-Input -> mekanisme -> output:
-  - Input : JSON daftar rule gcloud (array), ATAU satu objek rule
-            (hasil describe). Field yang dibaca: name, direction,
+Input -> mechanism -> output:
+  - Input : a gcloud JSON rule list (array), OR a single rule object
+            (describe output). Fields read: name, direction,
             disabled, priority, allowed/denied (IPProtocol + ports),
             sourceRanges, destinationRanges, targetTags,
             targetServiceAccounts, logConfig.enable.
-  - Mekanisme: klasifikasi deterministik per rule — sumber "world"
-            = 0.0.0.0/0 atau ::/0; port dicocokkan dgn tabel
-            manajemen/DB (dukung rentang "1000-2000"); rule tanpa
-            targetTags/targetServiceAccounts = berlaku utk semua
-            instance; postur proyek dihitung dari koleksi rule.
+  - Mechanism: deterministic classification per rule — a "world" source
+            = 0.0.0.0/0 or ::/0; ports matched against the
+            management/DB table (supports "1000-2000" ranges); rules without
+            targetTags/targetServiceAccounts = apply to all
+            instances; the project posture is computed from the rule collection.
   - Output: JSON {schema, stats, findings, notes}; finding =
             {check, severity, rule, direction, priority, message}.
 
-Cek (zero-FP: hanya bentuk eksplisit di ekspor):
-  ingress-open-mgmt   (critical): world -> port manajemen (22/23/3389/
-                      5985/5986) ATAU protokol "all".
+Checks (zero-FP: explicit forms in the export only):
+  ingress-open-mgmt   (critical): world -> management ports (22/23/3389/
+                      5985/5986) OR protocol "all".
   ingress-open-db     (critical): world -> port database/cache (mysql/
                       postgres/mssql/oracle/redis/memcached/mongo/
                       elastic/cassandra/couchdb).
-  ingress-open-any    (critical): world + entry protokol TANPA daftar
-                      ports (semua port protokol itu, mis. tcp tanpa
+  ingress-open-any    (critical): world + a protocol entry WITHOUT a ports
+                      list (all ports of that protocol, e.g. tcp without
                       ports).
-  ingress-open-world  (medium)  : world -> port lain (web 80/443 sering
-                      DISENGAJA — bukan critical; pesan meminta
-                      verifikasi kebutuhan via flow logs).
-  ingress-untargeted  (medium)  : rule world-open tanpa
-                      targetTags/targetServiceAccounts (berlaku utk
-                      SEMUA instance — pola [FW-001] sumber).
-  rule-disabled       (medium)  : disabled=true (config drift; sumber
-                      mengauditnya eksplisit).
-  egress-no-deny      (high)    : tidak ada rule EGRESS deny dengan
+  ingress-open-world  (medium)  : world -> other ports (web 80/443 is often
+                      INTENTIONAL — not critical; the message asks to
+                      verify the need via flow logs).
+  ingress-untargeted  (medium)  : world-open rules without
+                      targetTags/targetServiceAccounts (apply to
+                      ALL instances — the source's [FW-001] pattern).
+  rule-disabled       (medium)  : disabled=true (config drift; the source
+                      audits it explicitly).
+  egress-no-deny      (high)    : no EGRESS deny rule with a
                       destination world (implied allow-all-egress
-                      eksplisit GCP tetap berlaku — pola [FW-002]
-                      sumber; cek hanya dijawab bila deny tcp+udp atau
-                      protokol "all" ada).
-  firewall-logging-absent (medium): TIDAK ADA satu pun rule dengan
-                      logConfig.enable=true (tidak bisa validasi
-                      efektivitas rule via flow logs).
-  entry-unparsed      (high)    : elemen ekspor bukan objek rule
-                      (fail-closed — tidak pernah dianggap bersih).
+                      still applies explicitly in GCP — the source's [FW-002]
+                      pattern; the check is only answered when a tcp+udp deny or
+                      the "all" protocol exists).
+  firewall-logging-absent (medium): NOT A SINGLE rule with
+                      logConfig.enable=true (rule effectiveness cannot be
+                      validated via flow logs).
+  entry-unparsed      (high)    : export elements that are not rule objects
+                      (fail-closed — never treated as clean).
 
 Fail-closed:
-  - file tidak ada / JSON tidak valid / bukan daftar-atau-objek -> exit 2.
-  - daftar KOSONG -> exit 2 (bukan audit; cek --format dan scope
-    project — rule kosong pasti salah ekspor).
-  - rule tanpa "name"/direction tidak diflag risk-open (bukan bentuk
-    eksplisit) tapi masuk stats.rules_incomplete + note.
+  - missing file / invalid JSON / not a list-or-object -> exit 2.
+  - an EMPTY list -> exit 2 (not an audit; check --format and the project
+    scope — an empty rule list is certainly a wrong export).
+  - rules without "name"/direction are not flagged risk-open (not an explicit
+    form) but go into stats.rules_incomplete + a note.
 
-Anti-FP: --allow-rule <nama> (boleh diulang) menyaring temuan rule
-tersebut; jumlah saringan dicatat di stats.allowed_filtered — tidak
-dipendam.
+Anti-FP: --allow-rule <name> (repeatable) filters findings of that
+rule; the filtered count is recorded in stats.allowed_filtered — not
+hidden.
 
-Catatan: firewall-policies hierarkis (org/folder) TIDAK ikut di
-ekspor `firewall-rules list` — audit terpisah manual (cf. METHODS).
-Exit: 0 bersih; 1 ada temuan >= --fail-on (default high); 2 error input.
+Note: hierarchical firewall-policies (org/folder) are NOT included in the
+`firewall-rules list` export — audit them separately by hand (cf. METHODS).
+Exit: 0 clean; 1 findings >= --fail-on (default high); 2 input error.
 
-Pemakaian:
+Usage:
   python tools/gcp_fw_audit.py --rules fw.json --out audit.json
   python tools/gcp_fw_audit.py --rules fw.json --allow-rule allow-https-web \
       --fail-on medium
@@ -92,10 +92,10 @@ DB_PORTS = (
 
 
 def _parse_ports(entry: dict) -> "tuple[str, list[tuple[int, int]] | None]":
-    """Kembalikan (protokol, daftar rentang port atau None=semua port).
+    """Return (protocol, list of port ranges or None=all ports).
 
-    None berarti entry protokol tanpa 'ports' = seluruh port protokol.
-    Protokol "all" diubah menjadi ("all", [(0, 65535)]).
+    None means a protocol entry without 'ports' = every port of the protocol.
+    The "all" protocol becomes ("all", [(0, 65535)]).
     """
     proto = str(entry.get("IPProtocol", "")).strip().lower()
     if not proto:
@@ -130,7 +130,7 @@ def _parse_ports(entry: dict) -> "tuple[str, list[tuple[int, int]] | None]":
 
 
 def _covers(ranges: "list[tuple[int, int]] | None", port: int) -> bool:
-    """True bila rentang menutupi port (None = semua port)."""
+    """True when the ranges cover the port (None = all ports)."""
     if ranges is None:
         return True
     return any(lo <= port <= hi for lo, hi in ranges)
@@ -148,7 +148,7 @@ def _iter_entries(rule: dict, key: str) -> "list[dict]":
 
 
 def _unrestricted_target(rule: dict) -> bool:
-    """True bila rule tidak membatasi instance (tanpa tag/SA target)."""
+    """True when the rule does not restrict instances (no target tag/SA)."""
     for key in ("targetTags", "targetServiceAccounts"):
         v = rule.get(key)
         if isinstance(v, list) and v:
@@ -157,7 +157,7 @@ def _unrestricted_target(rule: dict) -> bool:
 
 
 def _match_world_open(rule: dict) -> "tuple[str, int] | None":
-    """Klasifikasi rule ingress world-open -> (check, severity) atau None."""
+    """Classify a world-open ingress rule -> (check, severity) or None."""
     src = rule.get("sourceRanges")
     if not _is_world(src if isinstance(src, list) else None):
         return None
@@ -169,7 +169,7 @@ def _match_world_open(rule: dict) -> "tuple[str, int] | None":
         if proto == "all":
             return "ingress-open-mgmt", 4
         if proto in ("", "icmp", "sctp"):
-            continue  # protokol tanpa port manajemen/DB
+            continue  # protocols without management/DB ports
         if ports is None:
             return "ingress-open-any", 4
         if proto in ("tcp", "udp"):
@@ -199,8 +199,8 @@ def audit_rules(rules: "list[dict]", project_scope: bool = True) -> "tuple[list[
             findings.append({
                 "check": "entry-unparsed", "severity": "high",
                 "rule": "", "direction": "", "priority": None,
-                "message": "elemen ekspor bukan objek rule — tidak "
-                           "dievaluasi (fail-closed).",
+                "message": "the export element is not a rule object — not "
+                           "evaluated (fail-closed).",
             })
             continue
         stats["rules_total"] += 1
@@ -213,8 +213,8 @@ def audit_rules(rules: "list[dict]", project_scope: bool = True) -> "tuple[list[
             findings.append({
                 "check": "rule-disabled", "severity": "medium",
                 "rule": name, "direction": direction, "priority": priority,
-                "message": "rule disabled=true — sisa konfigurasi mati; "
-                           "hapus atau dokumentasikan alasan keep.",
+                "message": "rule disabled=true — leftover dead configuration; "
+                           "delete it or document the reason to keep it.",
             })
         if direction == "INGRESS":
             stats["ingress"] += 1
@@ -226,19 +226,19 @@ def audit_rules(rules: "list[dict]", project_scope: bool = True) -> "tuple[list[
                     "check": check, "severity": {4: "critical", 2: "medium"}[sev],
                     "rule": name, "direction": direction,
                     "priority": priority,
-                    "message": "ingress dari world (0.0.0.0/0/::/0) — "
-                               "verifikasi kebutuhan; port manajemen/DB/"
-                               "semua-port = critical, port web = sering "
-                               "disengaja (cek flow logs).",
+                    "message": "ingress from the world (0.0.0.0/0/::/0) — "
+                               "verify the need; management/DB/"
+                               "all ports = critical, web ports = often "
+                               "intentional (check flow logs).",
                 })
                 if _unrestricted_target(raw):
                     findings.append({
                         "check": "ingress-untargeted", "severity": "medium",
                         "rule": name, "direction": direction,
                         "priority": priority,
-                        "message": "rule world-open tanpa "
+                        "message": "world-open rule without "
                                    "targetTags/targetServiceAccounts — "
-                                   "berlaku utk SEMUA instance di network.",
+                                   "applies to ALL instances in the network.",
                     })
         elif direction == "EGRESS":
             stats["egress"] += 1
@@ -258,46 +258,46 @@ def audit_rules(rules: "list[dict]", project_scope: bool = True) -> "tuple[list[
     if project_scope and stats["no_egress_deny"] == 0:
         findings.append({
             "check": "egress-no-deny", "severity": "high",
-            "rule": "(proyek)", "direction": "EGRESS", "priority": None,
-            "message": "tidak ada rule EGRESS deny-all ke world — implied "
-                       "allow-all-egress tetap berlaku (pola [FW-002]): "
-                       "tambahkan default-deny egress priority 65534 + "
-                       "allow eksplisit per kebutuhan.",
+            "rule": "(project)", "direction": "EGRESS", "priority": None,
+            "message": "no EGRESS deny-all rule to the world — the implied "
+                       "allow-all-egress still applies (pattern [FW-002]): "
+                       "add a default-deny egress at priority 65534 + "
+                       "explicit allows as needed.",
         })
     if project_scope and stats["rules_total"] > 0 \
             and stats["logging_enabled"] == 0:
         findings.append({
             "check": "firewall-logging-absent", "severity": "medium",
-            "rule": "(proyek)", "direction": "", "priority": None,
-            "message": "tidak ada rule dgn logConfig.enable=true — "
-                       "efektivitas rule tak bisa divalidasi via flow "
-                       "logs; nyalakan logging pada rule sensitif.",
+            "rule": "(project)", "direction": "", "priority": None,
+            "message": "no rule with logConfig.enable=true — "
+                       "rule effectiveness cannot be validated via flow "
+                       "logs; enable logging on sensitive rules.",
         })
     return findings, stats
 
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Audit aturan VPC firewall GCP dari ekspor JSON "
-                    "gcloud — offline, nol jaringan.")
+        description="Audit GCP VPC firewall rules from a gcloud JSON "
+                    "export — offline, zero network.")
     ap.add_argument("--rules", required=True,
-                    help="JSON ekspor: gcloud compute firewall-rules list "
-                         "--format=json (array) atau satu objek rule")
+                    help="JSON export: gcloud compute firewall-rules list "
+                         "--format=json (array) or a single rule object")
     ap.add_argument("--allow-rule", action="append", default=[],
-                    metavar="NAMA", help="abaikan rule bernama ini (bisa "
-                                         "diulang); dicatat di stats")
+                    metavar="NAME", help="ignore the rule with this name (can be "
+                                         "repeated); recorded in stats")
     ap.add_argument("--fail-on", default="high",
                     choices=["low", "medium", "high", "critical"],
-                    help="severity minimum yang memicu exit 1 (default high)")
+                    help="minimum severity that triggers exit 1 (default high)")
     ap.add_argument("--out", default=None)
     args = ap.parse_args(argv)
 
     path = Path(args.rules)
     try:
         if not path.is_file():
-            raise ValueError(f"file tidak ada: {path}")
+            raise ValueError(f"file not found: {path}")
         if path.stat().st_size > MAX_FILE_BYTES:
-            raise ValueError("file terlalu besar")
+            raise ValueError("file too large")
         doc = json.loads(path.read_text(encoding="utf-8"))
     except ValueError as exc:
         print(json.dumps({"schema": SCHEMA, "error": str(exc)}),
@@ -309,26 +309,26 @@ def main(argv: "list[str] | None" = None) -> int:
         if not ("name" in doc or "direction" in doc):
             print(json.dumps({
                 "schema": SCHEMA,
-                "error": "objek tunggal bukan rule gcloud (butuh field "
-                         "name/direction) — cek sumber ekspor",
+                "error": "the single object is not a gcloud rule (needs the "
+                         "name/direction fields) — check the export source",
             }), file=sys.stderr)
             return 2
         rules = [doc]
-        project_scope = False  # describe satu rule: postur proyek tak bisa
-        # dijawab dari satu rule — cek proyek dilewati eksplisit
+        project_scope = False  # describe of one rule: the project posture cannot
+        # be answered from one rule — project checks explicitly skipped
     elif isinstance(doc, list):
         rules = doc
     else:
         print(json.dumps({
             "schema": SCHEMA,
-            "error": "ekspor harus array rule atau satu objek rule",
+            "error": "the export must be a rule array or a single rule object",
         }), file=sys.stderr)
         return 2
     if not rules:
         print(json.dumps({
             "schema": SCHEMA,
-            "error": "daftar rule kosong — bukan audit; cek --format dan "
-                     "scope project ekspor gcloud",
+            "error": "empty rule list — not an audit; check --format and "
+                     "the gcloud export project scope",
         }), file=sys.stderr)
         return 2
 
@@ -348,25 +348,25 @@ def main(argv: "list[str] | None" = None) -> int:
     hit = [f for f in findings
            if SEV_ORDER.get(f["severity"], 0) >= threshold]
     notes = [
-        "audit statis ekspor gcloud — kebijakan hierarkis org/folder "
-        "(firewall-policies) tidak ikut di ekspor firewall-rules list; "
-        "audit terpisah via 'gcloud compute firewall-policies'.",
-        *(["input = satu objek rule (describe): cek postur proyek "
-           "(egress-no-deny, firewall-logging-absent) tidak dijawab dari "
-           "satu rule — jalankan ulang dengan ekspor list proyek."]
+        "static audit of a gcloud export — hierarchical org/folder policies "
+        "(firewall-policies) are not in the firewall-rules list export; "
+        "audit them separately via 'gcloud compute firewall-policies'.",
+        *(["input = a single rule object (describe): project posture checks "
+           "(egress-no-deny, firewall-logging-absent) are not answered from "
+           "one rule — rerun with the project list export."]
           if not project_scope else []),
-        "verifikasi kebutuhan port world-open dilakukan dari VPC flow "
-        "logs (cf. firewall-logging-absent), bukan dari nama rule.",
-        "severity mengikuti kelas risiko publik: port manajemen/DB/"
-        "semua-port dari world = critical; port web = medium (sering "
-        "disengaja).",
+        "the need for world-open ports is verified from VPC flow "
+        "logs (cf. firewall-logging-absent), not from the rule name.",
+        "severity follows public risk classes: management/DB/"
+        "all ports from the world = critical; web ports = medium (often "
+        "intentional).",
     ]
     if stats.get("unparsed"):
-        notes.append("ada elemen tak ter-parse — hasil TIDAK dianggap "
-                     "bersih (fail-closed).")
+        notes.append("some elements could not be parsed — the result is NOT treated as "
+                     "clean (fail-closed).")
     if stats.get("allowed_filtered"):
-        notes.append(f"{stats['allowed_filtered']} temuan disaring via "
-                     "--allow-rule — saringan dicatat, tidak dipendam.")
+        notes.append(f"{stats['allowed_filtered']} findings filtered via "
+                     "--allow-rule — the filter is recorded, not hidden.")
 
     report = {
         "schema": SCHEMA,

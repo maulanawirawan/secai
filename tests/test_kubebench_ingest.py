@@ -1,6 +1,6 @@
-"""Nol jaringan — test kubebench_ingest (ingest output kube-bench
+"""Zero network — test kubebench_ingest (ingest output kube-bench
 teks & JSON). Fixture dibangun inline sesuai bentuk output nyata.
-Tidak ada request jaringan.
+No network requests.
 """
 from __future__ import annotations
 
@@ -114,7 +114,7 @@ class KubebenchIngestTest(unittest.TestCase):
         self.assertGreaterEqual(len(managed), 2)
         for f in managed:
             self.assertEqual(f["severity"], "medium")
-            self.assertIn("pengecualian", f["description"].lower())
+            self.assertIn("managed-cluster-exception", f["description"].lower())
 
     def test_warn_manual_verification(self) -> None:
         results, _ = kbi.parse_text("[WARN] 1.2.3 Ensure audit log set")

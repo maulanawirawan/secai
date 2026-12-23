@@ -1,5 +1,5 @@
 """Test F17 — novelty/duplicate-risk, debug-page, rate-limit, impact
-narrative, outcome ingest. Semua mocked (nol jaringan)."""
+narrative, outcome ingest. Semua mocked (zero network)."""
 from __future__ import annotations
 
 import json
@@ -24,7 +24,7 @@ class NoveltyTest(unittest.TestCase):
         # pelajaran triage: DMARC p=none ditolak DUPLIKAT
         flag = nc.classify("DMARC policy p=none on example.id", "posture")
         self.assertEqual(flag["duplicate_risk"], "HIGH")
-        self.assertIn("known-list", flag["advice"])
+        self.assertIn("known list", flag["advice"])
 
     def test_wp_user_enum_is_high(self):
         flag = nc.classify("WordPress REST API User Enumeration on finance.x",
@@ -69,7 +69,7 @@ class DebugPageTest(unittest.TestCase):
 
     def test_no_markers_fail_closed(self):
         rows, _ = dpd.audit("https://x/", "<html>halaman biasa</html>")
-        self.assertEqual(rows[0]["category"], "AMAN")
+        self.assertEqual(rows[0]["category"], "CLEAR")
         self.assertEqual(rows[0]["verdict"], 0)
 
 
@@ -83,15 +83,15 @@ class RateLimitTest(unittest.TestCase):
         self.assertEqual(lead[0]["cwe"], "CWE-307")
         self.assertEqual(meta["requests"], 10)
 
-    def test_throttle_aman(self):
+    def test_throttle_clear(self):
         res = [{"status": 200, "elapsed_s": 0.1}] * 5 + \
               [{"status": 429, "elapsed_s": 0.1}] * 5
         rows, _ = rlv.audit("https://x/login", ["u", "p"], res)
         aman = [r for r in rows if "ACTIVE" in r["title"]]
         self.assertEqual(len(aman), 1)
-        self.assertEqual(aman[0]["category"], "AMAN")
+        self.assertEqual(aman[0]["category"], "CLEAR")
 
-    def test_delay_grows_aman(self):
+    def test_delay_grows_clear(self):
         res = [{"status": 200, "elapsed_s": 0.1}] * 3 + \
               [{"status": 200, "elapsed_s": 0.6}] * 2
         rows, _ = rlv.audit("https://x/login", ["u", "p"], res)
@@ -103,7 +103,7 @@ class ImpactNarrativeTest(unittest.TestCase):
         d = inp.build("ssrf-amplification", "event.x")
         self.assertTrue(d["ok"])
         blob = " ".join(d["required_evidence"]).lower()
-        self.assertIn("amplifikasi", blob)
+        self.assertIn("amplification", blob)
         self.assertIn("169.254.169.254", blob)
         self.assertIn("doS".lower(), blob)
 
@@ -128,7 +128,7 @@ class ImpactNarrativeTest(unittest.TestCase):
         d = inp.build("subdomain-takeover", "lab.local")
         blob = " ".join(d["required_evidence"]).lower()
         self.assertIn("fingerprint", blob)
-        self.assertIn("2 resolver", blob)
+        self.assertIn("2 independent resolvers", blob)
         self.assertIn("fail-closed", blob)
 
     def test_cors_wildcard_is_not_a_finding(self):
@@ -136,7 +136,7 @@ class ImpactNarrativeTest(unittest.TestCase):
         d = inp.build("cors-misconfig", "lab.local")
         blob = " ".join(d["required_evidence"]).lower()
         self.assertIn("acao: *", blob)
-        self.assertIn("bukan temuan", blob)
+        self.assertIn("is not a finding", blob)
         self.assertIn("credentials", blob)
 
     def test_secret_leakage_flags_duplicate_risk(self):

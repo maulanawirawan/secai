@@ -1,6 +1,6 @@
-"""Test rdp_enable_triage — NOL jaringan, dump di-mock.
+"""Test rdp_enable_triage — ZERO network, dump mocked.
 
-Kontrak yang dikunci:
+Contracts locked in:
   - dump pengaktifan RDP lengkap (enable action + NLA off + firewall
     3389 + session success) terskor high;
   - zero-FP: registry dump dengan fDenyTSConnections = 1 (RDP memang

@@ -1,20 +1,20 @@
-"""[F37] Report pack — satu perintah: preflight egress -> scan tier0 per
-program (dari programs/index.json, hanya yang accepted) -> render PDF per
-program (judul/subjudul dari program + --egress + --compare vs snapshot
-scan sebelumnya).
+"""[F37] Report pack — one command: egress preflight -> tier0 scan per
+program (from programs/index.json, accepted ones only) -> PDF render per
+program (title/subtitle from the program + --egress + --compare vs the previous
+scan snapshot).
 
-Latar: demo live-target 2026-10-19 butuh 4 langkah manual per program
-(scan, render, egress, compare). Perintah ini menyatukannya — dan
-mengunci urutan yang benar: kesehatan jalur keluar dinilai DULU, baru
-klaim apa pun ditulis.
+Background: the 2026-10-19 live-target demo needed 4 manual steps per program
+(scan, render, egress, compare). This command combines them — and
+locks in the correct order: outbound path health is assessed FIRST, before
+any claim is written.
 
-Pemakaian:
+Usage:
   python tools/report_pack.py --programs programs/index.json \
       --only google.com,apple.com --out findings/reports/2026-10-20
-  python tools/report_pack.py --programs programs/index.json   # semua accepted
+  python tools/report_pack.py --programs programs/index.json   # all accepted
 
-Fail-closed: program tanpa accepted=true dilewati dengan baris audit;
-scan gagal = PDF program itu dilewati (bukan PDF setengah jadi).
+Fail-closed: programs without accepted=true are skipped with an audit line;
+a failed scan = that program's PDF is skipped (no half-finished PDF).
 """
 from __future__ import annotations
 
@@ -31,10 +31,10 @@ sys.path.insert(0, str(ROOT / "skills"))
 sys.path.insert(0, str(ROOT / "core"))
 
 import egress_preflight  # noqa: E402
-import cve_matcher  # noqa: E402  (F45 lapisan pengetahuan)
+import cve_matcher  # noqa: E402  (F45 knowledge layer)
 from atomic import atomic_write_text  # noqa: E402
-from findings import write_findings  # noqa: E402 (kontrak satu pintu)
-import cwe_check  # noqa: E402  (F45 audit referensi CWE)
+from findings import write_findings  # noqa: E402 (single-door contract)
+import cwe_check  # noqa: E402  (F45 CWE reference audit)
 
 
 def resolve_exe() -> Path:
@@ -62,14 +62,14 @@ def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--programs", default="programs/index.json")
     ap.add_argument("--only", default=None,
-                    help="domain tertentu, pisah koma (default: semua accepted)")
+                    help="specific domains, comma-separated (default: all accepted)")
     ap.add_argument("--out", default=None,
-                    help="folder output (default findings/reports/<tanggal>)")
+                    help="output folder (default findings/reports/<date>)")
     ap.add_argument("--max-requests", type=int, default=32)
     ap.add_argument("--no-preflight", action="store_true")
     ap.add_argument("--no-knowledge", action="store_true",
-                    help="lewati lapisan pengetahuan (cve-matcher KEV + "
-                         "audit CWE) — default ON, NOL request")
+                    help="skip the knowledge layer (cve-matcher KEV + "
+                         "CWE audit) — default ON, ZERO requests")
     args = ap.parse_args(argv)
 
     date_str = time.strftime("%Y-%m-%d")
@@ -79,39 +79,39 @@ def main(argv: "list[str] | None" = None) -> int:
                               [d.strip() for d in args.only.split(",")]
                               if args.only else None)
     except (OSError, ValueError, AttributeError) as exc:
-        print(f"--programs tidak terbaca/bukan JSON program: {exc} "
+        print(f"--programs unreadable/not a program JSON: {exc} "
               "(fail-closed)", file=sys.stderr)
         return 2
     if not progs:
-        print("tidak ada program yang lolos filter — selesai", file=sys.stderr)
+        print("no program passed the filter — done", file=sys.stderr)
         return 2
     # output folder only once the input is valid: a refused run leaves no
     # stray findings/reports/<date> directory behind
     out_root.mkdir(parents=True, exist_ok=True)
 
-    # 1) preflight egress dulu — kesehatan jalur keluar adalah konteks
-    #    wajib sebelum klaim apa pun ditulis
+    # 1) egress preflight first — outbound path health is mandatory
+    #    context before any claim is written
     egress_path = out_root / "egress-state.json"
     if args.no_preflight:
         egress_path = None
-        print("[pack] preflight dilewati (--no-preflight)")
+        print("[pack] preflight skipped (--no-preflight)")
     else:
         st = egress_preflight.run_preflight()
         atomic_write_text(egress_path, json.dumps(st, indent=1))
         print(egress_preflight.render_text(st))
         if not st["all_ok"]:
-            print("[pack] peringatan: sebagian jalur egress terblokir — "
-                  "skill terdampak akan masuk section fail-closed",
+            print("[pack] warning: some egress paths are blocked — "
+                  "affected skills will go into the fail-closed section",
                   file=sys.stderr)
 
     exe = resolve_exe()
     if not exe.exists():
-        print(f"binary tidak ada: {exe} — build dulu (cargo build --release)",
+        print(f"binary not found: {exe} — build it first (cargo build --release)",
               file=sys.stderr)
         return 2
 
     results = []
-    # [F45] audit referensi CWE sekali per pack (repo-wide, NOL request)
+    # [F45] CWE reference audit once per pack (repo-wide, ZERO requests)
     cwe_note = "disabled"
     if not args.no_knowledge:
         try:
@@ -124,7 +124,7 @@ def main(argv: "list[str] | None" = None) -> int:
                         if k in meta_k}
         except Exception as exc:
             cwe_note = f"error: {exc!r}"[:120]
-            print(f"[pack] peringatan: cwe-check gagal: {exc!r}",
+            print(f"[pack] warning: cwe-check failed: {exc!r}",
                   file=sys.stderr)
     for p in progs:
         pid = p.get("id") or p.get("domain")
@@ -144,14 +144,14 @@ def main(argv: "list[str] | None" = None) -> int:
             print(json.dumps(results[-1], ensure_ascii=False))
             continue
         findings_path = scan_dir / "findings.json"
-        # [F45] lapisan pengetahuan: salinan + baris CVE-MATCH utk PDF —
-        # state scan (drift/compare) tetap scan-only.
+        # [F45] knowledge layer: a copy + CVE-MATCH rows for the PDF —
+        # the scan state (drift/compare) stays scan-only.
         pdf_findings = findings_path
         entry_note = "disabled"
         if not args.no_knowledge:
             kev = cve_matcher.load_kev_entries()
             if kev is None:
-                entry_note = "skipped: kev tidak tersedia"
+                entry_note = "skipped: kev not available"
             else:
                 try:
                     doc = json.loads(
@@ -165,7 +165,7 @@ def main(argv: "list[str] | None" = None) -> int:
                 except Exception as exc:
                     entry_note = f"error: {exc!r}"[:120]
                     pdf_findings = findings_path
-        # compare: snapshot scan SEBELUMNYA dari state nightrun (bila ada)
+        # compare: the PREVIOUS scan snapshot from the nightrun state (if any)
         compare_path = None
         if prev_snapshot.exists():
             try:
@@ -176,13 +176,13 @@ def main(argv: "list[str] | None" = None) -> int:
                                   json.dumps(combined, indent=1))
             except Exception:
                 compare_path = None
-        pdf_out = out_root / f"laporan-{pid}.pdf"
+        pdf_out = out_root / f"report-{pid}.pdf"
         argv_pdf = [sys.executable, str(ROOT / "tools" / "report_pdf.py"),
                     "--findings", str(pdf_findings),
                     "--out", str(pdf_out),
                     "--title", f"Assessment Tier0 — {p.get('name') or pid}",
                     "--subtitle",
-                    (f"{p.get('name', pid)} ({domain}) — hanya data publik, "
+                    (f"{p.get('name', pid)} ({domain}) — public data only, "
                      f"policy: {p.get('policy_url', 'n/a')}"),
                     "--date", date_str]
         if egress_path:

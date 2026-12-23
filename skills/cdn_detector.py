@@ -1,5 +1,5 @@
 """[SAFETY: read-only] cdn-detector — CDN detector (cloudflare/fastly) — 0 request
-Nol request — hanya baca evidence headers JSON sibling (.headers).
+Zero requests — only reads the sibling evidence headers JSON (.headers).
 """
 from __future__ import annotations
 import argparse, json, sys, re
@@ -11,7 +11,7 @@ def _load_headers(from_raw, headers_file):
     if headers_file:
         p = Path(headers_file)
         if not p.exists():
-            print(f"WARN: headers-file {p} tidak ditemukan", file=sys.stderr)
+            print(f"WARN: headers-file {p} not found", file=sys.stderr)
             return {}
         try:
             d=json.loads(p.read_text(encoding="utf-8-sig"))
@@ -36,9 +36,9 @@ def audit(url, headers):
     val=low.get("cf-ray")
     sval=str(val).strip() if val else ""
     if sval:
-        rows.append(make_finding(tool="cdn-detector", title=f"CDN header present on {url}", severity="info", description=f"CDN header: {sval[:200]}", target_url=url, response=sval[:300], evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=0, extra={"category":"AMAN","safety_class":"read-only","header":"cf-ray"}))
+        rows.append(make_finding(tool="cdn-detector", title=f"CDN header present on {url}", severity="info", description=f"CDN header: {sval[:200]}", target_url=url, response=sval[:300], evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=0, extra={"category":"CLEAR","safety_class":"read-only","header":"cf-ray"}))
     else:
-        rows.append(make_finding(tool="cdn-detector", title=f"CDN header absent on {url}", severity="info", description="Tidak ada CDN header — inventaris permukaan (SURFACE), bukan kerentanan.", target_url=url, response=f"headers present: {sorted(low.keys())}", evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=0, extra={"category":"SURFACE","safety_class":"read-only","header":"cf-ray"}))
+        rows.append(make_finding(tool="cdn-detector", title=f"CDN header absent on {url}", severity="info", description="No CDN header — surface inventory (SURFACE), not a vulnerability.", target_url=url, response=f"headers present: {sorted(low.keys())}", evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=0, extra={"category":"SURFACE","safety_class":"read-only","header":"cf-ray"}))
     return rows, {"url":url, "requests":0, "checked":"cf-ray"}
 
 
@@ -48,9 +48,9 @@ def main(url, headers):
     val=low.get("cf-ray")
     has=bool(val and str(val).strip())
     if has:
-        rows.append(make_finding(tool="cdn-detector", title=f"CDN detected on {url}", severity="info", description=f"{check_desc}: {str(val)[:200]}", target_url=url, response=str(val)[:300], evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=0, extra={"category":"AMAN","safety_class":"read-only","header":"cf-ray"}))
+        rows.append(make_finding(tool="cdn-detector", title=f"CDN detected on {url}", severity="info", description=f"{check_desc}: {str(val)[:200]}", target_url=url, response=str(val)[:300], evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=0, extra={"category":"CLEAR","safety_class":"read-only","header":"cf-ray"}))
     else:
-        rows.append(make_finding(tool="cdn-detector", title=f"No CDN header on {url}", severity="low", description=f"Tidak ada header CDN — belum dikonfigurasi (lead).", recommendation="Gunakan CDN jika perlu", cwe=None, target_url=url, response=f"headers present: {sorted(low.keys())}", evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=1, extra={"category":"MISC","safety_class":"read-only","header":"cf-ray"}))
+        rows.append(make_finding(tool="cdn-detector", title=f"No CDN header on {url}", severity="low", description=f"No CDN header — not configured yet (lead).", recommendation="Use a CDN if needed", cwe=None, target_url=url, response=f"headers present: {sorted(low.keys())}", evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=1, extra={"category":"MISC","safety_class":"read-only","header":"cf-ray"}))
     return rows, {"url":url, "requests":0, "checked":"cf-ray"}
 
 def main():
@@ -64,8 +64,8 @@ def main():
     rows,meta=audit(args.url, headers)
     meta["safety_class"]="read-only"
     write_findings(args.out, rows, meta)
-    aman=sum(1 for r in rows if r.get("category")=="AMAN")
-    print(f"cdn-detector: {len(rows)} temuan ({aman} AMAN) (0 request) -> {args.out}")
+    clear=sum(1 for r in rows if r.get("category")=="CLEAR")
+    print(f"cdn-detector: {len(rows)} findings ({clear} CLEAR) (0 request) -> {args.out}")
     return 0
 if __name__=="__main__":
     raise SystemExit(main())

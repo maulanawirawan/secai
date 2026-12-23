@@ -1,4 +1,4 @@
-"""Nol jaringan — test risk_matrix_80030 (matriks risiko 5x5,
+"""Zero network — test risk_matrix_80030 (matriks risiko 5x5,
 fail-closed)."""
 from __future__ import annotations
 

@@ -1,7 +1,7 @@
 """Test F61 — Black October hardening: watchlist breaking-CVE +
 gitlab-posture + beyondtrust-posture + KB GitLab/Node.
 
-NOL jaringan (fetch/urlopen di-mock). Yang dikunci:
+ZERO network (fetch/urlopen mocked). Locked in:
   - intel_sync: seed loader fail-closed (entri cacat ditolak), parser
     NVD defensif, sync_watchlist staging atomic + dedup seed/NVD,
     verify_counts watchlist;
@@ -246,23 +246,23 @@ class GitlabPostureTest(_UrlOpenMixin, unittest.TestCase):
         self.assertIn("gitlab 18.11.2", rows[1]["title"].lower())
         self.assertTrue(all(validate_finding(r) == [] for r in rows))
 
-    def test_no_marker_is_aman(self):
+    def test_no_marker_is_clear(self):
         bodies = {p: "<html>nothing here</html>"
                   for p in ("/users/sign_in", "/help", "/explore")}
         with self._patch(gp, bodies):
             rows, meta = gp.audit("http://t.local")
         self.assertFalse(meta["detected"])
         self.assertEqual(rows[0]["verdict"], 0)
-        self.assertEqual(rows[0]["category"], "AMAN")
+        self.assertEqual(rows[0]["category"], "CLEAR")
 
-    def test_all_network_error_no_aman_claim(self):
+    def test_all_network_error_no_clear_claim(self):
         def fake_urlopen(req, timeout=None):
             raise OSError("conn refused")
         with patch.object(gp.urllib.request, "urlopen", fake_urlopen):
             rows, meta = gp.audit("http://t.local")
         self.assertFalse(meta["detected"])
         self.assertTrue(rows[0].get("network_error"))
-        self.assertNotIn("AMAN/inventaris", rows[0]["description"])
+        self.assertNotIn("CLEAR/inventory", rows[0]["description"])
 
     def test_kb_chain_110264_in_range_and_patched(self):
         valid = [e for e in kb_valid() if e["cve"] == "CVE-2026-110264"]

@@ -1,31 +1,31 @@
-"""[SAFETY: read-only] rdp_enable_triage — wave-4 RDP: skor OFFLINE dump
-registry/event/perintah terhadap pola pengaktifan/pelemahan RDP
-(referensi teknik "Enable multiple RDP sessions per user" / "Enabling
-RDP" dari pustaka referensi, kode dibangun dari nol).
+"""[SAFETY: read-only] rdp_enable_triage — wave-4 RDP: OFFLINE scoring of
+registry/event/command dumps against RDP enabling/weakening patterns
+(technique references "Enable multiple RDP sessions per user" / "Enabling
+RDP" from a reference library, code built from scratch).
 
-Sinyal per dump (semua deterministik dari data):
-  - rdp-allow-state    : fDenyTSConnections = 0 pada dump keadaan
-                         (host mengizinkan RDP)
-  - rdp-enable-action  : aksi meng-enable (Set-ItemProperty/reg add
-                         fDenyTSConnections -Value 0 ATAU
+Signals per dump (all deterministic from the data):
+  - rdp-allow-state    : fDenyTSConnections = 0 in a state dump
+                         (host allows RDP)
+  - rdp-enable-action  : enabling action (Set-ItemProperty/reg add
+                         fDenyTSConnections -Value 0 OR
                          Enable-NetFirewallRule RemoteDesktop*)
-  - nla-disabled       : UserAuthentication = 0 (NLA mati — permukaan
-                         serangan pre-auth melebar)
-  - fw-3389-open       : aturan firewall 3389 dibuka (netsh/PowerShell)
+  - nla-disabled       : UserAuthentication = 0 (NLA off — the pre-auth
+                         attack surface widens)
+  - fw-3389-open       : firewall rule opening 3389 (netsh/PowerShell)
   - rdp-session-success: EventID 1149 (session connection succeeded,
-                         listener RDS) ATAU Logon Type 10
-  - port-nonstandard   : PortNumber != 3389 (listener dipindah untuk
-                         menghindari deteksi)
-Skor = jumlah sinyal; >= 3 high, == 2 medium, == 1 low, 0 info (dump
-registry normal dengan fDenyTSConnections = 1 — RDP memang mati —
-TIDAK dihitung; zero-FP).
+                         RDS listener) OR Logon Type 10
+  - port-nonstandard   : PortNumber != 3389 (listener moved to
+                         evade detection)
+Score = number of signals; >= 3 high, == 2 medium, == 1 low, 0 info (dump
+registry dump with fDenyTSConnections = 1 — RDP really is off —
+is NOT counted; zero-FP).
 
-Fail-closed: dump tanpa konteks RDP/terminal sama sekali -> exit 2.
-Temuan = LEAD untuk direview manual.
+Fail-closed: dump without any RDP/terminal context -> exit 2.
+Findings = LEAD for manual review.
 
-Pemakaian:
-  python tools/rdp_enable_triage.py --file regdump.json --out hasil.json
-Exit: 0 sukses; 2 input error.
+Usage:
+  python tools/rdp_enable_triage.py --file regdump.json --out result.json
+Exit: 0 success; 2 input error.
 """
 from __future__ import annotations
 
@@ -62,7 +62,7 @@ _RE_PORT_STD = re.compile(r"PortNumber[^0-9A-Za-z]{0,40}(0xd3d\b|3389\b)", re.I)
 
 
 def audit_dump(text: str) -> dict | None:
-    """Skor satu dump. None = tanpa konteks RDP/terminal sama sekali."""
+    """Score one dump. None = no RDP/terminal context at all."""
     if not _RE_RDP_CTX.search(text):
         return None
     signals: list[str] = []
@@ -100,7 +100,7 @@ def audit_dump(text: str) -> dict | None:
             evidence["marker"] = m.group(0)[:40]
     port_m = _RE_PORT_CUSTOM.search(text)
     if port_m:
-        if port_m.group(1):  # hex (0x dikonsumsi prefix di regex)
+        if port_m.group(1):  # hex (0x consumed by the regex prefix)
             value = int(port_m.group(1), 16)
         else:
             value = int(port_m.group(2))
@@ -117,8 +117,8 @@ def audit_dump(text: str) -> dict | None:
 def triage_text(text: str) -> dict:
     res = audit_dump(text)
     if res is None:
-        raise ValueError("dump tidak mengandung konteks RDP/terminal — "
-                         "bukan artefak yang relevan")
+        raise ValueError("dump contains no RDP/terminal context — "
+                         "not a relevant artefact")
     score = res["score"]
     severity = ("high" if score >= 3 else
                 "medium" if score == 2 else
@@ -137,8 +137,8 @@ def triage_text(text: str) -> dict:
                        "signals": res["signals"],
                        "evidence": res["evidence"]}] if score > 0 else []),
         "clean_count": 0 if score > 0 else 1,
-        "note": "skor heuristik pengaktifan/pelemahan RDP — konfirmasi via "
-                "host asli sebelum ditindak",
+        "note": "heuristic RDP enabling/weakening score — confirm on "
+                "the real host before acting",
         "read_only": True,
     }
 
@@ -146,13 +146,13 @@ def triage_text(text: str) -> dict:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--file", required=True,
-                    help="dump registry / event RDS / teks perintah")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="registry dump / RDS events / command text")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     path = Path(args.file)
     if not path.is_file():
-        print(f"ERROR: file tidak ada: {path}", file=sys.stderr)
+        print(f"ERROR: file not found: {path}", file=sys.stderr)
         return 2
     text = path.read_text(encoding="utf-8", errors="replace")
     try:

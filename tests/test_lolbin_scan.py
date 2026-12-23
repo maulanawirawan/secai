@@ -72,14 +72,14 @@ def test_relevant_and_irrelevant_eids(tmp_path):
 def test_no_relevant_events_fails_closed(tmp_path):
     p = _file(tmp_path, _ev(999, Image="x.exe"))
     rc, out, err = _run("--log", str(p))
-    assert rc == 2 and out is None and "nol event" in err
+    assert rc == 2 and out is None and "zero relevant Sysmon events" in err
 
 
 def test_bad_xml_fails_closed(tmp_path):
     p = tmp_path / "x.xml"
     p.write_text("<Events><Event><Data", encoding="utf-8")
     rc, out, err = _run("--log", str(p))
-    assert rc == 2 and "XML tidak valid" in err
+    assert rc == 2 and "invalid XML" in err
 
 
 # ------------------------------------------------------- LOLBin cmdline
@@ -177,7 +177,7 @@ def test_office_spawn_allow_parent(tmp_path):
     rc, out, _ = _run("--log", str(p), "--allow-parent", "winword.exe")
     assert [f for f in out["findings"]
             if f["check"] == "office-spawn"] == []
-    assert any("parent sah" in n for n in out["notes"])
+    assert any("legitimate parents" in n for n in out["notes"])
 
 
 def test_explorer_parent_not_flagged(tmp_path):
@@ -214,7 +214,7 @@ def test_task_xml_write_without_creator(tmp_path):
     rc, out, _ = _run("--log", str(_file(tmp_path, ev)))
     hits = [f for f in out["findings"] if f["check"] == "task-xml-write"]
     assert len(hits) == 1 and hits[0]["severity"] == "medium"
-    assert "tidak ada di log EID 1" in hits[0]["detail"]
+    assert "not present in this EID 1 log" in hits[0]["detail"]
 
 
 def test_task_xml_outside_tasks_dir_ignored(tmp_path):
@@ -234,7 +234,7 @@ def test_allow_path_filters_and_notes(tmp_path):
     rc, out, _ = _run("--log", str(p),
                       "--allow-path", "C:" + BS + "tools" + BS)
     assert out["findings"] == []
-    assert any("path biner sah" in n for n in out["notes"])
+    assert any("legitimate binary paths" in n for n in out["notes"])
     rc, out, _ = _run("--log", str(p))
     assert len(out["findings"]) == 1  # tanpa allowlist tetap terdeteksi
 

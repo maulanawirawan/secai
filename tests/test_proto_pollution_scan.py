@@ -1,4 +1,4 @@
-"""test_proto_pollution_scan — static JS prototype-pollution, nol jaringan.
+"""test_proto_pollution_scan — static JS prototype-pollution, zero network.
 Mencakup: sink kuat tak-berpenjaga->L2 (+nomor baris), berpenjaga->L1,
 kandidat lemah->L1 low, bersih->L0 (anti-FP), validasi kontrak, CLI exit-code.
 """

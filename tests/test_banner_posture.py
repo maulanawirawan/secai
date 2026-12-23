@@ -1,10 +1,10 @@
-"""Test suite skill banner-posture v2 — body di-mock, NOL jaringan.
+"""Test suite for the banner-posture v2 skill — body mocked, ZERO network.
 
-Regresi utama:
-  - F2: deteksi produk "owa" TIDAK boleh kena substring "reflowApp"
-    (kasus nyata halaman login Zimbra, live 2026-10-06).
-Kontrak: findings.json satu pintu; version-not-exposed => CVE mapping
-TIDAK diklaim.
+Key regression:
+  - F2: product detection of "owa" MUST NOT match the substring
+    "reflowApp" (real case: Zimbra login page, live 2026-10-06).
+Contract: findings.json single gateway; version-not-exposed => CVE
+mapping is NOT claimed.
 """
 from __future__ import annotations
 
@@ -67,10 +67,10 @@ class ProductDetectionTest(unittest.TestCase):
 
 
 class SecurityHeaderTest(unittest.TestCase):
-    def test_present_headers_aman(self):
+    def test_present_headers_clear(self):
         rows, _ = run_audit(ZIMBRA_BODY, HEADERS_OK)
-        aman = [r for r in rows if r.get("category") == "AMAN"]
-        labels = " ".join(r["title"] for r in aman)
+        clear = [r for r in rows if r.get("category") == "CLEAR"]
+        labels = " ".join(r["title"] for r in clear)
         self.assertIn("HSTS", labels)
         self.assertIn("X-Frame-Options", labels)
 
@@ -83,7 +83,7 @@ class SecurityHeaderTest(unittest.TestCase):
             self.assertEqual(r["severity"], "low")
             self.assertFalse(r["reportable"])
         no_hsts = [r for r in rows if r["title"].startswith("No HSTS")]
-        self.assertEqual(len(no_hsts), 1)  # lead tambahan host https tanpa HSTS
+        self.assertEqual(len(no_hsts), 1)  # extra lead: https host without HSTS
 
 
 class FetchFailureTest(unittest.TestCase):
@@ -98,7 +98,7 @@ class FetchFailureTest(unittest.TestCase):
 class ContractTest(unittest.TestCase):
     def test_request_budget_in_meta(self):
         _, meta = run_audit(ZIMBRA_BODY, HEADERS_OK)
-        self.assertEqual(meta["requests"], 1)  # batas 1-request ditegakkan
+        self.assertEqual(meta["requests"], 1)  # 1-request limit enforced
 
 
 if __name__ == "__main__":

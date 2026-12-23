@@ -1,6 +1,6 @@
 """Test F69 — kev-gap (celah coverage template komunitas vs KEV).
 
-NOL jaringan; fixture injectable. Yang dikunci:
+ZERO network; fixture injectable. Locked in:
   - corpus id: `id: CVE-...` dan `cve-id:` keduanya terkumpul;
   - missing = KEV id yang tidak ada di corpus, urut dateAdded terbaru
     + ransomware flag naik ke atas;

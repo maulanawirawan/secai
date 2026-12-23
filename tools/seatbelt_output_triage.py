@@ -1,34 +1,34 @@
-r"""[SAFETY: read-only] seatbelt_output_triage — wave-9 triase OFFLINE
-output enumerasi host gaya-Seatbelt (konsol dgn section
-`====== <command> ======`): ringkas konfigurasi host yang membuka jalur
-privesc/persistence dari hasil enum yang diperbolehkan. Parser section-
-aware dari nol, stdlib murni, tanpa jaringan. Beda ranah dari
-win_audit_coverage (cakupan audit) dan linux_privesc_audit (Linux).
+r"""[SAFETY: read-only] seatbelt_output_triage — wave-9 OFFLINE triage of
+Seatbelt-style host enumeration output (console with
+`====== <command> ======` sections): summarises host configuration that opens
+privesc/persistence paths from permitted enumeration results. Section-aware
+parser from scratch, pure stdlib, no network. A different scope from
+win_audit_coverage (audit coverage) and linux_privesc_audit (Linux).
 
-Sinyal per artefak (semua deterministik dari data):
-  - sb-autologon-creds   : section autologon memuat DefaultPassword=
-                           terisi — kredensial plaintext (high).
-  - sb-alwayselevated    : AlwaysInstallElevated = 1 di KEDUA hive
-                           utk privesc MSI (di satu hive saja = lead)
+Signals per artefact (all deterministic from the data):
+  - sb-autologon-creds   : autologon section contains a filled-in
+                           DefaultPassword= — plaintext credentials (high).
+  - sb-alwayselevated    : AlwaysInstallElevated = 1 in BOTH hives
+                           for MSI privesc (in one hive only = lead)
                            (high/medium).
-  - sb-uac-weak          : EnableLUA=0 (UAC mati) atau
+  - sb-uac-weak          : EnableLUA=0 (UAC off) or
                            LocalAccountTokenFilterPolicy=1 (UAC remote
                            bypass) (medium).
-  - sb-lsa-unprotected   : LSA Protection/RunAsPPL tidak aktif
-                           (medium — kredensial dapat diekstrak).
+  - sb-lsa-unprotected   : LSA Protection/RunAsPPL not active
+                           (medium — credentials can be extracted).
   - sb-admin-context     : section localgroup/localgroupmemberships
-                           menempatkan user aktif di BUILTIN\
-                           Administrators (konteks, low).
-Skor = jumlah sinyal; >= 3 high, == 2 medium, == 1 low, 0 info. Enum
-dgn konfigurasi aman (tidak ada marker) -> 0 sinyal (zero-FP).
+                           places the active user in BUILTIN\
+                           Administrators (context, low).
+Score = number of signals; >= 3 high, == 2 medium, == 1 low, 0 info. Enum
+with a safe configuration (no markers) -> 0 signals (zero-FP).
 
-Fail-closed: teks tanpa section marker `======` gaya enum sama sekali
--> exit 2; file tidak ada -> exit 2. Temuan = LEAD (host bisa lab/
-hardened-berbeda-kebijakan).
+Fail-closed: text without any enum-style `======` section markers
+-> exit 2; missing file -> exit 2. Findings = LEAD (the host may be a lab/
+hardened under a different policy).
 
-Pemakaian:
+Usage:
   python tools/seatbelt_output_triage.py --file sb.txt --out o.json
-Exit: 0 sukses; 2 input error.
+Exit: 0 success; 2 input error.
 """
 from __future__ import annotations
 
@@ -67,11 +67,11 @@ def _sections(text: str) -> "list[tuple[str, str]]":
 
 
 def triage_text(text: str) -> dict:
-    """Triase output enum gaya-Seatbelt -> dict hasil. Raise ValueError
-    bila tanpa konteks section."""
+    """Triage Seatbelt-style enum output -> result dict. Raises ValueError
+    when there is no section context."""
     if not _RE_CTX.search(text):
-        raise ValueError("teks tidak mengandung section marker "
-                         "`====== ... ======` gaya enum host")
+        raise ValueError("text contains no host-enum-style "
+                         "`====== ... ======` section markers")
     sections = dict(_sections(text))
 
     signals: "list[str]" = []
@@ -88,20 +88,20 @@ def triage_text(text: str) -> dict:
         m = _RE_AUTOLOGON_PW.search(auto)
         if m and m.group(1).strip("\"\x27"):
             signals.append("sb-autologon-creds")
-            evidence["autologon"] = ("DefaultPassword terisi (%d char, "
-                                     "isi tidak dicetak)"
+            evidence["autologon"] = ("DefaultPassword filled in (%d chars, "
+                                     "content not printed)"
                                      % len(m.group(1)))
 
     aie = _RE_AIE.findall(text)
     ones = [v for v in aie if v in ("1", "0x1")]
     if len(aie) >= 2 and len(ones) == len(aie):
         signals.append("sb-alwayselevated")
-        evidence["alwayselevated"] = "1 pada %d hive (privesc MSI penuh)" \
+        evidence["alwayselevated"] = "1 in %d hives (full MSI privesc)" \
                                      % len(aie)
     elif len(ones) == 1:
         signals.append("sb-alwayselevated")
-        evidence["alwayselevated"] = ("1 pada 1 hive (lead — kedua hive "
-                                      "wajib utk privesc MSI penuh)")
+        evidence["alwayselevated"] = ("1 in 1 hive (lead — both hives "
+                                      "are required for full MSI privesc)")
 
     for name, b in sections.items():
         if "uac" in name or "tokenfilter" in name:
@@ -124,7 +124,7 @@ def triage_text(text: str) -> dict:
                 _RE_ADMIN.search(b):
             signals.append("sb-admin-context")
             evidence.setdefault("admin-group",
-                                name[:60] + " memuat BUILTIN\\"
+                                name[:60] + " contains BUILTIN\\"
                                 "Administrators member")
             break
 
@@ -150,9 +150,9 @@ def triage_text(text: str) -> dict:
                        "signals": signals,
                        "evidence": evidence}] if score > 0 else []),
         "clean_count": 0 if score > 0 else 1,
-        "note": "enum host bisa dari hardening-check sah — konfirmasi "
-                "pemilik host; nilai DefaultPassword TIDAK pernah "
-                "dicetak ke evidence",
+        "note": "the host enum may come from a legitimate hardening check — confirm "
+                "with the host owner; the DefaultPassword value is NEVER "
+                "printed into evidence",
         "read_only": True,
     }
 
@@ -160,13 +160,13 @@ def triage_text(text: str) -> dict:
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--file", required=True,
-                    help="output enum host gaya-Seatbelt")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="Seatbelt-style host enum output")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     path = Path(args.file)
     if not path.is_file():
-        print(f"ERROR: file tidak ada: {path}", file=sys.stderr)
+        print(f"ERROR: file not found: {path}", file=sys.stderr)
         return 2
     text = path.read_text(encoding="utf-8", errors="replace")
     try:

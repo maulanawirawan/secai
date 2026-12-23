@@ -1,10 +1,10 @@
-"""[SAFETY: read-only] JS/asset endpoint extractor — dari bukti tersimpan.
+"""[SAFETY: read-only] JS/asset endpoint extractor working from stored evidence.
 
-Mengekstrak permukaan aplikasi dari HTML yang SUDAH tersimpan (nol
-request): script src, endpoint ala API di inline script, form action.
-Hasilnya inventaris permukaan (L0/L1 lead), bukan klaim kerentanan.
+Extracts the application surface from HTML that is ALREADY stored (zero
+requests): script src, API-like endpoints in inline scripts, form actions.
+The result is a surface inventory (L0/L1 lead), not a vulnerability claim.
 
-Pemakaian:
+Usage:
   python skills/js_endpoints.py --url https://host/ \
       --from-raw evidence.html --out f.json
 """
@@ -49,9 +49,9 @@ def audit(url: str, html: str) -> tuple[list[dict], dict]:
               f"{len(data['api_paths'])} api paths, "
               f"{len(data['form_actions'])} forms",
         severity="info",
-        description="Inventaris permukaan aplikasi dari HTML tersimpan — "
-                    "nol request. Endpoint daftar dipakai untuk perencanaan "
-                    "pengujian berotorisasi.",
+        description="Application surface inventory from stored HTML, "
+                    "zero requests. The endpoint list is used to plan "
+                    "authorised testing.",
         target_url=url, response=json.dumps(data)[:400],
         evidence_kind="request-response", finding_class="posture",
         confidence=1.0, status="confirmed", verdict=0,
@@ -63,10 +63,10 @@ def audit(url: str, html: str) -> tuple[list[dict], dict]:
             tool="js-endpoints",
             title=f"Secret-like string in page source on {url}: {s[:24]}...",
             severity="medium",
-            description="String berpola kredensial tertulis di sumber "
-                        "halaman publik — verifikasi manual berotorisasi "
-                        "diperlukan (bisa berupa dummy). LEAD, bukan klaim.",
-            rec="Pindahkan kredensial ke server; jangan inline di HTML.",
+            description="Credential-shaped string written in a public page's "
+                        "source: authorised manual verification is "
+                        "needed (it may be a dummy). LEAD, not a claim.",
+            rec="Move the credential to the server; do not inline it in HTML.",
             cwe="CWE-798", target_url=url,
             response=f"pattern: {s[:40]}",
             evidence_kind="request-response", finding_class="weakness",
@@ -81,17 +81,17 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--url", required=True)
     ap.add_argument("--from-raw", required=True,
-                    help="HTML tersimpan (nol request)")
+                    help="stored HTML (zero requests)")
     ap.add_argument("--out", default="js_findings.json")
     args = ap.parse_args()
     if not Path(args.from_raw).is_file():
-        print("js-endpoints: bukti --from-raw tidak ada: %s -> tidak ada klaim "
+        print("js-endpoints: --from-raw evidence missing: %s -> no claim "
               "(fail-closed)" % args.from_raw, file=sys.stderr)
         return 2
     html = Path(args.from_raw).read_text(encoding="utf-8", errors="replace")
     rows, meta = audit(args.url, html)
     write_findings(args.out, rows, {**meta, "safety_class": "read-only"})
-    print(f"js-endpoints: {len(rows)} temuan (0 request) -> {args.out}")
+    print(f"js-endpoints: {len(rows)} findings (0 request) -> {args.out}")
     return 0
 
 

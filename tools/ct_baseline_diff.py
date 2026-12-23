@@ -1,44 +1,44 @@
-"""[AUDIT: read-only] ct_baseline_diff — diff baseline Certificate
-Transparency -> alert penerbitan sertifikat mencurigakan.
+"""[AUDIT: read-only] ct_baseline_diff — Certificate
+Transparency baseline diff -> alerts on suspicious certificate issuance.
 
-Aturan alert (zero-FP — hanya bentuk eksplisit, bukan heuristik tebakan):
-  unauthorized-ca   issuer TIDAK memuat salah satu item allowlist CA
-                    (critical). Hanya aktif bila --ca-allowlist diberi;
-                    tanpa allowlist, issuer tak dikenal TIDAK dianggap
-                    bersalah (fail-closed ke arah minimal temuan).
-  new-wildcard      nama wildcard (*.sub.domain) milik domain terpantau
-                    yang belum ada di baseline (high).
-  new-subdomain     nama non-wildcard di bawah domain terpantau yang
-                    belum ada di baseline (high).
-  typosquat-cert    registrable domain sertifikat cocok permutasi
-                    domain terpantau (omission/transposition/keyboard-
+Alert rules (zero-FP — explicit forms only, no guessing heuristics):
+  unauthorized-ca   the issuer does NOT contain any CA allowlist item
+                    (critical). Only active when --ca-allowlist is given;
+                    without an allowlist, unknown issuers are NOT treated as
+                    guilty (fail-closed towards minimal findings).
+  new-wildcard      a wildcard name (*.sub.domain) of a monitored domain
+                    not yet in the baseline (high).
+  new-subdomain     a non-wildcard name under a monitored domain that is
+                    not yet in the baseline (high).
+  typosquat-cert    the certificate's registrable domain matches a permutation of
+                    a monitored domain (omission/transposition/keyboard-
                     adjacent/insertion/bitsquatting/homoglyph) —
-                    critical. Butuh --typosquat (off default).
-  short-lived       masa berlaku < 24 jam (medium; bisa diatur
-                    --max-lifetime-hours) — indikasi infrastruktur
-                    phishing berumur pendek.
-  expiring-soon     sertifikat (baseline atau current, sekali per
-                    identitas) kedaluwarsa <= --expiring-days hari dari
+                    critical. Needs --typosquat (off by default).
+  short-lived       validity < 24 hours (medium; configurable with
+                    --max-lifetime-hours) — a sign of short-lived phishing
+                    infrastructure.
+  expiring-soon     certificates (baseline or current, once per
+                    identity) expiring <= --expiring-days days from
                     --now (low).
 
-Domain terpantau = gabungan --domain (repeatable) dan "domains" di file
-baseline. Nama milik domain <=> sama persis atau berakhiran "." + domain.
+Monitored domains = the union of --domain (repeatable) and "domains" in the
+baseline file. A name belongs to a domain <=> exactly equal or ending in "." + domain.
 
 Fail-closed:
-  - file tidak ada / JSON tidak valid              -> exit 2
-  - file tanpa SATU record valid pun               -> exit 2
-  - record rusak (tanpa nama, tanggal rusak)       -> dihitung di
-    meta.malformed_*, TIDAK PERNAH dianggap bersih
-  - tanpa domain terpantau -> aturan berbasis domain dilewati dan
-    dicatat di meta.rules_skipped (tidak ada temuan diam-diam)
-  - output deterministik: temuan terurut (severity, code, name, serial)
+  - missing file / invalid JSON                    -> exit 2
+  - a file without a single valid record           -> exit 2
+  - broken records (no name, broken dates)         -> counted in
+    meta.malformed_*, NEVER treated as clean
+  - no monitored domain -> domain-based rules are skipped and
+    recorded in meta.rules_skipped (no silent findings)
+  - deterministic output: findings sorted (severity, code, name, serial)
 
-Pemakaian:
+Usage:
   python tools/ct_baseline_diff.py --baseline base.json --current now.json \
       --domain example.com --ca-allowlist cas.txt --now 2026-11-08T00:00:00Z
   python tools/ct_baseline_diff.py --baseline base.json --current now.json \
       --domain example.go.id --typosquat --fail-on high --out diff.json
-Exit: 0 selesai; 1 ada temuan >= --fail-on; 2 input error.
+Exit: 0 done; 1 findings >= --fail-on; 2 input error.
 """
 from __future__ import annotations
 
@@ -60,9 +60,9 @@ HOMOGLYPH = {"o": "0", "i": "1", "l": "1", "e": "3", "a": "4",
 KB_ROWS = ("qwertyuiop", "asdfghjkl", "zxcvbnm")
 
 
-# ------------------------------------------------------------ waktu
+# ------------------------------------------------------------ time
 def parse_ts(value: str) -> datetime:
-    """Parse ISO-8601 longgar (Z / naive / date-only) -> UTC aware."""
+    """Loose ISO-8601 parsing (Z / naive / date-only) -> UTC aware."""
     s = value.strip()
     if s.endswith("Z") or s.endswith("z"):
         s = s[:-1] + "+00:00"
@@ -97,9 +97,9 @@ def _first(obj: dict, *keys: str):
 
 
 def normalize_record(obj: object) -> Cert:
-    """crt.sh/certspotter-ish record -> Cert. Raise ValueError bila rusak."""
+    """crt.sh/certspotter-ish record -> Cert. Raises ValueError when broken."""
     if not isinstance(obj, dict):
-        raise ValueError("record bukan objek")
+        raise ValueError("record is not an object")
     names: list[str] = []
     sans = obj.get("sans") or obj.get("dns_names")
     if isinstance(sans, list):
@@ -113,14 +113,14 @@ def normalize_record(obj: object) -> Cert:
     if cn and cn not in names:
         names.insert(0, cn)
     if not names:
-        raise ValueError("record tanpa nama (CN/SAN kosong)")
+        raise ValueError("record without names (CN/SAN empty)")
     nb_s = _first(obj, "not_before")
     na_s = _first(obj, "not_after")
     try:
         nb = parse_ts(nb_s) if nb_s else None
         na = parse_ts(na_s) if na_s else None
     except (ValueError, TypeError) as exc:
-        raise ValueError(f"tanggal tidak ter-parse: {exc}") from exc
+        raise ValueError(f"dates could not be parsed: {exc}") from exc
     serial = _first(obj, "serial_number", "serial")
     issuer = _first(obj, "issuer_name", "issuer", "issuer_o")
     identity = (("serial", serial) if serial
@@ -131,18 +131,18 @@ def normalize_record(obj: object) -> Cert:
 
 
 def load_records(path: Path) -> tuple[list[Cert], int]:
-    """Baca file JSON record; balikkan (valid, malformed). Fail-closed."""
+    """Read a JSON record file; returns (valid, malformed). Fail-closed."""
     raw = path.read_bytes()
     if len(raw) > MAX_FILE_BYTES:
-        raise ValueError(f"{path} melebihi {MAX_FILE_BYTES} byte")
+        raise ValueError(f"{path} exceeds {MAX_FILE_BYTES} bytes")
     data = json.loads(raw.decode("utf-8"))
     if isinstance(data, dict):
         data = (data.get("certificates") or data.get("records")
                 or data.get("results"))
         if data is None:
-            raise ValueError(f"{path}: JSON objek tanpa 'certificates'/'records'")
+            raise ValueError(f"{path}: JSON object without 'certificates'/'records'")
     if not isinstance(data, list):
-        raise ValueError(f"{path}: bukan list record")
+        raise ValueError(f"{path}: not a list of records")
     ok: list[Cert] = []
     bad = 0
     for item in data:
@@ -151,7 +151,7 @@ def load_records(path: Path) -> tuple[list[Cert], int]:
         except ValueError:
             bad += 1
     if not ok:
-        raise ValueError(f"{path}: tidak ada record valid "
+        raise ValueError(f"{path}: no valid records "
                          f"({bad} malformed) — fail-closed")
     return ok, bad
 
@@ -181,11 +181,11 @@ def _kb_adjacent(ch: str) -> list[str]:
 
 def generate_permutations(domain: str, cap: int = MAX_PERMUTATIONS
                           ) -> list[str]:
-    """Permutasi typosquat dari bagian nama domain (sebelum TLD pertama).
+    """Typosquat permutations of the domain name part (before the first TLD).
 
-    Kategori (mengikuti taksonomi sumber #0271): omission, transposition,
+    Categories (following the taxonomy of source #0271): omission, transposition,
     keyboard-adjacent replacement & insertion, bitsquatting, homoglyph.
-    Deterministik: hasil diurut; original tidak disertakan; di-cap.
+    Deterministic: results are sorted; the original is not included; capped.
     """
     name, _, tld = domain.partition(".")
     suffix = "." + tld if tld else ""
@@ -225,7 +225,7 @@ def load_allowlist(path: Path) -> set[str]:
     if path.suffix == ".json":
         data = json.loads(raw)
         if not isinstance(data, list):
-            raise ValueError(f"{path}: allowlist JSON harus list")
+            raise ValueError(f"{path}: an allowlist JSON must be a list")
         items = [str(x) for x in data]
     else:
         items = raw.splitlines()
@@ -233,17 +233,17 @@ def load_allowlist(path: Path) -> set[str]:
 
 
 def ca_authorized(issuer: str, allowlist: set[str]) -> bool:
-    """Authorized <=> allowlist item mana pun substring dari issuer.
+    """Authorized <=> any allowlist item is a substring of the issuer.
 
-    Arah match sengaja longgar (issuer 'DigiCert TLS RSA' lolos oleh
-    item 'digicert') — salah sisi = MENYEMBUNYIKAN alert, bukan
-    membuat alert palsu.
+    The match direction is deliberately loose (issuer 'DigiCert TLS RSA' passes via
+    the item 'digicert') — the wrong side = HIDING an alert, not
+    creating a false alert.
     """
     low = issuer.lower()
     return any(item in low for item in allowlist)
 
 
-# ------------------------------------------------------------ mesin
+# ------------------------------------------------------------ engine
 def _f(code: str, severity: str, cert: Cert, name: str, detail: str
        ) -> dict:
     return {"code": code, "severity": severity, "name": name,
@@ -272,13 +272,13 @@ def diff_ct(baseline: list[Cert], current: list[Cert], *,
         permuts = {p for p in permuts
                    if not any(under_domain(p, d) for d in domains)}
     elif typosquat and not domains:
-        rules_skipped.append("typosquat-cert (tanpa domain terpantau)")
+        rules_skipped.append("typosquat-cert (no monitored domain)")
 
     monitored = bool(domains)
     if not monitored:
-        rules_skipped.extend(["new-subdomain (tanpa domain terpantau)",
-                              "new-wildcard (tanpa domain terpantau)",
-                              "typosquat-cert (tanpa domain terpantau)"])
+        rules_skipped.extend(["new-subdomain (no monitored domain)",
+                              "new-wildcard (no monitored domain)",
+                              "typosquat-cert (no monitored domain)"])
 
     def emit(finding: dict) -> None:
         key = (finding["code"], finding["name"], finding["serial"],
@@ -291,14 +291,14 @@ def diff_ct(baseline: list[Cert], current: list[Cert], *,
         if allowlist is not None and c.issuer and \
                 not ca_authorized(c.issuer, allowlist):
             emit(_f("unauthorized-ca", "critical", c, c.cn,
-                    f"issuer '{c.issuer}' tidak ada di allowlist CA"))
+                    f"issuer '{c.issuer}' is not in the CA allowlist"))
         for name in c.names:
             reg = registrable_of(name)
             if typosquat and permuts and reg in permuts and \
                     not any(under_domain(reg, d) for d in domains):
                 emit(_f("typosquat-cert", "critical", c, name,
-                        f"registrable domain '{reg}' cocok permutasi "
-                        "domain terpantau"))
+                        f"registrable domain '{reg}' matches a permutation of "
+                        "a monitored domain"))
                 continue
             if not monitored:
                 continue
@@ -308,27 +308,27 @@ def diff_ct(baseline: list[Cert], current: list[Cert], *,
             if name.startswith("*."):
                 if name not in baseline_names:
                     emit(_f("new-wildcard", "high", c, name,
-                            "wildcard baru — tidak ada di baseline"))
+                            "new wildcard — not in the baseline"))
             elif name not in baseline_names:
                 emit(_f("new-subdomain", "high", c, name,
-                        "nama baru di bawah domain terpantau — tidak "
-                        "ada di baseline"))
+                        "new name under a monitored domain — not "
+                        "in the baseline"))
         if c.nb and c.na:
             lifetime_h = (c.na - c.nb).total_seconds() / 3600.0
             if 0 < lifetime_h < max_lifetime_hours:
                 emit(_f("short-lived", "medium", c, c.cn,
-                        f"masa berlaku {lifetime_h:.1f} jam "
-                        f"(< {max_lifetime_hours:g} jam)"))
+                        f"validity {lifetime_h:.1f} hours "
+                        f"(< {max_lifetime_hours:g} hours)"))
 
-    # expiring-soon: baseline + current, sekali per identitas
+    # expiring-soon: baseline + current, once per identity
     cur_ids = {c.identity for c in current}
     for c in current + [x for x in baseline
                         if x.identity not in cur_ids]:
         if c.na and c.na > now and \
                 (c.na - now) <= timedelta(days=expiring_days):
             emit(_f("expiring-soon", "low", c, c.cn,
-                    f"kedaluwarsa {(c.na - now).days} hari lagi "
-                    f"(<= {expiring_days} hari)"))
+                    f"expires in {(c.na - now).days} days "
+                    f"(<= {expiring_days} days)"))
 
     findings.sort(key=lambda f: (SEV_ORDER[f["severity"]], f["code"],
                                  f["name"], f["serial"] or ""))
@@ -359,53 +359,53 @@ def diff_ct(baseline: list[Cert], current: list[Cert], *,
 # ------------------------------------------------------------ CLI
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
-        description="ct_baseline_diff — diff baseline CT log -> alert "
-                    "penerbitan sertifikat (offline, nol jaringan).")
+        description="ct_baseline_diff — CT log baseline diff -> "
+                    "certificate issuance alerts (offline, zero network).")
     ap.add_argument("--baseline", required=True,
-                    help="JSON baseline record CT (sebelumnya)")
+                    help="baseline CT record JSON (previous)")
     ap.add_argument("--current", required=True,
-                    help="JSON record CT terkini")
+                    help="current CT record JSON")
     ap.add_argument("--domain", action="append", default=[],
-                    help="domain terpantau (repeatable)")
+                    help="monitored domain (repeatable)")
     ap.add_argument("--ca-allowlist",
-                    help="file allowlist CA (.json list atau teks per baris)")
+                    help="CA allowlist file (.json list or one per line)")
     ap.add_argument("--now",
-                    help="waktu acuan ISO-8601 (default: sekarang UTC)")
+                    help="ISO-8601 reference time (default: now UTC)")
     ap.add_argument("--max-lifetime-hours", type=float, default=24.0)
     ap.add_argument("--expiring-days", type=int, default=30)
     ap.add_argument("--typosquat", action="store_true",
-                    help="aktifkan aturan typosquat-cert")
+                    help="enable the typosquat-cert rule")
     ap.add_argument("--max-permutations", type=int, default=MAX_PERMUTATIONS)
     ap.add_argument("--fail-on", choices=("critical", "high", "any"))
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     for label, name in (("baseline", args.baseline), ("current", args.current)):
         if not Path(name).exists():
-            print(f"[ct-baseline-diff] file {label} tidak ada: {name}",
+            print(f"[ct-baseline-diff] {label} file not found: {name}",
                   file=sys.stderr)
             return 2
     try:
         base, bad_b = load_records(Path(args.baseline))
         cur, bad_c = load_records(Path(args.current))
     except (OSError, ValueError, json.JSONDecodeError) as exc:
-        print(f"[ct-baseline-diff] gagal: {exc}", file=sys.stderr)
+        print(f"[ct-baseline-diff] failed: {exc}", file=sys.stderr)
         return 2
 
     allowlist: set[str] | None = None
     if args.ca_allowlist:
         if not Path(args.ca_allowlist).exists():
-            print("[ct-baseline-diff] allowlist tidak ada: "
+            print("[ct-baseline-diff] allowlist not found: "
                   f"{args.ca_allowlist}", file=sys.stderr)
             return 2
         try:
             allowlist = load_allowlist(Path(args.ca_allowlist))
         except (OSError, ValueError, json.JSONDecodeError) as exc:
-            print(f"[ct-baseline-diff] allowlist rusak: {exc}",
+            print(f"[ct-baseline-diff] corrupt allowlist: {exc}",
                   file=sys.stderr)
             return 2
         if not allowlist:
-            print("[ct-baseline-diff] allowlist kosong — fail-closed",
+            print("[ct-baseline-diff] empty allowlist — fail-closed",
                   file=sys.stderr)
             return 2
 
@@ -413,7 +413,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             now = parse_ts(args.now)
         except (ValueError, TypeError) as exc:
-            print(f"[ct-baseline-diff] --now tidak valid: {exc}",
+            print(f"[ct-baseline-diff] invalid --now: {exc}",
                   file=sys.stderr)
             return 2
     else:
@@ -422,7 +422,7 @@ def main(argv: list[str] | None = None) -> int:
     domains = {d.strip().lower().rstrip(".") for d in args.domain if d.strip()}
     for d in domains:
         if "." not in d:
-            print(f"[ct-baseline-diff] domain tanpa TLD: {d}",
+            print(f"[ct-baseline-diff] domain without a TLD: {d}",
                   file=sys.stderr)
             return 2
 
@@ -442,12 +442,12 @@ def main(argv: list[str] | None = None) -> int:
     print(f"[ct-baseline-diff] baseline={result['meta']['baseline_certs']} "
           f"current={result['meta']['current_certs']} "
           f"domain={len(domains)} now={result['meta']['now']}")
-    print(f"[ct-baseline-diff] temuan: {s['findings_total']} "
+    print(f"[ct-baseline-diff] findings: {s['findings_total']} "
           f"({', '.join(f'{k}={v}' for k, v in s['by_severity'].items()) or '-'})")
     for f in result["findings"][:10]:
         print(f"  [{f['severity']:8}] {f['code']:16} {f['name']}")
     if skipped:
-        print(f"[ct-baseline-diff] aturan dilewati: {'; '.join(skipped)}")
+        print(f"[ct-baseline-diff] rules skipped: {'; '.join(skipped)}")
     if args.fail_on:
         sev = s["by_severity"]
         hit = (args.fail_on == "any" and s["findings_total"] > 0) or \

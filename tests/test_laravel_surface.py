@@ -1,4 +1,4 @@
-"""Test laravel_surface — NOL jaringan, probe di-mock.
+"""Test laravel_surface — ZERO network, probe mocked.
 
 Kontrak: /.env dgn APP_KEY= -> critical; ignition health-check ->
 high; telescope/horizon 200 + token -> medium; halaman SPA 404-style
@@ -77,7 +77,7 @@ class LaravelSurfaceTest(unittest.TestCase):
             res("/telescope", None, "", error="Err"),
             res("/horizon", None, "", error="Err"),
         ])
-        self.assertTrue(any("tanpa klaim AMAN" in r["title"] for r in rows))
+        self.assertTrue(any("no CLEAR claim" in r["title"] for r in rows))
 
 
 if __name__ == "__main__":

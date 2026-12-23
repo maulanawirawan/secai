@@ -1,36 +1,36 @@
-r"""[SAFETY: read-only] nessus_report_triage — wave-7 agregasi OFFLINE
-laporan hasil pemindaian kerentanan format Nessus v2 (.nessus XML):
-ringkas temuan per host/severity, tandai temuan kritikal, hitung
-kerapatan temuan tinggi, dan catat status credentialed-scan (parser
-xml.etree dari nol, stdlib murni, tanpa jaringan).
+r"""[SAFETY: read-only] nessus_report_triage — wave-7 OFFLINE aggregation
+of Nessus v2 (.nessus XML) vulnerability scan reports:
+summarises findings per host/severity, flags critical findings, computes
+the density of high findings, and records the credentialed-scan status (parser
+xml.etree from scratch, pure stdlib, no network).
 
-Struktur input (Nessus v2):
+Input structure (Nessus v2):
   <NessusClientData_v2><Report><ReportHost name="...">
     <HostProperties><tag name="HOST_START">...</tag>
     <tag name="Credentialed_Scan">true|false</tag>...</HostProperties>
     <ReportItem severity="0..4" pluginID=".." pluginName=".." />
 
-Sinyal per report (semua deterministik dari data):
-  - scan-critical-present : >= 1 temuan severity 4 (critical).
-  - scan-high-dense       : rata-rata temuan severity 3 per host >=
-                            --min-high (default 5) — permukaan terbuka.
-  - scan-uncredentialed   : flag Credentialed_Scan=false (atau tidak
-                            ada) — kedalaman scan terbatas (caveat
-                            untuk semua severity rendah yang muncul).
-  - scan-many-hosts       : >= --many host dipindai (default 50) —
-                            konteks lingkungan besar.
-Skor = jumlah sinyal; >= 3 high, == 2 medium, == 1 low, 0 info. Report
-sehat (tanpa critical, high per-host rendah, credentialed=true) ->
-0 sinyal (zero-FP).
+Signals per report (all deterministic from the data):
+  - scan-critical-present : >= 1 severity 4 (critical) finding.
+  - scan-high-dense       : average severity 3 findings per host >=
+                            --min-high (default 5) — open surface.
+  - scan-uncredentialed   : Credentialed_Scan=false flag (or
+                            missing) — limited scan depth (a caveat
+                            for every low severity that shows up).
+  - scan-many-hosts       : >= --many hosts scanned (default 50) —
+                            large environment context.
+Score = number of signals; >= 3 high, == 2 medium, == 1 low, 0 info. Report
+that is healthy (no critical, low high-per-host, credentialed=true) ->
+0 signals (zero-FP).
 
-Fail-closed: file bukan XML .nessus (root NessusClientData_v2/
-ReportHost) -> exit 2; file tidak ada -> exit 2.
-Temuan = LEAD — severity milik scanner asli, bukan verifikasi kita;
-cek tanggal scan (evidence HOST_START) sebelum menindak.
+Fail-closed: the file is not a .nessus XML (root NessusClientData_v2/
+ReportHost) -> exit 2; missing file -> exit 2.
+Findings = LEAD — the severity belongs to the original scanner, not our verification;
+check the scan date (HOST_START evidence) before acting.
 
-Pemakaian:
+Usage:
   python tools/nessus_report_triage.py --file report.nessus --out r.json
-Exit: 0 sukses; 2 input error.
+Exit: 0 success; 2 input error.
 """
 from __future__ import annotations
 
@@ -57,16 +57,16 @@ def _host_tags(host: ET.Element) -> dict:
 
 
 def triage_text(text: str, *, min_high: int = 5, many: int = 50) -> dict:
-    """Triase laporan .nessus -> dict hasil. Raise ValueError bila
-    bukan XML Nessus valid."""
+    """Triage a .nessus report -> result dict. Raises ValueError when it is
+    not a valid Nessus XML."""
     try:
         root = ET.fromstring(text)
     except ET.ParseError as exc:
-        raise ValueError("XML tidak valid: %s" % exc)
+        raise ValueError("invalid XML: %s" % exc)
 
     hosts = root.findall(".//ReportHost")
     if not hosts and not root.findall(".//Report"):
-        raise ValueError("XML bukan laporan Nessus v2 (tidak ada "
+        raise ValueError("XML is not a Nessus v2 report (no "
                          "ReportHost/Report)")
 
     signals: "list[str]" = []
@@ -146,26 +146,26 @@ def triage_text(text: str, *, min_high: int = 5, many: int = 50) -> dict:
                        "signals": signals,
                        "evidence": evidence}] if n_signals > 0 else []),
         "clean_count": 0 if n_signals > 0 else 1,
-        "note": "severity milik scanner asli (bukan verifikasi); scan "
-                "tanpa kredensial cenderung melewatkan banyak temuan — "
-                "flag uncredentialed adalah caveat; cek tanggal scan",
+        "note": "the severity belongs to the original scanner (not verification); scans "
+                "without credentials tend to miss many findings — "
+                "the uncredentialed flag is a caveat; check the scan date",
         "read_only": True,
     }
 
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--file", required=True, help="ekspor .nessus (XML v2)")
+    ap.add_argument("--file", required=True, help=".nessus export (XML v2)")
     ap.add_argument("--min-high", type=int, default=5,
-                    help="ambang avg temuan high per host (default 5)")
+                    help="threshold for average high findings per host (default 5)")
     ap.add_argument("--many", type=int, default=50,
-                    help="ambang scan-many-hosts (default 50)")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="scan-many-hosts threshold (default 50)")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     path = Path(args.file)
     if not path.is_file():
-        print(f"ERROR: file tidak ada: {path}", file=sys.stderr)
+        print(f"ERROR: file not found: {path}", file=sys.stderr)
         return 2
     text = path.read_text(encoding="utf-8", errors="replace")
     try:

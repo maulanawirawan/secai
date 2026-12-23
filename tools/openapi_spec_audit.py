@@ -1,63 +1,63 @@
-r"""[SAFETY: read-only] openapi_spec_audit — audit OFFLINE keamanan dokumen
-OpenAPI 3.x (JSON) untuk anti-pola skema request/response. TANPA
-jaringan.
+r"""[SAFETY: read-only] openapi_spec_audit — OFFLINE security audit of
+OpenAPI 3.x (JSON) documents for request/response schema anti-patterns. NO
+network.
 
-Input -> mekanisme -> output:
-  - Input : dokumen OpenAPI 3.x JSON (bukan YAML — preseden shadow_api_diff;
-            YAML butuh dependensi non-stdlib).
-  - Mekanisme: validasi wadah (fail-closed) -> resolve $ref internal ->
-            telusuri paths -> operasi -> requestBody/responses ->
-            evaluasi anti-pola per skema (request-side ketat, response-side
-            dokumentasi).
-  - Output: temuan {check, severity, pointer, message} + summary + notes.
+Input -> mechanism -> output:
+  - Input : OpenAPI 3.x JSON document (not YAML — shadow_api_diff precedent;
+            YAML needs a non-stdlib dependency).
+  - Mechanism: container validation (fail-closed) -> resolve internal $ref ->
+            walk paths -> operations -> requestBody/responses ->
+            evaluate anti-patterns per schema (request side strict, response side
+            documentation).
+  - Output: findings {check, severity, pointer, message} + summary + notes.
 
-Cek (semua verdict = LEAD — anti-pola spec bukan bukti eksploitasi):
-  no-auth-defined       (high)  : tidak ada securitySchemes DAN tidak ada
-                                  security global/operasi — API tanpa
-                                  mekanisme auth yang dideklarasikan.
-  op-no-security        (high)  : operasi tanpa security sendiri sementara
-                                  global security kosong.
-  password-no-tls       (high)  : format:password di skema request sementara
-                                  ada server URL http:// non-local —
-                                  kredensial lewat plaintext.
-  server-url-http       (medium): server URL bukan https (localhost/
-                                  127.0.0.1/::1/*.local disaring -> notes).
-  req-additional-props  (medium): requestBody object dgn
-                                  additionalProperties: true eksplisit —
+Checks (every verdict = LEAD — a spec anti-pattern is not proof of exploitation):
+  no-auth-defined       (high)  : no securitySchemes AND no global/operation
+                                  security — API with no declared auth
+                                  mechanism.
+  op-no-security        (high)  : operation without its own security while
+                                  global security is empty.
+  password-no-tls       (high)  : format:password in a request schema while
+                                  a non-local http:// server URL exists —
+                                  credentials over plaintext.
+  server-url-http       (medium): server URL is not https (localhost/
+                                  127.0.0.1/::1/*.local filtered -> notes).
+  req-additional-props  (medium): requestBody object with explicit
+                                  additionalProperties: true —
                                   mass assignment (OWASP API6).
-  req-additional-deflt  (info)  : requestBody object ber-properties tanpa
+  req-additional-deflt  (info)  : requestBody object with properties but no
                                   additionalProperties (default JSON Schema
-                                  = true) — versi lunak cek di atas.
-  req-string-nomax      (medium): string request tanpa maxLength (DoS);
-                                  string dengan format validasi implisit
+                                  = true) — soft version of the check above.
+  req-string-nomax      (medium): request string without maxLength (DoS);
+                                  strings with an implicitly validating format
                                   (date/date-time/uuid/email/ipv4/ipv6/
-                                  binary/byte) atau enum/const disaring.
-  req-read-only         (medium): properti readOnly:true mencapai
-                                  requestBody — server diharapkan
-                                  mengabaikannya, client bisa mengirimnya.
-  req-string-nopattern  (info)  : string request tanpa pattern (injection
-                                  surface; saringan sama dgn nomax).
-  req-fixedvocab-noenum (info)  : properti bernama fixed-vocabulary
+                                  binary/byte) or enum/const are filtered out.
+  req-read-only         (medium): readOnly:true property reaches the
+                                  requestBody — the server is expected to
+                                  ignore it, the client can send it.
+  req-string-nopattern  (info)  : request string without pattern (injection
+                                  surface; same filter as nomax).
+  req-fixedvocab-noenum (info)  : property with a fixed-vocabulary name
                                   (status/type/kind/state/category/role/
-                                  currency/country/level/tier/unit) tanpa
-                                  enum/const — lead heuristik, bukan pasti.
-  resp-error-noschema   (info)  : respons 4xx/5xx tanpa content/schema —
-                                  bentuk error tak terdokumentasi (bocor
-                                  struktur internal saat panic).
+                                  currency/country/level/tier/unit) without
+                                  enum/const — heuristic lead, not certain.
+  resp-error-noschema   (info)  : 4xx/5xx response without content/schema —
+                                  undocumented error shape (leaks
+                                  internal structure on panic).
 
 Fail-closed:
-  - bukan JSON / openapi bukan 3.x / paths kosong-bukan-objek -> exit 2.
-  - $ref eksternal (bukan #/...) tidak diresolve -> dihitung di summary +
-    notes (tidak dijadikan dasar "bersih" di cabang yang tak terlihat,
-    tapi spec tetap diaudit parsial — cabang yang gagal resolve dicatat).
-  - saringan localhost dinyatakan di notes, bukan diam-diam.
+  - not JSON / openapi not 3.x / paths empty-or-not-an-object -> exit 2.
+  - external $ref (not #/...) is not resolved -> counted in summary +
+    notes (not used as the basis for "clean" on unseen branches,
+    but the spec is still partially audited — unresolved branches are recorded).
+  - the localhost filter is stated in notes, not silent.
 
-Exit: 0 bersih; 1 ada temuan >= --fail-on (default info, mengikuti
-yara_rule_lint/ids_rule_lint); 2 input tidak valid.
+Exit: 0 clean; 1 findings >= --fail-on (default info, following
+yara_rule_lint/ids_rule_lint); 2 invalid input.
 
-Pemakaian:
+Usage:
   python tools/openapi_spec_audit.py --spec openapi.json
-  python tools/openapi_spec_audit.py --spec openapi.json --json hasil.json \
+  python tools/openapi_spec_audit.py --spec openapi.json --json results.json \
       --fail-on medium
 """
 from __future__ import annotations
@@ -69,10 +69,10 @@ from pathlib import Path
 
 SEV_ORDER = {"info": 0, "medium": 1, "high": 2}
 MAX_DEPTH_DEFAULT = 6
-# format string dgn validasi implisit -> tak wajib pattern/maxLength
+# string formats with implicit validation -> pattern/maxLength not required
 IMPLICIT_FORMATS = {"date", "date-time", "time", "uuid", "email", "hostname",
                     "ipv4", "ipv6", "binary", "byte", "uri", "uri-reference"}
-# nama properti yang lazimnya kosakata tertutup (heuristik fixed-vocab)
+# property names that are usually a closed vocabulary (fixed-vocab heuristic)
 FIXED_VOCAB_TOKENS = ("status", "type", "kind", "state", "category", "role",
                       "currency", "country", "level", "tier", "unit")
 LOCAL_HOST_TOKENS = ("localhost", "127.0.0.1", "0.0.0.0", "::1", ".local",
@@ -85,7 +85,7 @@ def _is_http_local(url: str) -> bool:
 
 
 def resolve_ref(doc: dict, ref: str) -> "dict | None":
-    """Resolve $ref internal '#/a/b/c' -> sub-dokumen. Eksternal -> None."""
+    """Resolve internal $ref '#/a/b/c' -> sub-document. External -> None."""
     if not isinstance(ref, str) or not ref.startswith("#/"):
         return None
     node: object = doc
@@ -99,16 +99,16 @@ def resolve_ref(doc: dict, ref: str) -> "dict | None":
 
 
 def _deref(schema: object, doc: dict, seen: set[str]) -> "tuple[dict | None, str | None]":
-    """Ikat $ref (dgn pelindung siklus) -> (schema ter-iket, ref mentah)."""
+    """Bind $ref (with a cycle guard) -> (bound schema, raw ref)."""
     if not isinstance(schema, dict):
         return None, None
     ref = schema.get("$ref")
     if isinstance(ref, str):
         if ref in seen:
-            return None, ref  # siklus — jangan dilangi
+            return None, ref  # cycle — do not repeat
         target = resolve_ref(doc, ref)
         if target is None:
-            return None, ref  # eksternal / pointer mati
+            return None, ref  # external / dead pointer
         return target, ref
     return schema, None
 
@@ -122,9 +122,9 @@ def _schema_pointer(section: str, path_key: str, op: str, media: str,
 
 
 def _audit_string_schema(sch: dict, pointer: str, findings: list[dict]) -> None:
-    """Anti-pola string request: maxLength/pattern hilang (saringan format)."""
+    """Request string anti-patterns: missing maxLength/pattern (format filter)."""
     if sch.get("type") != "string" and "maxLength" not in sch and "pattern" not in sch:
-        return  # bukan kontrak string — bukan ranah cek ini
+        return  # not a string contract — outside this check's domain
     fmt = sch.get("format")
     has_enum = "enum" in sch or "const" in sch
     implicit = isinstance(fmt, str) and fmt in IMPLICIT_FORMATS
@@ -134,15 +134,15 @@ def _audit_string_schema(sch: dict, pointer: str, findings: list[dict]) -> None:
         findings.append({
             "check": "req-string-nomax", "severity": "medium",
             "pointer": pointer,
-            "message": "string request tanpa maxLength (payload tak terbatas "
-                       "-> DoS parser); tambahkan batas realistis",
+            "message": "request string without maxLength (unbounded payload "
+                       "-> parser DoS); add a realistic limit",
         })
     if "pattern" not in sch:
         findings.append({
             "check": "req-string-nopattern", "severity": "info",
             "pointer": pointer,
-            "message": "string request tanpa pattern — permukaan injeksi tak "
-                       "dibatasi di kontrak",
+            "message": "request string without pattern — injection surface "
+                       "unbounded in the contract",
         })
 
 
@@ -159,24 +159,24 @@ def _audit_fixed_vocab(props: dict, pointer: str,
         findings.append({
             "check": "req-fixedvocab-noenum", "severity": "info",
             "pointer": f"{pointer}/properties/{name}",
-            "message": f"properti '{name}' bernilai kosakata tertutup "
-                       "(heuristik nama) tanpa enum/const — nilai tak "
-                       "terduga bisa lolos validasi",
+            "message": f"property '{name}' holds a closed vocabulary "
+                       "(name heuristic) without enum/const — unexpected "
+                       "values can pass validation",
         })
 
 
 def _audit_request_schema(sch: dict, doc: dict, pointer: str,
                           findings: list[dict], notes: list[str],
                           depth: int, seen: set[str]) -> None:
-    """Anti-pola request-side: tambProps, maxLength/pattern, readOnly."""
+    """Request-side anti-patterns: addlProps, maxLength/pattern, readOnly."""
     if depth > MAX_DEPTH_DEFAULT:
-        notes.append(f"kedalaman maksimum dilewati di {pointer} (>= "
+        notes.append(f"maximum depth exceeded at {pointer} (>= "
                      f"{MAX_DEPTH_DEFAULT})")
         return
     target, ref = _deref(sch, doc, seen)
     if target is None:
         if ref is not None:
-            notes.append(f"$ref tidak terresolve: {ref} (di {pointer})")
+            notes.append(f"$ref not resolved: {ref} (at {pointer})")
         return
     if ref:
         seen.add(ref)
@@ -186,7 +186,7 @@ def _audit_request_schema(sch: dict, doc: dict, pointer: str,
             findings.append({
                 "check": "req-additional-props", "severity": "medium",
                 "pointer": pointer,
-                "message": "additionalProperties: true eksplisit pada request "
+                "message": "explicit additionalProperties: true on the request "
                            "body — mass assignment (OWASP API6); set false",
             })
         elif target.get("additionalProperties") is None \
@@ -196,9 +196,9 @@ def _audit_request_schema(sch: dict, doc: dict, pointer: str,
                 findings.append({
                     "check": "req-additional-deflt", "severity": "info",
                     "pointer": pointer,
-                    "message": "request body object tanpa additionalProperties "
-                               "(default JSON Schema = true) — kunci asing "
-                               "diterima diam-diam",
+                    "message": "request body object without additionalProperties "
+                               "(JSON Schema default = true) — foreign keys "
+                               "accepted silently",
                 })
         props = target.get("properties")
         if isinstance(props, dict):
@@ -208,13 +208,13 @@ def _audit_request_schema(sch: dict, doc: dict, pointer: str,
                     findings.append({
                         "check": "req-read-only", "severity": "medium",
                         "pointer": f"{pointer}/properties/{name}",
-                        "message": f"properti readOnly '{name}' terdeklarasi "
-                                   "di request body — server diharapkan "
-                                   "mengabaikan; keluarkan dari skema request",
+                        "message": f"readOnly property '{name}' declared "
+                                   "in the request body — the server is expected "
+                                   "to ignore it; remove it from the request schema",
                     })
         for name, sub in props.items() if isinstance(props, dict) else []:
-            # string dicek lewat rekursi (else-branch) — jangan langsung di
-            # sini juga, atau temuan teremisi ganda
+            # strings are checked via recursion (else-branch) — not directly
+            # here as well, or findings are emitted twice
             _audit_request_schema(sub, doc, f"{pointer}/properties/{name}",
                                   findings, notes, depth + 1, seen)
         items = target.get("additionalProperties")
@@ -257,7 +257,7 @@ def _has_password_format(sch: object, doc: dict, seen: set[str],
 
 
 def _walk_operations(doc: dict) -> "list[tuple[str, str, dict]]":
-    """[(path_key, method, op)] — method dari daftar operasi OpenAPI."""
+    """[(path_key, method, op)] — method from the OpenAPI operation list."""
     out: "list[tuple[str, str, dict]]" = []
     paths = doc.get("paths")
     if not isinstance(paths, dict):
@@ -274,17 +274,17 @@ def _walk_operations(doc: dict) -> "list[tuple[str, str, dict]]":
 
 
 def audit_spec(doc: dict) -> "tuple[list[dict], dict, list[str]]":
-    """Audit satu dokumen OpenAPI -> (findings, summary, notes). Fail-closed:
-    raise ValueError bila wadah tidak valid."""
+    """Audit one OpenAPI document -> (findings, summary, notes). Fail-closed:
+    raise ValueError when the container is invalid."""
     version = doc.get("openapi")
     if not isinstance(version, str) or not version.startswith("3."):
-        raise ValueError(f"openapi version tidak didukung: {version!r} "
-                         "(butuh 3.x; YAML di luar cakupan stdlib — "
-                         "konversi ke JSON dulu)")
+        raise ValueError(f"openapi version not supported: {version!r} "
+                         "(needs 3.x; YAML is outside stdlib scope — "
+                         "convert to JSON first)")
     paths = doc.get("paths")
     if not isinstance(paths, dict) or not paths:
-        raise ValueError("field 'paths' kosong/bukan objek — spec tanpa "
-                         "endpoint tidak bisa dinilai")
+        raise ValueError("field 'paths' empty/not an object — a spec without "
+                         "endpoints cannot be assessed")
 
     findings: list[dict] = []
     notes: list[str] = []
@@ -294,14 +294,14 @@ def audit_spec(doc: dict) -> "tuple[list[dict], dict, list[str]]":
         url = srv.get("url") if isinstance(srv, dict) else None
         if isinstance(url, str) and url.lower().startswith("http://"):
             if _is_http_local(url):
-                notes.append(f"server http lokal disaring: {url}")
+                notes.append(f"local http server filtered: {url}")
             else:
                 http_servers.append(url)
                 findings.append({
                     "check": "server-url-http", "severity": "medium",
                     "pointer": "#/servers",
                     "message": f"server URL http:// non-local: {url} — "
-                               "trafik API tanpa TLS",
+                               "API traffic without TLS",
                 })
 
     security_schemes = doc.get("components", {}) if isinstance(
@@ -320,17 +320,17 @@ def audit_spec(doc: dict) -> "tuple[list[dict], dict, list[str]]":
             findings.append({
                 "check": "no-auth-defined", "severity": "high",
                 "pointer": f"#/paths/{path_key}/{method}",
-                "message": "tidak ada securitySchemes, security global, "
-                           "maupun security operasi — API tanpa auth "
-                           "dideklarasikan",
+                "message": "no securitySchemes, global security "
+                           "or operation security — API with no declared "
+                           "auth",
             })
         elif op_security is None and not global_security:
             findings.append({
                 "check": "op-no-security", "severity": "high",
                 "pointer": f"#/paths/{path_key}/{method}",
-                "message": "operasi tanpa security sendiri sementara "
-                           "securitySchemes terdeklarasi — auth tidak "
-                           "ditegakkan di operasi ini",
+                "message": "operation without its own security while "
+                           "securitySchemes are declared — auth not "
+                           "enforced on this operation",
             })
 
         req_body = op.get("requestBody")
@@ -353,8 +353,8 @@ def audit_spec(doc: dict) -> "tuple[list[dict], dict, list[str]]":
                             "check": "password-no-tls", "severity": "high",
                             "pointer": pointer,
                             "message": "format:password di request body "
-                                       "sementara server http:// non-local "
-                                       "terdeklarasi — kredensial lewat "
+                                       "while a non-local http:// server "
+                                       "is declared — credentials over "
                                        "plaintext",
                         })
 
@@ -382,13 +382,13 @@ def audit_spec(doc: dict) -> "tuple[list[dict], dict, list[str]]":
                         "check": "resp-error-noschema", "severity": "info",
                         "pointer": f"#/paths/{path_key}/{method}/responses/"
                                    f"{code_str}",
-                        "message": f"respons error {code_str} tanpa schema — "
-                                   "bentuk kegagalan tak terdokumentasi "
-                                   "(struktur internal bisa bocor saat panic)",
+                        "message": f"error response {code_str} without schema — "
+                                   "undocumented failure shape "
+                                   "(internal structure can leak on panic)",
                     })
 
-    # pengaman dedup: satu temuan per (check, pointer) — SEBELUM summary,
-    # agar hitungan selalu konsisten dgn daftar yang diemisikan
+    # dedup guard: one finding per (check, pointer) — BEFORE summary,
+    # so counts always match the emitted list
     deduped: list[dict] = []
     seen_keys: set[tuple[str, str]] = set()
     for f in findings:
@@ -416,28 +416,28 @@ def audit_spec(doc: dict) -> "tuple[list[dict], dict, list[str]]":
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="openapi_spec_audit — audit OFFLINE anti-pola keamanan "
-                    "dokumen OpenAPI 3.x JSON (fail-closed; LEAD, bukan "
-                    "bukti eksploitasi).")
+        description="openapi_spec_audit — OFFLINE audit of security anti-patterns "
+                    "in OpenAPI 3.x JSON documents (fail-closed; LEAD, not "
+                    "proof of exploitation).")
     ap.add_argument("--spec", required=True, help="file OpenAPI 3.x JSON")
     ap.add_argument("--json", default=None,
-                    help="tulis laporan JSON ke path ini (selain stdout)")
+                    help="write the JSON report to this path (in addition to stdout)")
     ap.add_argument("--fail-on", choices=sorted(SEV_ORDER), default="info",
-                    help="severity minimum yang memicu exit 1 "
-                         "(default info, mengikuti yara_rule_lint)")
+                    help="minimum severity that triggers exit 1 "
+                         "(default info, following yara_rule_lint)")
     args = ap.parse_args(argv)
 
     src = Path(args.spec)
     if not src.is_file():
-        print(f"error: file tidak ada: {src}", file=sys.stderr)
+        print(f"error: file not found: {src}", file=sys.stderr)
         return 2
     try:
         doc = json.loads(src.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        print(f"error: input tidak valid: {exc}", file=sys.stderr)
+        print(f"error: invalid input: {exc}", file=sys.stderr)
         return 2
     if not isinstance(doc, dict):
-        print("error: dokumen bukan objek JSON", file=sys.stderr)
+        print("error: document is not a JSON object", file=sys.stderr)
         return 2
     try:
         findings, summary, notes = audit_spec(doc)
@@ -462,13 +462,13 @@ def main(argv: "list[str] | None" = None) -> int:
     if hit:
         counted = [f for f in findings
                    if SEV_ORDER[f["severity"]] >= threshold]
-        print(f"-- {len(counted)} temuan >= {args.fail_on} "
+        print(f"-- {len(counted)} findings >= {args.fail_on} "
               f"(high={summary['high']} medium={summary['medium']} "
               f"info={summary['info']})", file=sys.stderr)
     else:
-        print("-- bersih: tidak ada temuan >= "
+        print("-- clean: no findings >= "
               f"{args.fail_on} ({len(findings)} info-level total)"
-              if findings else "-- bersih", file=sys.stderr)
+              if findings else "-- clean", file=sys.stderr)
     for n in notes:
         print(f"note: {n}", file=sys.stderr)
     return 1 if hit else 0

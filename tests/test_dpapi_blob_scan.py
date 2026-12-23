@@ -1,4 +1,4 @@
-"""Nol jaringan — test dpapi_blob_scan (inventarisasi blob DPAPI).
+"""Zero network — test dpapi_blob_scan (inventarisasi blob DPAPI).
 
 Blob sintetis dibangun in-memory sesuai struktur MS-DPAPI publik.
 Tidak ada dekripsi, tidak ada jaringan — semata parse struktur.
@@ -39,7 +39,7 @@ def make_blob(masterkey_guid: bytes = b"\x11" * 16,
 
 
 class TestGuid(unittest.TestCase):
-    """Nol jaringan — format GUID Windows mixed-endian."""
+    """Zero network — format GUID Windows mixed-endian."""
 
     def test_provider_guid(self):
         self.assertEqual(db.guid_str(db.PROVIDER_DPAPI), PROVIDER_GUID_STR)
@@ -50,7 +50,7 @@ class TestGuid(unittest.TestCase):
 
 
 class TestParseBlob(unittest.TestCase):
-    """Nol jaringan — parser struktur fail-closed."""
+    """Zero network — parser struktur fail-closed."""
 
     def test_blob_valid(self):
         b = db.parse_blob(make_blob() + b"junk-ekstra", 0)
@@ -61,10 +61,10 @@ class TestParseBlob(unittest.TestCase):
         self.assertEqual(b["opaque_len"], 80)
         self.assertNotIn("malformed", b)
 
-    def test_magic_salah_none(self):
+    def test_wrong_magic_none(self):
         self.assertIsNone(db.parse_blob(b"\x00" * 40, 0))
 
-    def test_truncated_ditandai(self):
+    def test_truncated_flagged(self):
         raw = make_blob()
         for cut in (21, 30, 45, len(raw) - 10):
             b = db.parse_blob(raw[:cut], 0)
@@ -82,19 +82,19 @@ class TestParseBlob(unittest.TestCase):
         self.assertEqual(b["alg_name"], "CALG_RC4")
         self.assertIn("weak-alg", b["lead"])
 
-    def test_description_tak_wajar_ditolak(self):
+    def test_description_unreasonable_rejected(self):
         raw = bytearray(make_blob())
         # perbesar dlen melebihi batas -> malformed, bukan crash
         dlen_off = 20 + 4 + 16 + 4
         struct.pack_into("<I", raw, dlen_off, 99999)
         b = db.parse_blob(bytes(raw), 0)
-        self.assertEqual(b["malformed"], "description-tak-wajar")
+        self.assertEqual(b["malformed"], "unreasonable-description")
 
 
 class TestScanBuffer(unittest.TestCase):
-    """Nol jaringan — pencarian multi-blob + skip overlap."""
+    """Zero network — pencarian multi-blob + skip overlap."""
 
-    def test_dua_blob(self):
+    def test_two_blobs(self):
         buf = b"\x00" * 10 + make_blob(description="satu") + b"\xff" * 7 \
             + make_blob(description="dua", alg=0x6801)
         blobs = db.scan_buffer(buf)
@@ -102,12 +102,12 @@ class TestScanBuffer(unittest.TestCase):
         self.assertEqual([b["description"] for b in blobs], ["satu", "dua"])
         self.assertEqual(blobs[1]["lead"], ["weak-alg"])
 
-    def test_buffer_kosong(self):
+    def test_empty_buffer(self):
         self.assertEqual(db.scan_buffer(b"teks biasa tanpa blob"), [])
 
 
 class TestScanPathCli(unittest.TestCase):
-    """Nol jaringan — I/O file + CLI fail-closed."""
+    """Zero network — I/O file + CLI fail-closed."""
 
     def test_scan_file(self):
         with tempfile.TemporaryDirectory() as td:
@@ -124,10 +124,10 @@ class TestScanPathCli(unittest.TestCase):
             r = db.scan_path(Path(td), max_files=2)
             self.assertEqual(r["blobs_found"], 2)  # bounded max_files=2
 
-    def test_cli_path_tidak_ada_exit2(self):
+    def test_cli_path_missing_exit2(self):
         self.assertEqual(db.main(["--path", "TIDAK-ADA-xyz-99"]), 2)
 
-    def test_cli_file_tanpa_blob_lapis_jujur(self):
+    def test_cli_file_without_blob_honest_layer(self):
         with tempfile.TemporaryDirectory() as td:
             p = Path(td) / "plain.txt"
             p.write_bytes(b"hanya teks")

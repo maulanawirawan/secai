@@ -1,28 +1,28 @@
-r"""[SAFETY: read-only] share_safe_report — ringkas satu atau lebih laporan
-JSON secai menjadi laporan yang AMAN DIBAGIKAN (ke helpline keamanan
-digital, tim IT, atau forum) tanpa membocorkan isi perangkat: hanya
-hitungan per cek/severity/tier, verdict, status cakupan, dan saran baku.
-TANPA jaringan.
+r"""[SAFETY: read-only] share_safe_report — summarises one or more secai JSON
+reports into a report that is SAFE TO SHARE (with a digital security
+helpline, IT team, or forum) without leaking device contents: only
+counts per check/severity/tier, verdict, coverage status, and standard advice.
+NO network.
 
-Yang DIBUANG (allowlist, bukan blocklist — field baru otomatis dibuang):
-  path/lokasi file, isi bukti, nilai indikator (domain/IP/hash), nama
-  paket/proses, alamat Bluetooth, nama host/pengguna, pesan bebas, dan
-  nama sumber pada coverage (diganti label generik + jenis).
+What is DROPPED (allowlist, not blocklist — new fields are dropped automatically):
+  file paths/locations, evidence contents, indicator values (domain/IP/hash),
+  package/process names, Bluetooth addresses, host/user names, free-text messages, and
+  source names in coverage (replaced with a generic label + type).
 
-Yang DIPERTAHANKAN:
-  schema alat, verdict, hitungan per (check, severity, tier), status
-  cakupan (checked / UNKNOWN) per jenis sumber, dan saran tetap per
+What is KEPT:
+  the tool schema, verdict, counts per (check, severity, tier), coverage
+  status (checked / UNKNOWN) per source type, and fixed advice per
   verdict.
 
-Pemeriksaan kebocoran (fail-closed): keluaran dipindai ulang dengan pola
-IP, e-mail, path Windows/Unix, alamat MAC, dan hash hex; bila ada yang
-lolos, alat menolak menulis (exit 2) alih-alih membagikan data mentah.
+Leak check (fail-closed): the output is rescanned with patterns for
+IPs, e-mails, Windows/Unix paths, MAC addresses, and hex hashes; if anything
+gets through, the tool refuses to write (exit 2) instead of sharing raw data.
 
-Exit: 0 sukses; 2 error input atau kebocoran terdeteksi.
+Exit: 0 success; 2 input error or leak detected.
 
-Pemakaian:
+Usage:
   python tools/share_safe_report.py --report spy.json --report android.json \
-      --out bagikan.json
+      --out shareable.json
 """
 from __future__ import annotations
 
@@ -37,15 +37,15 @@ SCHEMA = "secai.share-safe-report/1"
 SAFE_FINDING_KEYS = ("check", "severity", "tier", "type", "tracker")
 SAFE_TOKEN_RE = re.compile(r"^[a-z0-9][a-z0-9_.:-]{0,63}$")
 ADVICE = {
-    "lead": "Ada indikator yang perlu ditindaklanjuti. Jangan hapus atau "
-            "reset perangkat sebelum berkonsultasi; simpan laporan asli "
-            "secara privat dan hubungi helpline keamanan digital.",
-    "incomplete": "Tidak ada indikator di sumber yang terbaca, tetapi ada "
-                  "sumber yang tidak bisa dicek. Hasil ini BUKAN bukti "
-                  "perangkat bersih.",
-    "clean": "Tidak ada indikator yang DIKENAL di sumber yang terbaca. Ini "
-             "bukan jaminan perangkat bersih; spyware kelas ini dirancang "
-             "lolos dari pemeriksaan seperti ini.",
+    "lead": "There are indicators that need follow-up. Do not wipe or "
+            "reset the device before getting advice; keep the original report "
+            "private and contact a digital security helpline.",
+    "incomplete": "No indicators in the sources that could be read, but some "
+                  "sources could not be checked. This result is NOT proof "
+                  "that the device is clean.",
+    "clean": "No KNOWN indicators in the sources that could be read. This "
+             "is no guarantee that the device is clean; spyware of this class is designed "
+             "to evade checks like this one.",
 }
 LEAK_PATTERNS = {
     "ipv4": re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])"),
@@ -136,8 +136,8 @@ def main(argv: "list[str] | None" = None) -> int:
         except (AttributeError, ValueError):
             pass
     ap = argparse.ArgumentParser(
-        description="Buat ringkasan laporan secai yang aman dibagikan — "
-                    "tanpa path, bukti, atau nilai indikator.")
+        description="Create a share-safe summary of secai reports — "
+                    "without paths, evidence, or indicator values.")
     ap.add_argument("--report", type=Path, action="append", required=True)
     ap.add_argument("--out", type=Path)
     args = ap.parse_args(argv)
@@ -149,7 +149,7 @@ def main(argv: "list[str] | None" = None) -> int:
             print(f"error: {p}: {exc}", file=sys.stderr)
             return 2
         if not isinstance(data, dict) or "findings" not in data:
-            print(f"error: {p}: bukan laporan secai (tidak ada 'findings')",
+            print(f"error: {p}: not a secai report (no 'findings')",
                   file=sys.stderr)
             return 2
         parts.append(summarize(data, i))
@@ -158,14 +158,14 @@ def main(argv: "list[str] | None" = None) -> int:
                "incomplete" if "incomplete" in verdicts else "clean")
     out = {"schema": SCHEMA, "verdict": overall, "advice": ADVICE[overall],
            "reports": parts,
-           "notes": ["ringkasan ini sengaja tidak memuat lokasi, bukti, "
-                     "atau nilai indikator; laporan asli tetap disimpan "
-                     "privat oleh pemilik perangkat"]}
+           "notes": ["this summary deliberately omits locations, evidence, "
+                     "and indicator values; the original report stays stored "
+                     "privately by the device owner"]}
     text = json.dumps(out, ensure_ascii=False, indent=2)
     leaks = leak_scan(text)
     if leaks:
-        print("error: ringkasan masih memuat data yang tampak sensitif ("
-              + ", ".join(leaks[:5]) + ") — tidak ditulis", file=sys.stderr)
+        print("error: the summary still contains data that looks sensitive ("
+              + ", ".join(leaks[:5]) + ") — not written", file=sys.stderr)
         return 2
     if args.out:
         args.out.write_text(text + "\n", encoding="utf-8")

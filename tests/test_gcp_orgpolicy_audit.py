@@ -1,5 +1,5 @@
 """test_gcp_orgpolicy_audit — audit cakupan org policy GCP offline
-(#0629), nol jaringan, tanpa kredensial gcloud.
+(#0629), zero network, tanpa kredensial gcloud.
 
 Fixture = ekspor JSON gcloud sintetis dari bentuk policy publik
 (booleanPolicy/listPolicy/restoreDefault/dryRunSpec); bukan salinan
@@ -55,12 +55,12 @@ def test_no_args_error():
 
 def test_missing_file_exit2(tmp_path):
     rc, out, err = _run("--policies", str(tmp_path / "nope.json"))
-    assert rc == 2 and out is None and "tidak ada" in err
+    assert rc == 2 and out is None and "not found" in err
 
 
 def test_invalid_json_exit2(tmp_path):
     p = tmp_path / "bad.json"
-    p.write_text("{bukan json", encoding="utf-8")
+    p.write_text("{not json", encoding="utf-8")
     rc, out, _ = _run("--policies", str(p))
     assert rc == 2 and out is None
 

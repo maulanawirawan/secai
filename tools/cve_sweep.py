@@ -1,35 +1,35 @@
-"""[CONTRIB] CVE sweep — intake pipeline kontribusi dari NVD 2.0 API.
+"""[CONTRIB] CVE sweep — a contribution intake pipeline from the NVD 2.0 API.
 
-Satu perintah yang menyapu CVE baru dalam jendela waktu dan men-triage
-kandidat yang LAYAK DIKONTRIBUSIKAN (template deteksi / koreksi advisory):
-network-reachable (AV:N), skor >= ambang, punya deskripsi EN, dan
-ber-flag sinyal yang sudah terbukti di lapangan:
-  - has_patch   : ada referensi commit/release/advisory upstream
-  - auth_free   : vektor CVSS PR:N (tanpa privilese) dan deskripsi tidak
-                  menyebut autentikasi
-  - denied      : kategori yang berulang kali ditolak maintainer
-                  (DoS, XSS library, RCE, dsb.) — di-skip, bukan dikerjakan
+One command that sweeps new CVEs within a time window and triages
+candidates WORTH CONTRIBUTING (detection templates / advisory corrections):
+network-reachable (AV:N), score >= threshold, has an EN description, and
+flagged with signals already proven in the field:
+  - has_patch   : there are upstream commit/release/advisory references
+  - auth_free   : CVSS vector PR:N (no privileges) and the description does not
+                  mention authentication
+  - denied      : categories repeatedly rejected by maintainers
+                  (DoS, library XSS, RCE, etc.) — skipped, not worked on
 
-Flag adalah HEURISTIK dari data publik (vektor CVSS + deskripsi + refs) —
-kandidat tetap wajib riset manual + anti-dup sebelum dikerjakan
-(`tools/antidup_check.py`). Bukan pengganti intel_sync: ini intake untuk
-pipeline kontribusi operator, bukan sync cakupan deteksi.
+Flags are HEURISTICS from public data (CVSS vector + description + refs) —
+candidates still require manual research + an anti-dup check before work
+(`tools/antidup_check.py`). Not a replacement for intel_sync: this is intake for
+the operator contribution pipeline, not a detection coverage sync.
 
-Pemakaian:
-  python tools/cve_sweep.py                          # 24 jam terakhir
+Usage:
+  python tools/cve_sweep.py                          # last 24 hours
   python tools/cve_sweep.py --since 2026-11-06T17:10:00
   python tools/cve_sweep.py --keyword wordpress      # keywordSearch NVD
-  python tools/cve_sweep.py --state sweep-state.txt --out kandidat.json
+  python tools/cve_sweep.py --state sweep-state.txt --out candidates.json
 
-State (`--state`, satu CVE ID per baris) membuat sweep berulang menjadi
-inkremental: ID yang sudah tercatat dilewati, ID baru di-append SEBELUM
-analisa (jangan hilangkan ID baru saat sesi putus).
+State (`--state`, one CVE ID per line) makes repeated sweeps
+incremental: already recorded IDs are skipped, new IDs are appended BEFORE
+analysis (do not lose new IDs when a session drops).
 
-Gotcha NVD yang sudah dibungkus di sini:
-  - tanggal WAJIB offset zona (`+00:00`) dan di-URL-encode — tanggal
-    polos menghasilkan 404 yang misleading;
-  - tanpa API key, NVD membatasi laju permintaan — pagination di-sleep,
-    429/403 di-retry dengan backoff, bukan dianggap gagal.
+NVD gotchas already wrapped here:
+  - dates MUST carry a zone offset (`+00:00`) and be URL-encoded — plain
+    dates produce a misleading 404;
+  - without an API key, NVD rate-limits requests — pagination sleeps,
+    429/403 are retried with backoff, not treated as failures.
 """
 from __future__ import annotations
 
@@ -49,8 +49,8 @@ RESULTS_PER_PAGE = 200
 MAX_PAGES_DEFAULT = 40
 RETRY_DELAYS = (10.0, 20.0, 40.0)
 
-# Pola kategori yang berulang kali ditolak maintainer template/advisory
-# (dialihkan ke "skip dan catat", bukan dikerjakan).
+# Category patterns repeatedly rejected by template/advisory maintainers
+# (diverted to "skip and record", not worked on).
 DENIED_PATTERNS: tuple[tuple[str, str], ...] = tuple(
     (re.compile(pat, re.IGNORECASE), label)
     for pat, label in (
@@ -67,7 +67,7 @@ DENIED_PATTERNS: tuple[tuple[str, str], ...] = tuple(
     )
 )
 
-# Sinyal deskripsi bahwa eksploitasi butuh privilese/session.
+# Description signals that exploitation needs privileges/a session.
 AUTH_REQUIRED_PATTERNS = (
     re.compile(r"\bauthenticat", re.IGNORECASE),
     re.compile(r"\blogged[- ]?in\b|\bprivileged user\b|\badmin(?:istrator)?\b",
@@ -75,8 +75,8 @@ AUTH_REQUIRED_PATTERNS = (
     re.compile(r"\bwith a valid (?:session|token|csrf)\b", re.IGNORECASE),
 )
 
-# Referensi yang menandakan ada patch/riwayat perbaikan yang bisa
-# diverifikasi (syarat minimal: jangan kerjakan tanpa release patched).
+# References indicating a verifiable patch/fix history
+# (minimum requirement: do not work on it without a patched release).
 PATCH_REF_PATTERNS = (
     re.compile(r"/commit/", re.IGNORECASE),
     re.compile(r"/releases/tag/", re.IGNORECASE),
@@ -88,12 +88,12 @@ _USER_AGENT = "secai-cve-sweep/1.0"
 
 
 def iso_utc(dt: datetime) -> str:
-    """ISO-8601 UTC dengan offset eksplisit — syarat API NVD."""
+    """ISO-8601 UTC with an explicit offset — an NVD API requirement."""
     return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000+00:00")
 
 
 def parse_since(value: str) -> datetime:
-    """Parse argumen --since (ISO, boleh tanpa offset -> dianggap UTC)."""
+    """Parse the --since argument (ISO, may omit the offset -> treated as UTC)."""
     dt = datetime.fromisoformat(value)
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)
@@ -102,11 +102,11 @@ def parse_since(value: str) -> datetime:
 
 def build_params(start: datetime, end: datetime,
                  keyword: str | None = None) -> dict[str, str]:
-    """Parameter query NVD dengan tanggal ter-offset dan ter-encode.
+    """NVD query parameters with offset and encoded dates.
 
-    Pure: return dict; encoding URL dilakukan fetch_nvd (urllib.parse
-    urlencode di sisi pemanggil tetap aman karena nilai sudah membawa
-    offset eksplisit).
+    Pure: returns a dict; URL encoding is done by fetch_nvd (urllib.parse
+    urlencode on the caller side stays safe because the values already carry
+    an explicit offset).
     """
     params = {
         "pubStartDate": iso_utc(start),
@@ -119,7 +119,7 @@ def build_params(start: datetime, end: datetime,
 
 
 def extract_cvss(cve: dict) -> tuple[float | None, str]:
-    """Ambil (skor, vektor) dari metrik CVSS dengan prioritas v4.0 → v2.0."""
+    """Take (score, vector) from the CVSS metrics with priority v4.0 → v2.0."""
     metrics = cve.get("metrics") or {}
     for key in ("cvssMetricV40", "cvssMetricV31", "cvssMetricV30",
                 "cvssMetricV2"):
@@ -134,10 +134,10 @@ def extract_cvss(cve: dict) -> tuple[float | None, str]:
 
 
 def classify(cve: dict, score: float, vector: str) -> dict:
-    """Flag heuristik kelayakan kontribusi dari data publik.
+    """Heuristic contribution-worthiness flags from public data.
 
     Return dict flag: has_patch, auth_free, denied, denied_reason.
-    Pure — tidak memanggil jaringan.
+    Pure — does not call the network.
     """
     desc = next((d["value"] for d in cve.get("descriptions", [])
                  if d.get("lang") == "en"), "")
@@ -165,13 +165,13 @@ def classify(cve: dict, score: float, vector: str) -> dict:
 
 def filter_candidates(cves: list[dict], min_score: float,
                       seen: set[str]) -> tuple[list[dict], int]:
-    """Triage daftar CVE mentah -> kandidat terurut skor menurun.
+    """Triage a raw CVE list -> candidates sorted by descending score.
 
-    Return (kandidat, jumlah_baru). Kandidat = skor >= min_score, AV:N,
-    punya deskripsi EN, belum ada di `seen`, dan tidak ber-flag denied.
-    `auth_free` TIDAK menyaring (hanya flag) — beberapa pola yang
-    diterima maintainer tetap melibatkan sesi/CSRF; sinyal itu dilaporkan,
-    keputusan di operator.
+    Returns (candidates, new_count). Candidate = score >= min_score, AV:N,
+    has an EN description, not yet in `seen`, and not flagged denied.
+    `auth_free` does NOT filter (flag only) — some patterns that
+    maintainers accept still involve sessions/CSRF; that signal is reported,
+    the decision is the operator's.
     """
     candidates: list[dict] = []
     new_count = 0
@@ -206,7 +206,7 @@ def filter_candidates(cves: list[dict], min_score: float,
 
 
 def load_state(path: Path) -> set[str]:
-    """Baca state seen (satu CVE ID per baris); file hilang = kosong."""
+    """Read the seen state (one CVE ID per line); missing file = empty."""
     if not path.exists():
         return set()
     return {line.strip() for line in
@@ -214,7 +214,7 @@ def load_state(path: Path) -> set[str]:
 
 
 def update_state(path: Path, ids: list[str]) -> None:
-    """Append ID baru ke state — dipanggil SEBELUM analisa detail."""
+    """Append new IDs to the state — called BEFORE detailed analysis."""
     if not ids:
         return
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -225,11 +225,11 @@ def update_state(path: Path, ids: list[str]) -> None:
 
 def fetch_nvd(params: dict[str, str],
               max_pages: int = MAX_PAGES_DEFAULT) -> list[dict]:
-    """Fetch penuh satu window NVD dengan pagination + retry backoff.
+    """Full fetch of one NVD window with pagination + retry backoff.
 
-    Fail-closed: kalau satu halaman gagal permanen, exception naik —
-    JANGAN melanjutkan dengan data setengah jendela (bisa mengira
-    'tidak ada CVE baru' padahal cuma jaringan yang putus).
+    Fail-closed: if one page fails permanently, the exception propagates —
+    do NOT continue with half a window of data (it could look like
+    'no new CVEs' when only the network dropped).
     """
     fetched: list[dict] = []
     start_index = 0
@@ -238,7 +238,7 @@ def fetch_nvd(params: dict[str, str],
         page_params["startIndex"] = str(start_index)
         url = NVD_URL + "?" + urllib.parse.urlencode(page_params)
         data = _fetch_json(url)
-        # tiap item = {"cve": {...}} — ambil objek CVE-nya, bukan wrapper
+        # each item = {"cve": {...}} — take the CVE object, not the wrapper
         fetched.extend(item["cve"] for item in data.get("vulnerabilities", [])
                        if isinstance(item, dict) and item.get("cve"))
         total = int(data.get("totalResults", 0))
@@ -250,7 +250,7 @@ def fetch_nvd(params: dict[str, str],
 
 
 def _fetch_json(url: str) -> dict:
-    """GET JSON dengan retry backoff untuk 403/429 (rate limit NVD)."""
+    """GET JSON with retry backoff for 403/429 (NVD rate limit)."""
     last_err: Exception | None = None
     for delay in (0.0,) + RETRY_DELAYS:
         if delay:
@@ -268,21 +268,21 @@ def _fetch_json(url: str) -> dict:
                 raise
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             last_err = exc
-    raise RuntimeError(f"NVD fetch gagal permanen setelah retry: {last_err}")
+    raise RuntimeError(f"NVD fetch failed permanently after retries: {last_err}")
 
 
 def run(start: datetime, keyword: str | None, min_score: float,
         state_path: Path, out_path: Path | None,
         max_pages: int) -> dict:
-    """Alur utama: sweep -> state append -> triage -> laporan."""
+    """Main flow: sweep -> state append -> triage -> report."""
     end = datetime.now(timezone.utc)
     params = build_params(start, end, keyword)
     raw = fetch_nvd(params, max_pages=max_pages)
 
-    # Append SEMUA ID baru ke state sebelum analisa — sesi putus tidak
-    # boleh membuat window ini disapu ulang dari nol besok. Tapi triage
-    # memakai snapshot seen SEBELUM append (ID baru hari ini harus tetap
-    # lolos triage, bukan terbuang karena barusan saja dicatat).
+    # Append ALL new IDs to the state before analysis — a dropped session must not
+    # cause this window to be swept again from scratch tomorrow. But triage
+    # uses the seen snapshot BEFORE the append (today's new IDs must still
+    # pass triage, not be discarded because they were just recorded).
     seen_before = load_state(state_path)
     new_ids = [c["id"] for c in raw if c.get("id") and c["id"] not in seen_before]
     update_state(state_path, new_ids)
@@ -298,8 +298,8 @@ def run(start: datetime, keyword: str | None, min_score: float,
         "new_ids": new_count,
         "candidates": candidates,
         "notes": [
-            "flags adalah heuristik publik — riset manual + "
-            "tools/antidup_check.py wajib sebelum mengerjakan kandidat",
+            "flags are public heuristics — manual research + "
+            "tools/antidup_check.py are required before working on a candidate",
         ],
     }
     if out_path:
@@ -312,30 +312,30 @@ def run(start: datetime, keyword: str | None, min_score: float,
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Sweep + triage CVE baru dari NVD 2.0 untuk pipeline "
-                    "kontribusi (template/advisory).")
+        description="Sweep + triage of new CVEs from NVD 2.0 for the "
+                    "contribution pipeline (templates/advisories).")
     parser.add_argument(
         "--since", default=None,
-        help="mulai window ISO-8601 (default: state terakhir, atau 24 jam)")
+        help="ISO-8601 window start (default: the last state, or 24 hours)")
     parser.add_argument("--keyword", default=None,
-                        help="keywordSearch NVD, mis. wordpress")
+                        help="NVD keywordSearch, e.g. wordpress")
     parser.add_argument("--min-score", type=float, default=5.0,
-                        help="ambang CVSS (default 5.0)")
+                        help="CVSS threshold (default 5.0)")
     parser.add_argument("--state", default="cve-sweep-state.txt",
                         help="file state seen (default cve-sweep-state.txt)")
     parser.add_argument("--out", default=None,
-                        help="tulis laporan JSON ke file ini")
+                        help="write the JSON report to this file")
     parser.add_argument("--max-pages", type=int,
                         default=MAX_PAGES_DEFAULT,
-                        help="pagi maksimum (safety, default 40)")
+                        help="maximum pages (safety, default 40)")
     args = parser.parse_args(argv)
 
     state_path = Path(args.state)
     if args.since:
         start = parse_since(args.since)
     elif state_path.exists() and state_path.stat().st_size:
-        # Lanjutkan dari ujung state: 30 menit sebelum file state terakhir
-        # diubah (aman terhadap sweep yang kepotong di tengah window).
+        # Continue from the end of the state: 30 minutes before the state file was last
+        # modified (safe against sweeps cut off mid-window).
         start = (datetime.fromtimestamp(state_path.stat().st_mtime,
                                         tz=timezone.utc)
                  - timedelta(minutes=30))
@@ -348,9 +348,9 @@ def main(argv: list[str] | None = None) -> int:
     print(f"window  : {report['window']['start']} -> "
           f"{report['window']['end']}")
     print(f"fetched : {report['total_fetched']} "
-          f"({report['new_ids']} ID baru ke state)")
-    print(f"kandidat: {len(report['candidates'])} (skor >= "
-          f"{args.min_score}, AV:N, tanpa kategori denied)")
+          f"({report['new_ids']} new IDs into the state)")
+    print(f"candidates: {len(report['candidates'])} (score >= "
+          f"{args.min_score}, AV:N, no denied categories)")
     for c in report["candidates"]:
         flags = c["flags"]
         marks = []
@@ -362,7 +362,7 @@ def main(argv: list[str] | None = None) -> int:
               f"{'[' + ','.join(marks) + ']' if marks else '[?]'} "
               f"{c['description'][:90]}")
     if args.out:
-        print(f"laporan : {args.out}")
+        print(f"report  : {args.out}")
     return 0
 
 

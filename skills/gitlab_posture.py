@@ -1,16 +1,18 @@
-"""[SAFETY: bounded-requests] gitlab-posture — deteksi instance GitLab
-self-managed dari target URL (F61c; latar: Black October 2026 — RCE
-unauthenticated CVE-2026-110264 CVSS 10.0, integer overflow kompilasi
-regex, ada sejak GitLab 7.0/2014; per 2026-10-25 belum masuk CISA KEV;
-path traversal CVE-2026-85706 CVSS 10.0 pendampingnya dilaporkan aktif).
+"""[SAFETY: bounded-requests] gitlab-posture — detects a self-managed
+GitLab instance from the target URL (F61c; background: Black October
+2026 — unauthenticated RCE CVE-2026-110264 CVSS 10.0, integer overflow
+in regex compilation, present since GitLab 7.0/2014; as of 2026-10-25
+not yet in the CISA KEV; its companion path traversal CVE-2026-85706
+CVSS 10.0 is reported as actively exploited).
 
-Bounded MAKS 3 GET ke path publik /users/sign_in, /help, /explore.
-Deteksi zero-FP: L1 lead HANYA bila ada token eksplisit "gitlab" di
-header ATAU body respons (tanpa token = AMAN, tanpa tebakan). Versi
-eksplisit (token "gitlab" bersebelahan angka x.y.z) dicatat sebagai
-fakta — baris ini menjadi sumber fakta utk cve-matcher (KB operator
-multi-branch CVE-2026-110264). Bukan eksploitasi — deteksi postur
-instalasi milik sendiri/program terotorisasi.
+Bounded to a MAX of 3 GETs against the public paths /users/sign_in,
+/help, /explore. Zero-FP detection: an L1 lead ONLY when an explicit
+"gitlab" token appears in the response headers OR body (no token =
+CLEAR, no guessing). An explicit version (a "gitlab" token next to an
+x.y.z number) is recorded as a fact — that row becomes a fact source
+for cve-matcher (operator KB, multi-branch CVE-2026-110264). Not
+exploitation — posture detection for your own installation or an
+authorized program.
 """
 from __future__ import annotations
 
@@ -30,15 +32,15 @@ PROBES = ("/users/sign_in", "/help", "/explore")
 _RE_MARKER = re.compile(r"gitlab", re.I)
 _RE_VERSION = re.compile(r"gitlab[ /v-]*(\d+\.\d+\.\d+)", re.I)
 
-# Rujukan tetap di deskripsi (Black October 2026):
-_CVE_NOTE = ("Keluarga GitLab self-managed Black Oktober 2026: RCE "
-             "unauth CVE-2026-110264 (CVSS 10.0, regex engine, fix "
+# Fixed reference text in the description (Black October 2026):
+_CVE_NOTE = ("Self-managed GitLab Black October 2026 family: unauth "
+             "RCE CVE-2026-110264 (CVSS 10.0, regex engine, fixed in "
              "18.11.13/19.0.10/19.1.9/19.2.9/19.3.6/19.4.3/19.5.1) + "
-             "path traversal CVE-2026-85706 (CVSS 10.0, aktif).")
+             "path traversal CVE-2026-85706 (CVSS 10.0, active).")
 
 
 def audit(url: str) -> tuple[list[dict], dict]:
-    """Murni(ish): 3 GET (bounded) -> (rows, meta) kontrak."""
+    """Mostly pure: 3 GETs (bounded) -> the (rows, meta) contract."""
     base = url.rstrip("/")
     if base and not base.startswith(("http://", "https://")):
         base = "https://" + base
@@ -76,20 +78,20 @@ def audit(url: str) -> tuple[list[dict], dict]:
     rows: list[dict] = []
     if detected:
         paths = ", ".join(p["path"] for p in detected)
-        ver_s = (f" versi eksplisit: {', '.join(versions)}"
+        ver_s = (f" explicit version: {', '.join(versions)}"
                  if versions else
-                 " versi TIDAK terdeteksi eksplisit (verifikasi manual)")
+                 " version NOT detected explicitly (verify manually)")
         rows.append(make_finding(
             tool="gitlab-posture",
-            title=f"Instance GitLab terdeteksi di {base} ({paths})",
+            title=f"GitLab instance detected at {base} ({paths})",
             severity="medium",
-            description=f"Token eksplisit 'gitlab' di respons {paths}."
-                        f"{ver_s}. {_CVE_NOTE} L1 lead — verifikasi "
-                        "versi + paparan manual.",
-            recommendation="Verifikasi versi GitLab secara manual; "
+            description=f"Explicit 'gitlab' token in the {paths} "
+                        f"response.{ver_s}. {_CVE_NOTE} L1 lead — verify "
+                        "the version + exposure manually.",
+            recommendation="Verify the GitLab version manually; "
                            "self-managed < 18.11.13/19.0.10/19.1.9/"
                            "19.2.9/19.3.6/19.4.3/19.5.1 = patch "
-                           "CVE-2026-110264 segera (advisory GitLab "
+                           "CVE-2026-110264 immediately (GitLab advisory "
                            "19.5.1).",
             cwe=None, target_url=base,
             evidence_kind="request-response", finding_class="posture",
@@ -98,48 +100,48 @@ def audit(url: str) -> tuple[list[dict], dict]:
                    "bounded-requests",
                    "probe_paths": [p["path"] for p in detected],
                    "versions": versions}))
-        # fakta utk cve-matcher (tool ini masuk ALLOWED_SOURCE_TOOLS):
+        # fact for cve-matcher (this tool is in ALLOWED_SOURCE_TOOLS):
         rows.append(make_finding(
             tool="gitlab-posture",
-            title=f"gitlab {versions[0]} instance terdeteksi di {base}"
+            title=f"gitlab {versions[0]} instance detected at {base}"
                   if versions else
-                  f"gitlab instance kandidat di {base} (versi belum "
-                  "eksplisit)",
+                  f"candidate gitlab instance at {base} (version not yet "
+                  "explicit)",
             severity="info",
             description=f"gitlab {versions[0]} instance"
                         if versions else
-                        "gitlab instance (versi tidak eksplisit)",
+                        "gitlab instance (version not explicit)",
             target_url=base,
             evidence_kind="file-manifest", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
             extra={"category": "SURFACE", "safety_class":
                    "bounded-requests", "kind": "version-fact"}))
     elif not responded:
-        # Semua probe gagal jaringan — TIDAK ADA klaim AMAN (fail-closed).
+        # Every probe failed on the network — NO CLEAR claim (fail-closed).
         rows.append(make_finding(
             tool="gitlab-posture",
-            title=f"Gagal jaringan pada {base} — tanpa klaim AMAN",
+            title=f"Network failure on {base} — no CLEAR claim",
             severity="info",
-            description=f"{MAX_GETS} GET ke {', '.join(PROBES)} semua "
-                        "gagal jaringan; kegagalan koneksi BUKAN bukti "
-                        "tidak-ada-GitLab (fail-closed).",
+            description=f"{MAX_GETS} GETs to {', '.join(PROBES)} all "
+                        "failed on the network; a connection failure is "
+                        "NOT evidence of no-GitLab (fail-closed).",
             target_url=base,
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN", "safety_class":
+            extra={"category": "CLEAR", "safety_class":
                    "bounded-requests", "network_error": True}))
     else:
         rows.append(make_finding(
             tool="gitlab-posture",
-            title=f"Tidak ada marker GitLab pada {base}",
+            title=f"No GitLab marker on {base}",
             severity="info",
-            description=f"{MAX_GETS} GET ke {', '.join(PROBES)} tanpa "
-                        "token eksplisit 'gitlab' di header/body "
-                        "(AMAN/inventaris, signature ketat).",
+            description=f"{MAX_GETS} GETs to {', '.join(PROBES)} with "
+                        "no explicit 'gitlab' token in the headers/body "
+                        "(CLEAR/inventory, strict signature).",
             target_url=base,
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN", "safety_class":
+            extra={"category": "CLEAR", "safety_class":
                    "bounded-requests"}))
     meta = {"url": base, "requests": len(probes),
             "detected": bool(detected), "versions": versions}

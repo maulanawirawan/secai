@@ -1,12 +1,12 @@
-//! F5 — Dashboard skeleton: HTTP server std-only (tanpa dependency),
-//! read-only, bind 127.0.0.1. Menyajikan:
-//!   GET /                -> dashboard statis (vanilla JS)
-//!   GET /api/runs        -> daftar findings.json di bawah --dir
-//!   GET /api/run?path=R  -> isi findings.json (hanya di bawah --dir)
-//!   GET /report?path=R   -> PDF laporan (hanya di bawah --dir)
+//! F5 — Dashboard skeleton: std-only HTTP server (no dependencies),
+//! read-only, bound to 127.0.0.1. Serves:
+//!   GET /                -> static dashboard (vanilla JS)
+//!   GET /api/runs        -> list of findings.json under --dir
+//!   GET /api/run?path=R  -> findings.json content (only under --dir)
+//!   GET /report?path=R   -> report PDF (only under --dir)
 //!
-//! Skeleton tanpa build step; React+Vite masuk saat fitur UI nyata
-//! (keputusan F1 tetap: budget bundle ketat, tanpa three/gsap).
+//! A skeleton without a build step; React+Vite comes in with real UI features
+//! (decision F1 stands: strict bundle budget, no three/gsap).
 
 use crate::contract::FindingsDoc;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -29,9 +29,9 @@ fn check_rate_limit(ip: &str) -> bool {
     true
 }
 
-/// F11 — auth multi-operator dari nol: token -> {operator, role}.
-/// Role: "admin" (semua akses) / "viewer" (baca — semua endpoint saat ini
-/// read-only). Tanpa auth map = mode lokal terbuka (bind 127.0.0.1).
+/// F11 — multi-operator auth from scratch: token -> {operator, role}.
+/// Roles: "admin" (all access) / "viewer" (read — every current endpoint is
+/// read-only). No auth map = open local mode (bound to 127.0.0.1).
 #[derive(Clone, Debug)]
 pub struct Auth {
     pub map: HashMap<String, (String, String)>, // token -> (operator, role)
@@ -57,12 +57,12 @@ impl Auth {
         for t in doc
             .get("tokens")
             .and_then(|v| v.as_array())
-            .ok_or("auth file tanpa 'tokens' array")?
+            .ok_or("auth file without a 'tokens' array")?
         {
             let token = t
                 .get("token")
                 .and_then(|v| v.as_str())
-                .ok_or("entry tanpa 'token'")?;
+                .ok_or("entry without a 'token'")?;
             if token.trim().is_empty() {
                 return Err("empty token".into());
             }
@@ -81,15 +81,15 @@ impl Auth {
             map.insert(token.to_string(), (operator.to_string(), role.to_string()));
         }
         if map.is_empty() {
-            return Err("auth file kosong — fail-closed".into());
+            return Err("auth file empty — fail-closed".into());
         }
         Ok(Auth { map })
     }
 }
 
-/// Redaksi kredensial di query string SEBELUM masuk audit log (audit
-/// 2026-10: token via ?token= tercatat apa adanya). Redaksi diterapkan
-/// di sink — satu titik menutup semua pemanggil, termasuk jalur 401.
+/// Redact credentials in the query string BEFORE they enter the audit log (audit
+/// 2026-10: tokens via ?token= were recorded as is). Redaction is applied
+/// at the sink — one point covers every caller, including the 401 path.
 fn redact_credentials(target: &str) -> String {
     let Some((path, query)) = target.split_once('?') else {
         return target.to_string();
@@ -107,9 +107,9 @@ fn redact_credentials(target: &str) -> String {
     format!("{path}?{}", redacted.join("&"))
 }
 
-/// Audit log: JSONL append — setiap request tercatat (ts, ip, operator,
-/// path, status). Rantai jejak untuk enterprise. Kredensial di-redaksi
-/// sebelum ditulis (token tidak pernah masuk log).
+/// Audit log: JSONL append — every request is recorded (ts, ip, operator,
+/// path, status). An enterprise trail. Credentials are redacted
+/// before writing (tokens never enter the log).
 fn audit_write(path: Option<&Path>, ip: &str, method: &str, target: &str,
                status: &str, operator: &str) {
     let target = redact_credentials(target);
@@ -144,7 +144,7 @@ pub struct RunEntry {
     pub requests: u32,
 }
 
-/// Daftar semua findings.json di bawah dir (rekursif), tervalidasi ringan.
+/// List every findings.json under dir (recursive), lightly validated.
 pub fn list_runs(dir: &Path) -> Vec<RunEntry> {
     let mut out = Vec::new();
     let mut stack = vec![dir.to_path_buf()];
@@ -182,7 +182,7 @@ pub fn list_runs(dir: &Path) -> Vec<RunEntry> {
     out
 }
 
-/// Guard traversal: path relatif HARUS tetap di dalam dir.
+/// Traversal guard: a relative path MUST stay inside dir.
 pub fn resolve_under(dir: &Path, rel: &str) -> Option<PathBuf> {
     if rel.contains("..") || rel.contains("\\") || rel.contains(':') || rel.contains('\0') || rel.starts_with('/') || rel.starts_with('\\') {
         return None;
@@ -204,9 +204,9 @@ pub fn resolve_under(dir: &Path, rel: &str) -> Option<PathBuf> {
     if canon.starts_with(&base) { Some(canon) } else { None }
 }
 
-/// Audit 2026-10: JS + CSS dashboard pindah ke aset eksternal yang disaji-
-/// kan server sendiri — CSP `script-src 'self'` tidak memblokir dashboard
-/// sendiri lagi (dulu inline script diblokir `default-src 'none'`).
+/// Audit 2026-10: the dashboard JS + CSS moved to external assets served
+/// by the server itself — CSP `script-src 'self'` no longer blocks the
+/// dashboard itself (inline scripts used to be blocked by `default-src 'none'`).
 const DASHBOARD_CSS: &str = include_str!("assets/dashboard.css");
 const DASHBOARD_JS: &str = include_str!("assets/dashboard.js");
 
@@ -215,8 +215,8 @@ const DASHBOARD: &str = r#"<!doctype html><html lang="id"><head><meta charset="u
 <link rel="stylesheet" href="/assets/dashboard.css">
 </head><body>
 <h1>SecAI <small>(working title)</small> — Dashboard</h1>
-<small>Baca findings.json satu pintu · LOCAL-ONLY · bind 127.0.0.1</small>
-<table id="t"><thead><tr><th>Run</th><th>Temuan</th><th>Reportable L3+</th><th>Request</th><th>Laporan</th></tr></thead><tbody></tbody></table>
+<small>Reads findings.json, single entry point · LOCAL-ONLY · bound to 127.0.0.1</small>
+<table id="t"><thead><tr><th>Run</th><th>Findings</th><th>Reportable L3+</th><th>Requests</th><th>Report</th></tr></thead><tbody></tbody></table>
 <script src="/assets/dashboard.js"></script>
 </body></html>"#;
 
@@ -257,17 +257,17 @@ fn handle_with_token(mut stream: TcpStream, dir: &Path,
         let (k, v) = kv.split_once('=')?;
         (k == "path").then(|| v.to_string())
     });
-    // F2 — audit 2026-10: token via query param DIHAPUS (riwayat browser,
-    // log proxy perantara, referer). Auth hanya via Authorization header.
+    // F2 — audit 2026-10: tokens via query param REMOVED (browser history,
+    // intermediate proxy logs, referer). Auth only via the Authorization header.
     let header_token = req
         .lines()
         .find(|l| l.to_ascii_lowercase().starts_with("authorization:"))
         .and_then(|l| l.split_once(' '))
         .map(|(_, v)| v.trim().to_string());
 
-    // F11: kalau auth map disetel, token wajib dikenal; operator+role
-    // tercatat di audit log. Role viewer = baca (semua endpoint saat ini
-    // read-only); role lain/unknown = 403.
+    // F11: when an auth map is set, the token must be known; operator+role
+    // are recorded in the audit log. The viewer role = read (every current endpoint is
+    // read-only); other/unknown roles = 403.
     let mut operator = "anonymous".to_string();
     let ip = if peer.starts_with('[') {
         peer.split(']').next().unwrap_or(&peer).trim_start_matches('[').to_string()
@@ -297,7 +297,7 @@ fn handle_with_token(mut stream: TcpStream, dir: &Path,
                 if role != "admin" && role != "viewer" {
                     let _ = stream.write_all(&http_response(
                         "403 Forbidden", "text/plain; charset=utf-8",
-                        b"role tidak dikenal".to_vec(),
+                        b"unknown role".to_vec(),
                     ));
                     audit_write(audit_path, &peer, method, target,
                                 "403", &operator);
@@ -307,7 +307,7 @@ fn handle_with_token(mut stream: TcpStream, dir: &Path,
             None => {
                 let _ = stream.write_all(&http_response(
                     "401 Unauthorized", "text/plain; charset=utf-8",
-                    b"token tidak valid".to_vec(),
+                    b"invalid token".to_vec(),
                 ));
                 audit_write(audit_path, &peer, method, target, "401", "invalid-token");
                 return;
@@ -355,7 +355,7 @@ fn handle_with_token(mut stream: TcpStream, dir: &Path,
                 }
             }
             _ => http_response("403 Forbidden", "text/plain",
-                               b"path di luar dir / bukan findings.json".to_vec()),
+                               b"path outside dir / not findings.json".to_vec()),
         },
         ("/report", Some(rel)) => match resolve_under(dir, &rel) {
             Some(p) if p.extension().map(|e| e == "pdf").unwrap_or(false) => {
@@ -366,7 +366,7 @@ fn handle_with_token(mut stream: TcpStream, dir: &Path,
                 }
             }
             _ => http_response("403 Forbidden", "text/plain",
-                               b"path di luar dir / bukan PDF".to_vec()),
+                               b"path outside dir / not a PDF".to_vec()),
         },
         _ => http_response("404 Not Found", "text/plain", b"not found".to_vec()),
     };
@@ -376,14 +376,14 @@ fn handle_with_token(mut stream: TcpStream, dir: &Path,
     let _ = stream.write_all(&resp);
 }
 
-/// Loop server (blocking, thread per koneksi) — dipanggil dari main.
+/// Server loop (blocking, thread per connection) — called from main.
 pub fn serve_loop(dir: &Path, port: u16, auth: Option<Auth>,
                   audit_path: Option<PathBuf>) -> Result<(), String> {
     let listener = TcpListener::bind(("127.0.0.1", port))
         .map_err(|e| format!("bind 127.0.0.1:{port}: {e}"))?;
     match &auth {
-        Some(_) => println!("serve: http://127.0.0.1:{port}/ (dir {}, auth: multi-operator aktif)", dir.display()),
-        None => println!("serve: http://127.0.0.1:{port}/ (dir {}, auth: terbuka-lokal)", dir.display()),
+        Some(_) => println!("serve: http://127.0.0.1:{port}/ (dir {}, auth: multi-operator enabled)", dir.display()),
+        None => println!("serve: http://127.0.0.1:{port}/ (dir {}, auth: open-local)", dir.display()),
     }
     for stream in listener.incoming() {
         match stream {
@@ -408,34 +408,34 @@ mod tests {
 
     #[test]
     fn audit_log_never_contains_token() {
-        // audit 2026-10: token via ?token= tidak boleh masuk audit log
+        // audit 2026-10: tokens via ?token= must not enter the audit log
         let tmp = std::env::temp_dir().join(format!("secai_audit_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).unwrap();
         let p = tmp.join("audit.jsonl");
         audit_write(Some(&p), "127.0.0.1:1", "GET",
-                    "/api/runs?token=rahasia123&x=1", "200", "owner");
+                    "/api/runs?token=secret123&x=1", "200", "owner");
         audit_write(Some(&p), "127.0.0.1:2", "GET",
-                    "/api/run?token=rahasia123", "401", "invalid-token");
+                    "/api/run?token=secret123", "401", "invalid-token");
         let content = std::fs::read_to_string(&p).unwrap();
-        assert!(!content.contains("rahasia123"), "token bocor ke log: {content}");
+        assert!(!content.contains("secret123"), "token leaked into the log: {content}");
         assert!(content.contains("token=%5BREDACTED%5D") || content.contains("token=[REDACTED]"),
-                "redaksi harus tercatat eksplisit: {content}");
+                "the redaction must be recorded explicitly: {content}");
         let _ = std::fs::remove_dir_all(&tmp);
     }
 
     #[test]
     fn dashboard_serves_external_assets_not_inline_js() {
-        // CSP script-src 'self' + aset eksternal: markup dashboard tanpa
-        // inline script; aset disaji sendiri di /assets/*
-        assert!(!DASHBOARD.contains("<script>"), "inline script masih ada");
+        // CSP script-src 'self' + external assets: dashboard markup without
+        // inline scripts; assets are self-served under /assets/*
+        assert!(!DASHBOARD.contains("<script>"), "inline script still present");
         assert!(DASHBOARD.contains("/assets/dashboard.js"));
-        assert!(DASHBOARD_JS.contains("textContent"), "DOM harus via textContent");
-        assert!(!DASHBOARD_JS.contains("innerHTML"), "innerHTML dilarang");
+        assert!(DASHBOARD_JS.contains("textContent"), "the DOM must go through textContent");
+        assert!(!DASHBOARD_JS.contains("innerHTML"), "innerHTML is forbidden");
         assert!(http_response("200 OK", "application/json", b"{}".to_vec())
             .windows(b"script-src 'self'".len())
             .any(|w| w == b"script-src 'self'"),
-            "CSP harus mengizinkan aset self");
+            "the CSP must allow self assets");
     }
 
     #[test]
@@ -451,12 +451,12 @@ mod tests {
         assert_eq!(auth.map.len(), 2);
         assert_eq!(auth.map["t-view"].0, "auditor");
         std::fs::write(&p, "{\"tokens\": []}").unwrap();
-        assert!(Auth::from_file(&p).is_err(), "auth kosong harus fail-closed");
+        assert!(Auth::from_file(&p).is_err(), "empty auth must be fail-closed");
         let _ = std::fs::remove_dir_all(&tmp);
     }
 
-    /// Tulis satu run fixture sintetis (deterministik, kontrak-parseable)
-    /// ke pohon dir sementara — test tidak bergantung pada data lokal.
+    /// Write one synthetic fixture run (deterministic, contract-parseable)
+    /// into a temporary dir tree — the test does not depend on local data.
     fn write_fixture_run(dir: &Path, rel: &str, total: usize) {
         let rows: Vec<serde_json::Value> = (0..total)
             .map(|i| {
@@ -486,12 +486,12 @@ mod tests {
             std::env::temp_dir().join(format!("secai_runs_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).unwrap();
-        write_fixture_run(&tmp, "tier0-contoh/findings.json", 2);
+        write_fixture_run(&tmp, "tier0-example/findings.json", 2);
         let runs = list_runs(&tmp);
         let t = runs
             .iter()
-            .find(|r| r.rel == "tier0-contoh/findings.json")
-            .expect("fixture harus terdeteksi");
+            .find(|r| r.rel == "tier0-example/findings.json")
+            .expect("the fixture must be detected");
         assert_eq!(t.total, 2);
         assert!(t.ok);
         let _ = std::fs::remove_dir_all(&tmp);
@@ -503,26 +503,26 @@ mod tests {
             std::env::temp_dir().join(format!("secai_res_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).unwrap();
-        write_fixture_run(&tmp, "tier0-contoh/findings.json", 1);
-        // valid: file di dalam dir
-        assert!(resolve_under(&tmp, "tier0-contoh/findings.json").is_some());
-        // traversal klasik
+        write_fixture_run(&tmp, "tier0-example/findings.json", 1);
+        // valid: a file inside dir
+        assert!(resolve_under(&tmp, "tier0-example/findings.json").is_some());
+        // classic traversal
         assert!(resolve_under(&tmp, "../core/findings.py").is_none());
         assert!(resolve_under(&tmp, "..\\core\\findings.py").is_none());
-        // absolute path di luar dir
+        // absolute path outside dir
         assert!(resolve_under(&tmp, "C:/Windows/win.ini").is_none());
-        // path yang tidak ada
-        assert!(resolve_under(&tmp, "tidak/ada.json").is_none());
+        // a path that does not exist
+        assert!(resolve_under(&tmp, "does/not-exist.json").is_none());
         let _ = std::fs::remove_dir_all(&tmp);
     }
 
     #[test]
     fn token_auth_rejects_without_and_allows_with() {
-        // server ephemeral dengan Auth map; uji 401 tanpa token, 200 dengan
+        // an ephemeral server with an Auth map; test 401 without a token, 200 with one
         let dir = PathBuf::from("../findings");
         let mut map = HashMap::new();
         map.insert(
-            "rahasia123".to_string(),
+            "secret123".to_string(),
             ("owner".to_string(), "admin".to_string()),
         );
         let auth = Auth { map };
@@ -535,36 +535,36 @@ mod tests {
                 std::thread::spawn(move || handle_with_token(s, &d, Some(&a), None));
             }
         });
-        // tanpa token -> 401
+        // no token -> 401
         let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
         s.write_all(b"GET /api/runs HTTP/1.1\r\nHost: x\r\n\r\n").unwrap();
         let mut buf = String::new();
         s.read_to_string(&mut buf).unwrap();
-        assert!(buf.starts_with("HTTP/1.1 401"), "tanpa token harus 401: {buf}");
-        // F2: token via query DITOLAK walau benar (header-only)
+        assert!(buf.starts_with("HTTP/1.1 401"), "no token must be 401: {buf}");
+        // F2: a token via the query is REJECTED even when correct (header-only)
         let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
-        s.write_all(b"GET /api/runs?token=rahasia123 HTTP/1.1\r\nHost: x\r\n\r\n")
+        s.write_all(b"GET /api/runs?token=secret123 HTTP/1.1\r\nHost: x\r\n\r\n")
             .unwrap();
         let mut buf = String::new();
         s.read_to_string(&mut buf).unwrap();
-        assert!(buf.starts_with("HTTP/1.1 401"), "token query harus 401: {buf}");
+        assert!(buf.starts_with("HTTP/1.1 401"), "a query token must be 401: {buf}");
         // token via Authorization header -> 200
         let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
         s.write_all(
-            b"GET /api/runs HTTP/1.1\r\nHost: x\r\nAuthorization: rahasia123\r\n\r\n",
+            b"GET /api/runs HTTP/1.1\r\nHost: x\r\nAuthorization: secret123\r\n\r\n",
         )
         .unwrap();
         let mut buf = String::new();
         s.read_to_string(&mut buf).unwrap();
-        assert!(buf.starts_with("HTTP/1.1 200"), "token header harus 200: {buf}");
-        // token salah via header -> 401
+        assert!(buf.starts_with("HTTP/1.1 200"), "a header token must be 200: {buf}");
+        // wrong token via header -> 401
         let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
         s.write_all(
-            b"GET /api/runs HTTP/1.1\r\nHost: x\r\nAuthorization: salah\r\n\r\n",
+            b"GET /api/runs HTTP/1.1\r\nHost: x\r\nAuthorization: wrong\r\n\r\n",
         )
         .unwrap();
         let mut buf = String::new();
         s.read_to_string(&mut buf).unwrap();
-        assert!(buf.starts_with("HTTP/1.1 401"), "token salah harus 401");
+        assert!(buf.starts_with("HTTP/1.1 401"), "a wrong token must be 401");
     }
 }

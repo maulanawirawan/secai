@@ -1,4 +1,4 @@
-"""Test okta_posture — NOL jaringan, probe di-mock.
+"""Test okta_posture — ZERO network, probe mocked.
 
 Kontrak: issuer okta.com di discovery -> inventori verdict 0; /admin
 200 tanpa indikasi login -> lead medium; frasa generik "identity" ->
@@ -75,7 +75,7 @@ class OktaPostureTest(unittest.TestCase):
             res("/admin", None, "", error="Err"),
             res("/", None, "", error="Err"),
         ])
-        self.assertTrue(any("tanpa klaim AMAN" in r["title"] for r in rows))
+        self.assertTrue(any("no CLEAR claim" in r["title"] for r in rows))
 
 
 if __name__ == "__main__":

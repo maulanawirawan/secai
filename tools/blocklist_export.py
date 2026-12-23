@@ -1,29 +1,29 @@
-r"""[SAFETY: read-only] blocklist_export — ubah set indikator (TSV/STIX/MISP/
-teks, mesin parser spyware_ioc_triage) menjadi blocklist siap pasang:
-hosts, dnsmasq, unbound, RPZ (BIND/PowerDNS), Adblock/AdGuard, daftar
-domain polos, daftar IP, STIX 2.1 bundle, dan MISP event. TANPA jaringan;
-hanya menulis file keluaran yang diminta.
+r"""[SAFETY: read-only] blocklist_export — turns indicator sets (TSV/STIX/MISP/
+text, the spyware_ioc_triage parser engine) into ready-to-deploy blocklists:
+hosts, dnsmasq, unbound, RPZ (BIND/PowerDNS), Adblock/AdGuard, plain domain
+lists, IP lists, STIX 2.1 bundles, and MISP events. NO network;
+it only writes the requested output files.
 
-Kenapa terpisah dari triase: triase menjawab "apakah indikator ini pernah
-terlihat di perangkat?"; blocklist mencegah kontak BERIKUTNYA di router,
-Pi-hole, resolver, atau proxy.
+Why separate from triage: triage answers "has this indicator ever been
+seen on the device?"; a blocklist prevents the NEXT contact at the router,
+Pi-hole, resolver, or proxy.
 
-Aturan aman (anti salah-blokir):
-  - Tier `vuln-driver` (software sah yang disalahgunakan) dan
-    `reclaimable` (domain yang mungkin sudah berpindah tangan) tidak pernah
-    masuk blocklist DNS; `historical` hanya dengan --include-historical.
-  - --exclude FILE: daftar domain/IP yang tidak boleh diblokir (mis. CDN
-    milik sendiri); domain induk yang dikecualikan ikut melindungi anaknya.
-  - Domain anak dibuang bila domain induknya sudah diblokir (format yang
-    memblokir subdomain: dnsmasq, unbound, rpz, adblock); hosts tetap
-    menulis setiap nama karena hosts tidak mengenal wildcard.
-  - Nilai yang tidak lolos validasi (IP privat/loopback, TLD tunggal,
-    domain publik umum di --protect) ditolak dan dicatat.
+Safety rules (against wrong blocks):
+  - The `vuln-driver` tier (legitimate software that is abused) and
+    `reclaimable` (domains that may have changed hands) never go into
+    DNS blocklists; `historical` only with --include-historical.
+  - --exclude FILE: a list of domains/IPs that must not be blocked (e.g. your own
+    CDN); an excluded parent domain also protects its children.
+  - Child domains are dropped when their parent domain is already blocked (formats
+    that block subdomains: dnsmasq, unbound, rpz, adblock); hosts still
+    writes every name because hosts files do not know wildcards.
+  - Values that fail validation (private/loopback IPs, single-label TLDs,
+    common public domains in --protect) are denied and recorded.
 
-Exit: 0 sukses; 2 error input (nol indikator yang bisa diekspor, format
-tidak dikenal, file keluaran gagal ditulis).
+Exit: 0 success; 2 input error (zero exportable indicators, unknown
+format, output file could not be written).
 
-Pemakaian:
+Usage:
   python tools/blocklist_export.py --format dnsmasq --out spy.conf
   python tools/blocklist_export.py --iocs extra.json --format hosts \
       --format rpz --out-dir blocklists/ --exclude allow.txt
@@ -49,7 +49,7 @@ EXT = {"hosts": "hosts.txt", "dnsmasq": "dnsmasq.conf",
        "unbound": "unbound.conf", "rpz": "rpz.zone",
        "adblock": "adblock.txt", "domains": "domains.txt",
        "ips": "ips.txt", "stix": "stix.json", "misp": "misp.json"}
-# domain bersama yang tidak boleh diblokir walau muncul di set indikator
+# shared domains that must not be blocked even when they appear in an indicator set
 DEFAULT_PROTECT = frozenset({
     "google.com", "googleapis.com", "gstatic.com", "apple.com",
     "icloud.com", "microsoft.com", "windows.com", "live.com",
@@ -103,16 +103,16 @@ def select(ioc: sit.IocSet, include_historical: bool, excludes: set[str],
             reject(f"tier {ind.tier}")
             continue
         if ind.tier == "historical" and not include_historical:
-            reject("tier historical (pakai --include-historical)")
+            reject("historical tier (use --include-historical)")
             continue
         if "." not in d:
-            reject("TLD tunggal")
+            reject("single-label TLD")
             continue
         if d in excludes or covered_by(d, excludes):
             reject("--exclude")
             continue
         if d in protect or covered_by(d, protect):
-            reject("domain bersama dilindungi")
+            reject("protected shared domain")
             continue
         domains[d] = ind
     ips: dict[str, sit.Indicator] = {}
@@ -125,14 +125,14 @@ def select(ioc: sit.IocSet, include_historical: bool, excludes: set[str],
             reject("--exclude")
             continue
         if not is_public_ip(v):
-            reject("IP privat/loopback/reserved")
+            reject("private/loopback/reserved IP")
             continue
         ips[v] = ind
     hashes = [{"type": t, "value": v, "tier": ind.tier, "source": ind.source}
               for t in ("sha256", "sha1", "md5")
               for v, ind in ioc.by_type.get(t, {}).items()]
     for reason, n in sorted(rejected.items()):
-        notes.append(f"{n} indikator tidak diekspor: {reason}")
+        notes.append(f"{n} indicators not exported: {reason}")
     return domains, ips, hashes, notes
 
 
@@ -142,10 +142,10 @@ def collapse(domains: set[str]) -> set[str]:
 
 def header(fmt: str, n: int, comment: str) -> list[str]:
     stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    return [f"{comment} secai blocklist_export ({fmt}) — {n} entri — "
+    return [f"{comment} secai blocklist_export ({fmt}) — {n} entries — "
             f"{stamp}",
-            f"{comment} Indikator = LEAD; blokir mencegah kontak, bukan "
-            "bukti infeksi."]
+            f"{comment} Indicators = LEAD; blocking prevents contact, it is not "
+            "proof of infection."]
 
 
 def render(fmt: str, domains: dict, ips: dict, hashes: list[dict],
@@ -237,7 +237,7 @@ def render(fmt: str, domains: dict, ips: dict, hashes: list[dict],
                         "date": dt.date.today().isoformat(),
                         "Attribute": attrs}}
         return json.dumps(ev, indent=2) + "\n"
-    raise ValueError(f"format tidak dikenal: {fmt}")
+    raise ValueError(f"unknown format: {fmt}")
 
 
 def main(argv: "list[str] | None" = None) -> int:
@@ -247,25 +247,25 @@ def main(argv: "list[str] | None" = None) -> int:
         except (AttributeError, ValueError):
             pass
     ap = argparse.ArgumentParser(
-        description="Ekspor set indikator ke blocklist DNS/IP dan STIX/MISP "
-                    "— offline, nol jaringan.")
+        description="Export indicator sets to DNS/IP blocklists and STIX/MISP "
+                    "— offline, zero network.")
     ap.add_argument("--iocs", type=Path, action="append", default=[])
     ap.add_argument("--no-default-iocs", action="store_true")
     ap.add_argument("--format", action="append", choices=FORMATS,
-                    required=True, help="boleh berulang")
-    ap.add_argument("--out", type=Path, help="file keluaran (satu format)")
+                    required=True, help="repeatable")
+    ap.add_argument("--out", type=Path, help="output file (one format)")
     ap.add_argument("--out-dir", type=Path,
-                    help="direktori keluaran (banyak format)")
+                    help="output directory (several formats)")
     ap.add_argument("--exclude", type=Path, action="append", default=[])
     ap.add_argument("--protect", default="",
-                    help="CSV domain bersama tambahan yang tak boleh diblokir")
+                    help="CSV of extra shared domains that must not be blocked")
     ap.add_argument("--include-historical", action="store_true")
     ap.add_argument("--json", action="store_true",
-                    help="cetak ringkasan JSON")
+                    help="print a JSON summary")
     args = ap.parse_args(argv)
     formats = list(dict.fromkeys(args.format))
     if args.out and len(formats) > 1:
-        print("error: --out hanya untuk satu format; pakai --out-dir",
+        print("error: --out is only for one format; use --out-dir",
               file=sys.stderr)
         return 2
     ioc_paths = list(args.iocs)
@@ -284,7 +284,7 @@ def main(argv: "list[str] | None" = None) -> int:
         ioc, args.include_historical, excludes, protect)
     notes += sel_notes
     if not domains and not ips and not hashes:
-        print("error: nol indikator yang bisa diekspor", file=sys.stderr)
+        print("error: zero exportable indicators", file=sys.stderr)
         return 2
     sources = [p.name for p in ioc_paths]
     written: dict[str, dict] = {}
@@ -303,7 +303,7 @@ def main(argv: "list[str] | None" = None) -> int:
             try:
                 dest.write_text(text, encoding="utf-8", newline="\n")
             except OSError as exc:
-                print(f"error: gagal menulis {dest}: {exc}", file=sys.stderr)
+                print(f"error: failed to write {dest}: {exc}", file=sys.stderr)
                 return 2
             written[fmt] = {"path": str(dest), "lines": entries}
         else:
@@ -317,7 +317,7 @@ def main(argv: "list[str] | None" = None) -> int:
         print(json.dumps(summary, ensure_ascii=False, indent=2))
     elif args.out or args.out_dir:
         for fmt, w in written.items():
-            print(f"{fmt}: {w['path']} ({w['lines']} baris)")
+            print(f"{fmt}: {w['path']} ({w['lines']} lines)")
         for n in notes:
             print(f"note: {n}")
     return 0

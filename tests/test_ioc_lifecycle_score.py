@@ -1,7 +1,7 @@
-"""Nol jaringan — test ioc_lifecycle_score (decay + disposisi IOC).
+"""Zero network — test ioc_lifecycle_score (decay + disposisi IOC).
 
 --now dipatok deterministik; nilai decay diverifikasi eksak (rumus
-0.5^(umur/half-life)). Tidak ada request jaringan.
+0.5^(umur/half-life)). No network requests.
 """
 from __future__ import annotations
 
@@ -108,13 +108,13 @@ class IocLifecycleScoreTest(unittest.TestCase):
         reasons = {fl.get("reason", "").split(":")[0] for fl in
                    doc["data"]["flags"]}
         self.assertIn("type-unknown", reasons)
-        self.assertIn("last_seen/created di masa depan (data-error)",
+        self.assertIn("last_seen/created in the future (data-error)",
                       {fl["reason"] for fl in doc["data"]["flags"]})
         self.assertEqual(doc["data"]["scored"], 1)
 
     def test_fail_closed(self) -> None:
         out = self.tmp / "x.json"
-        # file tidak ada
+        # missing file
         self.assertEqual(ils.main(["--indicators",
                                    str(self.tmp / "no.json"), "--now", NOW,
                                    "--out", str(out)]), 2)

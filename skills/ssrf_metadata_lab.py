@@ -113,7 +113,7 @@ def audit(url: str, param: str, obs: dict) -> tuple[list[dict], dict]:
             finding_class="posture",
             description="Control and probe failed at the network level; "
                         "fail-closed.", status="confirmed", verdict=0,
-            confidence=1.0, extra={"category": "AMAN"}))
+            confidence=1.0, extra={"category": "CLEAR"}))
         return rows, meta
     if honeypot:
         rows.append(make_finding(
@@ -125,7 +125,7 @@ def audit(url: str, param: str, obs: dict) -> tuple[list[dict], dict]:
                         f"names ({', '.join(ctrl_keys)}): echo/honeypot "
                         "behaviour, not proof of metadata access.",
             status="confirmed", verdict=0, confidence=1.0,
-            extra={"category": "AMAN"}))
+            extra={"category": "CLEAR"}))
         return rows, meta
     if reproduced:
         sev = "critical" if roles else "high"
@@ -175,7 +175,7 @@ def audit(url: str, param: str, obs: dict) -> tuple[list[dict], dict]:
         evidence_kind="request-response", finding_class="posture",
         description="Probe response carries no IMDS listing." + hint,
         status="confirmed", verdict=0, confidence=1.0,
-        extra={"category": "AMAN", "imdsv2_hint": bool(hint)}))
+        extra={"category": "CLEAR", "imdsv2_hint": bool(hint)}))
     return rows, meta
 
 

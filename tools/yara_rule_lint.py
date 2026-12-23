@@ -1,42 +1,42 @@
-r"""[SAFETY: read-only] yara_rule_lint — linter kualitas aturan YARA/YARA-X.
+r"""[SAFETY: read-only] yara_rule_lint — YARA/YARA-X rule quality linter.
 
-Input -> mekanisme -> output:
-  - Input : file .yar/.yara atau direktori (read-only, NOL jaringan,
-            tidak mengeksekusi aturan — hanya parsing teks).
-  - Mekanisme: tokenizer kecil (komentar //, /* */; string teks "…";
-            blok hex { … }; regex /…/ di seksi strings) -> model per-rule
-            (nama, tag, meta, strings, kondisi) -> 10 cek deterministik.
-  - Output: daftar lead {rule, line, check, severity, message} + meta.
+Input -> mechanism -> output:
+  - Input : .yar/.yara file or directory (read-only, ZERO network,
+            does not execute rules — text parsing only).
+  - Mechanism: small tokenizer (comments //, /* */; text strings "…";
+            hex blocks { … }; regex /…/ in the strings section) -> per-rule model
+            (name, tags, meta, strings, condition) -> 10 deterministic checks.
+  - Output: list of leads {rule, line, check, severity, message} + meta.
 
-Cek (presisi dulu — semua verdict = LEAD, bukan klaim):
-  nama-sintaks     (high) : nama rule melanggar ident YARA — tidak akan
+Checks (precision first — every verdict = LEAD, not a claim):
+  name-syntax      (high) : rule name violates the YARA identifier rules — will not
                             compile.
-  nama-konvensi    (info) : tanpa '_' — konvensi keluarga (PREFIX_KELUARGA).
-  metadata-hampa   (info) : seksi meta: absen — metadata = dokumentasi.
-  string-pendek    (medium): string < 4 byte efektif — tanpa atom 4-byte,
-                            YARA jatuh ke verifikasi lambat.
-  hex-berulang     (medium): semua pasangan hex identik (mis. AA AA AA AA)
-                            — atom lemah.
-  string-umum      (info) : nama API/path Windows klasik yang juga dipakai
-                            packer/installer — rawan FP tanpa konteks unik.
-  overfit-string   (info) : > 6 string — tanda over-fitting.
-  urutan-kondisi   (medium): cek murah (filesize/uintNN/entrypoint) ada
-                            TAPI ditulis SETELAH pencocokan string —
-                            short-circuit dilanggar.
-  baca-past-eof    (info) : uintNN(offset>0) tanpa guard filesize di
-                            kondisi — baca melewati EOF = undefined
-                            (false-negative senyap).
-  ref-string-hampa (high) : kondisi merujuk $id yang tak didefinisikan.
+  name-convention  (info) : no '_' — family convention (PREFIX_FAMILY).
+  metadata-missing (info) : meta: section absent — metadata = documentation.
+  string-short     (medium): string < 4 effective bytes — no 4-byte atom,
+                            YARA falls back to slow verification.
+  hex-repeated     (medium): all hex pairs identical (e.g. AA AA AA AA)
+                            — weak atom.
+  string-common    (info) : classic Windows API name/path also used by
+                            packers/installers — FP-prone without unique context.
+  overfit-string   (info) : > 6 strings — sign of over-fitting.
+  condition-order  (medium): cheap check (filesize/uintNN/entrypoint) present
+                            BUT written AFTER string matching —
+                            short-circuit broken.
+  read-past-eof    (info) : uintNN(offset>0) without a filesize guard in the
+                            condition — reading past EOF = undefined
+                            (silent false negative).
+  string-ref-undefined (high) : condition references an undefined $id.
 
-Fail-closed: kutip tak tertutup / kurung tak seimbang / nilai string
-hampa = file-unparsed — dicatat sebagai lead high "file-unparsed"
-(TIDAK pernah dihitung bersih), baik input file tunggal maupun
-direktori. Exit: 0 bersih; 1 ada temuan >= --fail-on (default info);
-2 error input (sumber tidak ada / tidak ada file .yar).
+Fail-closed: unclosed quote / unbalanced braces / empty string
+value = file-unparsed — recorded as a high lead "file-unparsed"
+(NEVER counted as clean), for both single-file and
+directory input. Exit: 0 clean; 1 findings >= --fail-on (default info);
+2 input error (source missing / no .yar files).
 
-Pemakaian:
+Usage:
   python tools/yara_rule_lint.py --source rules.yar
-  python tools/yara_rule_lint.py --source rules/ --json hasil.json --fail-on medium
+  python tools/yara_rule_lint.py --source rules/ --json results.json --fail-on medium
 """
 from __future__ import annotations
 
@@ -51,10 +51,10 @@ SCHEMA = "secai.yara-rule-lint/1"
 
 EXT = {".yar", ".yara"}
 
-# Nama API/path Windows klasik — packer, installer, dan malware lazim
-# memanggilnya juga; sebagai string tunggal mereka rawan FP (ditulis
-# sendiri dari pengetahuan umum, bukan disalin dari plugin mana pun).
-RAWAN_FP = frozenset({
+# Classic Windows API names/paths — packers, installers and common malware
+# call them too; as a lone string they are FP-prone (written
+# from general knowledge, not copied from any plugin).
+FP_PRONE = frozenset({
     "virtualalloc", "virtualallocex", "virtualprotect", "virtualfree",
     "createremotethread", "writeprocessmemory", "readprocessmemory",
     "loadlibrarya", "loadlibraryw", "loadlibrary", "getprocaddress",
@@ -70,7 +70,7 @@ HEX_TOKEN_RE = re.compile(r"\??[0-9A-Fa-f]{2}")
 
 
 class ParseError(ValueError):
-    """Aturan tidak bisa diparse (kutip/kurung tak seimbang, dsb.)."""
+    """Rule cannot be parsed (unbalanced quotes/braces, etc.)."""
 
 
 class Rule:
@@ -85,7 +85,7 @@ class Rule:
 
 
 class Lexer:
-    """Tokenizer minimal aturan YARA — cukup untuk lint (bukan compiler)."""
+    """Minimal YARA rule tokenizer — enough for linting (not a compiler)."""
 
     def __init__(self, text: str) -> None:
         self.t = text
@@ -113,15 +113,15 @@ class Lexer:
                 while self.i < self.n and self.t[self.i:self.i + 2] != "*/":
                     self._adv()
                 if self.i >= self.n:
-                    raise ParseError(f"komentar /* tidak ditutup (mulai baris {start})")
+                    raise ParseError(f"unclosed /* comment (starts at line {start})")
                 self._adv(2)
             else:
                 return
 
     def read_string(self) -> str:
-        """Baca literal teks "…" — fail-closed pada kutip tak tertutup."""
+        """Read a text literal "…" — fail-closed on an unclosed quote."""
         start_line = self.line
-        self._adv()  # buka kutip
+        self._adv()  # opening quote
         out: list[str] = []
         while self.i < self.n:
             c = self._adv()
@@ -131,12 +131,12 @@ class Lexer:
             if c == '"':
                 return "".join(out)
             if c == "\n":
-                raise ParseError(f"kutip tidak ditutup sebelum akhir baris {start_line}")
+                raise ParseError(f"quote not closed before end of line {start_line}")
             out.append(c)
-        raise ParseError(f"kutip tidak ditutup (mulai baris {start_line})")
+        raise ParseError(f"quote not closed (starts at line {start_line})")
 
     def read_hex_block(self) -> str:
-        """Baca blok hex { … } — boleh multiline, komentar di dalam ok."""
+        """Read a hex block { … } — may be multiline, comments inside are ok."""
         start_line = self.line
         depth = 0
         out: list[str] = []
@@ -152,7 +152,7 @@ class Lexer:
                 depth -= 1
                 if depth == 0:
                     return "".join(out)
-        raise ParseError(f"blok hex {{ }} tidak ditutup (mulai baris {start_line})")
+        raise ParseError(f"hex block {{ }} not closed (starts at line {start_line})")
 
     def read_regex(self) -> str:
         start_line = self.line
@@ -164,14 +164,14 @@ class Lexer:
                 out.append(c + self._adv())
                 continue
             if c == "/":
-                # modifier regex (i, s, m, dsb.) diikuti sampai EOL
+                # regex modifiers (i, s, m, etc.) follow until EOL
                 while self.i < self.n and self.t[self.i] not in "\r\n":
                     self._adv()
                 return "".join(out)
             if c == "\n":
-                raise ParseError(f"regex tidak ditutup (mulai baris {start_line})")
+                raise ParseError(f"regex not closed (starts at line {start_line})")
             out.append(c)
-        raise ParseError(f"regex tidak ditutup (mulai baris {start_line})")
+        raise ParseError(f"regex not closed (starts at line {start_line})")
 
 
 def _ident(s: str) -> str:
@@ -179,7 +179,7 @@ def _ident(s: str) -> str:
 
 
 def parse_rules(text: str) -> list[Rule]:
-    """Parse semua rule — gagal keras bila struktur tidak bisa dibaca."""
+    """Parse all rules — fail hard when the structure cannot be read."""
     lx = Lexer(text)
     rules: list[Rule] = []
     while True:
@@ -197,8 +197,8 @@ def parse_rules(text: str) -> list[Rule]:
                      lx.t[lx.i:])
         if not m:
             if re.match(r"(?:global\s+|private\s+)*rule(\s|$)", lx.t[lx.i:]):
-                raise ParseError(f"nama rule tidak terbaca (baris {lx.line})")
-            # token lain di level atas: lewati satu baris (mis. sisa import)
+                raise ParseError(f"rule name unreadable (line {lx.line})")
+            # other top-level token: skip one line (e.g. import leftovers)
             nxt = lx.t.find("\n", lx.i)
             if nxt == -1:
                 break
@@ -220,7 +220,7 @@ def parse_rules(text: str) -> list[Rule]:
                 lx._adv(t.end())
         lx._skip_ws()
         if lx.i >= lx.n or lx.t[lx.i] != "{":
-            raise ParseError(f"rule {name}: kurung pembuka '{{' tidak ditemukan (baris {line})")
+            raise ParseError(f"rule {name}: opening brace '{{' not found (line {line})")
         lx._adv()
         rules.append(_parse_body(lx, Rule(name, line, tags)))
     return rules
@@ -232,7 +232,7 @@ def _parse_body(lx: Lexer, rule: Rule) -> Rule:
     while True:
         lx._skip_ws()
         if lx.i >= lx.n:
-            raise ParseError(f"rule {rule.name}: '}}' penutup tidak ditemukan")
+            raise ParseError(f"rule {rule.name}: closing '}}' not found")
         c = lx.t[lx.i]
         if c == "}":
             lx._adv()
@@ -250,13 +250,13 @@ def _parse_body(lx: Lexer, rule: Rule) -> Rule:
         if section == "strings" and c == "$":
             sm = re.match(r"\$([A-Za-z0-9_?#*-]+)\s*=", lx.t[lx.i:])
             if not sm:
-                raise ParseError(f"rule {rule.name}: deklarasi string tidak terbaca "
-                                 f"(baris {lx.line})")
+                raise ParseError(f"rule {rule.name}: string declaration unreadable "
+                                 f"(line {lx.line})")
             sid, sline = sm.group(1), lx.line
             lx._adv(sm.end())
             lx._skip_ws()
             if lx.i >= lx.n:
-                raise ParseError(f"rule {rule.name}: string ${sid} tanpa nilai")
+                raise ParseError(f"rule {rule.name}: string ${sid} without a value")
             c2 = lx.t[lx.i]
             if c2 == '"':
                 val = lx.read_string()
@@ -268,9 +268,9 @@ def _parse_body(lx: Lexer, rule: Rule) -> Rule:
                 val = lx.read_regex()
                 kind = "regex"
             else:
-                raise ParseError(f"rule {rule.name}: nilai string ${sid} tidak "
-                                 f"dikenal (baris {sline})")
-            # lewati modifier sampai akhir baris ('}' = rule satu-baris)
+                raise ParseError(f"rule {rule.name}: string value ${sid} not "
+                                 f"recognised (line {sline})")
+            # skip modifiers to end of line ('}' = one-line rule)
             while lx.i < lx.n and lx.t[lx.i] not in "\r\n" and lx.t[lx.i] != "}":
                 lx._adv()
             rule.strings.append({"id": f"${sid}", "kind": kind,
@@ -278,9 +278,9 @@ def _parse_body(lx: Lexer, rule: Rule) -> Rule:
             seen_ids.add(f"${sid}")
             continue
         if section == "condition":
-            # kumpulkan ekspresi kondisi sampai '}' penutup rule (depth 1);
-            # komentar di dalam kondisi dilewati agar '}' di komentar tidak
-            # dianggap penutup
+            # collect the condition expression up to the rule's closing '}' (depth 1);
+            # comments inside the condition are skipped so a '}' in a comment is not
+            # taken as the closer
             start = lx.i
             cond_line = lx.line
             while lx.i < lx.n and lx.t[lx.i] != "}":
@@ -301,13 +301,13 @@ def _parse_body(lx: Lexer, rule: Rule) -> Rule:
             rule.condition = lx.t[start:lx.i]
             rule.condition_line = cond_line
             continue
-        # token lain (nama modifier meta, angka, dsb.) — lewati satu token
+        # other token (meta modifier name, number, etc.) — skip one token
         tm = re.match(r"[A-Za-z0-9_.\-]+|\S", lx.t[lx.i:])
         lx._adv(tm.end())
 
 
 def _effective_len(text: str) -> int:
-    """Panjang efektif string teks: pasangan escape dihitung 1 byte."""
+    """Effective length of a text string: escape pairs count as 1 byte."""
     n = 0
     i = 0
     while i < len(text):
@@ -326,7 +326,7 @@ def _hex_pairs(block: str) -> list[str]:
 
 
 def lint_rule(rule: Rule) -> list[dict[str, Any]]:
-    """10 cek deterministik atas satu rule — semua verdict LEAD."""
+    """10 deterministic checks on one rule — every verdict is a LEAD."""
     out: list[dict[str, Any]] = []
 
     def add(check: str, sev: str, msg: str, line: int | None = None) -> None:
@@ -334,68 +334,68 @@ def lint_rule(rule: Rule) -> list[dict[str, Any]]:
                     "message": msg, "line": line if line is not None else rule.line})
 
     if not re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", rule.name):
-        add("nama-sintaks", "high",
-            f"nama rule '{rule.name}' melanggar ident YARA — tidak akan compile")
+        add("name-syntax", "high",
+            f"rule name '{rule.name}' violates the YARA identifier rules — will not compile")
     if "_" not in rule.name:
-        add("nama-konvensi", "info",
-            "nama tanpa '_' — konvensi sasar keluarga spesifik: PREFIX_KELUARGA_deskripsi")
+        add("name-convention", "info",
+            "name without '_' — convention targets a specific family: PREFIX_FAMILY_description")
     if not rule.has_meta:
-        add("metadata-hampa", "info",
-            "seksi meta: absen — metadata (author/family/date/reference) = dokumentasi")
+        add("metadata-missing", "info",
+            "meta: section absent — metadata (author/family/date/reference) = documentation")
     if len(rule.strings) > 6:
         add("overfit-string", "info",
-            f"{len(rule.strings)} string (> 6) — tanda over-fitting; pilih 4-6 "
-            f"indikator terkuat")
+            f"{len(rule.strings)} strings (> 6) — sign of over-fitting; pick the 4-6 "
+            f"strongest indicators")
     defined = {s["id"] for s in rule.strings}
     for s in rule.strings:
         if s["kind"] == "text":
             eff = _effective_len(s["value"])
             if eff < 4:
-                add("string-pendek", "medium",
-                    f"{s['id']} = \"{s['value']}\" ({eff} byte) — tanpa atom "
-                    f"4-byte, matching jatuh ke verifikasi lambat", s["line"])
-            if s["value"].lower() in RAWAN_FP:
-                add("string-umum", "info",
-                    f"{s['id']} string umum (dipakai packer/installer juga) — "
-                    f"rawan FP; cari konteks unik keluarga", s["line"])
+                add("string-short", "medium",
+                    f"{s['id']} = \"{s['value']}\" ({eff} bytes) — no 4-byte "
+                    f"atom, matching falls back to slow verification", s["line"])
+            if s["value"].lower() in FP_PRONE:
+                add("string-common", "info",
+                    f"{s['id']} common string (also used by packers/installers) — "
+                    f"FP-prone; look for family-unique context", s["line"])
         elif s["kind"] == "hex":
             pairs = _hex_pairs(s["value"])
             real = [p for p in pairs if "?" not in p]
             if len(real) < 4:
-                add("string-pendek", "medium",
-                    f"{s['id']} blok hex hanya {len(real)} byte eksplisit — "
+                add("string-short", "medium",
+                    f"{s['id']} hex block has only {len(real)} explicit bytes — "
                     f"atom < 4 byte", s["line"])
             elif real and len(set(p.upper() for p in real)) == 1:
-                add("hex-berulang", "medium",
-                    f"{s['id']} semua byte identik ({real[0]} diulang) — atom "
-                    f"lemah", s["line"])
+                add("hex-repeated", "medium",
+                    f"{s['id']} all bytes identical ({real[0]} repeated) — weak "
+                    f"atom", s["line"])
     cond = rule.condition
     if cond.strip():
         sm = STRING_MATCH_RE.search(cond)
         cm = CHEAP_RE.search(cond)
         if sm and cm and sm.start() < cm.start():
-            add("urutan-kondisi", "medium",
-                "cek murah (filesize/uintNN/entrypoint) ditulis SETELAH "
-                "pencocokan string — short-circuit dilanggar, pindahkan ke depan",
+            add("condition-order", "medium",
+                "cheap check (filesize/uintNN/entrypoint) written AFTER "
+                "string matching — short-circuit broken, move it to the front",
                 rule.condition_line)
         if cm and "filesize" not in cond:
             offs = [int(g[2]) for g in UINT_RE.findall(cond)]
             offs = [o for o in offs if o > 0]
             if offs:
-                add("baca-past-eof", "info",
-                    f"uintNN di offset > 0 ({', '.join(map(str, offs))}) tanpa "
-                    f"guard filesize — baca melewati EOF = undefined "
-                    f"(false-negative senyap)", rule.condition_line)
+                add("read-past-eof", "info",
+                    f"uintNN at offset > 0 ({', '.join(map(str, offs))}) without a "
+                    f"filesize guard — reading past EOF = undefined "
+                    f"(silent false negative)", rule.condition_line)
         for ref in set(re.findall(r"\$[A-Za-z0-9_?#*-]+", cond)):
             if ref not in defined and ref not in ("$*",):
-                add("ref-string-hampa", "high",
-                    f"kondisi merujuk {ref} yang tidak didefinisikan di seksi "
-                    f"strings — tidak akan compile", rule.condition_line)
+                add("string-ref-undefined", "high",
+                    f"condition references {ref} which is not defined in the "
+                    f"strings section — will not compile", rule.condition_line)
     return out
 
 
 def lint_source(text: str, filename: str) -> tuple[list[dict[str, Any]], dict]:
-    """Lint satu file — ParseError dibiarkan naik (penelepon memutuskan)."""
+    """Lint one file — ParseError propagates (the caller decides)."""
     rules = parse_rules(text)
     findings: list[dict[str, Any]] = []
     for r in rules:
@@ -412,17 +412,17 @@ def iter_source(root: Path) -> list[Path]:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Linter kualitas aturan YARA/YARA-X (read-only, nol "
-                    "jaringan, aturan tidak dieksekusi).")
-    ap.add_argument("--source", required=True, help="file .yar/.yara atau direktori")
+        description="YARA/YARA-X rule quality linter (read-only, zero "
+                    "network, rules are not executed).")
+    ap.add_argument("--source", required=True, help=".yar/.yara file or directory")
     ap.add_argument("--fail-on", choices=["info", "medium", "high"], default="info",
-                    help="ambang exit 1 (default: info = semua lead)")
-    ap.add_argument("--json", metavar="OUT", help="tulis hasil ke file JSON")
+                    help="exit-1 threshold (default: info = all leads)")
+    ap.add_argument("--json", metavar="OUT", help="write results to a JSON file")
     args = ap.parse_args(argv)
 
     root = Path(args.source)
     if not root.exists():
-        print(f"ERROR: sumber tidak ada: {root}", file=sys.stderr)
+        print(f"ERROR: source does not exist: {root}", file=sys.stderr)
         return 2
 
     threshold = {"info": 0, "medium": 1, "high": 2}[args.fail_on]
@@ -431,7 +431,7 @@ def main(argv: list[str] | None = None) -> int:
     meta: dict[str, Any] = {"schema": SCHEMA, "files": 0, "rules": 0,
                             "unparsed": 0}
     if not files:
-        print(f"ERROR: tidak ada file {'/'.join(sorted(EXT))} di {root}",
+        print(f"ERROR: no {'/'.join(sorted(EXT))} files in {root}",
               file=sys.stderr)
         return 2
     for f in files:
@@ -441,7 +441,7 @@ def main(argv: list[str] | None = None) -> int:
         except (UnicodeDecodeError, OSError) as e:
             findings.append({"file": str(f), "rule": "-", "check": "file-unparsed",
                              "severity": "high", "line": 0,
-                             "message": f"file tidak bisa dibaca: {e}"})
+                             "message": f"file cannot be read: {e}"})
             meta["unparsed"] += 1
             continue
         try:
@@ -449,7 +449,7 @@ def main(argv: list[str] | None = None) -> int:
         except ParseError as e:
             findings.append({"file": str(f), "rule": "-", "check": "file-unparsed",
                              "severity": "high", "line": 0,
-                             "message": f"tidak bisa diparse (TIDAK dinilai): {e}"})
+                             "message": f"cannot be parsed (NOT assessed): {e}"})
             meta["unparsed"] += 1
             continue
         meta["rules"] += fm["rules"]
@@ -462,9 +462,9 @@ def main(argv: list[str] | None = None) -> int:
     for x in findings:
         print(f"[{x['severity']:>6}] {x['file']}:{x['line']} {x['rule']} "
               f"{x['check']}: {x['message']}")
-    print(f"RINGKAS: {meta['files']} file, {meta['rules']} rule, "
+    print(f"SUMMARY: {meta['files']} files, {meta['rules']} rules, "
           f"{meta['unparsed']} unparsed, {len(findings)} lead "
-          f"({len(counted)} >= ambang {args.fail_on})")
+          f"({len(counted)} >= threshold {args.fail_on})")
 
     if args.json:
         Path(args.json).write_text(

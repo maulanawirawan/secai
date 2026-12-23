@@ -1,8 +1,8 @@
-"""Test F20 — modul UA terpusat (skills/ua.py).
+"""Test F20 — the central UA module (skills/ua.py).
 
-Default = identitas alat (jujur); env SECAI_UA override; profil
-'browser' diperluas ke UA Chrome realistis. Proxy tidak diuji di sini
-(urllib menghormati env HTTP(S)_PROXY bawaan).
+Default = the tool identity (honest); env SECAI_UA overrides; the
+'browser' profile expands to a realistic Chrome UA. Proxies are not
+tested here (urllib honours the stock HTTP(S)_PROXY env).
 """
 from __future__ import annotations
 
@@ -45,29 +45,31 @@ class UaTest(unittest.TestCase):
             self.assertEqual(ua.user_agent(), ua.DEFAULT_UA)
 
     def test_skills_read_central_module(self):
-        # skill jaringan wajib memakai UA terpusat — tidak ada lagi UA
-        # hardcoded selain di ua.py
+        # network skills must use the central UA — no hardcoded UA
+        # left anywhere but ua.py
         import re
         hard = []
         for p in (ROOT / "skills").glob("*.py"):
             if p.name == "ua.py":
-                continue  # sumber definisi
+                continue  # the definition source
             src = p.read_text(encoding="utf-8-sig")
             for m in re.finditer(
                     r'(?:UA|UA_ENV)\s*=\s*["\'](?!["\'])([^"\']{4,})["\']',
                     src):
                 if "Mozilla" in m.group(1):
                     hard.append(f"{p.name}: {m.group(1)[:40]}")
-        self.assertEqual(hard, [], "UA hardcoded tersisa:\n" + "\n".join(hard))
+        self.assertEqual(hard, [],
+                         "hardcoded UA left:\n" + "\n".join(hard))
 
 
 class SocksEgressTest(unittest.TestCase):
-    """F20c — egress socks5 butuh PySocks; ua.py memasangnya otomatis
-    saat import bila env proxy ber-skema socks5://."""
+    """F20c — socks5 egress needs PySocks; ua.py installs it
+    automatically on import when the proxy env uses the socks5://
+    scheme."""
 
     def _with_fake_socks(self, env):
-        """Reload ua.py dengan modul socks palsu; balikin (calls,
-        socket_aktif, kelas_fake)."""
+        """Reload ua.py with a fake socks module; return (calls,
+        active_socket, fake_class)."""
         import socket as socket_mod
         import types
         import importlib
@@ -108,7 +110,8 @@ class SocksEgressTest(unittest.TestCase):
         self.assertEqual(calls["args"][2], 1080)
         self.assertEqual(calls["args"][3], {"username": "user",
                                             "password": "secret"})
-        self.assertIs(sock, fake_cls, "socket global harus jadi socksocket")
+        self.assertIs(sock, fake_cls,
+                      "the global socket must become socksocket")
 
     def test_socks5_plain_no_credentials(self):
         calls, sock, fake_cls = self._with_fake_socks(
@@ -119,9 +122,9 @@ class SocksEgressTest(unittest.TestCase):
         self.assertIs(sock, fake_cls)
 
     def test_missing_pysocks_fails_loud_not_silent(self):
-        # PySocks "hilang" (sys.modules None -> ImportError) -> harus
-        # tetap tanpa patching socket TAPI tidak crash; disiplin
-        # fail-loud dicek lewat tidak adanya penggantian socket.
+        # PySocks "missing" (sys.modules None -> ImportError) -> must
+        # leave the socket unpatched BUT not crash; the fail-loud
+        # discipline is checked by the socket not being replaced.
         import socket as socket_mod
         import types
         import importlib
@@ -133,8 +136,9 @@ class SocksEgressTest(unittest.TestCase):
                             {"HTTPS_PROXY": "socks5://10.3.3.3:1080"}):
                 importlib.reload(ua)
             self.assertIs(socket_mod.socket, old_socket,
-                          "tanpa PySocks, socket TIDAK boleh digantikan "
-                          "(request jalan langsung, terlihat di stderr)")
+                          "without PySocks the socket must NOT be "
+                          "replaced (requests go out directly, visible "
+                          "on stderr)")
         finally:
             if old_socks is None:
                 sys.modules.pop("socks", None)

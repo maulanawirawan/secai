@@ -27,12 +27,12 @@ that cannot be proven never ships.
   session ledger, contribution pipeline (`cve_sweep`, `antidup_check`),
   agent-safety (`injection_guard`, `agent_shield`), audit engines
   (`audit_phases` multi-phase fail-closed, `insecure_defaults` config
-  scanner), verify gate (`verify_gate` — claims need fresh evidence), leak-claim triage (`leak_triage`), parallel job dispatch (`fleet_dispatch`), skill vetting gate (`skill_vet`), CVSS v3.1 calculator (`cvss_score`), DFIR, config & intel triage (28+ tools triage: maldoc/pdf/mft/netflow/deauth/dpapi/packer/web-log/dns-log/eml/k8s/cloudtrail/IAM/sysmon/win-logon/waf/lolbin/CT-baseline/IOC-defang/SARIF-ingest/dsb. — lihat git log).
+  scanner), verify gate (`verify_gate` — claims need fresh evidence), leak-claim triage (`leak_triage`), parallel job dispatch (`fleet_dispatch`), skill vetting gate (`skill_vet`), CVSS v3.1 calculator (`cvss_score`), DFIR, config & intel triage (28+ triage tools: maldoc/pdf/mft/netflow/deauth/dpapi/packer/web-log/dns-log/eml/k8s/cloudtrail/IAM/sysmon/win-logon/waf/lolbin/CT-baseline/IOC-defang/SARIF-ingest/etc. — see git log).
 - `tests/` — pytest suite (3833 tests + 220 subtests with the Rust release build present; without it 5 core-binary tests skip; POSIX-only tests skip automatically on Windows). Run: `python -m pytest tests/ -q`
 - `docs/` — policies: exploit tier, egress, install, nightrun, legion
-  method (`docs/LEGION-METHOD.md`), agent playbook utk kelas kerentanan
-  aktif yang butuh penalaran LLM (`docs/HUNT-ACTIVE-CLASSES.md` —
-  file-upload/race/MFA-ATO/business-logic, contoh request + gate),
+  method (`docs/LEGION-METHOD.md`), agent playbook for active
+  vulnerability classes that need LLM reasoning (`docs/HUNT-ACTIVE-CLASSES.md` —
+  file-upload/race/MFA-ATO/business-logic, example requests + gates),
   escalation playbooks (`docs/ESCALATION-LINUX.md`,
   `docs/ESCALATION-WINDOWS.md`, `docs/ESCALATION-CLOUD.md`) and
   auth chains (`docs/AUTH-ATTACK-CHAINS.md`) — patterns + detection
@@ -80,5 +80,5 @@ that cannot be proven never ships.
 
 - Python: stdlib-first, match the surrounding code, type hints where
   already present.
-- Docs/messages: plain and honest. English or Indonesian, both fine.
+- Docs/messages/comments: plain, honest English (translated READMEs aside).
 - PRs: include before/after evidence for any behavior change.

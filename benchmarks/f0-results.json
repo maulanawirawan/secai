@@ -1,6 +1,6 @@
 {
   "date": "2026-10-06",
-  "note": "Docker daemon MATI di mesin ini; benchmark kontainer (ZAP/postgres/redis) tidak bisa dijalankan — hanya footprint + cold-start lokal.",
+  "note": "Docker daemon is DOWN on this machine; container benchmarks (ZAP/postgres/redis) cannot run — local footprint + cold start only.",
   "node_modules_ref": {
     "bytes": 684578872,
     "files": 54788,
@@ -13,15 +13,15 @@
   },
   "web_dev_cold_start": {
     "ready_s": null,
-    "method": "bun x vite dev --port 5219 --strictPort; poll GET http://localhost sampai HTTP 200 (termasuk compile on-demand GET pertama); kill tree",
+    "method": "bun x vite dev --port 5219 --strictPort; poll GET http://localhost until HTTP 200 (includes the on-demand compile of the first GET); kill tree",
     "killed": true,
-    "note": "port tidak menjawab dalam 150s — periksa manual;  kemungkinan TanStack Start dev (nitro) butuh waktu lebih atau gagal start"
+    "note": "port did not answer within 150s — check manually;  TanStack Start dev (nitro) may need more time or failed to start"
   },
   "worker_cold_start": {
     "first_output_at_s": 9.809,
     "first_output": "◇ injected env (61) from ..\\..\\.env // tip: ⌘ override existing { override: true }",
     "still_running_without_infra": true,
-    "method": "bun src/index.ts tanpa redis/pg; ukur baris pertama lalu kill"
+    "method": "bun src/index.ts without redis/pg; measure the first line then kill"
   },
   "sidecar_pyinstaller": {
     "bytes": 10653839,

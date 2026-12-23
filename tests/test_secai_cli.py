@@ -1,6 +1,6 @@
 """Test secai.py — papan satu pintu mode.
 
-Nol jaringan, tanpa build Rust: runner disuntik untuk passthrough, core
+Zero network, tanpa build Rust: runner disuntik untuk passthrough, core
 binary dipaksa None untuk jalur fallback, dan registry asli dibaca
 langsung dari disk (file repo). Yang dijamin: semua mode menunjuk file
 yang benar-benar ada, submode contrib benar, dan jalur gagal fail-closed.
@@ -51,7 +51,7 @@ class MenuTest(unittest.TestCase):
     def test_unknown_mode_exit_2(self):
         err, out, code = capture_err(lambda: secai.dispatch(["ngabubulitu"]))
         self.assertEqual(code, 2)
-        self.assertIn("mode tidak dikenal", err)
+        self.assertIn("unknown mode", err)
 
 
 def capture(fn):
@@ -76,13 +76,13 @@ class PassthroughTest(unittest.TestCase):
             calls.append(argv)
             return 0
 
-        code = secai.dispatch(["scout", "https://lab.lokal", "--json"],
+        code = secai.dispatch(["scout", "https://lab.local", "--json"],
                                 runner=runner)
         self.assertEqual(code, 0)
         self.assertEqual(len(calls), 1)
         argv = calls[0]
         self.assertTrue(Path(argv[1]).as_posix().endswith("tools/target_scout.py"))
-        self.assertIn("https://lab.lokal", argv)
+        self.assertIn("https://lab.local", argv)
         self.assertIn("--json", argv)
 
     def test_contrib_sweep_forwards(self):
@@ -122,7 +122,7 @@ class PassthroughTest(unittest.TestCase):
         err, _, code = capture_err(
             lambda: secai.dispatch(["contrib", "ngabubulitu"]))
         self.assertEqual(code, 2)
-        self.assertIn("submode contrib tidak dikenal", err)
+        self.assertIn("unknown contrib submode", err)
 
 
 class CoreFallbackTest(unittest.TestCase):
@@ -178,7 +178,7 @@ class SkillsModeTest(unittest.TestCase):
             lambda: secai.dispatch(["skills", "--text", "cors"]))
         self.assertEqual(code, 0)
         # tidak meledak; kalau tidak ada yang cocok tetap exit 0
-        self.assertIn("skill (", out)
+        self.assertIn("skills (", out)
 
     def test_unknown_args_rejected(self):
         err, _, code = capture_err(

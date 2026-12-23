@@ -1,21 +1,21 @@
-"""[SAFETY: read-only, NOL jaringan] iam_assume_chain — graf eskalasi IAM
-AWS assume-role MULTI-HOP (CWE-269) dari `aws iam get-account-authorization-
-details` JSON. TIDAK memanggil AWS; murni analisis dokumen.
+"""[SAFETY: read-only, ZERO network] iam_assume_chain — MULTI-HOP AWS
+assume-role IAM escalation graph (CWE-269) from `aws iam get-account-authorization-
+details` JSON. Does NOT call AWS; pure document analysis.
 
-Konsep assume-role chaining — dibangun FROM SCRATCH, stdlib murni, offline.
+Assume-role chaining concepts — built FROM SCRATCH, pure stdlib, offline.
 
-Ceruk vs modul lain (anti-duplikasi):
-  - `iam_escalation_scan.py` = vektor eskalasi SATU-langkah per-policy (mis.
-    iam:PassRole, CreatePolicyVersion). Tool ini membangun GRAF principal->
-    principal via sts:AssumeRole dan mencari jalur >=2 hop ke node admin.
+Niche vs other modules (anti-duplication):
+  - `iam_escalation_scan.py` = SINGLE-step escalation vectors per policy (e.g.
+    iam:PassRole, CreatePolicyVersion). This tool builds a principal->
+    principal GRAPH via sts:AssumeRole and searches for >=2-hop paths to admin nodes.
 
-"Kejar sampai verdict": jalur assume-role >=2 hop dari sebuah principal ke
-node admin-equivalent (terbukti dari policy + trust) => L2 REPRODUCED dengan
-jalur di poc. Tidak ada jalur multi-hop => L0.
+"Chase to a verdict": an assume-role path of >=2 hops from a principal to an
+admin-equivalent node (proven from policy + trust) => L2 REPRODUCED with the
+path in poc. No multi-hop path => L0.
 
-Input -> mekanisme -> output:
+Input -> mechanism -> output:
   - Input : --auth <JSON get-account-authorization-details>.
-  - Output: JSON kontrak; --out; --fail-on. Exit 0/1/2.
+  - Output: contract JSON; --out; --fail-on. Exit 0/1/2.
 """
 from __future__ import annotations
 
@@ -92,8 +92,8 @@ def _acct(arn: str) -> str:
 
 def analyze(auth: dict) -> dict:
     if not isinstance(auth, dict):
-        raise ValueError("auth harus objek get-account-authorization-details")
-    # peta managed policy arn -> default document
+        raise ValueError("auth must be a get-account-authorization-details object")
+    # map managed policy arn -> default document
     policy_map: dict[str, dict] = {}
     for p in _as_list(auth.get("Policies")):
         if not isinstance(p, dict):
@@ -114,7 +114,7 @@ def analyze(auth: dict) -> dict:
                                     "type": "role", "entity": r}
             roles[r["Arn"]] = r
 
-    # hitung admin + assume-targets tiap principal
+    # compute admin + assume-targets for each principal
     for arn, p in principals.items():
         docs = _collect_docs(p["entity"], policy_map)
         p["admin"] = any(_is_admin_doc(d) for d in docs)
@@ -126,7 +126,7 @@ def analyze(auth: dict) -> dict:
                         targets.add(r)
         p["targets"] = targets
 
-    # trust: role_arn -> principals yang diizinkan asumsi
+    # trust: role_arn -> principals allowed to assume it
     def trust_allows(role_arn: str, who: str) -> bool:
         role = roles.get(role_arn)
         if not role:
@@ -147,7 +147,7 @@ def analyze(auth: dict) -> dict:
                 return True
         return False
 
-    # bangun edge principal -> role
+    # build principal -> role edges
     edges: dict[str, set[str]] = {a: set() for a in principals}
     for arn, p in principals.items():
         for role_arn in roles:
@@ -157,7 +157,7 @@ def analyze(auth: dict) -> dict:
             if can_target and trust_allows(role_arn, arn):
                 edges[arn].add(role_arn)
 
-    # BFS cari jalur >=2 hop ke node admin
+    # BFS for >=2-hop paths to an admin node
     def shortest_admin_path(start: str) -> list[str] | None:
         from collections import deque
         q = deque([[start]])
@@ -177,7 +177,7 @@ def analyze(auth: dict) -> dict:
     seen_pairs: set[tuple[str, str]] = set()
     for arn in sorted(principals):
         if principals[arn]["admin"]:
-            continue  # sudah admin, bukan eskalasi
+            continue  # already admin, not an escalation
         path = shortest_admin_path(arn)
         if path:
             key = (path[0], path[-1])

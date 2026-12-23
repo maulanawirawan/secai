@@ -1,39 +1,39 @@
-"""[SCORE: read-only] owasp_risk_rating — penskoran risiko temuan web
-memakai OWASP Risk Rating Methodology (likelihood x impact -> level),
-ditambah pemetaan kelas OWASP Top 10 2021 dari CWE.
+"""[SCORE: read-only] owasp_risk_rating — risk scoring of web findings
+using the OWASP Risk Rating Methodology (likelihood x impact -> level),
+plus an OWASP Top 10 2021 class mapping from CWE.
 
-Derivasi default faktor dari flag/konteks (eksplisit di output sebagai
-"derived", selalu bisa ditimpa dgn faktor eksplisit per temuan):
-  skill_level=6 utk CWE injeksi-kelas (78/79/89) else 4; motive=7;
+Default factor derivation from flags/context (explicit in the output as
+"derived", can always be overridden with explicit per-finding factors):
+  skill_level=6 for injection-class CWEs (78/79/89) else 4; motive=7;
   opportunity=7 (authenticated=False) else 4; size=9 internet_facing
   else 4; ease_of_discovery=8 scanner_detected else 5;
   ease_of_exploit=7 exploit_available else 4; awareness=6;
   intrusion_detection=3 waf_enabled else 8; confidentiality=9
-  data_exposure else 5; integrity=9 utk CWE 78/89 else 4;
+  data_exposure else 5; integrity=9 for CWE 78/89 else 4;
   availability=7 flag dos else 2; accountability=3 logging_enabled
   else 7; financial=7 processes_payments else 3; reputation=6
   customer_facing else 2; non_compliance=8 pci_scope else 3;
   privacy=9 handles_pii else 2.
 
-Ranah EKSPLISIT: cvss_score = skor CVSS v3.1 dari vektor (basis
-teknis, tanpa konteks bisnis); risk_matrix_80030 = register risiko
-kualitatif 5x5 NIST; triage_advisor = learning loop outcome historis —
-di sini metodologi OWASP utk temuan WEB dgn konteks aplikasi.
+EXPLICIT scope: cvss_score = CVSS v3.1 score from a vector (technical
+base, no business context); risk_matrix_80030 = the qualitative 5x5 NIST
+risk register; triage_advisor = the historical outcome learning loop —
+here, the OWASP methodology for WEB findings with application context.
 
 Fail-closed:
-  - source/context tidak ada / JSON rusak / bukan list -> exit 2;
-  - faktor di luar 0-9, bukan angka, atau NAMA faktor tak dikenal ->
-    item masuk "errors", tidak pernah ikut peringkat;
-  - cwe di luar tabel = class None (bukan tebakan);
-  - temuan tanpa id -> error;
-  - flag konteks di luar daftar -> item error (typo-protection);
+  - missing source/context / broken JSON / not a list -> exit 2;
+  - factors outside 0-9, not numbers, or unknown factor NAMES ->
+    the item goes into "errors", never into the ranking;
+  - cwe outside the table = class None (no guessing);
+  - findings without an id -> error;
+  - context flags outside the list -> item error (typo protection);
   - --fail-on <level|any> -> exit 1.
 
-Pemakaian:
+Usage:
   python tools/owasp_risk_rating.py --source findings.json
   python tools/owasp_risk_rating.py --source f.json --context app.json \
-      --out risiko.json --fail-on high
-Exit: 0 selesai; 1 temuan >= --fail-on; 2 input error.
+      --out risk.json --fail-on high
+Exit: 0 done; 1 findings >= --fail-on; 2 input error.
 """
 from __future__ import annotations
 
@@ -67,12 +67,12 @@ FINDING_FLAGS = (
 ) + CONTEXT_FLAGS
 FLAG_SET = set(FINDING_FLAGS)
 
-# band OWASP RR: <=3 low, 3-6 medium, >6 high (rerata 0..9)
+# OWASP RR bands: <=3 low, 3-6 medium, >6 high (mean 0..9)
 BAND_HIGH_FROM = 6.0
 BAND_LOW_TO = 3.0
 LEVELS = ("critical", "high", "medium", "low", "note")
 
-# baris = band L (high, medium, low), kolom = band I (low, medium, high)
+# rows = L band (high, medium, low), columns = I band (low, medium, high)
 RISK_MATRIX: tuple[tuple[str, ...], ...] = (
     ("medium", "high", "critical"),
     ("low", "medium", "high"),
@@ -90,7 +90,7 @@ PASSTHROUGH_KEYS = ("title", "cwe", "url", "source")
 
 
 def band(value: float) -> str:
-    """Rerata 0-9 -> band low/medium/high (ambang OWASP RR)."""
+    """Mean 0-9 -> low/medium/high band (OWASP RR thresholds)."""
     if value > BAND_HIGH_FROM:
         return "high"
     if value >= BAND_LOW_TO:
@@ -99,14 +99,14 @@ def band(value: float) -> str:
 
 
 def risk_level(l_band: str, i_band: str) -> str:
-    """Lookup matriks band OWASP; input sudah kanonik."""
+    """OWASP band matrix lookup; inputs are already canonical."""
     row = {"high": 0, "medium": 1, "low": 2}[l_band]
     col = {"low": 0, "medium": 1, "high": 2}[i_band]
     return RISK_MATRIX[row][col]
 
 
 def parse_cwe(value: object) -> "int | None":
-    """'CWE-79' / 79 / '79' -> int; lainnya None (tanpa tebakan)."""
+    """'CWE-79' / 79 / '79' -> int; anything else None (no guessing)."""
     if isinstance(value, int) and not isinstance(value, bool):
         return value if value > 0 else None
     text = str(value or "").strip().upper()
@@ -120,10 +120,10 @@ def parse_cwe(value: object) -> "int | None":
 
 def derive_defaults(finding: dict, context: dict, cwe: "int | None") -> \
         dict[str, float]:
-    """Default 16 faktor dari flag temuan + konteks aplikasi.
+    """Default 16 factors from finding flags + application context.
 
-    Flag per temuan menimpa konteks HANYA bila eksplisit diset (bukan
-    None) — tidak ada penimpaan senyap dgn None."""
+    Per-finding flags override the context ONLY when explicitly set (not
+    None) — no silent override with None."""
     flags: dict[str, object] = {k: context.get(k) for k in CONTEXT_FLAGS}
     for k in FINDING_FLAGS:
         v = finding.get(k)
@@ -151,36 +151,36 @@ def derive_defaults(finding: dict, context: dict, cwe: "int | None") -> \
 
 
 def rate(finding: dict, context: dict) -> dict:
-    """Nilai SATU temuan -> dict lengkap; raise ValueError utk input
-    salah (faktor/flag/angka) — pemanggil memutuskan error vs lanjut."""
+    """Rate ONE finding -> a complete dict; raises ValueError for bad
+    input (factors/flags/numbers) — the caller decides error vs continue."""
     ref = str(finding.get("id") or "").strip()
     if not ref:
-        raise ValueError("temuan tanpa id")
+        raise ValueError("finding without an id")
     flags = {k: finding.get(k) for k in FINDING_FLAGS}
     for k, v in flags.items():
         if v is not None and not isinstance(v, bool):
-            raise ValueError(f"flag {k} bukan boolean: {v!r}")
+            raise ValueError(f"flag {k} is not a boolean: {v!r}")
     cwe = parse_cwe(finding.get("cwe"))
     defaults = derive_defaults(finding, context, cwe)
     explicit_raw = finding.get("factors") or {}
     if not isinstance(explicit_raw, dict):
-        raise ValueError("factors harus objek {nama: 0-9}")
+        raise ValueError("factors must be an object {name: 0-9}")
     factors: dict[str, float] = {}
     derived: list[str] = []
     for name in ALL_FACTORS:
         if name in explicit_raw:
             v = explicit_raw[name]
             if isinstance(v, bool) or not isinstance(v, (int, float)):
-                raise ValueError(f"faktor {name} bukan angka: {v!r}")
+                raise ValueError(f"factor {name} is not a number: {v!r}")
             if not 0 <= v <= 9:
-                raise ValueError(f"faktor {name} di luar skala 0-9: {v!r}")
+                raise ValueError(f"factor {name} outside the 0-9 scale: {v!r}")
             factors[name] = float(v)
         else:
             factors[name] = defaults[name]
             derived.append(name)
     unknown = set(explicit_raw) - FACTOR_SET
     if unknown:
-        raise ValueError(f"nama faktor tak dikenal: {sorted(unknown)}")
+        raise ValueError(f"unknown factor names: {sorted(unknown)}")
     l_score = sum(factors[f] for f in LIKELIHOOD_FACTORS) / 8
     i_score = sum(factors[f] for f in IMPACT_FACTORS) / 8
     lb, ib = band(l_score), band(i_score)
@@ -197,8 +197,8 @@ def rate(finding: dict, context: dict) -> dict:
         "cwe": f"CWE-{cwe}" if cwe else None,
         "factors": {k: round(v, 2) for k, v in factors.items()},
         "factors_derived": sorted(derived),
-        "formula": "likelihood=rerata(8 faktor); impact=rerata(8 "
-                   "faktor); level=matriks band OWASP RR (bukan skor "
+        "formula": "likelihood=mean(8 factors); impact=mean(8 "
+                   "factors); level=OWASP RR band matrix (not an "
                    "LxI)",
     }
     for k in PASSTHROUGH_KEYS:
@@ -212,7 +212,7 @@ def assess(records: list[dict], context: dict) -> dict:
     errors: list[str] = []
     for idx, rec in enumerate(records):
         if not isinstance(rec, dict):
-            errors.append(f"#index-{idx}: record bukan objek")
+            errors.append(f"#index-{idx}: record is not an object")
             continue
         try:
             ranked.append(rate(rec, context))
@@ -240,29 +240,29 @@ def assess(records: list[dict], context: dict) -> dict:
 
 def _read_json(path: Path, what: str) -> object:
     if not path.exists():
-        raise ValueError(f"{what} tidak ada: {path}")
+        raise ValueError(f"{what} not found: {path}")
     raw = path.read_bytes()
     if len(raw) > MAX_FILE_BYTES:
-        raise ValueError(f"{what} terlalu besar (> {MAX_FILE_BYTES} b)")
+        raise ValueError(f"{what} too large (> {MAX_FILE_BYTES} b)")
     try:
         return json.loads(raw.decode("utf-8-sig", errors="replace"))
     except ValueError as exc:
-        raise ValueError(f"{what} JSON rusak: {exc}") from exc
+        raise ValueError(f"{what} corrupt JSON: {exc}") from exc
 
 
 def _parse_args(argv: "list[str] | None" = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(
         description="owasp_risk_rating — OWASP Risk Rating Methodology "
-                    "(likelihood x impact -> level) + kelas OWASP Top 10 "
-                    "dari CWE (read-only, nol jaringan, fail-closed).")
+                    "(likelihood x impact -> level) + OWASP Top 10 classes "
+                    "from CWE (read-only, zero network, fail-closed).")
     ap.add_argument("--source", required=True,
-                    help="file JSON temuan (list)")
+                    help="findings JSON file (list)")
     ap.add_argument("--context",
-                    help="file JSON konteks aplikasi (flag global)")
+                    help="application context JSON file (global flags)")
     ap.add_argument("--fail-on",
                     choices=("any", "critical", "high", "medium", "low"),
-                    help="exit 1 bila ada temuan setinggi itu")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="exit 1 when there are findings at that level or higher")
+    ap.add_argument("--out", help="write the JSON result to a file")
     return ap.parse_args(argv)
 
 
@@ -274,35 +274,35 @@ def main(argv: "list[str] | None" = None) -> int:
         if args.context:
             ctx = _read_json(Path(args.context), "context")
             if not isinstance(ctx, dict):
-                raise ValueError("context harus objek")
+                raise ValueError("context must be an object")
             unknown = set(ctx) - set(CONTEXT_FLAGS)
             if unknown:
-                raise ValueError(f"flag konteks tak dikenal: "
+                raise ValueError(f"unknown context flags: "
                                  f"{sorted(unknown)}")
             context = ctx
     except ValueError as exc:
-        print(f"[owasp-rr] gagal: {exc}", file=sys.stderr)
+        print(f"[owasp-rr] failed: {exc}", file=sys.stderr)
         return 2
     if isinstance(data, dict):
         data = data.get("findings")
     if not isinstance(data, list):
-        print("[owasp-rr] JSON harus list atau objek berisi 'findings'",
+        print("[owasp-rr] JSON must be a list or an object containing 'findings'",
               file=sys.stderr)
         return 2
     result = assess(data, context)
     out = {
         "schema": SCHEMA,
         "source": args.source,
-        "model": "OWASP Risk Rating Methodology (16 faktor 0-9 -> "
-                 "likelihood x impact -> matriks band)",
+        "model": "OWASP Risk Rating Methodology (16 factors 0-9 -> "
+                 "likelihood x impact -> band matrix)",
         "matrix": [list(row) for row in RISK_MATRIX],
         "context": context,
         "summary": result["summary"],
         "findings": result["ranked"],
         "errors": result["errors"],
-        "note": "default faktor = derivasi flag (eksplisit di "
-                "factors_derived); skor LxI keterlacakan, LEVEL resmi "
-                "dari matriks band.",
+        "note": "default factors = flag derivation (explicit in "
+                "factors_derived); the LxI score is for traceability, the official LEVEL "
+                "comes from the band matrix.",
     }
     rendered = json.dumps(out, indent=2, ensure_ascii=False)
     if args.out:
@@ -310,7 +310,7 @@ def main(argv: "list[str] | None" = None) -> int:
     s = result["summary"]
     dist = ", ".join(f"{k}={v}" for k, v in s["by_level"].items()
                      if v or k in ("critical", "high"))
-    print(f"[owasp-rr] {s['total']} temuan dinilai ({dist}); "
+    print(f"[owasp-rr] {s['total']} findings rated ({dist}); "
           f"error={s['errors']}")
     for row in result["ranked"][:10]:
         top10 = row["owasp_top10"] or "-"

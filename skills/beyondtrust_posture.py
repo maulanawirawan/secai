@@ -1,17 +1,18 @@
-"""[SAFETY: bounded-requests] beyondtrust-posture — deteksi appliance
-BeyondTrust Remote Support / Privileged Remote Access (dulu Bomgar) dari
-target URL (F61d; latar: Black October 2026 — auth bypass zero-day
-CVE-2026-102764 CVSS 9.3 aktif dieksploitasi, BT26-05, aktor dugaan
-China-nexus "ARMORY CASTLE"; CISA imbau patch 2026-10-16; SaaS sudah
-dipatch 2026-10-09, on-prem patch sendiri).
+"""[SAFETY: bounded-requests] beyondtrust-posture — detect a BeyondTrust
+Remote Support / Privileged Remote Access appliance (formerly Bomgar)
+from a target URL (F61d; background: Black October 2026 — auth bypass
+zero-day CVE-2026-102764 CVSS 9.3 actively exploited, BT26-05, suspected
+China-nexus actor "ARMORY CASTLE"; CISA urged patching 2026-10-16; SaaS
+already patched 2026-10-09, on-prem patches itself).
 
-Bounded MAKS 3 GET ke path publik /login, /appliance/login, /.
-Signature ketat (zero-FP): marker HANYA token eksplisit "beyondtrust"
-atau "bomgar" — frasa generik "remote support" TIDAK PERNAH jadi marker.
-Versi eksplisit (token bersebelahan angka x.y.z) dicatat sebagai fakta
-utk cve-matcher (alias KEV BeyondTrust :: Remote Support/PRA + watchlist
-seed CVE-2026-102764). TANPA entri KB: nomor versi fix BT26-05 belum
-terverifikasi publik — tidak ada fabrikasi rentang (fail-closed).
+Bounded to AT MOST 3 GETs against the public paths /login,
+/appliance/login, /. Strict signature (zero-FP): a marker is ONLY the
+explicit token "beyondtrust" or "bomgar" — the generic phrase "remote
+support" is NEVER a marker. An explicit version (token adjacent to an
+x.y.z number) is recorded as a fact for the cve-matcher (KEV alias
+BeyondTrust :: Remote Support/PRA + watchlist seed CVE-2026-102764).
+NO KB entry: the BT26-05 fixed version numbers are not publicly
+verified — no fabricated ranges (fail-closed).
 """
 from __future__ import annotations
 
@@ -32,14 +33,15 @@ _RE_MARKER = re.compile(r"beyondtrust|bomgar", re.I)
 _RE_VERSION = re.compile(
     r"(?:beyondtrust|bomgar)[ /v]*(\d+\.\d+\.\d+)", re.I)
 
-_CVE_NOTE = ("Black Oktober 2026: auth bypass zero-day CVE-2026-102764 "
-             "(CVSS 9.3, BT26-05) aktif dieksploitasi; nomor versi fix "
-             "belum terverifikasi publik — verifikasi manual vs "
-             "advisory BT26-05 wajib.")
+_CVE_NOTE = ("Black October 2026: auth bypass zero-day "
+             "CVE-2026-102764 (CVSS 9.3, BT26-05) actively exploited; "
+             "the fixed version numbers are not publicly verified — "
+             "manual verification against advisory BT26-05 is "
+             "required.")
 
 
 def audit(url: str) -> tuple[list[dict], dict]:
-    """Murni(ish): 3 GET (bounded) -> (rows, meta) kontrak."""
+    """Pure(ish): 3 GETs (bounded) -> (rows, meta) contract."""
     base = url.rstrip("/")
     if base and not base.startswith(("http://", "https://")):
         base = "https://" + base
@@ -77,21 +79,21 @@ def audit(url: str) -> tuple[list[dict], dict]:
     rows: list[dict] = []
     if detected:
         paths = ", ".join(p["path"] for p in detected)
-        ver_s = (f" versi eksplisit: {', '.join(versions)}"
+        ver_s = (f" explicit version: {', '.join(versions)}"
                  if versions else
-                 " versi TIDAK terdeteksi eksplisit (verifikasi manual)")
+                 " version NOT explicitly detected (verify manually)")
         rows.append(make_finding(
             tool="beyondtrust-posture",
-            title=f"Appliance BeyondTrust/Bomgar terdeteksi di {base} "
+            title=f"BeyondTrust/Bomgar appliance detected at {base} "
                   f"({paths})",
             severity="medium",
-            description=f"Token eksplisit 'beyondtrust'/'bomgar' di "
-                        f"respons {paths}.{ver_s}. {_CVE_NOTE} L1 lead "
-                        "— verifikasi versi + paparan manual.",
-            recommendation="Terapkan patch BT26-05 pada appliance "
-                           "on-prem (SaaS sudah dipatch 2026-10-09); "
-                           "audit akun/sesi anomali; upgrade versi "
-                           "tidak-didukung.",
+            description=f"Explicit token 'beyondtrust'/'bomgar' in the "
+                        f"{paths} response.{ver_s}. {_CVE_NOTE} L1 lead "
+                        "— verify the version + exposure manually.",
+            recommendation="Apply the BT26-05 patch on on-prem "
+                           "appliances (SaaS was patched 2026-10-09); "
+                           "audit anomalous accounts/sessions; upgrade "
+                           "unsupported versions.",
             cwe=None, target_url=base,
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=1,
@@ -99,53 +101,55 @@ def audit(url: str) -> tuple[list[dict], dict]:
                    "bounded-requests",
                    "probe_paths": [p["path"] for p in detected],
                    "versions": versions}))
-        # fakta utk cve-matcher (alias KEV + watchlist BeyondTrust):
+        # fact for the cve-matcher (KEV alias + BeyondTrust watchlist):
         rows.append(make_finding(
             tool="beyondtrust-posture",
             title=f"beyondtrust remote support {versions[0]} appliance "
-                  f"terdeteksi di {base}"
+                  f"detected at {base}"
                   if versions else
-                  f"beyondtrust remote support appliance kandidat di "
-                  f"{base} (versi belum eksplisit)",
+                  f"beyondtrust remote support appliance candidate at "
+                  f"{base} (version not yet explicit)",
             severity="info",
             description=f"beyondtrust remote support {versions[0]} "
                         "appliance"
                         if versions else
-                        "beyondtrust remote support appliance (versi "
-                        "tidak eksplisit)",
+                        "beyondtrust remote support appliance (version "
+                        "not explicit)",
             target_url=base,
             evidence_kind="file-manifest", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
             extra={"category": "SURFACE", "safety_class":
                    "bounded-requests", "kind": "version-fact"}))
     elif not responded:
-        # Semua probe gagal jaringan — TIDAK ADA klaim AMAN (fail-closed).
+        # Every probe failed at the network level — NO CLEAR claim
+        # (fail-closed).
         rows.append(make_finding(
             tool="beyondtrust-posture",
-            title=f"Gagal jaringan pada {base} — tanpa klaim AMAN",
+            title=f"Network failure against {base} — no CLEAR claim",
             severity="info",
-            description=f"{MAX_GETS} GET ke {', '.join(PROBES)} semua "
-                        "gagal jaringan; kegagalan koneksi BUKAN bukti "
-                        "tidak-ada-appliance (fail-closed).",
+            description=f"{MAX_GETS} GETs to {', '.join(PROBES)} all "
+                        "failed at the network level; a connection "
+                        "failure is NOT evidence that no appliance is "
+                        "present (fail-closed).",
             target_url=base,
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN", "safety_class":
+            extra={"category": "CLEAR", "safety_class":
                    "bounded-requests", "network_error": True}))
     else:
         rows.append(make_finding(
             tool="beyondtrust-posture",
-            title=f"Tidak ada marker BeyondTrust/Bomgar pada {base}",
+            title=f"No BeyondTrust/Bomgar marker at {base}",
             severity="info",
-            description=f"{MAX_GETS} GET ke {', '.join(PROBES)} tanpa "
-                        "token eksplisit 'beyondtrust'/'bomgar' di "
-                        "header/body (AMAN/inventaris, signature "
-                        "ketat — frasa generik 'remote support' tidak "
-                        "dihitung).",
+            description=f"{MAX_GETS} GETs to {', '.join(PROBES)} with "
+                        "no explicit token 'beyondtrust'/'bomgar' in "
+                        "the headers/body (CLEAR/inventory, strict "
+                        "signature — the generic phrase 'remote "
+                        "support' does not count).",
             target_url=base,
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN", "safety_class":
+            extra={"category": "CLEAR", "safety_class":
                    "bounded-requests"}))
     meta = {"url": base, "requests": len(probes),
             "detected": bool(detected), "versions": versions}

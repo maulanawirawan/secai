@@ -1,7 +1,7 @@
-"""Test aspx_trace_surface — NOL jaringan, probe di-mock.
+"""Test aspx_trace_surface — ZERO network, probes are mocked.
 
-Kontrak: trace.axd marker -> high; elmah marker -> high;
-X-AspNet-Version header -> inventori; tanpa marker -> clean;
+Contract: trace.axd marker -> high; elmah marker -> high;
+X-AspNet-Version header -> inventory; no marker -> clean;
 network fail -> fail-closed.
 """
 from __future__ import annotations
@@ -68,7 +68,7 @@ class AspxTraceSurfaceTest(unittest.TestCase):
             res("/elmah.axd", None, "", error="Err"),
             res("/", None, "", error="Err"),
         ])
-        self.assertTrue(any("tanpa klaim AMAN" in r["title"] for r in rows))
+        self.assertTrue(any("no CLEAR claim" in r["title"] for r in rows))
 
 
 if __name__ == "__main__":

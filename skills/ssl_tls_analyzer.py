@@ -1,15 +1,15 @@
-"""[SAFETY: 1-request] SSL/TLS analyzer — satu koneksi TLS ke host:443.
+"""[SAFETY: 1-request] SSL/TLS analyzer: one TLS connection to host:443.
 
-Skill v2 (produk SecAI). Satu TCP+TLS handshake (setara satu kunjungan
-browser HTTPS). Yang dianalisis dari sertifikat & sesi:
-  - masa berlaku: kedaluwarsa / < 14 hari -> lead
-  - protokol negosiasi: TLSv1.0/1.1 -> lead (CWE-327)
+Skill v2 (SecAI product). One TCP+TLS handshake (the same as one HTTPS
+browser visit). Analysed from the certificate & session:
+  - validity: expired / < 14 days -> lead
+  - negotiated protocol: TLSv1.0/1.1 -> lead (CWE-327)
   - self-signed (issuer == subject) -> lead
-  - SAN jumlah host -> info
-Semua klaim membawa bukti mentah (notAfter, issuer, version) — fail-closed.
+  - SAN host count -> info
+Every claim carries raw evidence (notAfter, issuer, version): fail-closed.
 
-Pemakaian:
-  python skills/ssl_tls_analyzer.py --host contoh.go.id --out f.json
+Usage:
+  python skills/ssl_tls_analyzer.py --host example.go.id --out f.json
 """
 from __future__ import annotations
 
@@ -29,10 +29,10 @@ UA = user_agent()
 
 
 def probe_tls(host: str, port: int = 443, timeout: float = 15.0) -> dict:
-    """SATU koneksi TLS. Return dict fakta; error jelas, bukan kosong."""
+    """ONE TLS connection. Returns a dict of facts; clear errors, never empty."""
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE  # analisis, bukan validasi klien
+    ctx.verify_mode = ssl.CERT_NONE  # analysis, not client validation
     with socket.create_connection((host, port), timeout=timeout) as sock:
         with ctx.wrap_socket(sock, server_hostname=host) as tls:
             der = tls.getpeercert(binary_form=True)
@@ -47,7 +47,7 @@ def probe_tls(host: str, port: int = 443, timeout: float = 15.0) -> dict:
 
 CERT_INFO = """
 import ssl, sys, os, json, tempfile
-pem = open(sys.argv[1]).read(262145)  # cap 256 KB — sertifikat selalu jauh di bawah ini
+pem = open(sys.argv[1]).read(262145)  # cap 256 KB: certificates are always far below this
 with tempfile.NamedTemporaryFile('w', suffix='.pem', delete=False) as f:
     f.write(pem); p = f.name
 try:
@@ -63,7 +63,7 @@ finally:
 
 
 def parse_cert_info(pem: str) -> dict | None:
-    """Ekstrak fakta sertifikat dari PEM (stdlib; satu subprocess)."""
+    """Extract certificate facts from PEM (stdlib; one subprocess)."""
     if not pem:
         return None
     import tempfile
@@ -101,47 +101,47 @@ def audit(host: str, facts: dict) -> tuple[list[dict], dict]:
                 verdict=1, status="unconfirmed")
         return rows, {"host": host, "error": True}
 
-    # protokol lemah
+    # weak protocol
     proto = facts.get("protocol") or ""
     if proto in ("TLSv1", "TLSv1.0", "TLSv1.1"):
         finding(f"Weak TLS protocol negotiated on {host}: {proto}", "medium",
-                f"Sesi tersambung dengan {proto} — protokol di bawah "
-                "TLSv1.2 tidak lagi dianggap aman.",
-                rec="Matikan TLS 1.0/1.1 di server; minimum TLSv1.2.",
+                f"The session connected with {proto}: protocols below "
+                "TLSv1.2 are no longer considered secure.",
+                rec="Turn off TLS 1.0/1.1 on the server; minimum TLSv1.2.",
                 cwe="CWE-327", category="MISC", verdict=1)
     else:
         finding(f"TLS protocol OK on {host}: {proto}", "info",
-                f"Sesi tersambung dengan {proto} (cipher {facts.get('cipher')}).",
-                category="AMAN", verdict=0)
+                f"The session connected with {proto} (cipher {facts.get('cipher')}).",
+                category="CLEAR", verdict=0)
 
-    # sertifikat: kedaluwarsa / self-signed
+    # certificate: expired / self-signed
     info = facts.get("cert_info") or {}
     if info.get("not_after_s"):
         days = (info["not_after_s"] - time.time()) / 86400
         if days < 0:
             finding(f"TLS certificate EXPIRED on {host}", "high",
-                    f"Sertifikat kedaluwarsa {-days:.0f} hari lalu "
-                    f"({info.get('not_after')}) — browser memperingatkan "
-                    "pengunjung.",
-                    rec="Perbarui sertifikat segera.",
+                    f"The certificate expired {-days:.0f} days ago "
+                    f"({info.get('not_after')}): browsers warn "
+                    "visitors.",
+                    rec="Renew the certificate now.",
                     cwe="CWE-318", category="MISC", verdict=1)
         elif days < 14:
             finding(f"TLS certificate expires in {days:.0f} days on {host}",
-                    "low", "Sertifikat mendekati kedaluwarsa.",
-                    rec="Perbarui sebelum kedaluwarsa.",
+                    "low", "The certificate is close to expiry.",
+                    rec="Renew it before it expires.",
                     category="MISC", verdict=1)
         else:
             finding(f"TLS certificate validity OK on {host} "
                     f"({days:.0f} days left)", "info",
-                    "Masa berlaku sertifikat sehat.",
-                    category="AMAN", verdict=0)
+                    "The certificate validity is healthy.",
+                    category="CLEAR", verdict=0)
 
     subject = json.dumps(info.get("subject", ""))
     issuer = json.dumps(info.get("issuer", ""))
     if subject and issuer and subject == issuer:
         finding(f"Self-signed certificate on {host}", "medium",
-                "Issuer sama dengan subject — sertifikat tidak ditandatangani CA publik.",
-                rec="Gunakan sertifikat CA terpercaya (mis. ACME).",
+                "The issuer equals the subject: the certificate is not signed by a public CA.",
+                rec="Use a certificate from a trusted CA (e.g. ACME).",
                 cwe="CWE-295", category="MISC", verdict=1)
 
     return rows, {"host": host, "protocol": proto,
@@ -161,8 +161,8 @@ def main() -> int:
         facts = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
     rows, meta = audit(args.host, facts)
     write_findings(args.out, rows, {**meta, "safety_class": "1-request"})
-    aman = sum(1 for r in rows if r.get("category") == "AMAN")
-    print(f"ssl-tls-analyzer: {len(rows)} temuan ({aman} AMAN) -> {args.out}")
+    clear = sum(1 for r in rows if r.get("category") in ("CLEAR", "AMAN"))
+    print(f"ssl-tls-analyzer: {len(rows)} findings ({clear} CLEAR) -> {args.out}")
     return 0
 
 if __name__ == "__main__":

@@ -1,35 +1,35 @@
 #!/usr/bin/env python3
-"""secai — satu pintu: mode dengan pilihan masing-masing.
+"""secai — one front door: modes, each with its own options.
 
-Alat di repo ini berdiri sendiri (skills/, tools/, core-rs/). File ini
-bukan mesin baru — dia papan nama: satu command, beberapa mode, dan tiap
-mode punya --help sendiri yang merinci pilihannya. Tanpa argumen, papan
-nama ini yang tampil.
+The tools in this repo stand on their own (skills/, tools/, core-rs/). This
+file is not a new engine — it is a signboard: one command, several modes, and
+each mode has its own --help listing its options. Without arguments, this
+signboard is what you see.
 
-Pemakaian:
-  python secai.py                       # papan mode + contoh
-  python secai.py <mode> --help         # pilihan lengkap satu mode
-  python secai.py scout https://lab.lokal
+Usage:
+  python secai.py                       # mode board + examples
+  python secai.py <mode> --help         # full options of one mode
+  python secai.py scout https://lab.local
   python secai.py contrib sweep --since 2026-11-06T00:00:00
   python secai.py skills --class read-only --text cors
 
-Mode:
-  scan      scan tier0 via core native (butuh build Rust; ada pesan bantuan)
-  validate  cek findings.json vs kontrak (core native, fallback Python)
-  scout     recon murah 2 GET -> tier SOFT/GUARDED/UNREACHABLE per target
-  night     night-run harian per program + drift + PDF
-  intel     sinkron intel KEV/NVD/OSV/CWE
-  fresh     umur cakupan deteksi vs TTL
-  contrib   pipeline kontribusi (submode: sweep | antidup)
-  ledger    memori sesi tiga lapis (fakta/intent/recall)
-  report    kemas findings jadi paket laporan
-  mcp       jalankan MCP server (Claude Code / Cursor)
-  skills    daftar 93 skill + kelas amannya
-  lab       jalankan target lab lokal untuk latihan
+Modes:
+  scan      tier0 scan via the native core (needs the Rust build; prints help)
+  validate  check findings.json against the contract (native core, Python fallback)
+  scout     cheap 2-GET recon -> SOFT/GUARDED/UNREACHABLE tier per target
+  night     daily night run per program + drift + PDF
+  intel     sync KEV/NVD/OSV/CWE intel
+  fresh     detection coverage age vs TTL
+  contrib   contribution pipeline (submodes: sweep | antidup)
+  ledger    three-layer session memory (facts/intent/recall)
+  report    package findings into a report
+  mcp       run the MCP server (Claude Code / Cursor)
+  skills    list the registered skills + their safety class
+  lab       run the local lab target for practice
 
-Rambu tetap sama dengan repo: target berizin saja, fail-closed, no
-proof no report. Mode scan dan skills berkelas lab tidak pernah melewati
-gerbang dari sini.
+The rules are the same as the repo's: authorised targets only, fail-closed,
+no proof no report. The scan mode and lab-class skills never bypass the
+gates from here.
 """
 from __future__ import annotations
 
@@ -45,88 +45,88 @@ CORE_NAME = "secai.exe" if sys.platform == "win32" else "secai"
 REGISTRY = ROOT / "skills" / "registry.json"
 TIER0_CLASSES = ("read-only", "1-request", "bounded-requests")
 
-# mode -> (deskripsi satu baris, script yang dieksekusi, stderr bila
-# alatnya butuh langkah build). None pada script = mode special.
+# mode -> (one-line description, script to execute, stderr when the
+# tool needs a build step). None as script = special mode.
 MODES: dict[str, dict] = {
     "scan": {
-        "desc": "scan tier0 via core native (butuh build Rust)",
+        "desc": "tier0 scan via the native core (needs the Rust build)",
         "script": None, "special": "core",
         "core_args": ["scan"],
         "hint": "cargo build --release --manifest-path core-rs/Cargo.toml",
     },
     "validate": {
-        "desc": "cek findings.json vs kontrak bukti",
+        "desc": "check findings.json against the evidence contract",
         "script": None, "special": "validate",
         "hint": "cargo build --release --manifest-path core-rs/Cargo.toml",
     },
     "scout": {
-        "desc": "recon murah 2 GET -> tier tenaga per target",
+        "desc": "cheap 2-GET recon -> effort tier per target",
         "script": "tools/target_scout.py",
     },
     "night": {
-        "desc": "night-run harian per program + drift + PDF",
+        "desc": "daily night run per program + drift + PDF",
         "script": "tools/nightrun.py",
     },
     "intel": {
-        "desc": "sinkron intel KEV/NVD/OSV/CWE",
+        "desc": "sync KEV/NVD/OSV/CWE intel",
         "script": "tools/intel_sync.py",
     },
     "fresh": {
-        "desc": "umur cakupan deteksi vs TTL",
+        "desc": "detection coverage age vs TTL",
         "script": "tools/detection_freshness.py",
     },
     "contrib": {
-        "desc": "pipeline kontribusi — submode: sweep | antidup",
+        "desc": "contribution pipeline — submodes: sweep | antidup",
         "script": None, "special": "contrib",
     },
     "ledger": {
-        "desc": "memori sesi tiga lapis (fakta/intent/recall)",
+        "desc": "three-layer session memory (facts/intent/recall)",
         "script": "tools/session_ledger.py",
     },
     "report": {
-        "desc": "kemas findings jadi paket laporan",
+        "desc": "package findings into a report",
         "script": "tools/report_pack.py",
     },
     "mcp": {
-        "desc": "jalankan MCP server (Claude Code / Cursor)",
+        "desc": "run the MCP server (Claude Code / Cursor)",
         "script": "tools/mcp_server.py",
     },
     "guard": {
-        "desc": "tandai prompt-injection di bukti sebelum dibaca",
+        "desc": "flag prompt injection in evidence before it is read",
         "script": "tools/injection_guard.py",
     },
     "shield": {
-        "desc": "tamper-evidence file panduan agent (pin/verify/scan)",
+        "desc": "tamper evidence for agent guidance files (pin/verify/scan)",
         "script": "tools/agent_shield.py",
     },
     "gate": {
-        "desc": "verify gate — klaim status wajib bukti fresh (fail-closed)",
+        "desc": "verify gate — status claims need fresh evidence (fail-closed)",
         "script": "tools/verify_gate.py",
     },
     "skills": {
-        "desc": "daftar skill terdaftar + kelas amannya",
+        "desc": "list the registered skills + their safety class",
         "script": None, "special": "skills",
     },
     "lab": {
-        "desc": "target lab lokal untuk latihan (127.0.0.1)",
+        "desc": "local lab target for practice (127.0.0.1)",
         "script": "tools/lab_target.py",
     },
 }
 
 CONTRIB_SUBMODES = {
-    "sweep": ("sweep NVD + triage kandidat kontribusi", "tools/cve_sweep.py"),
-    "antidup": ("pre-flight 5 cek anti-duplikat", "tools/antidup_check.py"),
+    "sweep": ("NVD sweep + contribution candidate triage", "tools/cve_sweep.py"),
+    "antidup": ("5-check anti-duplicate pre-flight", "tools/antidup_check.py"),
 }
 
 
 def core_binary() -> Path | None:
-    """Path binary core native bila sudah dibuild."""
+    """Path of the native core binary when it has been built."""
     path = CORE_BIN / CORE_NAME
     return path if path.exists() else None
 
 
 def run_script(script: str, args: list[str], runner=None) -> int:
-    """Eksekusi script via interpreter ini; runner bisa disuntik (test)."""
+    """Execute a script with this interpreter; the runner is injectable (tests)."""
     argv = [sys.executable, str(ROOT / script), *args]
     if runner is not None:
         return runner(argv)
@@ -135,14 +135,14 @@ def run_script(script: str, args: list[str], runner=None) -> int:
 
 
 def run_core(args: list[str], runner=None) -> int:
-    """Jalankan core native; belum dibuild = pesan bantuan, exit 2."""
+    """Run the native core; not built yet = help message, exit 2."""
     binary = core_binary()
     if binary is None:
-        print(f"core native belum dibuild: core-rs/target/release/{CORE_NAME}",
+        print(f"native core not built yet: core-rs/target/release/{CORE_NAME}",
               file=sys.stderr)
-        print(f"  build dulu : {MODES['scan']['hint']}",
+        print(f"  build it first : {MODES['scan']['hint']}",
               file=sys.stderr)
-        print("  atau pakai mode Python murni: scout | skills | ledger | "
+        print("  or use a pure Python mode: scout | skills | ledger | "
               "contrib | intel | fresh | lab", file=sys.stderr)
         return 2
     argv = [str(binary), *args]
@@ -153,13 +153,13 @@ def run_core(args: list[str], runner=None) -> int:
 
 
 def validate_python_fallback(args: list[str]) -> int:
-    """Validasi kontrak tanpa build: core/findings.py validate_finding.
+    """Validate the contract without a build: core/findings.py validate_finding.
 
-    Sumber aturan yang sama dipakai test suite — cukup untuk cek cepat;
-    core native tetap validator kanonik untuk gerbang CI.
+    The same source of rules the test suite uses — enough for a quick check;
+    the native core stays the canonical validator for the CI gate.
     """
     if not args:
-        print("pakai: python secai.py validate findings.json", file=sys.stderr)
+        print("usage: python secai.py validate findings.json", file=sys.stderr)
         return 2
     sys.path.insert(0, str(ROOT / "core"))
     from findings import validate_finding  # noqa: E402
@@ -204,7 +204,7 @@ def validate_python_fallback(args: list[str]) -> int:
 
 
 def mode_skills(args: list[str]) -> int:
-    """Daftar skill dari registry (ALLOWLIST) + kelas aman + filter."""
+    """List skills from the registry (ALLOWLIST) + safety class + filters."""
     registry = json.loads(REGISTRY.read_text(encoding="utf-8"))
     skills = registry.get("skills") or []
     text, only_class = None, None
@@ -221,7 +221,7 @@ def mode_skills(args: list[str]) -> int:
             rest.append(args[i])
             i += 1
     if rest:
-        print(f"argumen tak dikenal: {rest} (pakai --class / --text)",
+        print(f"unknown arguments: {rest} (use --class / --text)",
               file=sys.stderr)
         return 2
     rows = []
@@ -233,8 +233,8 @@ def mode_skills(args: list[str]) -> int:
             continue
         rows.append(skill)
     tier0 = sum(1 for s in skills if s.get("safety_class") in TIER0_CLASSES)
-    print(f"{len(rows)} skill (dari {len(skills)} terdaftar; "
-          f"{tier0} kelas tier0 aman-MCP)")
+    print(f"{len(rows)} skills (of {len(skills)} registered; "
+          f"{tier0} tier0-class, MCP-safe)")
     for skill in rows:
         desc = (skill.get("desc") or "").strip().replace("\n", " ")
         print(f"  {skill.get('name', ''):<34} "
@@ -243,35 +243,35 @@ def mode_skills(args: list[str]) -> int:
 
 
 def mode_contrib(args: list[str], runner=None) -> int:
-    """Submode pipeline kontribusi: sweep | antidup."""
+    """Contribution pipeline submodes: sweep | antidup."""
     if not args or args[0] in ("-h", "--help"):
-        print("mode contrib — pilih submode:")
+        print("mode contrib — pick a submode:")
         for name, (desc, _) in CONTRIB_SUBMODES.items():
             print(f"  python secai.py contrib {name:<8} # {desc}")
-        print("tiap submode punya --help sendiri.")
+        print("each submode has its own --help.")
         return 0
     sub, rest = args[0], args[1:]
     entry = CONTRIB_SUBMODES.get(sub)
     if entry is None:
-        print(f"submode contrib tidak dikenal: {sub} "
-              f"(pilihan: {', '.join(CONTRIB_SUBMODES)})", file=sys.stderr)
+        print(f"unknown contrib submode: {sub} "
+              f"(choices: {', '.join(CONTRIB_SUBMODES)})", file=sys.stderr)
         return 2
     return run_script(entry[1], rest, runner=runner)
 
 
 def dispatch(argv: list[str], runner=None) -> int:
-    """Papan nama -> mode. Tanpa argumen = menu."""
+    """Signboard -> mode. No arguments = menu."""
     if not argv:
-        print("secai — proof, not claims. Pilih mode:\n")
+        print("secai — proof, not claims. Pick a mode:\n")
         width = max(len(name) for name in MODES)
         for name, entry in MODES.items():
             print(f"  {name:<{width}}  {entry['desc']}")
-        print("\nlanjutan:")
-        print(f"  python secai.py <mode> --help   # pilihan lengkap mode")
+        print("\nmore:")
+        print(f"  python secai.py <mode> --help   # full options of a mode")
         print("  python secai.py skills --class read-only --text cors")
         print("  python secai.py contrib sweep --since 2026-11-06T00:00:00")
-        print("  python secai.py scout https://lab.lokal")
-        print("\nrambu: target berizin saja · fail-closed · no proof, no report")
+        print("  python secai.py scout https://lab.local")
+        print("\nrules: authorised targets only · fail-closed · no proof, no report")
         print("\n⭐ like secai? star it: https://github.com/maulanawirawan/secai")
         return 0
     mode, rest = argv[0], argv[1:]
@@ -279,8 +279,8 @@ def dispatch(argv: list[str], runner=None) -> int:
         return dispatch([])
     entry = MODES.get(mode)
     if entry is None:
-        print(f"mode tidak dikenal: {mode}", file=sys.stderr)
-        print(f"pilihan: {', '.join(MODES)} (atau tanpa argumen untuk menu)",
+        print(f"unknown mode: {mode}", file=sys.stderr)
+        print(f"choices: {', '.join(MODES)} (or no arguments for the menu)",
               file=sys.stderr)
         return 2
     special = entry.get("special")

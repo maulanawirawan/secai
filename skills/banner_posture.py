@@ -1,18 +1,18 @@
-"""[SAFETY: 1-request] Banner posture audit — SATU GET ke halaman utama.
+"""[SAFETY: 1-request] Banner posture audit — ONE GET to the home page.
 
-Skill v2 (produk SecAI). Batas keras: TEPAT SATU permintaan GET ke
-halaman utama host — setara satu kunjungan browser. Tidak ada bruteforce
-path, tidak ada scan direktori, tidak ada probing parameter. Ini kelas
-data yang dilihat siapa pun yang membuka situs di browser.
+Skill v2 (SecAI product). Hard limit: EXACTLY ONE GET request to the
+host home page — equivalent to a single browser visit. No path
+bruteforce, no directory scan, no parameter probing. This is the class
+of data anyone opening the site in a browser sees.
 
-Yang dikumpulkan: header respons (server, security headers), cookie flag,
-<title>, penanda produk (mis. Zimbra), dan marker versi/build di URL
-resource. Versi produk yang TIDAK terekspos => pemetaan CVE TIDAK
-diklaim (fail-closed, zero-FP).
+What is collected: response headers (server, security headers), cookie
+flags, <title>, product markers (e.g. Zimbra), and version/build markers
+in resource URLs. A product version that is NOT exposed => CVE mapping
+is NOT claimed (fail-closed, zero-FP).
 
-Pemakaian:
+Usage:
   python skills/banner_posture.py --url https://mail.example.go.id/ \
-      --out findings/tier0-contoh/banner_posture.json
+      --out findings/tier0-example/banner_posture.json
 """
 from __future__ import annotations
 
@@ -29,9 +29,9 @@ from ua import user_agent  # noqa: E402
 
 UA = user_agent()
 
-# Penanda produk di HTML/cookie (nama generik, bukan klaim kerentanan).
-# Pencocokan pakai word-boundary regex — substring polos memicu FP
-# (kasus nyata: "owa" kena di "reflowApp" pada halaman Zimbra).
+# Product markers in HTML/cookies (generic names, not a vulnerability
+# claim). Matching uses a word-boundary regex — a plain substring causes
+# FPs (real case: "owa" matched inside "reflowApp" on a Zimbra page).
 PRODUCT_MARKERS = {
     "zimbra": "Zimbra Collaboration Suite",
     "roundcube": "Roundcube",
@@ -51,9 +51,10 @@ SECURITY_HEADERS = [
 
 
 def fetch_once(url: str, timeout: float = 30.0) -> dict:
-    """TEPAT SATU GET. Return {status, headers, set_cookies, body}.
-    Set-Cookie ganda dipertahankan (list) — dict header kehilangan duplikat.
-    Tidak ada retry (retry = permintaan kedua, melanggar batas 1-request)."""
+    """EXACTLY ONE GET. Return {status, headers, set_cookies, body}.
+    Duplicate Set-Cookie headers are kept (list) — a header dict would
+    lose duplicates. No retry (a retry is a second request, which would
+    break the 1-request limit)."""
     req = urllib.request.Request(url, headers={"User-Agent": UA})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -70,7 +71,7 @@ def fetch_once(url: str, timeout: float = 30.0) -> dict:
 
 
 def cookie_audit(url: str, set_cookies: list[str]) -> list[dict]:
-    """Analisis flag keamanan per cookie (Secure/HttpOnly/SameSite)."""
+    """Analyse the security flags of each cookie (Secure/HttpOnly/SameSite)."""
     rows: list[dict] = []
     for c in set_cookies:
         name = c.split("=", 1)[0].strip()
@@ -83,12 +84,12 @@ def cookie_audit(url: str, set_cookies: list[str]) -> list[dict]:
                 title=f"Cookie without security flags on {url}: {name} "
                       f"missing {', '.join(m.upper() for m in missing)}",
                 severity="low",
-                description=f"Cookie '{name}' dikirim tanpa flag: "
+                description=f"Cookie '{name}' sent without flags: "
                             f"{', '.join(m.upper() for m in missing)}. "
-                            "Tanpa Secure bisa bocor via http; tanpa "
-                            "HttpOnly bisa dicuri JS (XSS); tanpa "
-                            "SameSite rawan CSRF.",
-                recommendation="Setel Secure; HttpOnly; SameSite=Lax/Strict.",
+                            "Without Secure it can leak over http; without "
+                            "HttpOnly it can be stolen by JS (XSS); without "
+                            "SameSite it is exposed to CSRF.",
+                recommendation="Set Secure; HttpOnly; SameSite=Lax/Strict.",
                 cwe="CWE-614", target_url=url,
                 response=f"set-cookie: {c[:120]}",
                 evidence_kind="request-response", finding_class="posture",
@@ -98,11 +99,11 @@ def cookie_audit(url: str, set_cookies: list[str]) -> list[dict]:
             rows.append(make_finding(
                 tool="banner-posture",
                 title=f"Cookie flags OK on {url}: {name}", severity="info",
-                description=f"Cookie '{name}' membawa Secure+HttpOnly+SameSite.",
+                description=f"Cookie '{name}' carries Secure+HttpOnly+SameSite.",
                 target_url=url, response=f"set-cookie: {c[:120]}",
                 evidence_kind="request-response", finding_class="posture",
                 confidence=1.0, status="confirmed", verdict=0,
-                extra={"category": "AMAN", "safety_class": "1-request"}))
+                extra={"category": "CLEAR", "safety_class": "1-request"}))
     return rows
 
 
@@ -115,13 +116,13 @@ def audit(url: str, result: dict) -> tuple[list[dict], dict]:
                 cwe=None, header=None):
         extra = {"category": category, "safety_class": "1-request"}
         if header:
-            # tag header untuk FAO family quorum (header×3 lintas tool)
+            # tag the header for the FAO family quorum (header x3 across tools)
             extra["header"] = header
         rows.append(make_finding(
             tool="banner-posture", title=title, severity=sev,
             description=desc, recommendation=rec, cwe=cwe, target_url=url,
-            # x-powered-by ikut direkam — sumber fakta versi utk
-            # cve-matcher (mis. PHP/8.2.34 -> KB php2shell)
+            # x-powered-by is recorded too: the version fact source for
+            # cve-matcher (e.g. PHP/8.2.34 -> KB php2shell)
             response=json.dumps({k: headers.get(k) for k in
                                  ("server", "content-type",
                                   "x-powered-by")})[:300],
@@ -130,7 +131,7 @@ def audit(url: str, result: dict) -> tuple[list[dict], dict]:
             extra=extra))
 
     if result["status"] is None:
-        # fail-closed: kegagalan akses dicatat, bukan dibungkam
+        # fail-closed: an access failure is recorded, not silenced
         rows.append(make_finding(
             tool="banner-posture", title=f"Fetch failed on {url}",
             severity="info", description=body[:300],
@@ -144,32 +145,32 @@ def audit(url: str, result: dict) -> tuple[list[dict], dict]:
     blob = body.lower() + " " + " ".join(
         f"{k}={v}" for k, v in result["headers"].items()).lower()
 
-    # Produk dari penanda publik — word-boundary, anti-FP substring
+    # Product from public markers — word-boundary, anti-FP substring
     detected = [name for pat, name in PRODUCT_MARKERS.items()
                 if re.search(rf"\b{re.escape(pat)}\b", blob)]
     if detected:
         finding(f"Product banner observed on {url}: {', '.join(detected)}",
                 "info",
-                f"Title halaman: \"{title}\". Produk terdeteksi dari "
-                "penanda publik (halaman login/landing) — data yang "
-                "terlihat oleh pengunjung biasa.",
+                f"Page title: \"{title}\". Product detected from public "
+                "markers (login/landing page) — data visible to any "
+                "ordinary visitor.",
                 category="SURFACE", verdict=0)
 
-    # Marker build/versi di URL resource (?v=..., ?version=...) — dedupe
+    # Build/version markers in resource URLs (?v=..., ?version=...) — dedupe
     vm = sorted(set(re.findall(r"[?&](?:v|version|ver|build)=(\d{6,15})", body)))
     if detected and not vm:
         rows.append(make_finding(
             tool="banner-posture",
             title=f"Version not exposed on {url} (CVE mapping NOT claimed)",
             severity="info",
-            description="Produk terdeteksi tetapi versi produk tidak "
-                        "terekspos di halaman publik; pemetaan CVE tidak "
-                        "dilakukan (fail-closed — tanpa versi, tanpa klaim).",
+            description="Product detected but the product version is not "
+                        "exposed on the public page; CVE mapping is not "
+                        "performed (fail-closed — no version, no claim).",
             target_url=url, evidence_kind="request-response",
             finding_class="posture", status="confirmed", verdict=0,
             extra={"category": "SURFACE", "safety_class": "1-request"}))
 
-    # Header keamanan: yang ada dicatat AMAN, yang absen dicatat lead
+    # Security headers: present ones recorded as CLEAR, absent ones as leads
     hsts_present = False
     for key, label in SECURITY_HEADERS:
         if key in headers:
@@ -178,22 +179,22 @@ def audit(url: str, result: dict) -> tuple[list[dict], dict]:
             finding(f"Security header present on {url}: {label}",
                     "info",
                     f"{headers[key][:120]}",
-                    category="AMAN", verdict=0, header=key)
+                    category="CLEAR", verdict=0, header=key)
         else:
             finding(f"Security header absent on {url}: {label}", "low",
-                    f"Respons tidak menyertakan {label} — pengerasan "
-                    "header belum lengkap (lead, bukan kerentanan).",
-                    rec=f"Setel header {label} di reverse proxy/app.",
+                    f"Response does not include {label} — header "
+                    "hardening is incomplete (lead, not a vulnerability).",
+                    rec=f"Set the {label} header in the reverse proxy/app.",
                     category="MISC", verdict=1, cwe="CWE-693", header=key)
     if result["status"] == 200 and not hsts_present and url.startswith("https://"):
         finding(f"No HSTS on https host {url}", "low",
-                "Host HTTPS tanpa Strict-Transport-Security: klien tanpa "
-                "preferensi sebelumnya bisa diturunkan ke HTTP (lead).",
-                rec="Setel Strict-Transport-Security max-age>=15768000.",
+                "HTTPS host without Strict-Transport-Security: a client "
+                "with no prior preference can be downgraded to HTTP (lead).",
+                rec="Set Strict-Transport-Security max-age>=15768000.",
                 category="MISC", verdict=1, cwe="CWE-319",
                 header="strict-transport-security")
 
-    # Cookie flags (F10) — hanya jika ada data set-cookie
+    # Cookie flags (F10) — only when set-cookie data is present
     rows.extend(cookie_audit(url, result.get("set_cookies", [])))
 
     return rows, {
@@ -205,30 +206,30 @@ def audit(url: str, result: dict) -> tuple[list[dict], dict]:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--url", required=True, help="halaman utama (SATU GET)")
+    ap.add_argument("--url", required=True, help="home page (ONE GET)")
     ap.add_argument("--out", default="banner_findings.json")
     ap.add_argument("--save-raw", default=None,
-                    help="path opsional untuk menyimpan body mentah")
+                    help="optional path to store the raw body")
     ap.add_argument("--from-raw", default=None,
-                    help="audit dari body HTML tersimpan — NOL request "
-                         "ke target (mode re-run/verifikasi)")
+                    help="audit from a stored HTML body — ZERO request "
+                         "to the target (re-run/verification mode)")
     args = ap.parse_args()
     if args.from_raw:
         if not Path(args.from_raw).is_file():
-            print("banner-posture: bukti --from-raw tidak ada: %s -> tidak ada klaim "
+            print("banner-posture: --from-raw evidence missing: %s -> no claim "
                   "(fail-closed)" % args.from_raw, file=sys.stderr)
             return 2
         raw = Path(args.from_raw).read_text(encoding="utf-8",
                                             errors="replace")
-        # header tersimpan dari run sebelumnya (<file>.headers, JSON) —
-        # tanpa ini, lead "header absent" jadi FP
+        # headers stored by a previous run (<file>.headers, JSON) —
+        # without these the "header absent" lead would be an FP
         hdrs = {}
         hpath = Path(args.from_raw + ".headers")
         if hpath.exists():
             try:
                 hdrs = json.loads(hpath.read_text(encoding="utf-8"))
             except Exception as exc:
-                print(f"WARN: header {hpath} tidak terbaca: {exc}")
+                print(f"WARN: header {hpath} unreadable: {exc}")
         result = {"status": 200, "headers": hdrs, "body": raw}
         requests_used = 0
     else:
@@ -243,8 +244,8 @@ def main() -> int:
     rows, meta = audit(args.url, result)
     meta["requests"] = requests_used
     write_findings(args.out, rows, {**meta, "safety_class": "1-request"})
-    aman = sum(1 for r in rows if r.get("category") == "AMAN")
-    print(f"banner-posture: {len(rows)} temuan ({aman} AMAN) "
+    clear = sum(1 for r in rows if r.get("category") == "CLEAR")
+    print(f"banner-posture: {len(rows)} findings ({clear} CLEAR) "
           f"({requests_used} request) -> {args.out}")
     return 0
 

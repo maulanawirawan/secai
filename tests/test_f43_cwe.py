@@ -1,6 +1,6 @@
 """Test F43 — komponen CWE (intel_sync) + cwe_check (audit referensi).
 
-NOL jaringan (katalog fixture). Yang dikunci:
+ZERO network (katalog fixture). Locked in:
   - referensi tidak dikenal katalog = lead; Deprecated = lead; bersih =
     satu baris AMAN; katalog hilang = baris audit (bukan klaim bersih);
   - load_cwe_catalog mengurai CSV MITRE (header, CWE-ID numerik) dan
@@ -39,17 +39,17 @@ class CheckCwesTest(unittest.TestCase):
         self.assertEqual(meta["unknown"], 1)
         f = rows[0]
         self.assertEqual(f["verdict"], 1)
-        self.assertIn("tidak dikenal", f["title"])
+        self.assertIn("unknown", f["title"])
         self.assertEqual(f.get("files"), ["skills/x.py"])
 
     def test_deprecated_reference_is_lead(self):
         rows, meta = cc.check_cwes({"CWE-16": ["skills/y.py"]}, CATALOG)
         self.assertEqual(meta["deprecated"], 1)
-        f = [r for r in rows if "usang" in r["title"]]
+        f = [r for r in rows if "stale" in r["title"]]
         self.assertEqual(len(f), 1)
         self.assertEqual(f[0]["cwe"], "CWE-16")
 
-    def test_clean_catalog_single_aman_row(self):
+    def test_clean_catalog_single_clear_row(self):
         rows, meta = cc.check_cwes(
             {"CWE-125": ["a.py"], "CWE-200": ["b.py"]}, CATALOG)
         self.assertEqual(len(rows), 1)
@@ -63,7 +63,7 @@ class CheckCwesTest(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertIn("intel_sync", rows[0]["recommendation"])
 
-    def test_empty_refs_still_aman_row(self):
+    def test_empty_refs_still_clear_row(self):
         rows, meta = cc.check_cwes({}, CATALOG)
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["verdict"], 0)

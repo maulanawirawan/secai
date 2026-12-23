@@ -1,6 +1,6 @@
-"""Test defender_tamper_triage — NOL jaringan, dump di-mock.
+"""Test defender_tamper_triage — ZERO network, dump mocked.
 
-Kontrak yang dikunci:
+Contracts locked in:
   - dump tampering lengkap (RTP off + Set-MpPreference + exclusion +
     tamper-protection off) terskor high;
   - zero-FP: log Defender normal (scan completed, signature update

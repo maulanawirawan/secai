@@ -1,24 +1,24 @@
-"""[F29] Attack planner — fase 2 exploit tier (docs/EXPLOIT-TIER.md).
+"""[F29] Attack planner — exploit tier phase 2 (docs/EXPLOIT-TIER.md).
 
-Menyusun attack-plan.json DINAMIS di atas playbook registry yang ada
-(tools/exploit_playbooks.py) dari lead recon (findings.json tier0).
+Builds a DYNAMIC attack-plan.json on top of the existing playbook registry
+(tools/exploit_playbooks.py) from recon leads (tier0 findings.json).
 
-BATAS KERAS (fail-closed, docs/EXPLOIT-TIER.md):
-  1. Planner TIDAK MENGEKSEKUSI apa pun — nol request ke target.
-     Outputnya RENCANA; eksekusi tetap lewat exploit engine dengan
-     gate yang sama (exploit_allowed).
-  2. Config engine yang di-emit selalu "exploit_allowed": false —
-     operator yang melipatnya secara sadar.
-  3. LLM hanyalah PENYUSUN rencana dari menu playbook yang ada:
-     tidak bisa menambah playbook baru, tidak bisa mengubah teknik,
-     tidak bisa melewati never-list (dicek engine). Output LLM
-     divalidasi skema; item invalid ditolak + tercatat.
-  4. Inti DETERMINISTIK (default, tanpa LLM, tanpa request): mapping
-     kategori lead -> playbook + parameter yang bisa diturunkan dari
-     bukti. Parameter yang tidak derivable ditandai blocked=true
-     (butuh operator), TIDAK dikarang.
+HARD LIMITS (fail-closed, docs/EXPLOIT-TIER.md):
+  1. The planner does NOT EXECUTE anything — zero requests to the target.
+     Its output is a PLAN; execution still goes through the exploit engine with
+     the same gate (exploit_allowed).
+  2. The emitted engine config is always "exploit_allowed": false —
+     the operator flips it deliberately.
+  3. The LLM is only a plan ASSEMBLER from the existing playbook menu:
+     it cannot add new playbooks, cannot change techniques,
+     cannot bypass the never-list (checked by the engine). LLM output is
+     schema-validated; invalid items are denied + recorded.
+  4. DETERMINISTIC core (default, no LLM, no requests): maps
+     lead categories -> playbooks + parameters derivable from
+     evidence. Non-derivable parameters are marked blocked=true
+     (needs the operator), NOT invented.
 
-Pemakaian:
+Usage:
   python tools/attack_planner.py --findings f.json --out plan.json
   python tools/attack_planner.py --findings f.json --out plan.json \
       --llm-url http://127.0.0.1:11434/v1/chat/completions \
@@ -41,9 +41,9 @@ import exploit_playbooks as ep  # noqa: E402
 
 MAX_LEADS = 50
 
-# ---- Spec parameter playbook: apa yang dibutuhkan, mana yang bisa
-# diturunkan dari bukti. "operator" = butuh input operator (--param).
-# path/param yang derivable diambil dari lead (target_url + extra.param).
+# ---- Playbook parameter specs: what is needed, which can be
+# derived from evidence. "operator" = needs operator input (--param).
+# Derivable path/param values are taken from the lead (target_url + extra.param).
 PARAM_SPECS: dict[str, dict] = {
     "idor-orders": {"required": ["own_id", "other_id",
                                  "other_owner_email"],
@@ -130,7 +130,7 @@ PARAM_SPECS: dict[str, dict] = {
                                    "query_path": "/api/rag/query"}},
 }
 
-# ---- Mapping kategori lead -> kandidat playbook (deterministik)
+# ---- Lead category -> candidate playbook mapping (deterministic)
 CATEGORY_MAP = {
     "ACCESS-CONTROL": ["idor-orders", "admin-access", "mass-assignment"],
     "INJECTION": ["sqli-products", "ssti-eval", "lfi-traversal",
@@ -155,7 +155,7 @@ def load_leads(findings_path: Path) -> list[dict]:
         if not isinstance(f, dict):
             continue
         if f.get("verdict", 0) >= 1 and f.get("status") == "confirmed" \
-                and f.get("category") not in ("AMAN", "MISC"):
+                and f.get("category") not in ("CLEAR", "AMAN", "MISC"):
             leads.append(f)
     return leads[:MAX_LEADS]
 
@@ -174,8 +174,8 @@ def _lead_path(lead: dict) -> str | None:
 
 
 def deterministic_plan(leads: list[dict], params_override: dict) -> dict:
-    """Mapping kategori lead -> playbook + params derivable. Tanpa
-    request; param yang tidak derivable = blocked (butuh operator)."""
+    """Maps lead categories -> playbooks + derivable params. No
+    requests; non-derivable params = blocked (needs the operator)."""
     steps: list[dict] = []
     seen: set[tuple] = set()
     for lead in leads:
@@ -213,24 +213,24 @@ def deterministic_plan(leads: list[dict], params_override: dict) -> dict:
                     "params": params,
                     "blocked": blocked,
                     "rationale": f"lead '{lead.get('title', '')[:70]}' "
-                                 f"(kategori {cat})"})
+                                 f"(category {cat})"})
     return {"mode": "proof", "steps": steps}
 
 
 LLM_SYSTEM = (
-    "Kamu merencanakan pengujian keamanan BEROTORISASI (lab/staging/"
-    "program dengan izin tertulis). Pilih playbook HANYA dari daftar "
-    "yang diberikan dan isi params dari bukti yang diberikan. Jangan "
-    "mengarang playbook atau parameter baru. Balas JSON tunggal: "
-    '{"steps": [{"playbook": "<nama>", "params": {...}, "rationale": '
-    '"<singkat>"}]}. Tanpa teks lain.')
+    "You are planning AUTHORISED security testing (lab/staging/"
+    "a program with written permission). Choose playbooks ONLY from the list "
+    "given and fill params from the evidence given. Do not "
+    "invent new playbooks or parameters. Reply with a single JSON: "
+    '{"steps": [{"playbook": "<name>", "params": {...}, "rationale": '
+    '"<short>"}]}. No other text.')
 
 
 def llm_plan(llm_url: str, model: str, leads: list[dict],
              params_override: dict, timeout: float = 120.0) -> tuple[
         dict, list[str]]:
-    """Slot LLM: minta susunan langkah, VALIDASI keras, return
-    (plan, rejections). Tidak ada request ke target di sini."""
+    """LLM slot: asks for an ordering of steps, STRICT validation, returns
+    (plan, rejections). No requests to the target here."""
     menu = {name: {"tier": pb.tier, "desc": pb.desc,
                    "params": PARAM_SPECS.get(name, {})}
             for name, pb in ep.PLAYBOOKS.items()}
@@ -256,17 +256,17 @@ def llm_plan(llm_url: str, model: str, leads: list[dict],
     m = re.search(r"\{.*\}", content, re.S)
     if not m:
         return {"mode": "proof", "steps": []}, [
-            "LLM: tidak ada JSON di respons"]
+            "LLM: no JSON in the response"]
     try:
         doc = json.loads(m.group(0))
     except Exception as exc:
         return {"mode": "proof", "steps": []},
-        [f"LLM: JSON cacat ({exc})"]
+        [f"LLM: broken JSON ({exc})"]
     steps, rejections = [], list(doc.get("rejections", []))
     for st in doc.get("steps", []):
         pb = str(st.get("playbook", ""))
         if pb not in ep.PLAYBOOKS:
-            rejections.append(f"playbook tidak di registry: {pb!r}")
+            rejections.append(f"playbook not in the registry: {pb!r}")
             continue
         spec = PARAM_SPECS.get(pb, {"required": [], "auto": {},
                                     "defaults": {}})
@@ -276,15 +276,15 @@ def llm_plan(llm_url: str, model: str, leads: list[dict],
         bad = [k for k in (st.get("params") or {})
                if k not in allowed]
         if bad:
-            rejections.append(f"{pb}: param tidak dikenal {sorted(bad)}")
+            rejections.append(f"{pb}: unknown params {sorted(bad)}")
             continue
         unknown = [k for k in spec.get("required", [])
                    if k not in (st.get("params") or {})
                    and k not in params
                    and f"{pb}.{k}" not in params_override]
         if unknown:
-            rejections.append(f"{pb}: param kurang {unknown} "
-                              "(butuh operator)")
+            rejections.append(f"{pb}: missing params {unknown} "
+                              "(needs the operator)")
             continue
         params.update(st.get("params") or {})
         for k, v in params_override.items():
@@ -300,8 +300,8 @@ def llm_plan(llm_url: str, model: str, leads: list[dict],
 
 
 def emit_engine_config(plan: dict, target: dict, out: Path) -> None:
-    """Config engine dari rencana — exploit_allowed SELALU false
-    (operator yang melipatnya secara sadar, fail-closed)."""
+    """Engine config from the plan — exploit_allowed is ALWAYS false
+    (the operator flips it deliberately, fail-closed)."""
     params = {s["playbook"]: s["params"] for s in plan["steps"]
               if not s.get("blocked")}
     names = sorted(params)
@@ -313,9 +313,9 @@ def emit_engine_config(plan: dict, target: dict, out: Path) -> None:
                         "exploit_allowed": False, "mode": "proof",
                         "params": params}],
            "playbooks": names,
-           "note": "di-emit attack_planner (fase 2) — exploit_allowed "
-                   "SELALU false; baca docs/EXPLOIT-TIER.md lalu lipat "
-                   "secara sadar bila target terotorisasi"}
+           "note": "emitted by attack_planner (phase 2) — exploit_allowed "
+                   "is ALWAYS false; read docs/EXPLOIT-TIER.md and then flip it "
+                   "deliberately when the target is authorised"}
     out.write_text(json.dumps(cfg, ensure_ascii=False, indent=1) + "\n",
                    encoding="utf-8")
 
@@ -325,19 +325,19 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--findings", required=True)
     ap.add_argument("--out", required=True, help="path attack-plan.json")
     ap.add_argument("--base-url", default="",
-                    help="target untuk config emit (wajib --emit-config)")
+                    help="target for the emitted config (required by --emit-config)")
     ap.add_argument("--target-id", default="planned")
     ap.add_argument("--credentials", default="",
-                    help="JSON dict kredensial untuk config emit")
+                    help="JSON dict of credentials for the emitted config")
     ap.add_argument("--emit-config", default="",
-                    help="juga tulis config engine (exploit_allowed=false)")
+                    help="also write the engine config (exploit_allowed=false)")
     ap.add_argument("--llm-url", default="",
-                    help="endpoint OpenAI-compatible (mis. Ollama "
-                         "/v1/chat/completions); kosong = deterministic")
+                    help="OpenAI-compatible endpoint (e.g. Ollama "
+                         "/v1/chat/completions); empty = deterministic")
     ap.add_argument("--llm-model", default="")
     ap.add_argument("--param", action="append", default=[],
                     metavar="PLAYBOOK.KEY=VALUE",
-                    help="isi parameter yang butuh operator")
+                    help="fill in parameters that need the operator")
     args = ap.parse_args(argv)
 
     params_override: dict = {}
@@ -347,22 +347,22 @@ def main(argv: list[str] | None = None) -> int:
 
     fp = Path(args.findings)
     if not fp.exists():
-        print(f"findings tidak ada: {fp} (fail-closed)", file=sys.stderr)
+        print(f"findings not found: {fp} (fail-closed)", file=sys.stderr)
         return 2
     try:
         leads = load_leads(fp)
     except (OSError, ValueError, AttributeError) as exc:
-        print(f"findings tidak valid: {fp}: {exc} (fail-closed)",
+        print(f"invalid findings: {fp}: {exc} (fail-closed)",
               file=sys.stderr)
         return 2
     if not leads:
-        print("[planner] tidak ada lead substantif — rencana kosong "
-              "(tanpa bukti, tanpa rencana)", file=sys.stderr)
+        print("[planner] no substantive leads — empty plan "
+              "(no evidence, no plan)", file=sys.stderr)
 
     plan, rejections = deterministic_plan(leads, params_override), []
     if args.llm_url:
         if not args.llm_model:
-            print("--llm-url butuh --llm-model", file=sys.stderr)
+            print("--llm-url needs --llm-model", file=sys.stderr)
             return 2
         plan, rejections = llm_plan(args.llm_url, args.llm_model, leads,
                                     params_override)
@@ -372,16 +372,16 @@ def main(argv: list[str] | None = None) -> int:
     plan.update({"leads": len(leads), "steps_ready": len(ready),
                  "steps_blocked": len(blocked),
                  "rejections": rejections,
-                 "disclaimer": "rencana saja — eksekusi lewat exploit "
+                 "disclaimer": "plan only — execution goes through the exploit "
                                "engine gate (exploit_allowed)"})
     Path(args.out).write_text(json.dumps(plan, ensure_ascii=False,
                                          indent=1) + "\n", encoding="utf-8")
-    print(f"[planner] {len(leads)} lead -> {len(ready)} langkah siap, "
-          f"{len(blocked)} butuh operator, {len(rejections)} ditolak "
+    print(f"[planner] {len(leads)} leads -> {len(ready)} steps ready, "
+          f"{len(blocked)} need the operator, {len(rejections)} denied "
           f"-> {args.out}")
     if args.emit_config:
         if not args.base_url:
-            print("--emit-config butuh --base-url", file=sys.stderr)
+            print("--emit-config needs --base-url", file=sys.stderr)
             return 2
         creds = json.loads(args.credentials) if args.credentials else {}
         emit_engine_config(plan, {"id": args.target_id,

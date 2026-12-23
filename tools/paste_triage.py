@@ -1,56 +1,56 @@
-r"""[SAFETY: read-only] paste_triage — triase OFFLINE isi paste/dump yang
-TERSIMPAN (salinan laporan kebocoran, dump kredensial, isi paste site):
-pola kredensial + kata kunci organisasi -> skor prioritas. Nilai rahasia
-TIDAK PERNAH tampil penuh di output. TANPA jaringan.
+r"""[SAFETY: read-only] paste_triage — OFFLINE triage of STORED paste/dump
+content (copies of leak reports, credential dumps, paste site content):
+credential patterns + organisation keywords -> a priority score. Secret values
+are NEVER shown in full in the output. NO network.
 
-Pembagian ranah (TIDAK diduplikasi):
-  - klaim kebocoran (verifikasi sampel/fingerprint/korroboration)
+Scope split (NOT duplicated):
+  - leak claims (sample/fingerprint/corroboration verification)
     -> leak_triage
-  - secret di repo git -> secret_history_scan / repo-secret-scan
-  - secret di binary -> binary_strings_surface
-  - defang/refang IOC dari teks bebas -> ioc_defang
-  - di sini: isi paste/dump tersimpan -> prioritas respons.
+  - secrets in git repos -> secret_history_scan / repo-secret-scan
+  - secrets in binaries -> binary_strings_surface
+  - IOC defang/refang from free text -> ioc_defang
+  - here: stored paste/dump content -> response priority.
 
-Input -> mekanisme -> output:
-  - Input : --paste FILE teks (boleh diulang) + --keyword TERM
-            (boleh diulang, case-insensitive: domain, nama proyek,
-            nama internal). Baca-saja.
-  - Mekanisme: pola kredensial (kunci AWS AKIA + secret HANYA dgn
-            konteks assignment, token GitHub ghp_/gho_/github_pat_,
+Input -> mechanism -> output:
+  - Input : --paste FILE text (repeatable) + --keyword TERM
+            (repeatable, case-insensitive: domains, project names,
+            internal names). Read-only.
+  - Mechanism: credential patterns (AWS AKIA keys + secrets ONLY with
+            assignment context, GitHub ghp_/gho_/github_pat_ tokens,
             Slack xox[baprs]-, JWT eyJ.eyJ., header private key,
-            email:password dgn pemisah tanda baca, koneksi DB
-            user:pass@, api_key/token generic dgn konteks assignment)
-            -> temuan per tipe dgn SAMPEL DIREDAKSI (6 char awal +
-            panjang); kata kunci organisasi dicari terpisah; severity
-            per paste = critical bila kredensial+kata-kunci, high bila
-            kata-kunci saja atau kredensial > 10, medium bila
-            kredensial 1-10.
+            email:password with punctuation separators, DB connections
+            user:pass@, generic api_key/token with assignment context)
+            -> findings per type with REDACTED SAMPLES (first 6 chars +
+            length); organisation keywords are searched separately; severity
+            per paste = critical when credentials+keywords, high when
+            keywords only or credentials > 10, medium when
+            credentials 1-10.
   - Output: JSON {schema, stats, findings, notes}; finding =
             {check, severity, paste, message} (+keyword/type/count).
 
-Cek:
-  credential-leak        (medium/high/critical): pola kredensial
-                         ditemukan — severity mengikuti kombinasi di
-                         atas.
-  org-keyword-hit        (info): kata kunci organisasi muncul (tanpa
-                         kredensial) — layak dicatat utk baseline.
-  binary-content-skipped (medium): file berisi NUL bytes — tidak
-                         dianalisis penuh, TIDAK dianggap bersih.
+Checks:
+  credential-leak        (medium/high/critical): credential patterns
+                         found — severity follows the combinations
+                         above.
+  org-keyword-hit        (info): organisation keywords appear (without
+                         credentials) — worth recording for a baseline.
+  binary-content-skipped (medium): the file contains NUL bytes — not
+                         fully analysed, NOT treated as clean.
 
 Fail-closed:
-  - file tidak ada / tak terbaca -> exit 2.
-  - nol paste terbaca -> exit 2.
-  - isi biner -> binary-content-skipped (dicatat, tak dibuang diam).
-  - REDAKSI wajib: sampel maksimal 6 char awal + panjang; nilai penuh
-    tidak pernah keluar di findings maupun notes.
+  - missing / unreadable file -> exit 2.
+  - zero pastes read -> exit 2.
+  - binary content -> binary-content-skipped (recorded, not silently dropped).
+  - REDACTION is mandatory: samples at most the first 6 chars + length; full values
+    never appear in findings or notes.
 
-Anti-FP: secret AWS 40-char HANYA dgn konteks assignment (bukan 40-char
-acak); email:password butuh pemisah ':' ';' '|' ',' (spasi saja tidak);
-api_key generic butuh konteks assignment.
+Anti-FP: 40-char AWS secrets ONLY with assignment context (not random 40-char
+strings); email:password needs a ':' ';' '|' ',' separator (spaces alone do not count);
+generic api_key needs assignment context.
 
-Exit: 0 bersih; 1 ada temuan >= --fail-on (default medium); 2 error input.
+Exit: 0 clean; 1 findings >= --fail-on (default medium); 2 input error.
 
-Pemakaian:
+Usage:
   python tools/paste_triage.py --paste dump1.txt --paste dump2.txt \
       --keyword corp.example.id --keyword projinternal --out triage.json
 """
@@ -109,16 +109,16 @@ def analyze_paste(text: str, keywords: "list[str]") -> \
             continue
         stats[name] = len(matches)
         total_creds += len(matches)
-        # ambil nilai utk redaksi: group(1) bila ada, selain itu match
+        # take the value for redaction: group(1) when present, otherwise the match
         sample = matches[0]
         if isinstance(sample, tuple):
             sample = next((g for g in sample if g), "")
         findings.append({
             "check": "credential-leak", "severity": "medium",
             "type": name,
-            "message": f"{len(matches)} kredensial tipe '{name}' — "
-                       f"contoh DIREDAKSI: {_redact(str(sample))}; "
-                       "verifikasi keaslian sebelum rotasi massal.",
+            "message": f"{len(matches)} credentials of type '{name}' — "
+                       f"REDACTED example: {_redact(str(sample))}; "
+                       "verify authenticity before mass rotation.",
         })
 
     hits: "list[str]" = []
@@ -130,7 +130,7 @@ def analyze_paste(text: str, keywords: "list[str]") -> \
         stats["keyword_hits"] = len(hits)
         findings.append({
             "check": "org-keyword-hit", "severity": "info",
-            "message": "kata kunci organisasi ditemukan: " +
+            "message": "organisation keywords found: " +
                        ", ".join(hits[:8]),
         })
 
@@ -149,25 +149,25 @@ def analyze_paste(text: str, keywords: "list[str]") -> \
                 f["severity"] = sev
         findings.append({
             "check": "paste-verdict", "severity": sev,
-            "message": f"prioritas paste: {sev.upper()} "
-                       f"({total_creds} kredensial, {len(hits)} kata "
-                       "kunci organisasi) — urutan aksi: verifikasi "
-                       "validitas, rotasi kredensial terdampak, cek log "
-                       "pemakaian, takedown.",
+            "message": f"paste priority: {sev.upper()} "
+                       f"({total_creds} credentials, {len(hits)} organisation "
+                       "keywords) — action order: verify "
+                       "validity, rotate affected credentials, check usage "
+                       "logs, takedown.",
         })
     return findings, stats
 
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Triase isi paste/dump tersimpan offline, nol "
-                    "jaringan; nilai rahasia selalu diredaksi.")
+        description="Offline triage of stored paste/dump content, zero "
+                    "network; secret values are always redacted.")
     ap.add_argument("--paste", action="append", required=True,
-                    metavar="FILE", help="file teks isi paste/dump "
-                                         "(boleh diulang)")
+                    metavar="FILE", help="paste/dump content text file "
+                                         "(repeatable)")
     ap.add_argument("--keyword", action="append", default=[],
                     metavar="TERM",
-                    help="kata kunci organisasi (boleh diulang)")
+                    help="organisation keyword (repeatable)")
     ap.add_argument("--fail-on", default="medium",
                     choices=["info", "low", "medium", "high", "critical"])
     ap.add_argument("--out", default=None)
@@ -181,9 +181,9 @@ def main(argv: "list[str] | None" = None) -> int:
         p = Path(f)
         try:
             if not p.is_file():
-                raise ValueError(f"file tidak ada: {p}")
+                raise ValueError(f"file not found: {p}")
             if p.stat().st_size > MAX_FILE_BYTES:
-                raise ValueError(f"file terlalu besar: {p}")
+                raise ValueError(f"file too large: {p}")
             raw = p.read_bytes()
         except ValueError as exc:
             print(json.dumps({"schema": SCHEMA, "error": str(exc)}),
@@ -195,8 +195,8 @@ def main(argv: "list[str] | None" = None) -> int:
             findings.append({
                 "check": "binary-content-skipped", "severity": "medium",
                 "paste": p.name,
-                "message": "isi mengandung NUL bytes (biner) — tidak "
-                           "dianalisis penuh; TIDAK dianggap bersih.",
+                "message": "content contains NUL bytes (binary) — not "
+                           "fully analysed; NOT treated as clean.",
             })
             continue
         text = raw.decode("utf-8", errors="replace")
@@ -216,7 +216,7 @@ def main(argv: "list[str] | None" = None) -> int:
                 if k not in ("keyword_hits",))
 
     if not stats["pastes"]:
-        print(json.dumps({"schema": SCHEMA, "error": "nol paste"}),
+        print(json.dumps({"schema": SCHEMA, "error": "zero pastes"}),
               file=sys.stderr)
         return 2
 
@@ -225,19 +225,19 @@ def main(argv: "list[str] | None" = None) -> int:
            if SEV_ORDER.get(x["severity"], 0) >= threshold]
 
     notes = [
-        "monitor LIVE (scraping Pastebin/GitHub) tidak diport — sisi "
-        "jaringan; simpan isi paste dulu, triase di sini.",
-        "verifikasi klaim kebocoran (sampel/fingerprint/korroboration) "
-        "= leak_triage; ini prioritas ISI yang sudah tersimpan.",
-        "REDAKSI wajib: sampel maksimal 6 char awal + panjang — nilai "
-        "penuh tidak pernah keluar di output; jangan tempel output ini "
-        "ke kanal publik apa adanya.",
-        "rotasi kredensial terdampak > menghapus paste — nilai sudah "
-        "tersebar (cache/fork/mirror).",
+        "LIVE monitoring (scraping Pastebin/GitHub) is not ported — the "
+        "network side; store the paste content first, triage it here.",
+        "leak claim verification (sample/fingerprint/corroboration) "
+        "= leak_triage; this is the priority of ALREADY stored CONTENT.",
+        "REDACTION is mandatory: samples at most the first 6 chars + length — full "
+        "values never appear in the output; do not paste this output "
+        "into public channels as-is.",
+        "rotating affected credentials > deleting the paste — the values have already "
+        "spread (cache/fork/mirror).",
     ]
     if stats.get("binary_skipped"):
-        notes.append(f"{stats['binary_skipped']} file biner dilewati "
-                     "analisis teks — tercatat eksplisit.")
+        notes.append(f"{stats['binary_skipped']} binary files skipped in "
+                     "text analysis — recorded explicitly.")
 
     report = {
         "schema": SCHEMA,

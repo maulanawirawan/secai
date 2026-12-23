@@ -1,4 +1,4 @@
-"""Nol jaringan — test yara_rule_lint (linter kualitas aturan YARA).
+"""Zero network — test yara_rule_lint (linter kualitas aturan YARA).
 """
 from __future__ import annotations
 
@@ -36,22 +36,22 @@ def checks(fs):
 
 
 class TestParse(unittest.TestCase):
-    """Nol jaringan — parser fail-closed + komentar."""
+    """Zero network — parser fail-closed + komentar."""
 
-    def test_bersih_tanpa_temuan(self):
+    def test_clean_no_findings(self):
         fs, meta = yl.lint_source(CLEAN, "clean.yar")
         self.assertEqual(fs, [], msg=str(fs))
         self.assertEqual(meta["rules"], 1)
 
-    def test_kutip_tak_tertutup(self):
+    def test_unclosed_quote(self):
         with self.assertRaises(yl.ParseError):
             yl.lint_source('rule A { strings: $a = "abc condition: $a }', "x.yar")
 
-    def test_kurung_tak_seimbang(self):
+    def test_unbalanced_braces(self):
         with self.assertRaises(yl.ParseError):
             yl.lint_source("rule A { strings: $a = \"abcd\" condition: $a", "x.yar")
 
-    def test_komentar_dilewati(self):
+    def test_comment_skipped(self):
         src = ('// rule Palsu_Di_Komentar { strings: $x = "ab" condition: $x }\n'
                "rule B_Komentar_Ok {\n"
                "    meta: note = \"x\"\n"
@@ -62,7 +62,7 @@ class TestParse(unittest.TestCase):
         self.assertEqual(checks(fs), set(), msg=str(fs))
         self.assertEqual(meta["rules"], 1)
 
-    def test_komentar_di_dalam_kondisi(self):
+    def test_comment_inside_condition(self):
         src = ('rule C_Kondisi_Komentar {\n'
                '    meta: note = "x"\n'
                '    strings: $a = "un1qu3"\n'
@@ -70,7 +70,7 @@ class TestParse(unittest.TestCase):
         fs, _ = yl.lint_source(src, "c.yar")
         self.assertEqual(checks(fs), set(), msg=str(fs))
 
-    def test_multi_rule_dan_tag(self):
+    def test_multi_rule_and_tag(self):
         src = CLEAN + '\nprivate rule Mal_Internal_helper : fam1 fam2 {\n' \
             '    meta: note = "x"\n    strings: $s = "ab3d" fullword\n' \
             "    condition: any of them\n}\n"
@@ -79,44 +79,44 @@ class TestParse(unittest.TestCase):
 
 
 class TestCek(unittest.TestCase):
-    """Nol jaringan — tiap cek deterministik."""
+    """Zero network — tiap cek deterministik."""
 
     def lint1(self, body: str, header: str = "rule T_uji") -> list[dict]:
         return yl.lint_source(f"{header} {{\n{body}\n}}\n", "t.yar")[0]
 
-    def test_nama_sintaks(self):
+    def test_name_syntax(self):
         fs = self.lint1('strings: $a = "abcd" condition: $a', header="rule 2bad")
-        self.assertIn("nama-sintaks", checks(fs))
-        self.assertEqual([f["severity"] for f in fs if f["check"] == "nama-sintaks"],
+        self.assertIn("name-syntax", checks(fs))
+        self.assertEqual([f["severity"] for f in fs if f["check"] == "name-syntax"],
                          ["high"])
 
-    def test_nama_tanpa_underscore(self):
+    def test_name_without_underscore(self):
         fs = self.lint1('meta: x = "y"\nstrings: $a = "abcd"\ncondition: $a',
                         header="rule TanpaGaris")
-        self.assertIn("nama-konvensi", checks(fs))
+        self.assertIn("name-convention", checks(fs))
 
-    def test_metadata_hampa(self):
+    def test_metadata_empty(self):
         fs = self.lint1('strings: $a = "abcd"\ncondition: $a')
-        self.assertIn("metadata-hampa", checks(fs))
+        self.assertIn("metadata-missing", checks(fs))
 
-    def test_string_pendek_teks(self):
+    def test_short_text_string(self):
         fs = self.lint1('strings: $a = "ab"\ncondition: $a')
-        self.assertIn("string-pendek", checks(fs))
+        self.assertIn("string-short", checks(fs))
 
-    def test_string_pendek_hex(self):
+    def test_short_hex_string(self):
         fs = self.lint1("strings: $a = { AA BB }\ncondition: $a")
-        self.assertIn("string-pendek", checks(fs))
+        self.assertIn("string-short", checks(fs))
 
-    def test_hex_berulang(self):
+    def test_hex_repeated(self):
         fs = self.lint1("strings: $a = { DE AD BE EF } \ncondition: $a")
-        self.assertNotIn("hex-berulang", checks(fs))
+        self.assertNotIn("hex-repeated", checks(fs))
         fs = self.lint1("strings: $a = { DE DE DE DE }\ncondition: $a")
-        self.assertIn("hex-berulang", checks(fs))
+        self.assertIn("hex-repeated", checks(fs))
 
-    def test_string_umum(self):
+    def test_common_string(self):
         fs = self.lint1('meta: note = "x"\n'
                         'strings: $a = "VirtualAlloc" ascii\ncondition: $a')
-        self.assertIn("string-umum", checks(fs))
+        self.assertIn("string-common", checks(fs))
 
     def test_overfit_string(self):
         ss = "\n".join(f'$s{i} = "uniq{i}x"' for i in range(7))
@@ -126,37 +126,37 @@ class TestCek(unittest.TestCase):
         fs = self.lint1(f"strings:\n{ss6}\ncondition: 3 of them")
         self.assertNotIn("overfit-string", checks(fs))
 
-    def test_urutan_kondisi(self):
+    def test_condition_order(self):
         fs = self.lint1('strings: $a = "abcd"\ncondition: $a and filesize < 1MB')
-        self.assertIn("urutan-kondisi", checks(fs))
+        self.assertIn("condition-order", checks(fs))
         fs = self.lint1('strings: $a = "abcd"\ncondition: filesize < 1MB and $a')
-        self.assertNotIn("urutan-kondisi", checks(fs))
+        self.assertNotIn("condition-order", checks(fs))
 
-    def test_baca_past_eof(self):
+    def test_read_past_eof(self):
         fs = self.lint1("strings: $a = \"abcd\"\ncondition: uint32(4) == 0x1 and $a")
-        self.assertIn("baca-past-eof", checks(fs))
+        self.assertIn("read-past-eof", checks(fs))
         # dengan guard filesize -> aman
         fs = self.lint1(
             'strings: $a = "abcd"\n'
             "condition: filesize > 100 and uint32(4) == 0x1 and $a")
-        self.assertNotIn("baca-past-eof", checks(fs))
+        self.assertNotIn("read-past-eof", checks(fs))
         # offset 0 tidak perlu guard
         fs = self.lint1('strings: $a = "abcd"\ncondition: uint16(0) == 0x5A4D and $a')
-        self.assertNotIn("baca-past-eof", checks(fs))
+        self.assertNotIn("read-past-eof", checks(fs))
 
-    def test_ref_string_hampa(self):
+    def test_ref_string_empty(self):
         fs = self.lint1('strings: $a = "abcd"\ncondition: $a and $hilang')
-        self.assertIn("ref-string-hampa", checks(fs))
-        self.assertEqual([f["severity"] for f in fs if f["check"] == "ref-string-hampa"],
+        self.assertIn("string-ref-undefined", checks(fs))
+        self.assertEqual([f["severity"] for f in fs if f["check"] == "string-ref-undefined"],
                          ["high"])
 
-    def test_wildcard_any_of_tidak_diflag(self):
+    def test_wildcard_any_of_not_flagged(self):
         fs = self.lint1('strings: $a = "abcd"\ncondition: any of them')
-        self.assertNotIn("ref-string-hampa", checks(fs))
+        self.assertNotIn("string-ref-undefined", checks(fs))
 
 
 class TestMain(unittest.TestCase):
-    """Nol jaringan — CLI, exit codes, direktori, fail-closed."""
+    """Zero network — CLI, exit codes, direktori, fail-closed."""
 
     def write(self, td: Path, name: str, text: str) -> str:
         p = td / name
@@ -186,7 +186,7 @@ class TestMain(unittest.TestCase):
             self.assertEqual(yl.main(["--source", rusak]), 1)  # unparsed lead
             self.assertEqual(yl.main(["--source", str(td / "tak-ada.yar")]), 2)
 
-    def test_rule_satu_baris(self):
+    def test_one_line_rule(self):
         """Rule inline satu baris tetap terparse utuh (bukan unparsed)."""
         fs, meta = yl.lint_source(
             'rule T_inline { meta: n = "x" strings: $a = "abcd" '
@@ -194,14 +194,14 @@ class TestMain(unittest.TestCase):
         self.assertEqual(checks(fs), set(), msg=str(fs))
         self.assertEqual(meta["rules"], 1)
 
-    def test_direktori_unparsed_bukan_bersih(self):
+    def test_directory_unparsed_not_clean(self):
         with tempfile.TemporaryDirectory() as td:
             td = Path(td)
             self.write(td, "a.yar", CLEAN)
             self.write(td, "z.yar", "rule Z_z { strings: $a = \"ab\"")
             self.assertEqual(yl.main(["--source", str(td)]), 1)  # unparsed = lead
 
-    def test_hanya_ambil_yar(self):
+    def test_only_picks_yar(self):
         with tempfile.TemporaryDirectory() as td:
             td = Path(td)
             self.write(td, "a.txt", "rule A_x { strings: $a = \"ab\" condition: $a }")
@@ -217,7 +217,7 @@ class TestMain(unittest.TestCase):
             self.assertEqual(yl.main(["--source", bad, "--json", str(out)]), 1)
             data = json.loads(out.read_text(encoding="utf-8"))
             self.assertEqual(data["schema"], yl.SCHEMA)
-            self.assertTrue(any(f["check"] == "string-pendek"
+            self.assertTrue(any(f["check"] == "string-short"
                                 for f in data["findings"]))
 
 

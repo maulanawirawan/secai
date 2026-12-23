@@ -1,4 +1,4 @@
-"""Nol jaringan — test fleet_dispatch (worker pool, fail-closed per job)."""
+"""Zero network — test fleet_dispatch (worker pool, fail-closed per job)."""
 from __future__ import annotations
 
 import json
@@ -16,7 +16,7 @@ PY = sys.executable or "python"
 
 
 class TestLoadJobs(unittest.TestCase):
-    """Nol jaringan — validasi job file."""
+    """Zero network — validasi job file."""
 
     def _write(self, data) -> str:
         fd, path = tempfile.mkstemp(suffix=".json")
@@ -31,18 +31,18 @@ class TestLoadJobs(unittest.TestCase):
         self.assertEqual(jobs["workers"], min(4, fd.os.cpu_count() or 4))
         self.assertEqual(len(jobs["jobs"]), 1)
 
-    def test_kosong_ditolak(self):
+    def test_empty_input_rejected(self):
         p = self._write({"jobs": []})
         with self.assertRaises(ValueError):
             fd.load_jobs(p)
 
-    def test_duplikat_id_ditolak(self):
+    def test_duplicate_id_rejected(self):
         p = self._write({"jobs": [{"id": "a", "cmd": [PY]},
                                   {"id": "a", "cmd": [PY]}]})
         with self.assertRaises(ValueError):
             fd.load_jobs(p)
 
-    def test_cmd_bukan_list_ditolak(self):
+    def test_cmd_non_list_rejected(self):
         p = self._write({"jobs": [{"id": "a", "cmd": "python -c pass"}]})
         with self.assertRaises(ValueError):
             fd.load_jobs(p)
@@ -52,15 +52,15 @@ class TestLoadJobs(unittest.TestCase):
         with self.assertRaises(ValueError):
             fd.load_jobs(p)
 
-    def test_file_tak_ada(self):
+    def test_missing_file(self):
         with self.assertRaises(FileNotFoundError):
             fd.load_jobs("Z:/tidak/ada.json")
 
 
 class TestDispatch(unittest.TestCase):
-    """Nol jaringan — eksekusi paralel dengan perintah lokal."""
+    """Zero network — eksekusi paralel dengan perintah lokal."""
 
-    def test_semua_ok(self):
+    def test_all_ok(self):
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(lambda: None)
         out1, out2 = tmp / "o1.json", tmp / "o2.json"
@@ -76,7 +76,7 @@ class TestDispatch(unittest.TestCase):
         self.assertEqual(res["failed"], 0)
         self.assertTrue((tmp / "fleet" / "ledger.json").is_file())
 
-    def test_satu_gagal_tidak_membunuh_fleet(self):
+    def test_one_failure_does_not_kill_fleet(self):
         tmp = Path(tempfile.mkdtemp())
         out = tmp / "ok.json"
         jobs = {"workers": 2, "jobs": [
@@ -91,14 +91,14 @@ class TestDispatch(unittest.TestCase):
         self.assertEqual(res["ok"], 1)
         self.assertEqual(res["failed"], 1)
 
-    def test_output_hilang_fail(self):
+    def test_missing_output_fails(self):
         tmp = Path(tempfile.mkdtemp())
         jobs = {"workers": 1, "jobs": [
             {"id": "j", "cmd": [PY, "-c", "pass"],  # sukses tapi tanpa output
              "outputs": [str(tmp / "hilang.json")]}]}
         res = fd.dispatch(jobs, tmp / "fleet")
         self.assertEqual(res["ledger"][0]["status"], "FAIL")
-        self.assertIn("output hilang", res["ledger"][0]["reason"])
+        self.assertIn("output missing", res["ledger"][0]["reason"])
 
     def test_timeout_fail(self):
         tmp = Path(tempfile.mkdtemp())
@@ -109,7 +109,7 @@ class TestDispatch(unittest.TestCase):
         self.assertEqual(res["ledger"][0]["status"], "FAIL")
         self.assertIn("timeout", res["ledger"][0]["reason"])
 
-    def test_log_per_job_tersimpan(self):
+    def test_log_per_job_stored(self):
         tmp = Path(tempfile.mkdtemp())
         jobs = {"workers": 1, "jobs": [
             {"id": "dgn-log", "cmd": [PY, "-c", "print('hello-fleet')"]}]}
@@ -120,7 +120,7 @@ class TestDispatch(unittest.TestCase):
 
 
 class TestCli(unittest.TestCase):
-    """Nol jaringan — CLI."""
+    """Zero network — CLI."""
 
     def test_job_file_invalid_exit2(self):
         fd2, path = tempfile.mkstemp(suffix=".json")

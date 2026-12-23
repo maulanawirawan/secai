@@ -1,23 +1,23 @@
-"""[F7] Intel sync dari nol — template & feed intelijen SELALU segar.
+"""[F7] Intel sync from scratch — templates & intelligence feeds ALWAYS fresh.
 
-Jawaban atas "bagaimana template tetap up to date": pipeline sinkronisasi
-milik sendiri dengan manifest versi + delta + TTL. Sumber:
-  - nuclei-templates (repo komunitas projectdiscovery) — corpus ribuan
-    template; kita INGEST sebagai amunisi, bukan menulis ulang.
-  - CISA KEV (known exploited vulnerabilities) — feed eksplloitasi nyata.
-  - [F61a] watchlist — seed kurasi operator + NVD critical dalam
-    jendela waktu: CVE kritis yang BELUM masuk KEV (celah konfirmasi
-    KEV = masa paling berbahaya; lihat assets/intel/watchlist-seeds.json).
+The answer to "how do templates stay up to date": our own sync
+pipeline with a version manifest + delta + TTL. Sources:
+  - nuclei-templates (projectdiscovery community repo) — a corpus of
+    thousands of templates; we INGEST them as ammunition, we do not rewrite them.
+  - CISA KEV (known exploited vulnerabilities) — real exploitation feed.
+  - [F61a] watchlist — operator-curated seeds + NVD critical within a
+    time window: critical CVEs NOT YET in KEV (the KEV confirmation gap
+    = the most dangerous period; see assets/intel/watchlist-seeds.json).
 
-Manifest (assets/intel/manifest.json) mencatat per komponen: versi (sha
-commit / tanggal rilis), jumlah template/entri, waktu sync, dan DELTA
-dibanding sync sebelumnya — jadi kebaruannya terukur, bukan siluman.
+The manifest (assets/intel/manifest.json) records per component: version (commit
+sha / release date), template/entry count, sync time and the DELTA
+against the previous sync — so freshness is measurable, not hidden.
 
-Pemakaian:
-  python tools/intel_sync.py --check            # cek segar tanpa unduh
+Usage:
+  python tools/intel_sync.py --check            # freshness check without download
   python tools/intel_sync.py --components nuclei-templates,kev
-Semua artefak lokal (assets/intel/). Fail-closed: unduhan/ekstraksi
-sebagian tidak pernah menimpa versi yang sudah baik.
+All artifacts are local (assets/intel/). Fail-closed: a partial download/extraction
+never overwrites a version that is already good.
 """
 from __future__ import annotations
 
@@ -44,26 +44,26 @@ KEV_URL = ("https://www.cisa.gov/sites/default/files/feeds/"
            "known_exploited_vulnerabilities.json")
 CWE_CSV_URL = "https://cwe.mitre.org/data/csv/1000.csv.zip"
 
-# [F61a] Watchlist breaking-CVE: CVE kritis yang BELUM (atau belum
-# terkonfirmasi) masuk KEV. KEV butuh konfirmasi eksploitasi — celah
-# itu persis masa paling berbahaya (php2shell: percobaan eksploitasi
-# 17 Okt, masuk KEV: belum per 25 Okt). Dua sumber:
-#   - seed kurasi operator (assets/intel/watchlist-seeds.json) — CVE
-#     pilihan dengan token produk eksplisit utk cve-matcher;
-#   - feed NVD critical dalam jendela waktu (API 2.0, tanpa API key,
-#     1 request per sync — dalam batas rate limit publik).
-# Output assets/intel/watchlist.json — matcher HANYA memakai seed
-# (kurasi, ada token); baris NVD = inventaris awareness, tanpa klaim.
+# [F61a] Breaking-CVE watchlist: critical CVEs NOT YET (or not yet
+# confirmed) in KEV. KEV needs exploitation confirmation — that gap
+# is exactly the most dangerous period (php2shell: exploitation attempts
+# 17 Oct, entered KEV: not yet as of 25 Oct). Two sources:
+#   - operator-curated seeds (assets/intel/watchlist-seeds.json) — chosen
+#     CVEs with explicit product tokens for cve-matcher;
+#   - NVD critical feed within a time window (API 2.0, no API key,
+#     1 request per sync — within the public rate limit).
+# Output assets/intel/watchlist.json — the matcher uses ONLY the seeds
+# (curated, with tokens); NVD rows = awareness inventory, no claims.
 NVD_URL = "https://services.nvd.nist.gov/rest/json/cves/2.0"
 WATCHLIST_SEEDS = INTEL / "watchlist-seeds.json"
 WATCHLIST_OUT = INTEL / "watchlist.json"
 WATCHLIST_WINDOW_DAYS = 14
 
-# [F67] Indeks rentang versi NVD (CPE cpeMatch) — basis audit
-# dependensi yang TERIKAT VERSI tanpa fabrikasi: rentang datang dari
-# data NVD, bukan tebakan. Sync harian = delta 3 hari (merge dengan
-# indeks lama); bootstrap = 120 hari (batas maksimum API NVD). 2
-# request per sync (CRITICAL + HIGH), pagination dibatasi.
+# [F67] NVD version-range index (CPE cpeMatch) — the basis for
+# VERSION-BOUND dependency audits without fabrication: ranges come from
+# NVD data, not guesses. Daily sync = 3-day delta (merged with the
+# old index); bootstrap = 120 days (NVD API maximum). 2
+# requests per sync (CRITICAL + HIGH), pagination capped.
 NVD_RANGES_OUT = INTEL / "nvd-ranges.json"
 NVD_RANGES_WINDOW_DAYS = 120
 NVD_RANGES_DELTA_DAYS = 3
@@ -75,8 +75,8 @@ NVD_POLITE_DELAY = 6.5
 NVD_DETAIL_URL = "https://nvd.nist.gov/vuln/detail/"
 NVD_API_KEY = os.environ.get("NVD_API_KEY", "").strip()
 
-# [F67] Feed cepat 6 jam (jadwal auto-update 6-jam); nuclei 12 jam
-# (unduhan besar), CWE 168 jam (katalog lambat). Rate limit tetap aman:
+# [F67] Fast feeds 6 hours (6-hour auto-update schedule); nuclei 12 hours
+# (large download), CWE 168 hours (slow catalogue). Rate limits stay safe:
 # NVD 2 request/sync, KEV 1, watchlist 1.
 TTL_HOURS = {"nuclei-templates": 12, "kev": 6, "cwe": 168,
              "watchlist": 6, "nvd-ranges": 6}
@@ -84,8 +84,8 @@ TTL_HOURS = {"nuclei-templates": 12, "kev": 6, "cwe": 168,
 
 def fetch(url: str, timeout: float = 60.0,
           headers: dict | None = None, retries: int = 2) -> bytes:
-    """GET dengan retry terbatas: timeout/5xx/429 dicoba ulang,
-    4xx lain langsung gagal (fail-loud, bukan retry sia-sia)."""
+    """GET with bounded retries: timeout/5xx/429 are retried,
+    other 4xx fail immediately (fail-loud, no pointless retries)."""
     last: Exception | None = None
     for attempt in range(retries + 1):
         req = urllib.request.Request(
@@ -101,7 +101,7 @@ def fetch(url: str, timeout: float = 60.0,
             last = exc
         if attempt < retries:
             time.sleep(5 * (attempt + 1))
-    raise last if last else RuntimeError("fetch gagal tanpa exception")
+    raise last if last else RuntimeError("fetch failed without an exception")
 
 
 def load_manifest() -> dict:
@@ -117,7 +117,7 @@ def save_manifest(m: dict) -> None:
 
 
 def should_sync(entry: dict | None, ttl_hours: int) -> bool:
-    """Keputusan segar: belum pernah sync / TTL lewat. Fail-closed."""
+    """Freshness decision: never synced / TTL expired. Fail-closed."""
     if not entry:
         return True
     age_h = (time.time() - entry.get("synced_at", 0)) / 3600.0
@@ -125,14 +125,14 @@ def should_sync(entry: dict | None, ttl_hours: int) -> bool:
 
 
 def verify_counts(wanted: set[str] | None = None) -> int:
-    """Verifikasi fail-closed: hitung aktual vs manifest.
+    """Fail-closed verification: actual counts vs the manifest.
 
-    - Hitung *.yaml/*.yml rekursif di assets/intel/nuclei-templates
-    - Hitung entri vulnerabilities di assets/intel/kev.json
-    - Hitung baris data di assets/intel/cwe-1000.csv (tanpa header)
-    - Bandingkan dengan template_count / entry_count di manifest
-    - Laporkan delta & AV deletions (actual < manifest) -> exit 2
-    Tetap mempertahankan atomic staging & TTL di jalur sync normal.
+    - Count *.yaml/*.yml recursively in assets/intel/nuclei-templates
+    - Count vulnerabilities entries in assets/intel/kev.json
+    - Count data rows in assets/intel/cwe-1000.csv (without header)
+    - Compare with template_count / entry_count in the manifest
+    - Report delta & AV deletions (actual < manifest) -> exit 2
+    Atomic staging & TTL are kept on the normal sync path.
     """
     m = load_manifest()
     if wanted is None:
@@ -195,7 +195,7 @@ def verify_counts(wanted: set[str] | None = None) -> int:
                 "actual_count": None,
                 "delta": None,
                 "status": "error",
-                "error": f"gagal baca kev.json: {parse_error}",
+                "error": f"failed to read kev.json: {parse_error}",
                 "av_deletion_suspected": False,
                 "path": str(kev_path),
             }
@@ -249,7 +249,7 @@ def verify_counts(wanted: set[str] | None = None) -> int:
             results["cwe"] = {
                 "manifest_count": manifest_count, "actual_count": None,
                 "delta": None, "status": "error",
-                "error": f"gagal baca cwe-1000.csv: {parse_error}",
+                "error": f"failed to read cwe-1000.csv: {parse_error}",
                 "av_deletion_suspected": False, "path": str(cwe_path),
             }
         elif manifest_count is None:
@@ -294,7 +294,7 @@ def verify_counts(wanted: set[str] | None = None) -> int:
             results["watchlist"] = {
                 "manifest_count": manifest_count, "actual_count": None,
                 "delta": None, "status": "error",
-                "error": f"gagal baca watchlist.json: {parse_error}",
+                "error": f"failed to read watchlist.json: {parse_error}",
                 "av_deletion_suspected": False, "path": str(wl_path),
             }
         elif manifest_count is None:
@@ -338,7 +338,7 @@ def verify_counts(wanted: set[str] | None = None) -> int:
             results["nvd-ranges"] = {
                 "manifest_count": manifest_count, "actual_count": None,
                 "delta": None, "status": "error",
-                "error": f"gagal baca nvd-ranges.json: {parse_error}",
+                "error": f"failed to read nvd-ranges.json: {parse_error}",
                 "av_deletion_suspected": False, "path": str(nvd_path),
             }
         elif manifest_count is None:
@@ -373,20 +373,20 @@ def verify_counts(wanted: set[str] | None = None) -> int:
     print(json.dumps(report, indent=2, ensure_ascii=False))
     if av_suspected:
         print(
-            "ALERT: AV/pembersih mungkin menghapus file — actual < manifest",
+            "ALERT: AV/cleaner may have deleted files — actual < manifest",
             file=sys.stderr,
         )
     return 0 if ok else 2
 
 
 def sync_nuclei_templates(force: bool = False) -> dict:
-    """Sinkronkan corpus nuclei-templates. Versi = sha commit HEAD.
-    Unduh hanya kalau versi berubah (atau --force)."""
+    """Sync the nuclei-templates corpus. Version = HEAD commit sha.
+    Download only when the version changed (or --force)."""
     m = load_manifest()
     prev = m["components"].get("nuclei-templates")
     ttl = TTL_HOURS["nuclei-templates"]
     if not force and not should_sync(prev, ttl):
-        return {"skipped": True, "reason": "TTL segar", "prev": prev}
+        return {"skipped": True, "reason": "TTL fresh", "prev": prev}
 
     api = json.loads(fetch(
         f"https://api.github.com/repos/{NUCLEI_TPL_REPO}/commits/main"
@@ -397,10 +397,10 @@ def sync_nuclei_templates(force: bool = False) -> dict:
         entry = {**prev, "synced_at": time.time()}
         m["components"]["nuclei-templates"] = entry
         save_manifest(m)
-        return {"skipped": True, "reason": "versi sama", "version": sha}
+        return {"skipped": True, "reason": "same version", "version": sha}
 
-    # Unduh tarball HEAD lalu ekstraksi ke folder sementara — baru
-    # ditukar setelah lengkap (fail-closed: sebagian tidak menimpa yang baik)
+    # Download the HEAD tarball then extract to a temporary folder — only
+    # swapped in once complete (fail-closed: partial never overwrites the good one)
     tgz = fetch(
         f"https://codeload.github.com/{NUCLEI_TPL_REPO}/tar.gz/refs/heads/main",
         timeout=600.0,
@@ -414,9 +414,9 @@ def sync_nuclei_templates(force: bool = False) -> dict:
         tf.extractall(staging)
     root = next((p for p in staging.iterdir() if p.is_dir()), None)
     if root is None:
-        raise RuntimeError("arsip template tidak berisi folder — dibatalkan")
+        raise RuntimeError("template archive contains no folder — aborted")
 
-    # Staging -> folder aktif (atomic-ish: rename tua, pindahkan baru)
+    # Staging -> active folder (atomic-ish: rename the old, move the new)
     dst = INTEL / "nuclei-templates"
     import shutil
     if dst.exists():
@@ -446,12 +446,12 @@ def sync_nuclei_templates(force: bool = False) -> dict:
 
 
 def sync_kev(force: bool = False) -> dict:
-    """Sinkronkan CISA KEV. Versi = dateReleased + jumlah entri."""
+    """Sync CISA KEV. Version = dateReleased + entry count."""
     m = load_manifest()
     prev = m["components"].get("kev")
     ttl = TTL_HOURS["kev"]
     if not force and not should_sync(prev, ttl):
-        return {"skipped": True, "reason": "TTL segar", "prev": prev}
+        return {"skipped": True, "reason": "TTL fresh", "prev": prev}
 
     doc = json.loads(fetch(KEV_URL).decode())
     count = len(doc.get("vulnerabilities", []))
@@ -470,9 +470,9 @@ def sync_kev(force: bool = False) -> dict:
 
 
 def load_watchlist_seeds(path: Path | None = None) -> list[dict]:
-    """Seed kurasi operator -> daftar entri valid (cve+product+tokens+
-    source_url wajib). Fail-closed: file tidak ada / entri cacat =
-    dilewati dengan catatan, bukan dipakai sebagian senyap."""
+    """Operator-curated seeds -> list of valid entries (cve+product+tokens+
+    source_url required). Fail-closed: missing file / defective entries =
+    skipped with a note, never partially used silently."""
     path = path or WATCHLIST_SEEDS
     if not path.exists():
         return []
@@ -492,8 +492,8 @@ def load_watchlist_seeds(path: Path | None = None) -> list[dict]:
 
 
 def _parse_nvd_critical(doc: dict) -> list[dict]:
-    """Respons NVD API 2.0 -> baris minimal {cve, cvss, published,
-    summary}. Parse defensif: baris tanpa id dilewati."""
+    """NVD API 2.0 response -> minimal rows {cve, cvss, published,
+    summary}. Defensive parse: rows without an id are skipped."""
     rows: list[dict] = []
     for item in doc.get("vulnerabilities", []) or []:
         cve = (item.get("cve") or {}).get("id")
@@ -521,19 +521,19 @@ def _parse_nvd_critical(doc: dict) -> list[dict]:
 
 def sync_watchlist(force: bool = False,
                    window_days: int = WATCHLIST_WINDOW_DAYS) -> dict:
-    """Sinkronkan watchlist breaking-CVE: seed kurasi + NVD critical
-    dalam jendela waktu. Versi = tanggal jendela + jumlah entri.
-    Fail-closed: file aktif ditulis atomic (tmp + replace) HANYA setelah
-    dokumen lengkap terbentuk; kegagalan fetch menjaga versi lama."""
+    """Sync the breaking-CVE watchlist: curated seeds + NVD critical
+    within a time window. Version = window date + entry count.
+    Fail-closed: the active file is written atomically (tmp + replace) ONLY after
+    the complete document is built; a fetch failure keeps the old version."""
     m = load_manifest()
     prev = m["components"].get("watchlist")
     ttl = TTL_HOURS["watchlist"]
     if not force and not should_sync(prev, ttl):
-        return {"skipped": True, "reason": "TTL segar", "prev": prev}
+        return {"skipped": True, "reason": "TTL fresh", "prev": prev}
 
     seeds = load_watchlist_seeds()
-    # NVD API 2.0: jendela pubStartDate/pubEndDate ISO-8601 (maks 120
-    # hari); 1 request per sync — dalam batas rate limit publik.
+    # NVD API 2.0: pubStartDate/pubEndDate ISO-8601 window (max 120
+    # days); 1 request per sync — within the public rate limit.
     from datetime import datetime, timedelta, timezone
     end = datetime.now(timezone.utc).replace(microsecond=0)
     start = end - timedelta(days=window_days)
@@ -578,7 +578,7 @@ def sync_watchlist(force: bool = False,
 
 
 def _nvd_score(c: dict) -> float | None:
-    """Skor CVSS pertama yang tersedia (v4/v3/v2) — None = tidak ada."""
+    """First available CVSS score (v4/v3/v2) — None = none."""
     metrics = c.get("metrics") or {}
     for key in ("cvssMetricV40", "cvssMetricV31", "cvssMetricV30",
                 "cvssMetricV2"):
@@ -601,7 +601,7 @@ def _norm_cpe_token(s: str) -> str:
 
 def _cpe_parts(criteria: str) -> tuple[str, str, str] | None:
     """cpe:2.3:a:vendor:product:version:... -> (vendor, product, version).
-    Bukan part 'a' (aplikasi) = None — OS/hardware tidak dipakai di sini."""
+    Not part 'a' (application) = None — OS/hardware is not used here."""
     parts = (criteria or "").split(":")
     if len(parts) < 6 or parts[2] != "a":
         return None
@@ -618,8 +618,8 @@ def _nvd_range_key(e: dict) -> tuple:
 
 
 def _parse_nvd_ranges(doc: dict) -> list[dict]:
-    """Response NVD API 2.0 -> entri rentang versi. Hanya cpeMatch
-    vulnerable dengan constraint eksplisit; wildcard murni = dilewati."""
+    """NVD API 2.0 response -> version range entries. Only vulnerable
+    cpeMatch with explicit constraints; pure wildcards = skipped."""
     out: dict[tuple, dict] = {}
     for item in doc.get("vulnerabilities", []) or []:
         c = item.get("cve") or {}
@@ -658,7 +658,7 @@ def _parse_nvd_ranges(doc: dict) -> list[dict]:
                     if not any(entry[k] for k in
                                ("exact", "start_incl", "start_excl",
                                 "end_incl", "end_excl")):
-                        continue  # wildcard murni = bukan rentang
+                        continue  # pure wildcard = not a range
                     out[_nvd_range_key(entry)] = entry
     return list(out.values())
 
@@ -677,7 +677,7 @@ def _iso_utc(dt) -> str:
 
 
 def _fetch_nvd_window(start_iso: str, end_iso: str) -> list[dict]:
-    """2 severity x maks NVD_MAX_PAGES halaman; sleep sopan tanpa key."""
+    """2 severities x max NVD_MAX_PAGES pages; polite sleep without a key."""
     out: dict[tuple, dict] = {}
     n_req = 0
     for severity in ("CRITICAL", "HIGH"):
@@ -705,14 +705,14 @@ def _fetch_nvd_ranges(days: int) -> list[dict]:
 
 
 def sync_nvd_ranges(force: bool = False) -> dict:
-    """Sinkronkan indeks rentang versi NVD. Delta harian (3 hari) bila
-    indeks sudah ada; bootstrap 120 hari bila belum. Merge by key +
-    retensi 400 hari. Fail-closed: fetch gagal = indeks lama utuh."""
+    """Sync the NVD version-range index. Daily delta (3 days) when the
+    index exists; 120-day bootstrap when it does not. Merge by key +
+    400-day retention. Fail-closed: failed fetch = old index intact."""
     m = load_manifest()
     prev = m["components"].get("nvd-ranges")
     ttl = TTL_HOURS["nvd-ranges"]
     if not force and not should_sync(prev, ttl):
-        return {"skipped": True, "reason": "TTL segar", "prev": prev}
+        return {"skipped": True, "reason": "TTL fresh", "prev": prev}
 
     existing: dict[tuple, dict] = {}
     if NVD_RANGES_OUT.is_file():
@@ -814,12 +814,12 @@ def _nvd_backfill_entry(count: int, prev: dict | None, total_days: int,
 def backfill_nvd_ranges(total_days: int = 730,
                         chunk_days: int = 120,
                         force: bool = False) -> dict:
-    """Backfill rentang versi historis (chunk <= 120 hari, resumable).
+    """Backfill historical version ranges (chunks <= 120 days, resumable).
 
-    State `assets/intel/nvd-backfill-state.json` menyimpan tanggal
-    tertua yang sudah tercakup. Interupsi = jalan lagi melanjutkan dari
-    titik itu (tanpa --force). Semua chunk di-merge ke indeks yang sama
-    dan ditulis atomic per chunk — data lama tidak pernah hilang.
+    State `assets/intel/nvd-backfill-state.json` stores the oldest
+    date already covered. Interruption = running again resumes from
+    that point (without --force). Every chunk is merged into the same index
+    and written atomically per chunk — old data is never lost.
     """
     from datetime import datetime, timedelta, timezone
     if total_days <= 0:
@@ -844,7 +844,7 @@ def backfill_nvd_ranges(total_days: int = 730,
         except ValueError:
             pass
     if cursor <= target:
-        return {"skipped": True, "reason": "rentang sudah tercakup",
+        return {"skipped": True, "reason": "range already covered",
                 "oldest_covered": _iso_utc(cursor)}
 
     m = load_manifest()
@@ -858,8 +858,8 @@ def backfill_nvd_ranges(total_days: int = 730,
         try:
             fresh = _fetch_nvd_window(_iso_utc(start), _iso_utc(cursor))
         except Exception as exc:  # noqa: BLE001
-            # Fail-closed: chunk yang sudah selesai tetap tersimpan
-            # (store + state + manifest konsisten); jalan lagi = lanjut.
+            # Fail-closed: completed chunks stay stored
+            # (store + state + manifest consistent); run again = resume.
             return {"synced": False, "chunks_done": n_chunks,
                     "error": f"{type(exc).__name__}: {exc}"[:200],
                     "oldest_covered": state.get("oldest_covered")}
@@ -891,8 +891,8 @@ def backfill_nvd_ranges(total_days: int = 730,
 
 
 def load_cwe_catalog(path: Path | None = None) -> dict:
-    """Katalog CWE lokal -> {cwe_id: {name, status, abstraction}}.
-    Fail-closed: file tidak ada = {} (pemanggil melewati audit)."""
+    """Local CWE catalogue -> {cwe_id: {name, status, abstraction}}.
+    Fail-closed: missing file = {} (callers skip the audit)."""
     path = path or (INTEL / "cwe-1000.csv")
     if not path.exists():
         return {}
@@ -914,13 +914,13 @@ def load_cwe_catalog(path: Path | None = None) -> dict:
 
 
 def sync_cwe(force: bool = False) -> dict:
-    """Sinkronkan katalog CWE MITRE (csv view 1000, zip). Versi = header
-    HTTP Last-Modified zip (deterministik + drift-terdeteksi)."""
+    """Sync the MITRE CWE catalogue (csv view 1000, zip). Version = the zip's
+    HTTP Last-Modified header (deterministic + drift-detected)."""
     m = load_manifest()
     prev = m["components"].get("cwe")
     ttl = TTL_HOURS["cwe"]
     if not force and not should_sync(prev, ttl):
-        return {"skipped": True, "reason": "TTL segar", "prev": prev}
+        return {"skipped": True, "reason": "TTL fresh", "prev": prev}
 
     req = urllib.request.Request(CWE_CSV_URL, headers={"User-Agent": UA})
     with urllib.request.urlopen(req, timeout=120.0) as r:
@@ -931,10 +931,10 @@ def sync_cwe(force: bool = False) -> dict:
     zf = zipfile.ZipFile(io.BytesIO(blob))
     names = [n for n in zf.namelist() if n.endswith(".csv")]
     if not names:
-        raise RuntimeError("arsip CWE tidak berisi CSV — dibatalkan")
+        raise RuntimeError("CWE archive contains no CSV — aborted")
     text = zf.read(names[0]).decode("utf-8", "replace")
     rows = text.splitlines()
-    count = max(0, len(rows) - 1)  # tanpa header
+    count = max(0, len(rows) - 1)  # without header
     version = last_modified or f"rows:{count}"
     (INTEL / "cwe-1000.csv").write_text(text, encoding="utf-8")
     entry = {
@@ -954,19 +954,19 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--components", default="nuclei-templates,kev,cwe,"
                     "watchlist,nvd-ranges",
-                    help="komponen dipisah koma (default: semua)")
+                    help="comma-separated components (default: all)")
     ap.add_argument("--check", action="store_true",
-                    help="cek status segar saja, tanpa unduh")
+                    help="freshness status check only, no download")
     ap.add_argument("--verify", action="store_true",
-                    help="verifikasi fail-closed: hitung aktual vs manifest, "
-                         "laporkan AV deletions & delta, exit 2 bila mismatch")
+                    help="fail-closed verification: actual counts vs manifest, "
+                         "report AV deletions & delta, exit 2 on mismatch")
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--backfill-days", type=int, default=0,
-                    help="backfill rentang versi historis N hari "
-                         "(chunk <=120 hari, resumable); 0 = mati")
+                    help="backfill historical version ranges for N days "
+                         "(chunks <=120 days, resumable); 0 = off")
     ap.add_argument("--out", default=None,
-                    help="tulis hasil sebagai findings.json kontrak "
-                         "(memungkinkan dijadwalkan lewat worker)")
+                    help="write the result as a findings.json contract "
+                         "(allows scheduling through the worker)")
     args = ap.parse_args()
 
     if getattr(args, "backfill_days", 0) > 0:
@@ -1028,8 +1028,8 @@ def main() -> int:
 
     print(json.dumps(results, indent=2, ensure_ascii=False))
 
-    # Kontrak findings.json: hasil sync jadi temuan inventaris teraudit
-    # (L0 OBSERVED) — bisa dijadwalkan lewat worker dan masuk satu pintu.
+    # findings.json contract: sync results become audited inventory findings
+    # (L0 OBSERVED) — can be scheduled through the worker and enter the single entry point.
     if args.out:
         sys.path.insert(0, str(ROOT / "core"))
         from findings import make_finding, write_findings
@@ -1040,32 +1040,32 @@ def main() -> int:
             if comp == "nuclei-templates":
                 title = (f"Intel corpus fresh: nuclei-templates "
                          f"{detail.get('template_count', '?')} template "
-                         f"(versi {detail.get('version', '?')}, delta "
+                         f"(version {detail.get('version', '?')}, delta "
                          f"{detail.get('delta_from_prev')})")
             elif comp == "kev":
                 title = (f"Intel feed fresh: CISA KEV {detail.get('entry_count', '?')} "
-                         f"entri (versi {detail.get('version', '?')}, delta "
+                         f"entries (version {detail.get('version', '?')}, delta "
                          f"{detail.get('delta_from_prev')})")
             elif comp == "watchlist":
                 title = (f"Intel watchlist: {detail.get('seed_count', '?')} "
-                         f"seed kurasi + {detail.get('nvd_count', '?')} "
-                         f"NVD-critical (jendela "
-                         f"{detail.get('window_days', '?')} hari, delta "
+                         f"curated seeds + {detail.get('nvd_count', '?')} "
+                         f"NVD-critical (window "
+                         f"{detail.get('window_days', '?')} days, delta "
                          f"{detail.get('delta_from_prev')})")
             elif comp == "nvd-ranges":
                 title = (f"Intel NVD ranges: {detail.get('entry_count', '?')} "
-                         f"entri rentang versi (versi "
+                         f"version-range entries (version "
                          f"{detail.get('version', '?')}, delta "
                          f"{detail.get('delta_from_prev')})")
             else:
                 title = f"Intel sync {comp}: {json.dumps(r)[:100]}"
             rows.append(make_finding(
                 tool="intel-sync",
-                title=title + (" [TTL segar, dilewati]" if skipped else ""),
+                title=title + (" [TTL fresh, skipped]" if skipped else ""),
                 severity="info",
-                description="Inventaris intelijen pindai ter-update otomatis. "
-                            "Hasil sync terekam di manifest (versi + delta) — "
-                            "dapat diaudit, tidak ada unduhan senyap.",
+                description="Scan intelligence inventory updated automatically. "
+                            "Sync results are recorded in the manifest (version + delta) — "
+                            "auditable, no silent downloads.",
                 target_url=None,
                 evidence_kind="file-manifest",
                 finding_class="posture",

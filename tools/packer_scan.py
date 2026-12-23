@@ -1,31 +1,31 @@
-r"""[SAFETY: read-only] packer_scan — deteksi packer/binary-packed pada file
-PE (Windows .exe/.dll).
+r"""[SAFETY: read-only] packer_scan — detects packers/packed binaries in
+PE files (Windows .exe/.dll).
 
-Mekanisme:
-  - header DOS/PE/COFF/Optional (PE32 & PE32+), tabel section
-  - entropi Shannon per section (>= 7.0 di section eksekusi = indikator)
-  - nama section packer dikenal: UPX0/UPX1/UPX2/.upx, .aspack, .adata,
+Mechanism:
+  - DOS/PE/COFF/Optional headers (PE32 & PE32+), section table
+  - Shannon entropy per section (>= 7.0 in an executable section = indicator)
+  - known packer section names: UPX0/UPX1/UPX2/.upx, .aspack, .adata,
     .themida, .vmp0/.vmp1, .MPRESS1/.MPRESS2, .petite, .pec1
-  - magic b"UPX!" di dalam file
-  - tabel import diurai (IMAGE_IMPORT_DESCRIPTOR) — jumlah import &
-    daftar DLL; packed khasnya <= 10 import
-  - entry point menunjuk section dengan raw 0 byte (UPX0 pattern)
-  - overlay (data setelah section terakhir) — ukuran dicatat
+  - the b"UPX!" magic inside the file
+  - import table parsed (IMAGE_IMPORT_DESCRIPTOR) — import count &
+    DLL list; packed files typically have <= 10 imports
+  - entry point pointing to a section with 0 raw bytes (UPX0 pattern)
+  - overlay (data after the last section) — size recorded
 
 Verdict fail-closed:
-  - PACKED-LIKELY  : nama section packer, ATAU EP di section raw-0 +
-                     entropi exec >= 7.0, ATAU entropi exec >= 7.0 +
+  - PACKED-LIKELY  : packer section names, OR EP in a raw-0 section +
+                     exec entropy >= 7.0, OR exec entropy >= 7.0 +
                      import <= 10
-  - SUSPICIOUS     : entropi exec >= 7.0 tanpa indikator lain, ATAU
-                     magic UPX! tanpa nama section UPX
-  - INCONCLUSIVE   : header rusak / import tak terurai / file > batas
-                     — TIDAK PERNAH mengklaim bersih
-  - CLEAN          : semua pemeriksaan selesai tanpa indikator
-  - Bukan PE -> exit 2.
+  - SUSPICIOUS     : exec entropy >= 7.0 without other indicators, OR
+                     UPX! magic without UPX section names
+  - INCONCLUSIVE   : broken header / unparseable imports / file > limit
+                     — NEVER claims clean
+  - CLEAN          : all checks finished without indicators
+  - Not a PE -> exit 2.
 
-Pemakaian:
-  python tools/packer_scan.py --pe sampel.exe --out scan.json
-  python tools/packer_scan.py --pe sampel.exe --fail-on SUSPICIOUS
+Usage:
+  python tools/packer_scan.py --pe sample.exe --out scan.json
+  python tools/packer_scan.py --pe sample.exe --fail-on SUSPICIOUS
 Exit: 0 verdict < fail-on; 1 verdict >= fail-on; 2 input error.
 """
 from __future__ import annotations
@@ -71,7 +71,7 @@ def _add(findings: list[dict], fid: str, severity: str, detail: str,
 
 
 class PEFail(Exception):
-    """Header/anatomi PE tidak bisa diurai — fail-closed."""
+    """PE header/anatomy cannot be parsed — fail-closed."""
 
 
 def _rva_to_off(rva: int, sections: list[dict]) -> int | None:
@@ -99,24 +99,24 @@ def _read_cstr(data: bytes, off: int, limit: int = 256) -> str | None:
 
 def parse_pe(data: bytes) -> dict:
     if len(data) < 0x40 or data[:2] != b"MZ":
-        raise PEFail("bukan DOS/PE (magic MZ tidak ada)")
+        raise PEFail("not DOS/PE (no MZ magic)")
     e_lfanew = struct.unpack_from("<I", data, 0x3C)[0]
     if e_lfanew <= 0 or e_lfanew + 24 > len(data) \
             or data[e_lfanew:e_lfanew + 4] != b"PE\x00\x00":
-        raise PEFail("signature PE tidak valid")
+        raise PEFail("invalid PE signature")
 
     machine, nsec, _ts, _sym, _nsym, opt_size, _chars = \
         struct.unpack_from("<HHIIIHH", data, e_lfanew + 4)
     opt = e_lfanew + 24
     if opt_size < 2 or opt + opt_size > len(data):
-        raise PEFail("optional header tidak lengkap")
+        raise PEFail("incomplete optional header")
     opt_magic = struct.unpack_from("<H", data, opt)[0]
     if opt_magic == 0x10B:      # PE32
         ep, dd_base = struct.unpack_from("<I", data, opt + 16)[0], opt + 96
     elif opt_magic == 0x20B:    # PE32+
         ep, dd_base = struct.unpack_from("<I", data, opt + 16)[0], opt + 112
     else:
-        raise PEFail(f"optional header magic tak dikenal: {opt_magic:#x}")
+        raise PEFail(f"unknown optional header magic: {opt_magic:#x}")
 
     dd_count = struct.unpack_from("<I", data, opt + 92)[0]
     import_rva = import_size = 0
@@ -127,7 +127,7 @@ def parse_pe(data: bytes) -> dict:
     sec_table = opt + opt_size
     sections: list[dict] = []
     if sec_table + 40 * nsec > len(data):
-        raise PEFail("tabel section tidak lengkap")
+        raise PEFail("incomplete section table")
     for i in range(nsec):
         base = sec_table + i * 40
         name = data[base:base + 8].rstrip(b"\x00").decode(
@@ -152,8 +152,8 @@ def parse_pe(data: bytes) -> dict:
 
 def parse_imports(data: bytes, pe: dict,
                   sections: list[dict]) -> tuple[int, list[str], bool]:
-    """Kembalikan (jumlah import, daftar DLL, ok). ok=False = gagal
-    diurai (fail-closed — verdict tak boleh CLEAN)."""
+    """Returns (import count, DLL list, ok). ok=False = failed to
+    parse (fail-closed — the verdict must not be CLEAN)."""
     if pe["import_rva"] == 0:
         return 0, [], True
     off = _rva_to_off(pe["import_rva"], sections)
@@ -186,7 +186,7 @@ def parse_imports(data: bytes, pe: dict,
                    else struct.unpack_from("<I", data, t)[0])
             if val == 0:
                 break
-            if val & top_bit:  # import per-ordinal, bukan nama
+            if val & top_bit:  # import by ordinal, not by name
                 total += 1
                 continue
             hint_off = _rva_to_off(val, sections)
@@ -198,13 +198,13 @@ def parse_imports(data: bytes, pe: dict,
 def scan(path: Path) -> dict:
     data = path.read_bytes()
     if len(data) > MAX_FILE_BYTES:
-        # fail-closed: file besar tidak boleh dilaporkan bersih
+        # fail-closed: a large file must not be reported clean
         return {
             "schema": SCHEMA, "file": str(path), "size": len(data),
             "sha256": hashlib.sha256(data).hexdigest(),
             "verdict": "INCONCLUSIVE",
             "findings": [{"id": "limits", "severity": "info",
-                          "detail": f"file {len(data)}B > batas pindai "
+                          "detail": f"file {len(data)}B > scan limit "
                                     f"{MAX_FILE_BYTES}B", "evidence": ""}],
             "read_only": True,
         }
@@ -230,36 +230,36 @@ def scan(path: Path) -> dict:
 
     if packer_secs:
         _add(findings, "pe.packer-section-names", "high",
-             f"nama section packer dikenal: {', '.join(packer_secs)}",
+             f"known packer section names: {', '.join(packer_secs)}",
              {"sections": packer_secs, "upx_magic_count": upx_magic})
     if ep_raw0 and max_exec_entropy >= ENTROPY_EXEC_THRESHOLD:
         _add(findings, "pe.ep-zero-raw-entropy", "high",
-             "entry point di section raw-0 + entropi eksekusi tinggi "
-             "(pola stub unpacker)", {
+             "entry point in a raw-0 section + high exec entropy "
+             "(unpacker stub pattern)", {
                  "entry_point": pe["entry_point"],
                  "entropy": max_exec_entropy})
     if (max_exec_entropy >= ENTROPY_EXEC_THRESHOLD
             and n_imp <= FEW_IMPORTS):
         _add(findings, "pe.high-entropy-few-imports", "high",
-             f"entropi exec {max_exec_entropy} >= 7.0 dengan hanya "
-             f"{n_imp} import (pola packed)", {
+             f"exec entropy {max_exec_entropy} >= 7.0 with only "
+             f"{n_imp} imports (packed pattern)", {
                  "entropy": max_exec_entropy, "imports": n_imp,
                  "dlls": dlls})
     if (max_exec_entropy >= ENTROPY_EXEC_THRESHOLD
             and n_imp > FEW_IMPORTS and not packer_secs and not ep_raw0):
         _add(findings, "pe.high-entropy-exec", "medium",
-             f"entropi exec {max_exec_entropy} >= 7.0 (bisa kompresi/"
-             f"enkripsi section)", {"entropy": max_exec_entropy})
+             f"exec entropy {max_exec_entropy} >= 7.0 (may be section "
+             f"compression/encryption)", {"entropy": max_exec_entropy})
     if upx_magic and not packer_secs:
         _add(findings, "pe.upx-magic-no-name", "medium",
-             f"magic UPX! x{upx_magic} tanpa nama section UPX "
-             "(header mungkin diubah)", {"upx_magic_count": upx_magic})
+             f"UPX! magic x{upx_magic} without UPX section names "
+             "(header possibly modified)", {"upx_magic_count": upx_magic})
     if not imp_ok:
         _add(findings, "pe.import-unreadable", "info",
-             "tabel import tak terurai penuh (fail-closed)")
+             "import table not fully parsed (fail-closed)")
     if overlay:
         _add(findings, "pe.overlay", "info",
-             f"{overlay} byte overlay setelah section terakhir",
+             f"{overlay} bytes of overlay after the last section",
              {"overlay_bytes": overlay})
 
     hard = [f for f in findings if f["severity"] == "high"]
@@ -294,17 +294,17 @@ def scan(path: Path) -> dict:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Deteksi packer pada file PE (read-only, NOL "
-                    "jaringan, tanpa unpacking)")
-    ap.add_argument("--pe", required=True, help="path file PE (.exe/.dll)")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+        description="Packer detection in PE files (read-only, ZERO "
+                    "network, no unpacking)")
+    ap.add_argument("--pe", required=True, help="path to the PE file (.exe/.dll)")
+    ap.add_argument("--out", help="write the JSON result to a file")
     ap.add_argument("--fail-on", choices=VERDICTS, default="PACKED-LIKELY",
-                    help="gate exit 1 bila verdict >= pilihan ini")
+                    help="gate exit 1 when verdict >= this choice")
     args = ap.parse_args(argv)
 
     path = Path(args.pe)
     if not path.is_file():
-        print(f"ERROR: file tidak ada: {path}", file=sys.stderr)
+        print(f"ERROR: file not found: {path}", file=sys.stderr)
         return 2
     try:
         result = scan(path)

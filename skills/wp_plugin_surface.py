@@ -1,18 +1,18 @@
-"""[SAFETY: bounded-requests] wp-plugin-surface — permukaan plugin
-WordPress (F66c; latar Black October 2026: Bricksforge CVE-2026-85097
-CVSS 10.0 upload+eksekusi PHP, dieksploitasi 2026-10-07; wp-posture F60
-hanya menutup core, bukan plugin).
+"""[SAFETY: bounded-requests] wp-plugin-surface: WordPress plugin surface
+(F66c; Black October 2026 background: Bricksforge CVE-2026-85097
+CVSS 10.0 upload + PHP execution, exploited 2026-10-07; wp-posture F60
+only covers core, not plugins).
 
-Bounded MAKS 6 GET: / (marker WP) + readme.txt 5 plugin kandidat
+Bounded to MAX 6 GETs: / (WP marker) + the readme.txt of 5 candidate plugins
 (bricksforge, elementor, woocommerce, contact-form-7, wordpress-seo).
-readme.txt publik = sumber versi yang sah (konvensi WordPress.org);
-versi diekstrak dari 'Stable tag:' atau 'Version:'.
+A public readme.txt is a legitimate version source (WordPress.org convention);
+the version is extracted from 'Stable tag:' or 'Version:'.
 
-Zero-FP: plugin dianggap terdeteksi HANYA bila readme.txt 200 DAN cocok
-bentuk readme (header '===' / 'Stable tag:' / 'Requires at least:');
-404/403/redirect tidak dihitung. Versi = fakta cve-matcher + watchlist
-token (cth. bricksforge CVE-2026-85097). Tanpa marker = AMAN; gagal
-jaringan pada probe utama = tanpa klaim AMAN.
+Zero-FP: a plugin counts as detected ONLY when readme.txt is 200 AND matches
+the readme shape (a '===' header / 'Stable tag:' / 'Requires at least:');
+404/403/redirects do not count. The version = a cve-matcher fact + a watchlist
+token (e.g. bricksforge CVE-2026-85097). No marker = CLEAR; a network failure
+on the main probe = no CLEAR claim.
 """
 from __future__ import annotations
 
@@ -59,7 +59,7 @@ def _readme_shape(body: str) -> bool:
 
 
 def audit(url: str) -> tuple[list[dict], dict]:
-    """Murni(ish): maks 6 GET -> (rows, meta) kontrak."""
+    """Pure(ish): max 6 GETs -> (rows, meta) contract."""
     base = url.rstrip("/")
     if base and not base.startswith(("http://", "https://")):
         base = "https://" + base
@@ -74,30 +74,30 @@ def audit(url: str) -> tuple[list[dict], dict]:
         if responded == 0:
             rows.append(make_finding(
                 tool="wp-plugin-surface",
-                title=f"Gagal jaringan pada {base} — tanpa klaim AMAN",
+                title=f"Network failure on {base}: no CLEAR claim",
                 severity="info",
-                description="GET homepage gagal jaringan; kegagalan "
-                            "koneksi BUKAN bukti tidak-ada-marker "
+                description="The homepage GET failed at the network level; a connection "
+                            "failure is NOT evidence that there is no marker "
                             "(fail-closed).",
                 target_url=base,
                 evidence_kind="request-response",
                 finding_class="posture", confidence=1.0,
                 status="confirmed", verdict=0,
-                extra={"category": "AMAN", "safety_class":
+                extra={"category": "CLEAR", "safety_class":
                        "bounded-requests", "network_error": True}))
         else:
             rows.append(make_finding(
                 tool="wp-plugin-surface",
-                title=f"Tidak ada marker CMS target pada {base} (1 GET)",
+                title=f"No target CMS marker on {base} (1 GET)",
                 severity="info",
-                description="Homepage tidak memuat marker wp-content/"
-                            "wp-includes/wp-json — skill plugin CMS "
-                            "berhenti (AMAN/skop).",
+                description="The homepage has no wp-content/"
+                            "wp-includes/wp-json marker: the CMS plugin skill "
+                            "stops (CLEAR/scope).",
                 target_url=base,
                 evidence_kind="request-response",
                 finding_class="posture", confidence=1.0,
                 status="confirmed", verdict=0,
-                extra={"category": "AMAN", "safety_class":
+                extra={"category": "CLEAR", "safety_class":
                        "bounded-requests"}))
         return rows, {"url": base, "requests": n_get, "is_wp": False,
                       "plugins": {}, "plugin_count": 0}
@@ -116,12 +116,12 @@ def audit(url: str) -> tuple[list[dict], dict]:
     for slug, ver in found.items():
         rows.append(make_finding(
             tool="wp-plugin-surface",
-            title=f"Plugin {slug} terdeteksi di {base} "
-                  f"(versi {ver or 'tidak eksplisit'})",
+            title=f"Plugin {slug} detected on {base} "
+                  f"(version {ver or 'not explicit'})",
             severity="info",
-            description=f"readme.txt publik plugin {slug} terbaca"
+            description=f"The public readme.txt of plugin {slug} is readable"
                         + (f" (Stable tag/Version: {ver})" if ver else "")
-                        + " — fakta versi untuk cve-matcher/watchlist.",
+                        + ": a version fact for cve-matcher/watchlist.",
             target_url=base + f"/wp-content/plugins/{slug}/readme.txt",
             request=f"GET /wp-content/plugins/{slug}/readme.txt -> 200",
             evidence_kind="file-manifest", finding_class="posture",
@@ -136,19 +136,19 @@ def audit(url: str) -> tuple[list[dict], dict]:
             f"{slug} {ver or '?'}" for slug, ver in found.items())
         rows.append(make_finding(
             tool="wp-plugin-surface",
-            title=f"Versi plugin publik ter-expose di {base} "
+            title=f"Public plugin versions exposed on {base} "
                   f"({len(found)} plugin)",
             severity="low",
-            description=f"readme.txt publik membocorkan versi plugin: "
-                        f"{versions_s}. Versi publik memudahkan "
-                        "pencocokan advisory (cth. Bricksforge "
+            description=f"Public readme.txt files leak plugin versions: "
+                        f"{versions_s}. Public versions make "
+                        "advisory matching easy (e.g. Bricksforge "
                         "CVE-2026-85097, ≤3.1.8.9 fixed 3.1.8.10 — "
-                        "lead watchlist, bukan klaim).",
-            recommendation="Update plugin ke rilis patch, hapus plugin "
-                           "tak terpakai, pertimbangkan menyembunyikan "
-                           "readme/versi (defense-in-depth).",
+                        "a watchlist lead, not a claim).",
+            recommendation="Update plugins to a patched release, remove unused "
+                           "plugins, consider hiding "
+                           "readme/versions (defense-in-depth).",
             cwe="CWE-200", target_url=base + "/wp-content/plugins/",
-            request="GET readme.txt plugin kandidat -> 200",
+            request="GET candidate plugin readme.txt -> 200",
             response=versions_s[:200],
             evidence_kind="request-response", finding_class="weakness",
             confidence=1.0, status="confirmed", verdict=1,
@@ -157,17 +157,17 @@ def audit(url: str) -> tuple[list[dict], dict]:
     else:
         rows.append(make_finding(
             tool="wp-plugin-surface",
-            title=f"Tidak ada plugin yang dicari pada {base} "
+            title=f"None of the searched plugins on {base} "
                   f"({n_get} GET)",
             severity="info",
-            description="readme.txt 5 plugin kandidat tidak terbaca "
-                        "dengan bentuk readme yang sah — AMAN/"
-                        "inventaris (plugin lain di luar daftar kandidat "
-                        "tetap mungkin ada).",
+            description="The readme.txt of the 5 candidate plugins is not readable "
+                        "in a valid readme shape: CLEAR/"
+                        "inventory (other plugins outside the candidate list "
+                        "may still exist).",
             target_url=base,
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN", "safety_class":
+            extra={"category": "CLEAR", "safety_class":
                    "bounded-requests"}))
 
     meta = {"url": base, "requests": n_get, "is_wp": True,

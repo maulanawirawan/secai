@@ -81,7 +81,7 @@ class NetGuardTest(unittest.TestCase):
         return [json.loads(l) for l in
                 self.audit.read_text(encoding="utf-8").splitlines() if l]
 
-    def test_budget_cukup_connect_lolos_dan_tercatat(self):
+    def test_enough_budget_connect_passes_and_recorded(self):
         srv = EchoServer()
         un = net_guard.install(self.budget, self.audit)
         try:
@@ -98,7 +98,7 @@ class NetGuardTest(unittest.TestCase):
             un()
             srv.close()
 
-    def test_budget_habis_ditolak_sebelum_connect(self):
+    def test_budget_exhausted_rejected_before_connect(self):
         srv = EchoServer()
         un = net_guard.install(self.budget, self.audit)
         try:
@@ -119,7 +119,7 @@ class NetGuardTest(unittest.TestCase):
             un()
             srv.close()
 
-    def test_budget_file_hilang_fail_closed(self):
+    def test_missing_budget_file_fail_closed(self):
         srv = EchoServer()
         self.budget.unlink()
         un = net_guard.install(self.budget, self.audit)
@@ -131,9 +131,9 @@ class NetGuardTest(unittest.TestCase):
             un()
             srv.close()
 
-    def test_budget_file_korup_fail_closed(self):
+    def test_corrupt_budget_file_fail_closed(self):
         srv = EchoServer()
-        self.budget.write_text("{bukan json", encoding="utf-8")
+        self.budget.write_text("{not json", encoding="utf-8")
         un = net_guard.install(self.budget, self.audit)
         try:
             with self.assertRaises(OSError):
@@ -143,7 +143,7 @@ class NetGuardTest(unittest.TestCase):
             un()
             srv.close()
 
-    def test_udp_sendto_terhitung(self):
+    def test_udp_sendto_counted(self):
         rx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         rx.bind(("127.0.0.1", 0))
         rx.settimeout(3)
@@ -166,7 +166,7 @@ class NetGuardTest(unittest.TestCase):
             un()
             rx.close()
 
-    def test_connect_ex_mengembalikan_error_bukan_raise(self):
+    def test_connect_ex_returns_error_not_raise(self):
         srv = EchoServer()
         self.budget.write_text(json.dumps({"limit": 1, "used": 1}),
                                encoding="utf-8")  # langsung habis
@@ -183,7 +183,7 @@ class NetGuardTest(unittest.TestCase):
             un()
             srv.close()
 
-    def test_install_idempotent_dan_uninstall_bersih(self):
+    def test_install_idempotent_and_uninstall_clean(self):
         srv = EchoServer()
         un1 = net_guard.install(self.budget, self.audit)
         un2 = net_guard.install(self.budget, self.audit)
@@ -199,7 +199,7 @@ class NetGuardTest(unittest.TestCase):
         self.assertEqual(srv.wait_accepted(1), 1)
         srv.close()
 
-    def test_sitecustomize_menyala_via_subprocess_env(self):
+    def test_sitecustomize_fires_via_subprocess_env(self):
         """Integrasi mirip runner: subprocess Python dengan
         SECAI_NET_GUARD=1 + PYTHONPATH root + tools/net_guard harus
         ter-gate (budget habis -> connect ditolak)."""

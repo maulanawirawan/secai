@@ -31,21 +31,21 @@ def _resolve_auto_id(finding: dict) -> dict:
 
 
 class ContractFixtureTest(unittest.TestCase):
-    def test_valid_fixtures_lolos_validasi_python(self):
+    def test_valid_fixtures_pass_python_validation(self):
         self.assertTrue(FIXTURE["valid"])
         for f in FIXTURE["valid"]:
             errs = validate_finding(_resolve_auto_id(f["finding"]))
             self.assertEqual(
                 [], errs, f"{f['name']} harus valid di Python: {errs}")
 
-    def test_invalid_fixtures_ditolak_python(self):
+    def test_invalid_fixtures_rejected_by_python(self):
         self.assertTrue(FIXTURE["invalid"])
         for f in FIXTURE["invalid"]:
             errs = validate_finding(_resolve_auto_id(f["finding"]))
             self.assertTrue(
                 errs, f"{f['name']} harus DITOLAK Python ({f['reject_because']})")
 
-    def test_invalid_fixture_ditolak_karena_alasan_yang_diklaim(self):
+    def test_invalid_fixture_rejected_for_the_claimed_reason(self):
         # alasan penolakan di fixture harus terpantul di pesan error python
         hints = {
             "gerbang status-verdict": "unconfirmed",

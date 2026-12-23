@@ -107,7 +107,7 @@ def test_no_args_error():
 
 def test_missing_file_exit2(tmp_path):
     rc, out, err = _run("--pcap", str(tmp_path / "no.pcap"))
-    assert rc == 2 and out is None and "tidak ada" in err
+    assert rc == 2 and out is None and "not found" in err
 
 
 def test_not_pcap_exit2(tmp_path):
@@ -128,7 +128,7 @@ def test_empty_pcap_exit2(tmp_path):
     p = tmp_path / "empty.pcap"
     p.write_bytes(_pcap_header())
     rc, out, err = _run("--pcap", str(p))
-    assert rc == 2 and "nol paket" in err
+    assert rc == 2 and "zero packets" in err
 
 
 # ------------------------------------------------------- statistik
@@ -305,7 +305,7 @@ def test_allow_ip(tmp_path):
     assert out["stats"]["allowed_filtered"] == 1
 
 
-# ------------------------------------------------------- kontrak
+# ------------------------------------------------------- contract
 def test_schema_sorted_notes(tmp_path):
     frames = [
         _eth(_ipv4("10.0.0.1", "8.8.8.8", 17,

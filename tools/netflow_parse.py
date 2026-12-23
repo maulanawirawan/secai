@@ -1,28 +1,28 @@
-"""[SAFETY: read-only] netflow_parse — parser NetFlow v5 + deteksi anomali
-trafik (scan / exfil / beacon).
+"""[SAFETY: read-only] netflow_parse — NetFlow v5 parser + traffic anomaly
+detection (scan / exfil / beacon).
 
-Mekanisme:
+Mechanism:
   - header 24B (version=5, count, sys_uptime, unix_secs/nsecs,
     flow_sequence, engine, sampling) + record 48B per flow
-  - waktu absolut flow = unix_secs*1000 + nsecs/1e6 - (sys_uptime -
-    first) — dipakai utk deteksi beacon berbasis interval
-  - agregat per host sumber/tujuan: flow, host tujuan unik, port
-    tujuan unik, byte keluar/masuk
-  - heuristik anomali (threshold bisa diatur, bukti disertakan):
-      * scan   : 1 host sumber menjangkau >= --scan-ports port tujuan
-                 ATAU >= --scan-hosts host tujuan
-      * exfil  : total byte keluar >= --exfil-bytes dari satu sumber
-      * beacon : >= --beacon-min flow ke (src,dst,port) yang sama,
-                 interval antar-mulai relatif teratur (stdev <= 2s)
+  - absolute flow time = unix_secs*1000 + nsecs/1e6 - (sys_uptime -
+    first) — used for interval-based beacon detection
+  - aggregates per source/destination host: flows, unique destination hosts, unique
+    destination ports, bytes out/in
+  - anomaly heuristics (configurable thresholds, evidence included):
+      * scan   : 1 source host reaches >= --scan-ports destination ports
+                 OR >= --scan-hosts destination hosts
+      * exfil  : total bytes out >= --exfil-bytes from one source
+      * beacon : >= --beacon-min flows to the same (src,dst,port),
+                 relatively regular start-to-start intervals (stdev <= 2s)
 
-Fail-closed: file kosong / bukan NetFlow v5 -> exit 2. Datagram tak
-sah di tengah file TIDAK dipendam — parsing berhenti di situ, offset
-dan sisa byte dicatat di output (packet_malformed_tail).
+Fail-closed: empty file / not NetFlow v5 -> exit 2. Invalid datagrams
+in the middle of the file are NOT hidden — parsing stops there, the offset
+and remaining bytes are recorded in the output (packet_malformed_tail).
 
-Pemakaian:
+Usage:
   python tools/netflow_parse.py --flows capture.netflow --out nf.json
   python tools/netflow_parse.py --flows capture.netflow --scan-ports 10
-Exit: 0 sukses; 2 input error.
+Exit: 0 success; 2 input error.
 """
 from __future__ import annotations
 
@@ -49,16 +49,16 @@ def _ip(n: int) -> str:
 
 def parse_datagram(buf: bytes, base_flow_seq: int) -> tuple[list[dict],
                                                             int]:
-    """Parse satu datagram v5 -> (flows, header_dict)."""
+    """Parse one v5 datagram -> (flows, header_dict)."""
     if len(buf) < HEADER_LEN:
-        raise ValueError("datagram lebih pendek dari header 24B")
+        raise ValueError("datagram shorter than the 24B header")
     (version, count, uptime, secs, nsecs, seq, etype, eid,
      sampling) = HEADER.unpack_from(buf, 0)
     if version != VERSION:
-        raise ValueError(f"bukan NetFlow v5 (version={version})")
+        raise ValueError(f"not NetFlow v5 (version={version})")
     need = HEADER_LEN + count * RECORD_LEN
     if len(buf) < need:
-        raise ValueError(f"datagram terpotong: butuh {need}B, ada {len(buf)}B")
+        raise ValueError(f"truncated datagram: needs {need}B, has {len(buf)}B")
     flows: list[dict] = []
     for i in range(count):
         (src, dst, nh, inp, outp, pkts, octets, first, last, sport,
@@ -90,8 +90,8 @@ def _mean_std(vals: list[float]) -> tuple[float, float]:
 
 def analyze(flows: list[dict], scan_ports: int, scan_hosts: int,
             exfil_bytes: int, beacon_min: int) -> list[dict]:
-    """Heuristik anomali — setiap flag disertai bukti, fail-closed
-    (tanpa bukti tidak dilaporkan)."""
+    """Anomaly heuristics — every flag comes with evidence, fail-closed
+    (no evidence = not reported)."""
     anomalies: list[dict] = []
     per_src: dict[str, dict] = {}
     for f in flows:
@@ -107,21 +107,21 @@ def analyze(flows: list[dict], scan_ports: int, scan_hosts: int,
         if len(s["dst_ports"]) >= scan_ports:
             anomalies.append({
                 "type": "port-scan", "src": src,
-                "detail": f"{len(s['dst_ports'])} port tujuan unik "
-                          "(>= ambang)", "evidence": {
+                "detail": f"{len(s['dst_ports'])} unique destination ports "
+                          "(>= threshold)", "evidence": {
                               "dst_ports_unique": len(s["dst_ports"]),
                               "sample": sorted(s["dst_ports"])[:20]}})
         if len(s["dst_hosts"]) >= scan_hosts:
             anomalies.append({
                 "type": "host-sweep", "src": src,
-                "detail": f"{len(s['dst_hosts'])} host tujuan unik "
-                          "(>= ambang)", "evidence": {
+                "detail": f"{len(s['dst_hosts'])} unique destination hosts "
+                          "(>= threshold)", "evidence": {
                               "dst_hosts_unique": len(s["dst_hosts"])}})
         if s["bytes_out"] >= exfil_bytes:
             anomalies.append({
                 "type": "exfil-candidate", "src": src,
-                "detail": f"total {s['bytes_out']} byte keluar "
-                          "(>= ambang)", "evidence": {
+                "detail": f"total {s['bytes_out']} bytes out "
+                          "(>= threshold)", "evidence": {
                               "bytes_out": s["bytes_out"],
                               "flows": s["flows"]}})
 
@@ -138,11 +138,11 @@ def analyze(flows: list[dict], scan_ports: int, scan_hosts: int,
         if not intervals:
             continue
         mean, std = _mean_std([float(x) for x in intervals])
-        if std <= 2000.0:  # teratur: stdev <= 2 detik
+        if std <= 2000.0:  # regular: stdev <= 2 seconds
             anomalies.append({
                 "type": "beacon-candidate", "src": src, "dst": dst,
-                "detail": f"{len(starts)} flow ke port {dport}, "
-                          f"interval rata-rata {mean/1000:.1f}s "
+                "detail": f"{len(starts)} flows to port {dport}, "
+                          f"mean interval {mean/1000:.1f}s "
                           f"(stdev {std/1000:.2f}s <= 2s)",
                 "evidence": {"flows": len(starts),
                              "interval_mean_ms": round(mean, 1),
@@ -155,22 +155,22 @@ def scan_file(path: Path, scan_ports: int = 20, scan_hosts: int = 10,
               beacon_min: int = 5) -> dict:
     data = path.read_bytes()
     if not data:
-        raise ValueError("file kosong")
+        raise ValueError("empty file")
     flows: list[dict] = []
     packets = 0
     off = 0
     tail_note = ""
     while off < len(data):
         if len(data) - off < HEADER_LEN:
-            tail_note = f"{len(data) - off} byte sisa (kurang dari header)"
+            tail_note = f"{len(data) - off} bytes left (less than a header)"
             break
         try:
             nf, count = parse_datagram(data[off:], len(flows))
         except ValueError as exc:
             if not flows:
                 raise
-            tail_note = (f"berhenti di offset {off}: {exc}; "
-                         f"{len(data) - off} byte sisanya tak terurai")
+            tail_note = (f"stopped at offset {off}: {exc}; "
+                         f"{len(data) - off} remaining bytes not parsed")
             break
         flows.extend(nf)
         packets += 1
@@ -194,32 +194,32 @@ def scan_file(path: Path, scan_ports: int = 20, scan_hosts: int = 10,
     if tail_note:
         out["packet_malformed_tail"] = tail_note
     if len(data) > 0 and packets == 0:
-        raise ValueError("tidak ada datagram NetFlow v5 yang valid")
+        raise ValueError("no valid NetFlow v5 datagram")
     return out
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Parser NetFlow v5 + deteksi anomali "
-                    "(read-only, NOL jaringan)")
+        description="NetFlow v5 parser + anomaly detection "
+                    "(read-only, ZERO network)")
     ap.add_argument("--flows", required=True,
-                    help="file datagram NetFlow v5 mentah (gabungan "
+                    help="raw NetFlow v5 datagram file (concatenated "
                          "payload UDP export)")
     ap.add_argument("--scan-ports", type=int, default=20,
-                    help="ambang port tujuan unik per sumber (default 20)")
+                    help="threshold of unique destination ports per source (default 20)")
     ap.add_argument("--scan-hosts", type=int, default=10,
-                    help="ambang host tujuan unik per sumber (default 10)")
+                    help="threshold of unique destination hosts per source (default 10)")
     ap.add_argument("--exfil-bytes", type=int,
                     default=100 * 1024 * 1024,
-                    help="ambang byte keluar per sumber (default 100MB)")
+                    help="threshold of bytes out per source (default 100MB)")
     ap.add_argument("--beacon-min", type=int, default=5,
-                    help="minimum flow utk kandidat beacon (default 5)")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="minimum flows for a beacon candidate (default 5)")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     path = Path(args.flows)
     if not path.is_file():
-        print(f"ERROR: file tidak ada: {path}", file=sys.stderr)
+        print(f"ERROR: file not found: {path}", file=sys.stderr)
         return 2
     try:
         result = scan_file(path, args.scan_ports, args.scan_hosts,

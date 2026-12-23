@@ -1,29 +1,29 @@
-"""[FLEET] fleet_dispatch — dispatch pekerjaan ke worker pool paralel.
+"""[FLEET] fleet_dispatch — dispatches work to a parallel worker pool.
 
-Konsep "dispatching parallel agents" (tugas dipecah ke worker independen
-dengan kontrak hasil dan kegagalan yang tercatat — populer di framework
-agentic seperti obra/superpowers) diadaptasi ke bentuk yang jujur untuk
-secai: WORKER POOL PROSES (multiprocessing), bukan "agent LLM" —
-setiap worker menjalankan job nyata (playbook exploit / skill CLI) di
-subprocess, dengan gerbang config yang sama seperti engine.
+The "dispatching parallel agents" concept (tasks split across independent workers
+with recorded result and failure contracts — popular in agentic
+frameworks such as obra/superpowers) adapted into an honest form for
+secai: a PROCESS WORKER POOL (multiprocessing), not "LLM agents" —
+each worker runs a real job (exploit playbook / skill CLI) in a
+subprocess, behind the same config gate as the engine.
 
 Fail-closed per job:
-  - job gagal (exit != 0 / timeout / crash) TIDAK membunuh fleet;
-    error tercatat di ledger dengan alasan;
-  - hasil worker tanpa file output yang dideklarasikan = job FAIL
-    (bukti hilang = tidak lulus, bukan "mungkin berhasil");
-  - worker tanpa jobs atau pool 0 = error input (exit 2).
+  - a failed job (exit != 0 / timeout / crash) does NOT kill the fleet;
+    the error is recorded in the ledger with a reason;
+  - a worker result without the declared output files = job FAIL
+    (missing evidence = not passed, not "maybe succeeded");
+  - no jobs or a pool of 0 = input error (exit 2).
 
-Kontrak job file (JSON):
+Job file contract (JSON):
   {"jobs": [
      {"id": "lab-idor", "cmd": ["python", "tools/exploit_engine.py",
                                  "--config", "cfg.json", "--out", "f.json"],
       "timeout_sec": 600, "outputs": ["f.json"]}
   ]}
-  workers: jumlah paralel (default min(4, cpu)); semua job dijalankan via
-  subprocess shell=False; outputs WAJIB ada setelah sukses (fresh check).
+  workers: parallelism (default min(4, cpu)); every job runs via
+  subprocess shell=False; outputs MUST exist after success (fresh check).
 
-Pemakaian:
+Usage:
   python tools/fleet_dispatch.py --jobs jobs.json --out-dir fleet-out/
   (ledger: fleet-out/ledger.json; log per job: fleet-out/logs/<id>.log)
 """
@@ -44,38 +44,38 @@ MAX_WORKERS = 16
 
 
 def load_jobs(path: str) -> dict:
-    """Baca + validasi job file; fail-closed (rusak/kosong = error)."""
+    """Read + validate the job file; fail-closed (broken/empty = error)."""
     p = Path(path)
     if not p.is_file():
-        raise FileNotFoundError(f"job file tidak ada: {path}")
+        raise FileNotFoundError(f"job file not found: {path}")
     try:
         data = json.loads(p.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
-        raise ValueError(f"job file bukan JSON valid: {exc}")
+        raise ValueError(f"job file is not valid JSON: {exc}")
     if not isinstance(data, dict) or not isinstance(data.get("jobs"), list):
-        raise ValueError("job file harus objek dengan 'jobs': [ ... ]")
+        raise ValueError("job file must be an object with 'jobs': [ ... ]")
     if not data["jobs"]:
-        raise ValueError("jobs kosong — fleet tanpa pekerjaan = error (exit 2)")
+        raise ValueError("empty jobs — a fleet without work = error (exit 2)")
     seen = set()
     for i, job in enumerate(data["jobs"]):
         if not isinstance(job, dict):
-            raise ValueError(f"job #{i} bukan objek")
+            raise ValueError(f"job #{i} is not an object")
         jid = job.get("id") or f"job-{i}"
         if jid in seen:
-            raise ValueError(f"id job duplikat: {jid}")
+            raise ValueError(f"duplicate job id: {jid}")
         seen.add(jid)
         cmd = job.get("cmd")
         if not isinstance(cmd, list) or not cmd or not all(
                 isinstance(x, str) for x in cmd):
-            raise ValueError(f"job '{jid}': cmd wajib list argv string")
+            raise ValueError(f"job '{jid}': cmd must be a list of argv strings")
     workers = int(data.get("workers") or min(4, os.cpu_count() or 4))
     if not 1 <= workers <= MAX_WORKERS:
-        raise ValueError(f"workers harus 1..{MAX_WORKERS}")
+        raise ValueError(f"workers must be 1..{MAX_WORKERS}")
     return {"jobs": data["jobs"], "workers": workers}
 
 
 def _run_job(job: dict, log_dir: Path) -> dict:
-    """Jalankan satu job di subprocess; return baris ledger fail-closed."""
+    """Run one job in a subprocess; returns a fail-closed ledger row."""
     jid = job.get("id") or "job"
     timeout = float(job.get("timeout_sec", DEFAULT_TIMEOUT_SEC))
     outputs = list(job.get("outputs") or [])
@@ -107,14 +107,14 @@ def _run_job(job: dict, log_dir: Path) -> dict:
         entry["reason"] = f"exit {exit_code}"
     elif missing:
         entry["status"] = "FAIL"
-        entry["reason"] = f"output hilang: {missing}"
+        entry["reason"] = f"output missing: {missing}"
     else:
-        entry["status"], entry["reason"] = "OK", "selesai + output ada"
+        entry["status"], entry["reason"] = "OK", "finished + output present"
     return entry
 
 
 def dispatch(jobs: dict, out_dir: Path) -> dict:
-    """Jalankan semua job dgn worker pool; tulis ledger; return ringkasan."""
+    """Run all jobs with a worker pool; write the ledger; return a summary."""
     out_dir.mkdir(parents=True, exist_ok=True)
     log_dir = out_dir / "logs"
     ledger: list[dict] = []
@@ -137,22 +137,22 @@ def dispatch(jobs: dict, out_dir: Path) -> dict:
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="fleet_dispatch — dispatch jobs ke worker pool "
+        description="fleet_dispatch — dispatch jobs to a worker pool "
                     "(fail-closed per job).")
     ap.add_argument("--jobs", required=True, help="job file JSON")
     ap.add_argument("--out-dir", default="fleet-out",
-                    help="direktori output (ledger + logs)")
+                    help="output directory (ledger + logs)")
     args = ap.parse_args(argv)
 
     try:
         jobs = load_jobs(args.jobs)
     except (ValueError, FileNotFoundError) as exc:
-        print(f"[fleet] input tidak valid: {exc}", file=sys.stderr)
+        print(f"[fleet] invalid input: {exc}", file=sys.stderr)
         return 2
     result = dispatch(jobs, Path(args.out_dir))
     print(f"[fleet] {result['ok']}/{result['total']} job OK "
-          f"({result['failed']} gagal, semua tercatat di ledger)")
-    # fleet selesai walau ada job gagal (fail-closed per job, bukan per fleet)
+          f"({result['failed']} failed, all recorded in the ledger)")
+    # the fleet finishes even if a job fails (fail-closed per job, not per fleet)
     return 0
 
 

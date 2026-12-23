@@ -1,68 +1,68 @@
-r"""[SAFETY: read-only] mobile_manifest_audit — audit OFFLINE manifest
-mobile: Android AndroidManifest.xml (XML polos ATAU binary AXML hasil
-ekstraksi APK) + iOS Info.plist/entitlements + export shared_prefs
-Android, untuk permukaan deep link (custom scheme hijackable, App Link
-verification) dan postur penyimpanan/konfigurasi (allowBackup,
-debuggable, cleartext). TANPA jaringan.
+r"""[SAFETY: read-only] mobile_manifest_audit — OFFLINE audit of mobile
+manifests: Android AndroidManifest.xml (plain XML OR binary AXML extracted
+from an APK) + iOS Info.plist/entitlements + Android shared_prefs
+exports, for the deep link surface (hijackable custom schemes, App Link
+verification) and storage/configuration posture (allowBackup,
+debuggable, cleartext). NO network.
 
-Input -> mekanisme -> output:
-  - Input : --manifest AndroidManifest.xml (plain XML hasil apktool
-            ATAU binary AXML langsung dari APK); opsional --plist
-            (Info.plist / entitlements iOS — plistlib stdlib); opsional
-            --prefs-dir (export shared_prefs/*.xml dari device lab).
-  - Mekanisme: parse -> pohon elemen -> enumerate komponen + intent-
+Input -> mechanism -> output:
+  - Input : --manifest AndroidManifest.xml (plain XML from apktool
+            OR binary AXML straight from the APK); optional --plist
+            (iOS Info.plist / entitlements — stdlib plistlib); optional
+            --prefs-dir (shared_prefs/*.xml export from a lab device).
+  - Mechanism: parse -> element tree -> enumerate components + intent-
             filter (action VIEW, data scheme/host, category BROWSABLE,
-            autoVerify, exported) + flag application-level -> cek.
-  - Output: temuan {check, severity, component, scheme, host, ...} +
-            stats + notes; nilai pref ditampilkan terpotong (bukti,
-            bukan dump kredensial).
+            autoVerify, exported) + application-level flags -> checks.
+  - Output: findings {check, severity, component, scheme, host, ...} +
+            stats + notes; pref values are shown truncated (evidence,
+            not a credential dump).
 
-Cek (Android manifest):
-  deeplink-custom-scheme (medium) : action VIEW + scheme kustom —
-            hijackable oleh app lain yang mendaftar scheme sama
-            (chooser). BROWSABLE = reachable dari browser/link web.
-  deeplink-no-host   (high)  : scheme kustom TANPA android:host pada
-            semua <data> — SEMUA URI dgn scheme itu jatuh ke app
+Checks (Android manifest):
+  deeplink-custom-scheme (medium) : action VIEW + custom scheme —
+            hijackable by another app registering the same scheme
+            (chooser). BROWSABLE = reachable from browsers/web links.
+  deeplink-no-host   (high)  : custom scheme WITHOUT android:host on
+            every <data> — ALL URIs with that scheme land in the app
             (browsable = high; non-browsable = medium).
   app-link-not-autoverify (medium): filter scheme https + BROWSABLE
-            tanpa autoVerify="true" — App Link tidak terverifikasi
-            (cek assetlinks.json = live ops, dicatat di notes).
+            without autoVerify="true" — App Link not verified
+            (checking assetlinks.json = live ops, recorded in notes).
   app-link-http      (medium) : deep link scheme http (cleartext).
-  exported-missing   (high)  : komponen ber-intent-filter TANPA
+  exported-missing   (high)  : component with an intent-filter WITHOUT
             android:exported — targetSdk >= 31 = manifest invalid
-            (Android 12+ menuntut deklarasi eksplisit); < 31 = default
+            (Android 12+ requires an explicit declaration); < 31 = default
             exported=true (implisit).
-  exported-no-filter (medium) : android:exported="true" TANPA
-            intent-filter — komponen langsung dipanggil app lain.
-  allow-backup-true  (medium) : android:allowBackup="true" ATAU absen
-            (default true — dicatat); backupAgent = tidak dinilai.
+  exported-no-filter (medium) : android:exported="true" WITHOUT an
+            intent-filter — the component is called directly by other apps.
+  allow-backup-true  (medium) : android:allowBackup="true" OR absent
+            (default true — recorded); backupAgent = not assessed.
   debuggable-true    (high)  : android:debuggable="true" di build.
   cleartext-traffic  (medium) : android:usesCleartextTraffic="true",
-            atau targetSdk < 28 tanpa networkSecurityConfig (default
-            cleartext diperbolehkan pre-API-28 — dicatat).
-Cek (iOS plist):
-  ios-custom-scheme  (medium) : CFBundleURLSchemes kustom — scheme iOS
-            first-registered, konflik antar app = hijack surface.
+            or targetSdk < 28 without networkSecurityConfig (cleartext
+            allowed by default pre-API-28 — recorded).
+Checks (iOS plist):
+  ios-custom-scheme  (medium) : custom CFBundleURLSchemes — iOS schemes are
+            first-registered, conflicts between apps = hijack surface.
   ios-applinks-domains (info)  : associated-domains applinks: —
-            verifikasi apple-app-site-association = live ops.
-Cek (shared_prefs):
-  prefs-plaintext-secret (high): nilai bernada kredensial (JWT "eyJ",
-            sk-, AKIA, ghp_, xox-, -----BEGIN, Bearer) pada key APA
-            PUN.
-  prefs-sensitive-key (medium) : key bernada sensitif (password/token/
-            secret/api_key/auth/cookie/session/credential) dgn nilai
-            string non-kosong (LEAD — verifikasi manual).
+            apple-app-site-association verification = live ops.
+Checks (shared_prefs):
+  prefs-plaintext-secret (high): credential-like values (JWT "eyJ",
+            sk-, AKIA, ghp_, xox-, -----BEGIN, Bearer) under ANY
+            key.
+  prefs-sensitive-key (medium) : sensitive-sounding keys (password/token/
+            secret/api_key/auth/cookie/session/credential) with a non-empty
+            string value (LEAD — manual verification).
 
 Fail-closed:
-  - file tidak ada / format tidak dikenal / NOL komponen ter-parse /
-    NOL input -> exit 2 (bukti kosong tidak dilaporkan bersih).
-  - nilai targetSdk/entri tak dikenal dicatat di notes, bukan ditebak.
+  - file missing / unknown format / ZERO components parsed /
+    ZERO inputs -> exit 2 (empty evidence is not reported as clean).
+  - unrecognised targetSdk values/entries are recorded in notes, not guessed.
 
-Exit: 0 bersih; 1 ada temuan >= --fail-on (default high); 2 error.
+Exit: 0 clean; 1 findings >= --fail-on (default high); 2 error.
 
-Pemakaian:
+Usage:
   python tools/mobile_manifest_audit.py --manifest AndroidManifest.xml
-  python tools/mobile_manifest_audit.py --manifest manifest.axml --out hasil.json
+  python tools/mobile_manifest_audit.py --manifest manifest.axml --out results.json
   python tools/mobile_manifest_audit.py --plist Info.plist
   python tools/mobile_manifest_audit.py --manifest AM.xml --prefs-dir shared_prefs/
 """
@@ -107,7 +107,7 @@ CRED_VALUE_RE = re.compile(
     r"|\s*Bearer\s)", re.I)
 BOOLEANISH = {"true", "false", "none", "null", "0", "1", "yes", "no"}
 
-# ---------- binary AXML (format AOSP, ditulis sendiri) ----------
+# ---------- binary AXML (AOSP format, written in-house) ----------
 _RES_STRING_POOL = 0x0001
 _RES_XML_TYPE = 0x0003
 _XML_START_ELEM = 0x0102
@@ -121,7 +121,7 @@ _TYPE_REF = 0x01
 
 
 def _decode_pool_len(data: bytes, pos: int, utf16: bool) -> tuple[int, int]:
-    """Dekode prefix panjang entri string pool AOSP (1-2 unit)."""
+    """Decode the length prefix of an AOSP string pool entry (1-2 units)."""
     if utf16:
         n = struct.unpack_from("<H", data, pos)[0]
         pos += 2
@@ -143,7 +143,7 @@ def _parse_string_pool(data: bytes, chunk_off: int) -> list[str]:
         ctype, _hdr, _size = struct.unpack_from("<HHI", data, chunk_off)
         if ctype != _RES_STRING_POOL:
             raise ValueError(
-                f"AXML: chunk pertama 0x{ctype:04x} bukan string pool")
+                f"AXML: first chunk 0x{ctype:04x} is not a string pool")
         (str_count, _styles, flags, strings_start,
          _styles_start) = struct.unpack_from("<IIIII", data,
                                              chunk_off + 8)
@@ -168,19 +168,19 @@ def _parse_string_pool(data: bytes, chunk_off: int) -> list[str]:
     except (ValueError, struct.error, IndexError) as exc:
         if isinstance(exc, ValueError) and "string pool" in str(exc):
             raise
-        raise ValueError(f"AXML: string pool rusak ({exc})") from None
+        raise ValueError(f"AXML: corrupt string pool ({exc})") from None
     return strings
 
 
 def _typed_value(data: bytes, sp: list[str], aoff: int) -> str:
-    """Nilai atribut ter-typed (string/bool/int/reference)."""
+    """Typed attribute value (string/bool/int/reference)."""
     _ns, _name, raw_idx = struct.unpack_from("<III", data, aoff)
     _tsz, _res0, dtype, dval = struct.unpack_from(
         "<HBBI", data, aoff + 12)
     if dtype == _TYPE_STRING:
         if 0 <= dval < len(sp):
             return sp[dval]
-        raise ValueError("AXML: ref string di luar pool")
+        raise ValueError("AXML: string ref outside the pool")
     if dtype == _TYPE_BOOL:
         return "true" if dval != 0 else "false"
     if dtype == _TYPE_INT:
@@ -197,13 +197,13 @@ def _typed_value(data: bytes, sp: list[str], aoff: int) -> str:
 
 
 def parse_axml(data: bytes, src: str) -> dict:
-    """Parser binary AXML -> pohon {name, attrs, children}."""
+    """Binary AXML parser -> tree {name, attrs, children}."""
     if len(data) < 16:
-        raise ValueError(f"{src}: AXML terlalu pendek")
+        raise ValueError(f"{src}: AXML too short")
     top_type, _top_hdr, top_size = struct.unpack_from("<HHI", data, 0)
     if top_type != _RES_XML_TYPE:
         raise ValueError(
-            f"{src}: bukan binary AXML (top type 0x{top_type:04x})")
+            f"{src}: not binary AXML (top type 0x{top_type:04x})")
     limit = min(top_size, len(data))
     sp = _parse_string_pool(data, 8)
     _p_type, _p_hdr, p_size = struct.unpack_from("<HHI", data, 8)
@@ -214,7 +214,7 @@ def parse_axml(data: bytes, src: str) -> dict:
         while pos + 8 <= limit:
             ctype, _chdr, csize = struct.unpack_from("<HHI", data, pos)
             if csize < 8 or pos + csize > limit:
-                raise ValueError(f"AXML: chunk 0x{ctype:04x} tak sehat")
+                raise ValueError(f"AXML: unhealthy chunk 0x{ctype:04x}")
             if ctype == _XML_START_ELEM:
                 _line, _com, ns_idx, name_idx = struct.unpack_from(
                     "<IIII", data, pos + 8)
@@ -224,7 +224,7 @@ def parse_axml(data: bytes, src: str) -> dict:
                 for i in range(attr_count):
                     a = pos + 16 + attr_start + 20 * i
                     if a + 20 > pos + csize:
-                        raise ValueError("AXML: atribut keluar chunk")
+                        raise ValueError("AXML: attribute outside the chunk")
                     ns_i, name_i, _raw = struct.unpack_from(
                         "<III", data, a)
                     name = sp[name_i] if 0 <= name_i < len(sp) else \
@@ -245,24 +245,24 @@ def parse_axml(data: bytes, src: str) -> dict:
                     stack.pop()
             pos += csize
     except (struct.error, IndexError) as exc:
-        raise ValueError(f"{src}: AXML rusak ({exc})") from None
+        raise ValueError(f"{src}: corrupt AXML ({exc})") from None
     if root is None:
-        raise ValueError(f"{src}: NOL elemen ter-parse dari AXML")
+        raise ValueError(f"{src}: ZERO elements parsed from AXML")
     return root
 
 
-# ---------- pohon umum ----------
+# ---------- common tree ----------
 def _et_node(el: ET.Element) -> dict:
     return {"name": el.tag, "attrs": dict(el.attrib),
             "children": [_et_node(c) for c in el]}
 
 
 def parse_xml_manifest(data: bytes, src: str) -> dict:
-    """Parser XML polos (hasil apktool) -> pohon umum."""
+    """Plain XML parser (apktool output) -> common tree."""
     try:
         root = ET.fromstring(data)
     except ET.ParseError as exc:
-        raise ValueError(f"{src}: XML manifest rusak: {exc}") from None
+        raise ValueError(f"{src}: corrupt XML manifest: {exc}") from None
     return _et_node(root)
 
 
@@ -292,16 +292,16 @@ def audit_manifest(root: dict, src: str) -> tuple[list[dict], dict,
     except ValueError:
         target_sdk = None
         if uses_sdk is not None:
-            notes.append(f"targetSdkVersion '{target_sdk_raw}' tidak "
-                         "numerik — penilaian default API dilewati")
+            notes.append(f"targetSdkVersion '{target_sdk_raw}' is not "
+                         "numeric — default API assessment skipped")
 
     app = next((c for c in root["children"]
                 if _tag(c) == "application"), None)
     if app is None:
-        raise ValueError(f"{src}: elemen <application> tidak ditemukan")
+        raise ValueError(f"{src}: <application> element not found")
     comps = [c for c in app["children"] if _tag(c) in COMPONENT_TAGS]
     if not comps:
-        raise ValueError(f"{src}: NOL komponen ter-parse")
+        raise ValueError(f"{src}: ZERO components parsed")
 
     n_filters = 0
     schemes_all: set[str] = set()
@@ -341,16 +341,16 @@ def audit_manifest(root: dict, src: str) -> tuple[list[dict], dict,
                         findings.append({
                             "check": "app-link-not-autoverify",
                             "severity": "medium",
-                            "message": "App Link https tanpa "
-                                       "autoVerify — tidak "
-                                       "terverifikasi (chooser)",
+                            "message": "https App Link without "
+                                       "autoVerify — not "
+                                       "verified (chooser)",
                             **base, "scheme": s})
                     elif s == "http" and is_view and browsable:
                         findings.append({
                             "check": "app-link-http",
                             "severity": "medium",
                             "message": "deep link scheme http "
-                                       "(cleartext) terbuka dari web",
+                                       "(cleartext) open from the web",
                             **base, "scheme": s})
                     continue
                 if not is_view:
@@ -359,26 +359,26 @@ def audit_manifest(root: dict, src: str) -> tuple[list[dict], dict,
                     "check": "deeplink-custom-scheme",
                     "severity": "medium" if browsable else "low",
                     "message": "custom scheme "
-                               f"{s}:// terdaftar — app lain bisa "
-                               "mendaftar scheme sama (chooser; "
-                               "first-install menang di versi lama)",
+                               f"{s}:// registered — another app can "
+                               "register the same scheme (chooser; "
+                               "first install wins on old versions)",
                     **base, "scheme": s})
                 if not hosts:
                     findings.append({
                         "check": "deeplink-no-host",
                         "severity": "high" if browsable else "medium",
-                        "message": f"scheme {s}:// tanpa batasan "
-                                   "android:host — SEMUA URI dgn "
-                                   "scheme itu jatuh ke komponen ini",
+                        "message": f"scheme {s}:// without an "
+                                   "android:host restriction — ALL URIs with "
+                                   "that scheme land in this component",
                         **base, "scheme": s})
         if filters and exported == "":
             if target_sdk is not None and target_sdk >= 31:
-                msg = ("komponen ber-intent-filter tanpa "
+                msg = ("component with an intent-filter without "
                        "android:exported — Android 12+ (targetSdk>=31) "
-                       "menuntut deklarasi eksplisit: manifest invalid "
-                       "/ perilaku tak terdefinisi")
+                       "requires an explicit declaration: invalid manifest "
+                       "/ undefined behaviour")
             else:
-                msg = ("komponen ber-intent-filter tanpa "
+                msg = ("component with an intent-filter without "
                        "android:exported — default exported=true "
                        "(implisit, targetSdk<31)")
             findings.append({"check": "exported-missing",
@@ -389,56 +389,56 @@ def audit_manifest(root: dict, src: str) -> tuple[list[dict], dict,
         elif exported == "true" and not filters:
             findings.append({"check": "exported-no-filter",
                              "severity": "medium",
-                             "message": "komponen exported=true tanpa "
-                                        "intent-filter — langsung "
-                                        "dipanggil app lain",
+                             "message": "component exported=true without "
+                                        "an intent-filter — called directly "
+                                        "by other apps",
                              "component": cname})
 
-    # postur application-level (#0495 sisi statis)
+    # application-level posture (#0495 static side)
     backup_agent = _attr(app, "backupAgent")
     allow_backup = _attr(app, "allowBackup").lower()
     if backup_agent:
-        notes.append("android:backupAgent kustom terpasang — "
-                     "allowBackup tidak dinilai (agen mengendalikan)")
+        notes.append("custom android:backupAgent installed — "
+                     "allowBackup not assessed (the agent is in control)")
     elif allow_backup == "true":
         findings.append({"check": "allow-backup-true",
                          "severity": "medium",
-                         "message": "allowBackup eksplisit true — data "
-                                    "app ikut adb backup/cloud"})
+                         "message": "allowBackup explicitly true — app "
+                                    "data included in adb backup/cloud"})
     elif allow_backup == "":
         findings.append({"check": "allow-backup-true",
                          "severity": "medium",
-                         "message": "allowBackup tidak dideklarasikan — "
+                         "message": "allowBackup not declared — "
                                     "default platform true; backup rules "
-                                    "fullBackupContent tidak terlihat "
+                                    "fullBackupContent not visible "
                                     "di manifest"})
     if _attr(app, "debuggable").lower() == "true":
         findings.append({"check": "debuggable-true", "severity": "high",
                          "message": "android:debuggable=true — jdwp "
-                                    "terbuka, heap dump memuat "
-                                    "kredensial"})
+                                    "open, heap dumps contain "
+                                    "credentials"})
     cleartext = _attr(app, "usesCleartextTraffic").lower()
     netsec = _attr(app, "networkSecurityConfig")
     if cleartext == "true":
         findings.append({"check": "cleartext-traffic", "severity": "medium",
                          "message": "usesCleartextTraffic=true — HTTP "
-                                    "polos diizinkan global"})
+                                    "allowed globally"})
     elif cleartext != "false" and netsec == "":
         if target_sdk is not None and target_sdk < 28:
             findings.append({"check": "cleartext-traffic",
                              "severity": "medium",
-                             "message": "targetSdk<28 tanpa "
+                             "message": "targetSdk<28 without "
                                         "networkSecurityConfig — default "
-                                        "platform mengizinkan cleartext"})
+                                        "platform allows cleartext"})
         else:
-            notes.append("postur cleartext tidak eksplisit di manifest "
-                         "(targetSdk>=28 default dilarang; "
-                         "networkSecurityConfig eksternal tidak terembed "
-                         "— audit file @xml/ terpisah)")
+            notes.append("cleartext posture not explicit in the manifest "
+                         "(targetSdk>=28 forbidden by default; "
+                         "external networkSecurityConfig not embedded "
+                         "— audit the @xml/ file separately)")
     elif netsec:
-        notes.append("networkSecurityConfig terpasang — isi konfigurasi "
-                     "tidak terembed di manifest, audit resource "
-                     f"({netsec[:MAX_EVIDENCE_CHARS]}) terpisah")
+        notes.append("networkSecurityConfig installed — configuration content "
+                     "is not embedded in the manifest, audit the resource "
+                     f"({netsec[:MAX_EVIDENCE_CHARS]}) separately")
 
     stats = {"manifest": src, "components": len(comps),
              "intent_filters": n_filters,
@@ -453,9 +453,9 @@ def audit_plist(data: bytes, src: str) -> tuple[list[dict], dict,
     try:
         pl = plistlib.loads(data)
     except Exception as exc:
-        raise ValueError(f"{src}: bukan plist valid: {exc}") from None
+        raise ValueError(f"{src}: not a valid plist: {exc}") from None
     if not isinstance(pl, dict):
-        raise ValueError(f"{src}: plist root bukan dict")
+        raise ValueError(f"{src}: plist root is not a dict")
     findings: list[dict] = []
     notes: list[str] = []
     schemes: list[str] = []
@@ -477,25 +477,25 @@ def audit_plist(data: bytes, src: str) -> tuple[list[dict], dict,
             continue
         findings.append({"check": "ios-custom-scheme",
                          "severity": "medium",
-                         "message": "custom URL scheme iOS terdaftar — "
+                         "message": "iOS custom URL scheme registered — "
                                     "registration first-registered, "
-                                    "konflik antar app = hijack surface",
+                                    "conflicts between apps = hijack surface",
                          "scheme": s})
     for d in sorted(set(domains)):
         if not d.lower().startswith("applinks:"):
             continue
         findings.append({"check": "ios-applinks-domains",
                          "severity": "info",
-                         "message": "universal link domain terdaftar — "
-                                    "verifikasi apple-app-site-"
+                         "message": "universal link domain registered — "
+                                    "verifying apple-app-site-"
                                     "association di domain = live ops",
                          "domain": d})
     stats = {"plist": src, "schemes": sorted(set(schemes)),
              "associated_domains": sorted(set(domains))}
     if not schemes and not domains:
-        notes.append("tidak ada CFBundleURLSchemes/associated-domains "
-                     "di plist ini — bukan bukti app tanpa deep link "
-                     "(entitlements terpisah)")
+        notes.append("no CFBundleURLSchemes/associated-domains "
+                     "in this plist — not proof the app has no deep links "
+                     "(entitlements are separate)")
     return findings, stats, notes
 
 
@@ -503,7 +503,7 @@ def audit_plist(data: bytes, src: str) -> tuple[list[dict], dict,
 def scan_prefs_dir(d: Path) -> tuple[list[dict], dict, list[str]]:
     files = sorted(d.glob("*.xml"))
     if not files:
-        raise ValueError(f"{d}: NOL file shared_prefs/*.xml")
+        raise ValueError(f"{d}: ZERO shared_prefs/*.xml files")
     findings: list[dict] = []
     unparsed: list[str] = []
     scanned = 0
@@ -529,29 +529,29 @@ def scan_prefs_dir(d: Path) -> tuple[list[dict], dict, list[str]]:
             if CRED_VALUE_RE.search(val):
                 findings.append({"check": "prefs-plaintext-secret",
                                  "severity": "high",
-                                 "message": "nilai bernada kredensial "
-                                            "tersimpan plaintext di "
+                                 "message": "credential-like value "
+                                            "stored as plaintext in "
                                             "shared_prefs",
                                  **ev})
             elif SENSITIVE_KEY_RE.search(name):
                 findings.append({"check": "prefs-sensitive-key",
                                  "severity": "medium",
-                                 "message": "key bernada sensitif "
-                                            "bernilai string — LEAD, "
-                                            "verifikasi manual",
+                                 "message": "sensitive-sounding key "
+                                            "with a string value — LEAD, "
+                                            "manual verification",
                                  **ev})
     if scanned == 0:
-        raise ValueError(f"{d}: NOL prefs XML ter-parse (semua rusak)")
+        raise ValueError(f"{d}: ZERO prefs XML parsed (all broken)")
     stats = {"prefs_dir": str(d), "prefs_files": scanned,
              "string_entries": entries}
     notes: list[str] = []
     if unparsed:
-        notes.append(f"{len(unparsed)} file prefs rusak: "
+        notes.append(f"{len(unparsed)} corrupt prefs files: "
                      f"{unparsed[:MAX_UNPARSED_SAMPLES]}")
     if not findings:
-        notes.append("tidak ada key/nilai sensitif terdeteksi — bukan "
-                     "bukti bersih (keychain/keystore/sqlite tidak "
-                     "tercakup di mode ini)")
+        notes.append("no sensitive keys/values detected — not "
+                     "proof of clean (keychain/keystore/sqlite not "
+                     "covered in this mode)")
     return findings, stats, notes
 
 
@@ -559,7 +559,7 @@ def scan_prefs_dir(d: Path) -> tuple[list[dict], dict, list[str]]:
 def _read_bytes(path: str) -> bytes:
     p = Path(path)
     if not p.exists():
-        raise FileNotFoundError(f"{path}: file tidak ada")
+        raise FileNotFoundError(f"{path}: file does not exist")
     if p.stat().st_size > MAX_FILE_BYTES:
         raise ValueError(f"{path} > {MAX_FILE_BYTES} byte")
     return p.read_bytes()
@@ -578,18 +578,18 @@ def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
         description="Audit OFFLINE manifest mobile (Android AXML/XML + "
                     "iOS plist) + shared_prefs — deep link & storage "
-                    "posture; nol jaringan, read-only")
+                    "posture; zero network, read-only")
     ap.add_argument("--manifest", help="AndroidManifest.xml (plain XML "
-                                       "atau binary AXML)")
+                                       "or binary AXML)")
     ap.add_argument("--plist", help="iOS Info.plist / entitlements")
-    ap.add_argument("--prefs-dir", help="direktori export shared_prefs")
-    ap.add_argument("--out", help="tulis hasil JSON ke file ini")
+    ap.add_argument("--prefs-dir", help="shared_prefs export directory")
+    ap.add_argument("--out", help="write the JSON result to this file")
     ap.add_argument("--fail-on", choices=["medium", "high"],
                     default="high")
     args = ap.parse_args(argv)
 
     if not (args.manifest or args.plist or args.prefs_dir):
-        print("ERROR: butuh salah satu --manifest / --plist / "
+        print("ERROR: needs one of --manifest / --plist / "
               "--prefs-dir", file=sys.stderr)
         return 2
 
@@ -611,7 +611,7 @@ def main(argv: "list[str] | None" = None) -> int:
             d = Path(args.prefs_dir)
             if not d.is_dir():
                 raise FileNotFoundError(
-                    f"{args.prefs_dir}: direktori tidak ada")
+                    f"{args.prefs_dir}: directory does not exist")
             f, s, n = scan_prefs_dir(d)
             findings += f
             stats.update(s)

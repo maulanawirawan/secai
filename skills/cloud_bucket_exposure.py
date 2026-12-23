@@ -1,17 +1,20 @@
-"""[SAFETY: bounded-requests] cloud-bucket-exposure — bucket cloud
-publik yang NAMA-nya diturunkan dari domain target (maks 5 GET: 4 probe
-+ 1 verifikasi ulang HANYA bila ada bucket listable). Disiplin zero-FP
-yang ketat:
-  - kepemilikan bucket TIDAK TERVERIFIKASI dari nama saja — peringatan
-    verifikasi manual eksplisit SELALU menempel (atribusi = caveat);
-  - hanya listing XML ListBucketResult yang dihitung (isi tabel
-    TIDAK dibaca — bukan ekstraksi data);
-  - [F75] listable terkonfirmasi ulang (re-GET, signature XML sama) =
-    lead naik **L2 REPRODUCED** — listing publik itu sendiri terbukti
-    dapat diulang; L3 TIDAK diberikan karena atribusi kepemilikan
-    tetap tak terverifikasi (bucket = host terpisah dari target);
-  - verifikasi gagal/beda signature = tetap L1 + catatan jujur;
-  - kegagalan jaringan = unconfirmed (tanpa klaim).
+"""[SAFETY: bounded-requests] cloud-bucket-exposure — public cloud
+buckets whose NAME is derived from the target domain (max 5 GETs:
+4 probes + 1 re-verification ONLY when a listable bucket exists).
+Strict zero-FP discipline:
+  - bucket ownership is NOT VERIFIED from the name alone — an explicit
+    manual-verification warning is ALWAYS attached (attribution =
+    caveat);
+  - only a ListBucketResult XML listing counts (table contents are NOT
+    read — this is not data extraction);
+  - [F75] a listable bucket confirmed again (re-GET, same XML
+    signature) = the lead rises to **L2 REPRODUCED** — the public
+    listing itself is proven repeatable; L3 is NOT granted because
+    ownership attribution stays unverified (the bucket is a host
+    separate from the target);
+  - failed verification/different signature = stays L1 + an honest
+    note;
+  - network failure = unconfirmed (no claim).
 """
 from __future__ import annotations
 
@@ -52,8 +55,9 @@ def fetch_url(url: str, timeout: float = 15.0) -> dict:
 
 
 def verify_listable(result: dict, timeout: float = 15.0) -> dict:
-    """Re-GET bucket listable PERTAMA — signature XML identik = listing
-    publik TEREPRODUKSI (bukti deterministik, tersimpan)."""
+    """Re-GET the FIRST listable bucket — an identical XML signature
+    means the public listing is REPRODUCED (deterministic evidence,
+    stored)."""
     first = next((u for u, res in (result.get("results") or {}).items()
                   if res.get("status") == 200
                   and LISTING_SIGNATURE in res.get("body", "")), None)
@@ -104,7 +108,7 @@ def audit(domain: str, result: dict) -> tuple[list[dict], dict]:
         if res.get("status") is None:
             errors += 1
             continue
-        # hanya listing XML yang dihitung — isi bucket TIDAK dibaca
+        # only the XML listing counts — bucket contents are NOT read
         if res.get("status") == 200 and "<ListBucketResult" in \
                 res.get("body", ""):
             listable.append(url)
@@ -114,13 +118,13 @@ def audit(domain: str, result: dict) -> tuple[list[dict], dict]:
         if reproduced:
             verdict = 2
             verdict_desc = (
-                " TEREPRODUKSI: re-GET "
-                f"{verify.get('url')} -> HTTP {verify.get('status')} dgn "
-                "signature XML sama — listing publik terbukti dapat "
-                "diulang (L2; L3 tidak diberikan karena atribusi "
-                "kepemilikan tetap tak terverifikasi).")
+                " REPRODUCED: re-GET "
+                f"{verify.get('url')} -> HTTP {verify.get('status')} with "
+                "the same XML signature — the public listing is proven "
+                "repeatable (L2; L3 is not granted because ownership "
+                "attribution stays unverified).")
             req = (f"GET {verify.get('url')} (probe) + re-GET "
-                   f"{verify.get('url')} (verifikasi ulang)")
+                   f"{verify.get('url')} (re-verification)")
             resp = (f"capture-1: 200 ListBucketResult | capture-2: HTTP "
                     f"{verify.get('status')} ListBucketResult"
                     )[:300]
@@ -128,25 +132,26 @@ def audit(domain: str, result: dict) -> tuple[list[dict], dict]:
             verdict = 1
             verdict_desc = (
                 "" if not verify else
-                f" Verifikasi ulang TIDAK cocok (HTTP "
-                f"{verify.get('status')}) — tetap lead, verifikasi "
-                "manual (fail-closed).")
+                f" Re-verification did NOT match (HTTP "
+                f"{verify.get('status')}) — stays a lead, verify "
+                "manually (fail-closed).")
             req = f"GET {listable[0]} (probe)"
             resp = "; ".join(listable)[:300]
         rows.append(make_finding(
             tool="cloud-bucket-exposure",
             title=f"Publicly listable cloud bucket for {domain}",
             severity="low",
-            description=f"Bucket dengan nama turunan domain target "
-                        f"terbuka untuk listing publik: {listable}. "
-                        "PERINGATAN zero-FP: kepemilikan bucket TIDAK "
-                        "terverifikasi dari nama saja — wajib verifikasi "
-                        "manual (bukti kepemilikan/konten milik target) "
-                        "sebelum klaim apa pun. Isi bucket TIDAK dibaca "
-                        f"tool ini.{verdict_desc}",
-            recommendation="Matikan akses listing publik (bucket policy "
-                           "least-privilege) bila bucket memang milik "
-                           "target.",
+            description=f"A bucket named after the target domain is "
+                        f"open to public listing: {listable}. "
+                        "zero-FP WARNING: bucket ownership is NOT "
+                        "verified from the name alone — manual "
+                        "verification (proof of ownership/content "
+                        "belonging to the target) is required before any "
+                        f"claim. This tool does NOT read bucket "
+                        f"contents.{verdict_desc}",
+            recommendation="Turn off public listing access "
+                           "(least-privilege bucket policy) if the "
+                           "bucket really belongs to the target.",
             cwe="CWE-732",
             target_url=f"https://{domain}",
             request=req, response=resp,
@@ -164,10 +169,10 @@ def audit(domain: str, result: dict) -> tuple[list[dict], dict]:
             tool="cloud-bucket-exposure",
             title=f"Cloud bucket posture on {domain}",
             severity="info",
-            description=("Tidak ada bucket nama-turunan-domain yang "
-                         "terbuka listing (AMAN/inventaris)." if not errors
-                         else f"{errors} pengecekan gagal jaringan — "
-                              "sebagian tidak dapat dinilai (tanpa klaim)."),
+            description=("No bucket named after the domain is open to "
+                         "listing (CLEAR/inventory)." if not errors
+                         else f"{errors} checks failed on the network — "
+                              "partly unassessable (no claim)."),
             target_url=f"https://{domain}",
             response=json.dumps({u: r.get("status") for u, r in
                                  (result.get("results") or {}).items()})[:300],
@@ -175,7 +180,7 @@ def audit(domain: str, result: dict) -> tuple[list[dict], dict]:
             confidence=1.0,
             status="confirmed" if not errors else "unconfirmed",
             verdict=0 if not errors else 1,
-            extra={"category": "AMAN" if not errors else "MISC",
+            extra={"category": "CLEAR" if not errors else "MISC",
                    "safety_class": "bounded-requests", "errors": errors}))
     return rows, {"domain": domain, "listable": listable,
                   "verify": (result.get("verify") or {}).get("signature_match"),
@@ -189,14 +194,14 @@ def main() -> int:
     ap.add_argument("--out", default="bucket_findings.json")
     args = ap.parse_args()
     result = probe(args.domain)
-    # [F75] verifikasi ulang HANYA bila ada bucket listable (+1 GET,
-    # total tetap dalam estimasi kelas bounded-requests)
+    # [F75] re-verify ONLY when a listable bucket exists (+1 GET, the
+    # total stays within the bounded-requests class estimate)
     result["verify"] = verify_listable(result)
     rows, meta = audit(args.domain, result)
     write_findings(args.out, rows,
                    {**meta, "safety_class": "bounded-requests"})
-    print(f"cloud-bucket-exposure: {len(meta.get('listable', []))} bucket "
-          f"terbuka (reproduced: {meta.get('verify')}) -> {args.out}")
+    print(f"cloud-bucket-exposure: {len(meta.get('listable', []))} open "
+          f"buckets (reproduced: {meta.get('verify')}) -> {args.out}")
     return 0
 
 

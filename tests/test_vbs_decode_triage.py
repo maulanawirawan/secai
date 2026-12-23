@@ -57,7 +57,7 @@ def _tmp(tmp_path: Path, name: str, text: str) -> Path:
     return p
 
 
-# ---------- unit kecil ----------
+# ---------- small units ----------
 
 def test_decode_known_sample():
     # Payload 14-char hasil ekstraksi regex dari sample terdokumentasi

@@ -1,39 +1,39 @@
-r"""[SAFETY: read-only] hidden_account_triage — wave-5 deteksi OFFLINE
-ekspor registry (.reg), output `reg query`, atau perintah PowerShell
-terhadap penyembunyian akun lokal dari layar logon Windows via kunci
-`HKLM\...\Winlogon\SpecialAccounts\UserList` (referensi teknik "Hiding
-the local admin account" dari pustaka referensi; kode dibangun dari
-nol, stdlib murni, tanpa jaringan).
+r"""[SAFETY: read-only] hidden_account_triage — wave-5 OFFLINE detection of
+registry exports (.reg), `reg query` output, or PowerShell commands
+that hide local accounts from the Windows logon screen via the
+`HKLM\...\Winlogon\SpecialAccounts\UserList` key (technique reference "Hiding
+the local admin account" from a reference library; code built from
+scratch, pure stdlib, no network).
 
-Mekanisme: section-aware — file .reg dipecah per seksi `[HKEY_...]`
-dan dump reg query per header `HKEY_...`; hanya entri di bawah seksi
-UserList/SpecialAccounts yang dinilai, sehingga DWORD 0 milik kunci
-lain TIDAK terhitung.
+Mechanism: section-aware — .reg files are split per `[HKEY_...]` section
+and reg query dumps per `HKEY_...` header; only entries under the
+UserList/SpecialAccounts section are scored, so DWORD 0 values of other
+keys are NOT counted.
 
-Sinyal per file (semua deterministik dari data):
-  - userlist-hidden-entry : nilai DWORD 0 di bawah [...\UserList] —
-                            akun bernama disembunyikan dari Welcome
-                            screen (entri dword:00000000).
-  - hidden-admin-name     : salah satu nama akun tersembunyi berpola
+Signals per file (all deterministic from the data):
+  - userlist-hidden-entry : DWORD 0 value under [...\UserList] —
+                            a named account hidden from the Welcome
+                            screen (dword:00000000 entry).
+  - hidden-admin-name     : one of the hidden account names has an
                             admin-ish (admin/svc/support/backup/
                             helpdesk/tech/it/ghost/remote).
-  - hide-action           : perintah yang menyembunyikan (reg add ... /
+  - hide-action           : commands that hide (reg add ... /
                             d 0, New-ItemProperty/Set-ItemProperty
-                            -Value 0 pada path UserList).
-  - specialaccounts-key   : path UserList/SpecialAccounts hadir TANPA
-                            satu pun entri nilai ter-parse (kunci
-                            baru dibuat / dump hanya enumerasi kunci).
-Skor = jumlah sinyal; >= 3 high, == 2 medium, == 1 low, 0 info (dump
-UserList yang semua entrinya dword:1 — akun dibuat TERLIHAT — TIDAK
-dihitung; zero-FP).
+                            -Value 0 on the UserList path).
+  - specialaccounts-key   : the UserList/SpecialAccounts path is present WITHOUT
+                            a single parsed value entry (key
+                            just created / dump only enumerates keys).
+Score = number of signals; >= 3 high, == 2 medium, == 1 low, 0 info (dump
+UserList in which every entry is dword:1 — accounts made VISIBLE — is NOT
+counted; zero-FP).
 
-Fail-closed: file tanpa konteks UserList/SpecialAccounts sama sekali
--> exit 2; file tidak ada -> exit 2. Temuan = LEAD (menyembunyikan
-akun juga tweak sah OEM/personalisasi — caveat di note).
+Fail-closed: file without any UserList/SpecialAccounts context
+-> exit 2; missing file -> exit 2. Findings = LEAD (hiding
+accounts is also a legitimate OEM/personalisation tweak — caveat in the note).
 
-Pemakaian:
-  python tools/hidden_account_triage.py --file dump.reg --out hasil.json
-Exit: 0 sukses; 2 input error.
+Usage:
+  python tools/hidden_account_triage.py --file dump.reg --out result.json
+Exit: 0 success; 2 input error.
 """
 from __future__ import annotations
 
@@ -68,8 +68,8 @@ def _is_userlist_path(path: str) -> bool:
 
 
 def _sections(text: str) -> "list[tuple[str, str]]":
-    """(path, body) per seksi [HKEY_...]; body = teks sampai header
-    berikutnya. Fallback reg-query: header HKEY_... per baris."""
+    """(path, body) per [HKEY_...] section; body = text up to the next
+    header. reg-query fallback: one HKEY_... header per line."""
     out: "list[tuple[str, str]]" = []
     heads = list(_RE_SECTION.finditer(text))
     if heads:
@@ -85,10 +85,10 @@ def _sections(text: str) -> "list[tuple[str, str]]":
 
 
 def triage_text(text: str) -> dict:
-    """Triase dump -> dict hasil. Raise ValueError bila tanpa konteks."""
+    """Triage a dump -> result dict. Raises ValueError when there is no context."""
     if not _RE_CTX.search(text):
-        raise ValueError("dump tidak mengandung konteks UserList/"
-                         "SpecialAccounts — bukan artefak yang relevan")
+        raise ValueError("dump contains no UserList/"
+                         "SpecialAccounts context — not a relevant artefact")
 
     signals: "list[str]" = []
     evidence: dict[str, str] = {}
@@ -127,8 +127,8 @@ def triage_text(text: str) -> dict:
 
     if has_userlist_path and parsed_entries == 0 and "hide-action" not in signals:
         signals.append("specialaccounts-key")
-        evidence["key"] = "path UserList/SpecialAccounts hadir tanpa " \
-                          "entri nilai ter-parse"
+        evidence["key"] = "UserList/SpecialAccounts path present without " \
+                          "parsed value entries"
 
     seen: set[str] = set()
     signals = [s for s in signals if not (s in seen or seen.add(s))]
@@ -152,9 +152,9 @@ def triage_text(text: str) -> dict:
                        "signals": signals,
                        "evidence": evidence}] if score > 0 else []),
         "clean_count": 0 if score > 0 else 1,
-        "note": "menyembunyikan akun dari Welcome screen juga tweak sah "
-                "(OEM/personalisasi) — konfirmasi pemilik host sebelum "
-                "ditindak; cek anggota grup Administrators via live host",
+        "note": "hiding accounts from the Welcome screen is also a legitimate tweak "
+                "(OEM/personalisation) — confirm with the host owner before "
+                "acting; check Administrators group members on the live host",
         "read_only": True,
     }
 
@@ -162,13 +162,13 @@ def triage_text(text: str) -> dict:
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--file", required=True,
-                    help="ekspor .reg / output reg query / teks perintah")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help=".reg export / reg query output / command text")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     path = Path(args.file)
     if not path.is_file():
-        print(f"ERROR: file tidak ada: {path}", file=sys.stderr)
+        print(f"ERROR: file not found: {path}", file=sys.stderr)
         return 2
     text = path.read_text(encoding="utf-8", errors="replace")
     try:

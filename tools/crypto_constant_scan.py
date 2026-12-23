@@ -1,49 +1,49 @@
-r"""[AUDIT: read-only] crypto_constant_scan — identifikasi OFFLINE algoritma
-kripto yang TERTANAM di blob biner (exe/dll/so/dump/apak pun) dari tiga
-sumber bukti byte-level: (1) konstanta byte algoritma yang
-dipublikasikan spesifikasinya (AES S-box, konstanta ChaCha20/Salsa20,
-init MD5/SHA-1/ SHA-2, tabel CRC32, P-array Blowfish, alfabet Base64),
-(2) nama API kripto di tabel import PE (CryptoAPI/CNG/OpenSSL), (3)
-penanda kunci/serifikat (PEM, pola DER modulus RSA). Mode opsional
---artifact menganalisis SATU artefak terenkripsi: entropi tail (kandidat
-key-material ditempel, ukuran umum RSA) + inventaris preservasi header
-asli.
+r"""[AUDIT: read-only] crypto_constant_scan — OFFLINE identification of crypto
+algorithms EMBEDDED in binary blobs (exe/dll/so/dump/anything) from three
+byte-level evidence sources: (1) algorithm byte constants whose
+specifications are published (AES S-box, ChaCha20/Salsa20 constants,
+MD5/SHA-1/ SHA-2 init, CRC32 table, Blowfish P-array, Base64 alphabet),
+(2) crypto API names in the PE import table (CryptoAPI/CNG/OpenSSL), (3)
+key/certificate markers (PEM, RSA modulus DER pattern). Optional mode
+--artifact analyses ONE encrypted artifact: tail entropy (appended
+key-material candidate, common RSA sizes) + inventory of preserved original
+headers.
 
-Ranah tetangga eksplisit (jangan dipindah ke sini):
-  - packedness/entropi section PE = packer_scan;
-  - string generik + secret ber-format (AKIA/sk_live_/...) =
+Explicit neighbouring domains (do not move them here):
+  - PE section packedness/entropy = packer_scan;
+  - generic strings + formatted secrets (AKIA/sk_live_/...) =
     binary_strings_surface;
-  - triase artefak ransomware dari MANIFEST daftar berkas + isi note =
-    ransom_artifact_triage (tool ini bekerja pada ISI byte satu berkas);
-  - token algoritma di kode/KONFIG/IaC (CBOM) = crypto_inventory_scan —
-    di sini sasarannya BINER terkompilasi, bukan pohon teks;
-  - signature carable multi-berkas = carve_scan.
+  - ransomware artifact triage from a file-list MANIFEST + note content =
+    ransom_artifact_triage (this tool works on the byte CONTENT of one file);
+  - algorithm tokens in code/CONFIG/IaC (CBOM) = crypto_inventory_scan —
+    here the target is compiled BINARIES, not text trees;
+  - multi-file carvable signatures = carve_scan.
 
-Input -> mekanisme -> output:
-  - Input : --file PATH (WAJIB, satu berkas) + --artifact (opsional).
-  - Mekanisme: pencocokan byte-exact konstanta (semua offset dicatat,
-            dibatasi MAX_HITS per konstanta) -> bila berkas PE,urai
-            tabel import dan cocokkan nama fungsi kripto -> cocokkan
-            penanda PEM/DER -> kombinasi bukti simetris + asimetris
-            ditandai hybrid-encryption-signature (lead) -> --artifact:
-            entropi Shannon tail pada ukuran umum (2048/1024/512/256/
-            128) >= 7.5 = kandidat key/ciphertext ditempel + inventaris
-            magic header asli.
-  - Output: JSON (stdout atau --out) berisi verdict, daftar temuan
-            ber-id + severity + offset, inventaris import kripto.
+Input -> mechanism -> output:
+  - Input : --file PATH (REQUIRED, one file) + --artifact (optional).
+  - Mechanism: byte-exact constant matching (all offsets recorded,
+            capped at MAX_HITS per constant) -> if the file is PE, parse
+            the import table and match crypto function names -> match
+            PEM/DER markers -> combined symmetric + asymmetric evidence
+            flagged hybrid-encryption-signature (lead) -> --artifact:
+            Shannon entropy of the tail at common sizes (2048/1024/512/256/
+            128) >= 7.5 = appended key/ciphertext candidate + inventory
+            of original magic headers.
+  - Output: JSON (stdout or --out) containing the verdict, the list of findings
+            with id + severity + offset, crypto import inventory.
 
-Verdict fail-closed (kehadiran primitif, BUKAN vonis malware):
-  - PRIMITIVES-PRESENT : minimal satu bukti konstanta/API/PEM/DER.
-  - NONE-KNOWN-FOUND   : tidak ada yang tercocok — TIDAK sama dgn
-                         "tanpa kripto" (algoritma custom, tabel yang
-                         dihitung runtime, atau crypto yang di-obfuscate
-                         tetap tak terlihat; dicatat eksplisit).
-  Semua temuan = lead unconfirmed (maks medium): aplikasi sah (TLS
-  client, validator lisensi, zip crypto) juga menanam primitif kripto.
-  Exit: 0 selesai; 1 bila verdict >= --fail-on; 2 input error (berkas
-  hilang/kosong/terlalu besar).
+Fail-closed verdict (presence of primitives, NOT a malware verdict):
+  - PRIMITIVES-PRESENT : at least one constant/API/PEM/DER evidence.
+  - NONE-KNOWN-FOUND   : nothing matched — NOT the same as
+                         "no crypto" (custom algorithms, tables
+                         computed at runtime, or obfuscated crypto
+                         stay invisible; recorded explicitly).
+  Every finding = unconfirmed lead (max medium): legitimate applications (TLS
+  clients, licence validators, zip crypto) also embed crypto primitives.
+  Exit: 0 done; 1 when verdict >= --fail-on; 2 input error (file
+  missing/empty/too large).
 
-Pemakaian:
+Usage:
   python tools/crypto_constant_scan.py --file sample.exe
   python tools/crypto_constant_scan.py --file encrypted.blob --artifact
 """
@@ -64,7 +64,7 @@ MAX_HITS_PER_CONST = 8
 MAX_IMPORTS = 4096
 
 # ---------------------------------------------------------------------------
-# Tabel konstanta — byte-exact, dari spesifikasi publik algoritma.
+# Constant table — byte-exact, from the public algorithm specifications.
 # ---------------------------------------------------------------------------
 
 _AES_SBOX = bytes([
@@ -103,7 +103,7 @@ _AES_SBOX = bytes([
 ])
 
 CONSTANTS: list[dict] = [
-    # --- kripto simetris ---
+    # --- symmetric crypto ---
     {"id": "aes-sbox", "family": "symmetric", "label": "AES S-box (256 byte, FIPS 197)", "data": _AES_SBOX},
     {"id": "chacha20-const", "family": "symmetric", "label": "ChaCha20/Salsa20 sigma 'expand 32-byte k' (RFC 8439)", "data": b"expand 32-byte k"},
     {"id": "chacha16-const", "family": "symmetric", "label": "ChaCha/Salsa 128-bit sigma 'expand 16-byte k'", "data": b"expand 16-byte k"},
@@ -112,47 +112,47 @@ CONSTANTS: list[dict] = [
     {"id": "md5-init", "family": "hash", "label": "MD5 init state (RFC 1321, little-endian)", "data": bytes([0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF, 0xFE, 0xDC, 0xBA, 0x98, 0x76, 0x54, 0x32, 0x10])},
     {"id": "sha1-init", "family": "hash", "label": "SHA-1 init state (FIPS 180-4, big-endian)", "data": bytes([0x67, 0x45, 0x23, 0x01, 0xEF, 0xCD, 0xAB, 0x89, 0x98, 0xBA, 0xDC, 0xFE, 0x10, 0x32, 0x54, 0x76, 0xC3, 0xD2, 0xE1, 0xF0])},
     {"id": "sha256-init", "family": "hash", "label": "SHA-256 init state (FIPS 180-4, big-endian)", "data": bytes([0x6A, 0x09, 0xE6, 0x67, 0xBB, 0x67, 0xAE, 0x85, 0x3C, 0x6E, 0xF3, 0x72, 0xA5, 0x4F, 0xF5, 0x3A, 0x51, 0x0E, 0x52, 0x7F, 0x9B, 0x05, 0x68, 0x8C, 0x1F, 0x83, 0xD9, 0xAB, 0x5B, 0xE0, 0xCD, 0x19])},
-    # --- encoding/lain ---
-    {"id": "crc32-ieee-table", "family": "checksum", "label": "CRC-32 IEEE tabel entri pertama (ISO 3309)", "data": bytes([0x00, 0x00, 0x00, 0x00, 0x96, 0x30, 0x07, 0x77, 0x2C, 0x61, 0x0E, 0xEE, 0xBA, 0x51, 0x09, 0x99])},
-    {"id": "base64-alphabet", "family": "encoding", "label": "Alfabet Base64 standar (RFC 4648)", "data": b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"},
+    # --- encoding/other ---
+    {"id": "crc32-ieee-table", "family": "checksum", "label": "CRC-32 IEEE table first entries (ISO 3309)", "data": bytes([0x00, 0x00, 0x00, 0x00, 0x96, 0x30, 0x07, 0x77, 0x2C, 0x61, 0x0E, 0xEE, 0xBA, 0x51, 0x09, 0x99])},
+    {"id": "base64-alphabet", "family": "encoding", "label": "Standard Base64 alphabet (RFC 4648)", "data": b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"},
 ]
 
-# Prefix 16 byte S-box — dipakai HANYA bila S-box penuh tidak ditemukan
-# (tabel sebagian yang di-unroll compiler). Match 16-byte masih kuat
-# (probabilitas acak ~2^-128) tapi lebih lemah dari 256-byte.
+# 16-byte S-box prefix — used ONLY when the full S-box is not found
+# (partial table unrolled by the compiler). A 16-byte match is still strong
+# (random probability ~2^-128) but weaker than 256 bytes.
 _AES_SBOX_PREFIX = _AES_SBOX[:16]
 
 PEM_MARKERS: list[dict] = [
     {"id": "pem-public-key", "label": "PEM public key", "data": b"-----BEGIN PUBLIC KEY-----", "family": "asymmetric"},
     {"id": "pem-rsa-public", "label": "PEM RSA public key", "data": b"-----BEGIN RSA PUBLIC KEY-----", "family": "asymmetric"},
-    {"id": "pem-rsa-private", "label": "PEM RSA PRIVATE KEY TERTANAM", "data": b"-----BEGIN RSA PRIVATE KEY-----", "family": "asymmetric"},
-    {"id": "pem-private-key", "label": "PEM PRIVATE KEY TERTANAM", "data": b"-----BEGIN PRIVATE KEY-----", "family": "asymmetric"},
-    {"id": "pem-ec-private", "label": "PEM EC PRIVATE KEY TERTANAM", "data": b"-----BEGIN EC PRIVATE KEY-----", "family": "asymmetric"},
-    {"id": "pem-certificate", "label": "PEM sertifikat X.509", "data": b"-----BEGIN CERTIFICATE-----", "family": "certificate"},
+    {"id": "pem-rsa-private", "label": "EMBEDDED PEM RSA PRIVATE KEY", "data": b"-----BEGIN RSA PRIVATE KEY-----", "family": "asymmetric"},
+    {"id": "pem-private-key", "label": "EMBEDDED PEM PRIVATE KEY", "data": b"-----BEGIN PRIVATE KEY-----", "family": "asymmetric"},
+    {"id": "pem-ec-private", "label": "EMBEDDED PEM EC PRIVATE KEY", "data": b"-----BEGIN EC PRIVATE KEY-----", "family": "asymmetric"},
+    {"id": "pem-certificate", "label": "PEM X.509 certificate", "data": b"-----BEGIN CERTIFICATE-----", "family": "certificate"},
 ]
 
-# Lead DER: SEQUENCE 30 82 LL LL [versi 02 01 00 — RSAPrivateKey] lalu
-# modulus RSA 02 82 01 00 (INTEGER 256 byte = RSA-2048). Dua bentuk:
-# RSAPublicKey (tanpa versi, gap 0) dan RSAPrivateKey (gap 3). Lead low —
-# konfirmasi butuh parse ASN.1 lengkap.
+# DER lead: SEQUENCE 30 82 LL LL [version 02 01 00 — RSAPrivateKey] then
+# RSA modulus 02 82 01 00 (INTEGER 256 bytes = RSA-2048). Two forms:
+# RSAPublicKey (no version, gap 0) and RSAPrivateKey (gap 3). Low lead —
+# confirmation needs a full ASN.1 parse.
 _DER_RSA_RE = re.compile(rb"\x30\x82.{2}?(?:\x02\x01\x00)?\x02\x82\x01\x00",
                          re.DOTALL)
 
-# Nama API kripto (exact-match, import PE). Dikelompokkan per keluarga
-# agar kombinasi simetris/asimetris bisa dinilai.
+# Crypto API names (exact-match, PE imports). Grouped by family
+# so the symmetric/asymmetric combination can be assessed.
 CRYPTO_APIS: dict[str, str] = {
-    # CryptoAPI (advapi32) — simetris
+    # CryptoAPI (advapi32) — symmetric
     "CryptAcquireContextA": "capapi", "CryptAcquireContextW": "capapi",
     "CryptGenKey": "capapi-key", "CryptDeriveKey": "capapi-key",
     "CryptEncrypt": "capapi-enc", "CryptDecrypt": "capapi-enc",
     "CryptImportKey": "capapi-key", "CryptExportKey": "capapi-key",
     "CryptGenRandom": "capi-rng", "CryptCreateHash": "capi-hash",
-    # CNG (bcrypt.dll) — simetris + asimetris
+    # CNG (bcrypt.dll) — symmetric + asymmetric
     "BCryptOpenAlgorithmProvider": "cng",
     "BCryptGenerateSymmetricKey": "cng-enc",
     "BCryptEncrypt": "cng-enc", "BCryptDecrypt": "cng-enc",
     "BCryptGenerateKeyPair": "cng-asym", "BCryptImportKeyPair": "cng-asym",
-    # OpenSSL — simetris + asimetris
+    # OpenSSL — symmetric + asymmetric
     "EVP_EncryptInit_ex": "ssl-enc", "EVP_EncryptUpdate": "ssl-enc",
     "EVP_EncryptFinal_ex": "ssl-enc", "EVP_CIPHER_CTX_new": "ssl-enc",
     "AES_set_encrypt_key": "ssl-enc", "RSA_public_encrypt": "ssl-asym",
@@ -177,7 +177,7 @@ VERDICTS = ("NONE-KNOWN-FOUND", "PRIMITIVES-PRESENT")
 
 
 def _entropy(data: bytes) -> float:
-    """Entropi Shannon per byte (0.0 .. 8.0)."""
+    """Shannon entropy per byte (0.0 .. 8.0)."""
     if not data:
         return 0.0
     freq: list[int] = [0] * 256
@@ -213,7 +213,7 @@ def _find_all(data: bytes, needle: bytes, limit: int = MAX_HITS_PER_CONST) -> li
 
 
 # ---------------------------------------------------------------------------
-# Parser tabel import PE (nama fungsi) — dari spesifikasi PE/COFF publik.
+# PE import table parser (function names) — from the public PE/COFF specification.
 # ---------------------------------------------------------------------------
 
 class PEFail(Exception):
@@ -243,24 +243,24 @@ def _read_cstr(data: bytes, off: int | None, limit: int = 256) -> str | None:
 
 
 def parse_pe_sections(data: bytes) -> tuple[dict, list[dict]]:
-    """Baca header PE minimum utk RVA mapping (spesifikasi PE/COFF)."""
+    """Read the minimal PE header for RVA mapping (PE/COFF specification)."""
     if len(data) < 0x40 or data[:2] != b"MZ":
-        raise PEFail("bukan DOS/PE (magic MZ tidak ada)")
+        raise PEFail("not DOS/PE (MZ magic missing)")
     e_lfanew = struct.unpack_from("<I", data, 0x3C)[0]
     if e_lfanew <= 0 or e_lfanew + 24 > len(data) \
             or data[e_lfanew:e_lfanew + 4] != b"PE\x00\x00":
-        raise PEFail("signature PE tidak valid")
+        raise PEFail("invalid PE signature")
     _machine, nsec, _ts, _sym, _nsym, opt_size, _chars = \
         struct.unpack_from("<HHIIIHH", data, e_lfanew + 4)
     opt = e_lfanew + 24
     if opt_size < 2 or opt + opt_size > len(data):
-        raise PEFail("optional header tidak lengkap")
+        raise PEFail("optional header incomplete")
     opt_magic = struct.unpack_from("<H", data, opt)[0]
     if opt_magic not in (0x10B, 0x20B):
-        raise PEFail(f"optional header magic tak dikenal: {opt_magic:#x}")
+        raise PEFail(f"unknown optional header magic: {opt_magic:#x}")
     dd_base = opt + (112 if opt_magic == 0x20B else 96)
     # NumberOfRvaAndSizes: PE32 di opt+92, PE32+ di opt+108 (layout
-    # windows-specific field lebih panjang pada PE32+)
+    # windows-specific fields are longer in PE32+)
     dd_count = struct.unpack_from("<I", data,
                                   opt + (108 if opt_magic == 0x20B
                                          else 92))[0]
@@ -269,7 +269,7 @@ def parse_pe_sections(data: bytes) -> tuple[dict, list[dict]]:
         import_rva = struct.unpack_from("<I", data, dd_base + 8)[0]
     sec_table = opt + opt_size
     if sec_table + 40 * nsec > len(data):
-        raise PEFail("tabel section tidak lengkap")
+        raise PEFail("section table incomplete")
     sections = []
     for i in range(nsec):
         base = sec_table + i * 40
@@ -281,8 +281,8 @@ def parse_pe_sections(data: bytes) -> tuple[dict, list[dict]]:
 
 
 def parse_import_names(data: bytes) -> tuple[list[dict], bool]:
-    """(daftar {dll, name}, ok). ok=False = tabel tak terurai penuh
-    (fail-closed — dicatat, bukan dianggap kosong)."""
+    """(list of {dll, name}, ok). ok=False = table not fully parsed
+    (fail-closed — recorded, not treated as empty)."""
     try:
         pe, sections = parse_pe_sections(data)
     except PEFail:
@@ -316,9 +316,9 @@ def parse_import_names(data: bytes) -> tuple[list[dict], bool]:
             if val == 0:
                 break
             if val & top_bit:
-                continue  # import per-ordinal — tanpa nama
+                continue  # import by ordinal — no name
             hint_off = _rva_to_off(val & 0xFFFFFFFF, sections)
-            # IMAGE_IMPORT_BY_NAME = hint 2 byte lalu nama NUL-terminated
+            # IMAGE_IMPORT_BY_NAME = 2-byte hint then NUL-terminated name
             name = _read_cstr(data, hint_off + 2 if hint_off is not None
                               else None, limit=128)
             if name:
@@ -335,12 +335,12 @@ def parse_import_names(data: bytes) -> tuple[list[dict], bool]:
 def scan(path: Path, artifact: bool = False) -> dict:
     data = path.read_bytes()
     if not data:
-        raise PEFail("berkas kosong")
+        raise PEFail("empty file")
     if len(data) > MAX_FILE_BYTES:
-        raise PEFail(f"berkas {len(data)}B > batas pindai {MAX_FILE_BYTES}B")
+        raise PEFail(f"file {len(data)}B > scan limit {MAX_FILE_BYTES}B")
     findings: list[dict] = []
 
-    # 1) konstanta algoritma
+    # 1) algorithm constants
     const_hits: list[dict] = []
     for c in CONSTANTS:
         offs = _find_all(data, c["data"])
@@ -350,20 +350,20 @@ def scan(path: Path, artifact: bool = False) -> dict:
                                "count": len(offs)})
     for ch in const_hits:
         _add(findings, f"const.{ch['id']}", "info",
-             f"{ch['label']} — {ch['count']} kemunculan "
+             f"{ch['label']} — {ch['count']} occurrences "
              f"(offset {', '.join(hex(o) for o in ch['offsets'][:4])})",
              {"offsets": ch["offsets"], "family": ch["family"]})
     if not any(ch["id"] == "aes-sbox" for ch in const_hits):
         offs = _find_all(data, _AES_SBOX_PREFIX)
         if offs:
             _add(findings, "const.aes-sbox-partial", "low",
-                 "prefix AES S-box (16 byte) tanpa S-box penuh — tabel "
-                 "sebagian (unroll) atau tabel re-computed", {"offsets": offs})
+                 "AES S-box prefix (16 bytes) without the full S-box — partial "
+                 "table (unrolled) or re-computed table", {"offsets": offs})
             const_hits.append({"id": "aes-sbox-partial", "family": "symmetric",
                                "label": "AES S-box prefix", "offsets": offs,
                                "count": len(offs)})
 
-    # 2) penanda PEM / DER
+    # 2) PEM / DER markers
     pem_hits: list[dict] = []
     for p in PEM_MARKERS:
         offs = _find_all(data, p["data"])
@@ -371,15 +371,15 @@ def scan(path: Path, artifact: bool = False) -> dict:
             pem_hits.append(p | {"offsets": offs})
             sev = "medium" if "PRIVATE" in p["label"] else "info"
             _add(findings, f"pem.{p['id']}", sev,
-                 f"{p['label']} di offset {hex(offs[0])} — kunci privat "
-                 "tertanam di biner = praktik buruk (lead, bukti saja)",
+                 f"{p['label']} at offset {hex(offs[0])} — a private key "
+                 "embedded in a binary = bad practice (lead, evidence only)",
                  {"offsets": offs, "family": p["family"]})
     der_offs = [m.start() for m in _DER_RSA_RE.finditer(data)
                 ][:MAX_HITS_PER_CONST]
     if der_offs:
         _add(findings, "der.rsa-modulus-lead", "low",
-             "pola DER modulus RSA-2048 (30 82 .. 02 82 01 00) — lead, "
-             "konfirmasi butuh parse ASN.1", {"offsets": der_offs})
+             "RSA-2048 modulus DER pattern (30 82 .. 02 82 01 00) — lead, "
+             "confirmation needs an ASN.1 parse", {"offsets": der_offs})
 
     # 3) import PE
     pe_info: dict | None = None
@@ -393,18 +393,18 @@ def scan(path: Path, artifact: bool = False) -> dict:
         if api_named:
             names = sorted({imp["name"] for imp in api_named})
             _add(findings, "pe.crypto-api-imports", "medium",
-                 f"API kripto di tabel import: {', '.join(names)}",
+                 f"crypto APIs in the import table: {', '.join(names)}",
                  {"apis": names,
                   "by_dll": sorted({imp["dll"] for imp in api_named})})
         if not imp_ok:
             _add(findings, "pe.import-unreadable", "info",
-                 "tabel import tak terurai penuh (fail-closed — bukan "
-                 "bukti tanpa-import-kripto)")
+                 "import table not fully parsed (fail-closed — not "
+                 "evidence of no crypto imports)")
         pe_info = {"is_pe": True, "imports_total": len(imports),
                    "import_parse_ok": imp_ok,
                    "crypto_api_count": len(api_named)}
 
-    # 4) kombinasi hybrid (simetris + asimetris di berkas yang sama)
+    # 4) hybrid combination (symmetric + asymmetric in the same file)
     sym = any(ch["family"] in SYMMETRIC_FAMILIES for ch in const_hits) or \
         any(imp["family"] in SYMMETRIC_FAMILIES for imp in api_hits)
     asym = any(p["family"] in ASYMMETRIC_FAMILIES for p in pem_hits) or \
@@ -412,12 +412,12 @@ def scan(path: Path, artifact: bool = False) -> dict:
         any(imp["family"] in ASYMMETRIC_FAMILIES for imp in api_hits)
     if sym and asym:
         _add(findings, "combo.hybrid-encryption-signature", "medium",
-             "bukti kripto simetris + asimetris di berkas yang sama — "
-             "pola hybrid encryption (ransomware & aplikasi sah ber-TLS/"
-             "lisensi sama-sama cocok; WAJIB review konteks)",
+             "symmetric + asymmetric crypto evidence in the same file — "
+             "hybrid encryption pattern (ransomware and legitimate TLS/"
+             "licensing applications both match; context review REQUIRED)",
              {"symmetric_evidence": sym, "asymmetric_evidence": asym})
 
-    # 5) mode artefak: tail entropy + inventaris header
+    # 5) artifact mode: tail entropy + header inventory
     artifact_info: dict | None = None
     if artifact:
         magic = next(({"kind": k, "offset": data.find(m)}
@@ -432,24 +432,24 @@ def scan(path: Path, artifact: bool = False) -> dict:
         if tail_matches:
             best = tail_matches[0]
             _add(findings, "artifact.tail-high-entropy", "medium",
-                 f"entropi {best['bytes']} byte terakhir = "
-                 f"{best['entropy']} >= {ARTIFACT_TAIL_ENTROPY} — kandidat "
-                 "key-material/ciphertext ditempel di tail (ukuran umum "
-                 "ciphertext RSA); gabung dgn triase manifest di "
+                 f"entropy of the last {best['bytes']} bytes = "
+                 f"{best['entropy']} >= {ARTIFACT_TAIL_ENTROPY} — candidate "
+                 "key-material/ciphertext appended to the tail (common "
+                 "RSA ciphertext size); combine with manifest triage in "
                  "ransom_artifact_triage", {"matches": tail_matches})
         artifact_info = {"header_magic": magic,
                          "tail_high_entropy": tail_matches,
-                         "note": "header terjaga = bukan vonis; pola "
-                                 "enkripsi parsial/header-preserving "
-                                 "memang menyimpan header asli"}
+                         "note": "header preserved = not a verdict; partial/"
+                                 "header-preserving encryption patterns "
+                                 "do keep the original header"}
 
     present = bool(const_hits or pem_hits or der_offs or api_hits)
     verdict = "PRIMITIVES-PRESENT" if present else "NONE-KNOWN-FOUND"
     if not present:
         _add(findings, "meta.no-known-primitive", "info",
-             "tidak ada primitif kripto yang dikenali di berkas ini — "
-             "BUKAN klaim 'tanpa kripto' (algoritma custom/tabel runtime/"
-             "obfusksi tetap tak terlihat)")
+             "no recognised crypto primitive in this file — "
+             "NOT a 'no crypto' claim (custom algorithms/runtime tables/"
+             "obfuscation stay invisible)")
 
     return {
         "schema": SCHEMA,
@@ -466,21 +466,21 @@ def scan(path: Path, artifact: bool = False) -> dict:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Identifikasi primitif kripto tertanam di berkas "
-                    "biner (read-only, NOL jaringan, tanpa dekompilasi)")
-    ap.add_argument("--file", required=True, help="path berkas biner")
+        description="Identify crypto primitives embedded in binary "
+                    "files (read-only, ZERO network, no decompilation)")
+    ap.add_argument("--file", required=True, help="binary file path")
     ap.add_argument("--artifact", action="store_true",
-                    help="mode artefak terenkripsi: entropi tail + "
-                         "inventaris header asli")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+                    help="encrypted artifact mode: tail entropy + "
+                         "original header inventory")
+    ap.add_argument("--out", help="write the JSON result to a file")
     ap.add_argument("--fail-on", choices=VERDICTS,
                     default="PRIMITIVES-PRESENT",
-                    help="gate exit 1 bila verdict >= pilihan ini")
+                    help="gate exit 1 when verdict >= this choice")
     args = ap.parse_args(argv)
 
     path = Path(args.file)
     if not path.is_file():
-        print(f"ERROR: berkas tidak ada: {path}", file=sys.stderr)
+        print(f"ERROR: file does not exist: {path}", file=sys.stderr)
         return 2
     try:
         result = scan(path, artifact=args.artifact)

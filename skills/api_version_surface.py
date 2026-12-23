@@ -1,8 +1,9 @@
-"""[SAFETY: bounded-requests] api-version-surface — inventaris versi API
-yang hidup (maks 4 GET: /api itu sendiri + v1..v3 di bawah base-path).
-Faktual: setiap respons <500 dihitung hidup. Versi lama yang masih
-hidup = lead L1 inventaris (kandidat luput patch/deprecation) — BUKAN
-klaim kerentanan; NOL asumsi auth/perilaku antar versi.
+"""[SAFETY: bounded-requests] api-version-surface — inventory of live API
+versions (max 4 GETs: /api itself + v1..v3 under the base path).
+Factual: every response <500 counts as live. An old version that is
+still live = an L1 inventory lead (candidate for a missed
+patch/deprecation) — NOT a vulnerability claim; ZERO assumptions about
+auth or behaviour across versions.
 """
 from __future__ import annotations
 
@@ -49,8 +50,8 @@ def audit(base_url: str, results: dict) -> tuple[list[dict], dict]:
     alive: list[str] = []
     for path, res in results.items():
         st = res.get("status")
-        # hidup = path ada (200/401/403); 404/410 = tidak ada; >=500 =
-        # rusak, tidak dihitung
+        # live = path exists (200/401/403); 404/410 = absent; >=500 =
+        # broken, not counted
         if st in (200, 401, 403):
             alive.append(path.rstrip("/").rsplit("/", 1)[-1] or "root")
     rows: list[dict] = []
@@ -60,12 +61,12 @@ def audit(base_url: str, results: dict) -> tuple[list[dict], dict]:
             title=f"API versions alive on {base_url}: "
                   f"{', '.join(alive)}",
             severity="info",
-            description=f"Versi API yang merespons (<500): {alive} "
-                        "(faktual, inventaris). Versi lama yang masih "
-                        "hidup sering luput patch/deprecation — kandidat "
-                        "pemetaan, bukan klaim kerentanan.",
-            recommendation="Matikan/deprecate versi lama secara eksplisit "
-                           "(410) bila tidak lagi didukung.",
+            description=f"API versions that responded (<500): {alive} "
+                        "(factual, inventory). Old versions that are "
+                        "still live often miss patches/deprecation — a "
+                        "mapping candidate, not a vulnerability claim.",
+            recommendation="Shut down/deprecate old versions explicitly "
+                           "(410) once they are no longer supported.",
             target_url=base_url,
             response=json.dumps({p: r.get("status")
                                  for p, r in results.items()})[:300],
@@ -79,14 +80,14 @@ def audit(base_url: str, results: dict) -> tuple[list[dict], dict]:
             tool="api-version-surface",
             title=f"API version surface on {base_url}",
             severity="info",
-            description="Tidak ada versi API yang merespons pada path "
-                        "yang diuji (AMAN/inventaris kosong).",
+            description="No API version responded on the probed paths "
+                        "(CLEAR/empty inventory).",
             target_url=base_url,
             response=json.dumps({p: r.get("status")
                                  for p, r in results.items()})[:300],
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "AMAN", "safety_class": "bounded-requests",
+            extra={"category": "CLEAR", "safety_class": "bounded-requests",
                    "alive": [], "checked": len(results)}))
     return rows, {"url": base_url, "alive": alive,
                   "requests": len(results)}
@@ -102,8 +103,8 @@ def main() -> int:
     rows, meta = audit(args.url, results)
     write_findings(args.out, rows,
                    {**meta, "safety_class": "bounded-requests"})
-    print(f"api-version-surface: {len(meta.get('alive', []))} versi hidup "
-          f"-> {args.out}")
+    print(f"api-version-surface: {len(meta.get('alive', []))} live "
+          f"versions -> {args.out}")
     return 0
 
 

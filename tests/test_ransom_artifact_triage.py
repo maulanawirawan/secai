@@ -1,4 +1,4 @@
-"""Test ransom_artifact_triage (#0740) — nol jaringan, fixture inline."""
+"""Test ransom_artifact_triage (#0740) — zero network, fixture inline."""
 
 import json
 import sys
@@ -28,7 +28,7 @@ class TestVariantExtension(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def test_variant_match_high_dan_window(self):
+    def test_variant_match_high_and_window(self):
         out = Path(self.tmp.name) / "o.json"
         rc = rat.main(["--listing", str(self.lp), "--out", str(out),
                        "--fail-on", "high"])
@@ -52,7 +52,7 @@ class TestVariantExtension(unittest.TestCase):
         self.assertIn("2026", rep["summary"]["encryption_window"]
                       ["Ryuk"]["first"])
 
-    def test_generic_ext_tidak_masuk_tabel_varian(self):
+    def test_generic_ext_not_in_variant_table(self):
         self.lp.write_text(_listing([{"path": "C:/d/a.enc"}]),
                            encoding="utf-8")
         out = Path(self.tmp.name) / "o.json"
@@ -77,7 +77,7 @@ class TestMassEncrypted(unittest.TestCase):
         rc = rat.main(["--listing", str(self.lp), "--out", str(out)])
         return rc, json.loads(out.read_text(encoding="utf-8"))
 
-    def test_mass_di_satu_direktori_medium(self):
+    def test_mass_in_one_directory_medium(self):
         rc, rep = self._run_listing(
             [{"path": f"C:/share/f{i}.locked"} for i in range(25)])
         self.assertEqual(rc, 1)
@@ -87,13 +87,13 @@ class TestMassEncrypted(unittest.TestCase):
         self.assertEqual(mass[0]["severity"], "medium")
         self.assertEqual(mass[0]["object"], "C:/share")
 
-    def test_di_bawah_ambang_tidak_menandai(self):
+    def test_below_threshold_does_not_flag(self):
         rc, rep = self._run_listing(
             [{"path": f"C:/share/f{i}.enc"} for i in range(24)])
         self.assertEqual(rc, 0)
         self.assertEqual(rep["findings"], [])
 
-    def test_ambang_dinilai_per_direktori(self):
+    def test_threshold_assessed_per_directory(self):
         rc, rep = self._run_listing(
             [{"path": f"C:/a/f{i}.crypt"} for i in range(15)]
             + [{"path": f"C:/b/f{i}.crypt"} for i in range(15)])
@@ -113,7 +113,7 @@ class TestMassEncrypted(unittest.TestCase):
         notes = " ".join(rep2["notes"])
         self.assertIn(".enc", notes)
 
-    def test_file_tunggal_tanpa_mtime_tetap_bersih(self):
+    def test_single_file_without_mtime_still_clean(self):
         rc, rep = self._run_listing([{"path": "C:/x/report.enc"}])
         self.assertEqual(rc, 0)
         self.assertIn("window", " ".join(rep["notes"]).lower()
@@ -135,7 +135,7 @@ class TestNoteFilename(unittest.TestCase):
                        *extra])
         return rc, json.loads(out.read_text(encoding="utf-8"))
 
-    def test_pola_note_umum(self):
+    def test_common_note_patterns(self):
         for name in ("README_FOR_DECRYPT.txt", "how_to_restore.html",
                      "RANSOM_NOTE.txt", "!!!-WARNING-!!!.hta",
                      "Help_Decrypt.lnk", "#RECOVERY#.txt"):
@@ -144,18 +144,18 @@ class TestNoteFilename(unittest.TestCase):
             checks = [f["check"] for f in rep["findings"]]
             self.assertIn("ransom-note-filename", checks, name)
 
-    def test_hta_dapat_keterangan_dropper(self):
+    def test_hta_gets_dropper_label(self):
         rc, rep = self._run_listing([{"path": "C:/u/restore_files.hta"}])
         msg = rep["findings"][0]["message"]
         self.assertIn("dropper", msg)
 
-    def test_nama_biasa_tidak_menandai(self):
+    def test_ordinary_name_does_not_flag(self):
         for name in ("README.md", "README.txt", "readme_generator.py",
                      "recovery_plan_2026.docx", "decryptor_vendor.bin"):
             rc, rep = self._run_listing([{"path": f"C:/u/{name}"}])
             self.assertEqual(rc, 0, name)
 
-    def test_note_arg_dan_listing_tidak_duplikat(self):
+    def test_note_arg_and_listing_not_duplicated(self):
         note = Path(self.tmp.name) / "README_RECOVER.txt"
         note.write_text("hello", encoding="utf-8")
         rc, rep = self._run_listing(
@@ -184,7 +184,7 @@ class TestNoteContent(unittest.TestCase):
                        "--out", str(out)])
         return rc, json.loads(out.read_text(encoding="utf-8"))
 
-    def test_btc_legacy_dan_onion(self):
+    def test_btc_legacy_and_onion(self):
         rc, rep = self._run_note(
             "Send 0.5 BTC to 1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2\n"
             "check http://nv3jdmo2t5pgc7ncnnbnpkqec36bgrpu4aocpr4xj"
@@ -208,7 +208,7 @@ class TestNoteContent(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertEqual(len(rep["summary"]["iocs"]["monero"]), 1)
 
-    def test_email_saja_tidak_menandai(self):
+    def test_email_alone_does_not_flag(self):
         rc, rep = self._run_note(
             "Questions? support@example.com — sorry for trouble\n")
         self.assertEqual(rc, 0)
@@ -218,7 +218,7 @@ class TestNoteContent(unittest.TestCase):
         self.assertEqual(rep["summary"]["iocs"]["emails"],
                          ["support@example.com"])
 
-    def test_note_biner_direkam_error_tanpa_tandai(self):
+    def test_binary_note_recorded_as_error_not_flagged(self):
         np = Path(self.tmp.name) / "n.bin"
         np.write_bytes(b"\x00\x01\x02binary\x00")
         out = Path(self.tmp.name) / "o.json"
@@ -226,7 +226,7 @@ class TestNoteContent(unittest.TestCase):
                        "--out", str(out)])
         rep = json.loads(out.read_text(encoding="utf-8"))
         self.assertEqual(rc, 0)
-        self.assertTrue(any("biner" in e for e in rep["errors"]))
+        self.assertTrue(any("binary" in e for e in rep["errors"]))
 
 
 class TestFailClosed(unittest.TestCase):
@@ -237,32 +237,32 @@ class TestFailClosed(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def test_listing_hilang_exit_2(self):
+    def test_missing_listing_exit_2(self):
         rc = rat.main(["--listing",
                        str(Path(self.tmp.name) / "nope.json")])
         self.assertEqual(rc, 2)
 
-    def test_json_korup_exit_2(self):
+    def test_corrupt_json_exit_2(self):
         self.lp.write_text('{"files": [', encoding="utf-8")
         rc = rat.main(["--listing", str(self.lp)])
         self.assertEqual(rc, 2)
 
-    def test_json_objek_tanpa_kunci_files_exit_2(self):
+    def test_json_object_without_files_key_exit_2(self):
         self.lp.write_text('{"bukan": 1}', encoding="utf-8")
         rc = rat.main(["--listing", str(self.lp)])
         self.assertEqual(rc, 2)
 
-    def test_entri_tanpa_path_tercatat_error_bukan_diam(self):
+    def test_entry_without_path_recorded_error_not_silent(self):
         self.lp.write_text(_listing([{"size": 5}, {"path": "C:/ok.txt"}]),
                            encoding="utf-8")
         out = Path(self.tmp.name) / "o.json"
         rc = rat.main(["--listing", str(self.lp), "--out", str(out)])
         rep = json.loads(out.read_text(encoding="utf-8"))
         self.assertEqual(rc, 0)
-        self.assertTrue(any("tanpa 'path'" in e for e in rep["errors"]))
+        self.assertTrue(any("without 'path'" in e for e in rep["errors"]))
         self.assertEqual(rep["summary"]["files_scanned"], 1)
 
-    def test_mtime_aneh_tercatat_error(self):
+    def test_odd_mtime_recorded_as_error(self):
         self.lp.write_text(_listing([{"path": "C:/a.akira",
                                       "mtime": "besok"}]),
                            encoding="utf-8")
@@ -271,13 +271,13 @@ class TestFailClosed(unittest.TestCase):
         rep = json.loads(out.read_text(encoding="utf-8"))
         self.assertTrue(any("mtime" in e for e in rep["errors"]))
 
-    def test_note_hilang_exit_2(self):
+    def test_missing_note_exit_2(self):
         self.lp.write_text(_listing([{"path": "C:/x"}]), encoding="utf-8")
         rc = rat.main(["--listing", str(self.lp),
                        "--note", str(Path(self.tmp.name) / "gone.txt")])
         self.assertEqual(rc, 2)
 
-    def test_teks_listing_satu_path_per_baris(self):
+    def test_text_listing_one_path_per_line(self):
         self.lp.write_text("C:/a/one.lockbit\n# komentar\n\nC:/b/two.txt\n",
                            encoding="utf-8")
         out = Path(self.tmp.name) / "o.json"
@@ -289,7 +289,7 @@ class TestFailClosed(unittest.TestCase):
 
 
 class TestAllowCheck(unittest.TestCase):
-    def test_allow_check_menyaring_dan_dicatat(self):
+    def test_allow_check_filters_and_recorded(self):
         tmp = tempfile.TemporaryDirectory()
         try:
             lp = Path(tmp.name) / "l.json"

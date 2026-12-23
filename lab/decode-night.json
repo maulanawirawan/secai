@@ -9,10 +9,10 @@
         {
           "depth": 1,
           "method": "jwt",
-          "preview": "{\"header\": {\"alg\": \"none\"}, \"payload\": {\"user\": \"labadmin\", \"role\": \"admin\", \"exp\": 1916239023}, \"signature\": \"c2ln\", \"_note\": \"TIDAK diverifikasi — hanya didekode (analisis)\"}"
+          "preview": "{\"header\": {\"alg\": \"none\"}, \"payload\": {\"user\": \"labadmin\", \"role\": \"admin\", \"exp\": 1916239023}, \"signature\": \"c2ln\", \"_note\": \"NOT verified: decoded only (analysis)\"}"
         }
       ],
-      "final": "{\"header\": {\"alg\": \"none\"}, \"payload\": {\"user\": \"labadmin\", \"role\": \"admin\", \"exp\": 1916239023}, \"signature\": \"c2ln\", \"_note\": \"TIDAK diverifikasi — hanya didekode (analisis)\"}",
+      "final": "{\"header\": {\"alg\": \"none\"}, \"payload\": {\"user\": \"labadmin\", \"role\": \"admin\", \"exp\": 1916239023}, \"signature\": \"c2ln\", \"_note\": \"NOT verified: decoded only (analysis)\"}",
       "depth_reached": 1,
       "max_depth": 8
     }
@@ -22,7 +22,7 @@
       "tool": "deep-decode",
       "title": "Decoded 1 layer(s) from stdin-arg",
       "severity": "info",
-      "description": "Analisis dekode/deobfuscasi berlapis (read-only). Lapisan & hasil akhir tersimpan sebagai bukti.",
+      "description": "Layered decode/deobfuscation analysis (read-only). The layers and the final result are kept as evidence.",
       "recommendation": "",
       "cwe": null,
       "target_url": null,
@@ -31,7 +31,7 @@
       "line_end": null,
       "param": null,
       "request": null,
-      "response": "[{\"depth\": 1, \"method\": \"jwt\", \"preview\": \"{\\\"header\\\": {\\\"alg\\\": \\\"none\\\"}, \\\"payload\\\": {\\\"user\\\": \\\"labadmin\\\", \\\"role\\\": \\\"admin\\\", \\\"exp\\\": 1916239023}, \\\"signature\\\": \\\"c2ln\\\", \\\"_note\\\": \\\"TIDAK diverifikasi \\u2014 hanya didekode (analisis)\\\"}\"}]",
+      "response": "[{\"depth\": 1, \"method\": \"jwt\", \"preview\": \"{\\\"header\\\": {\\\"alg\\\": \\\"none\\\"}, \\\"payload\\\": {\\\"user\\\": \\\"labadmin\\\", \\\"role\\\": \\\"admin\\\", \\\"exp\\\": 1916239023}, \\\"signature\\\": \\\"c2ln\\\", \\\"_note\\\": \\\"NOT verified: decoded only (analysis)\\\"}\"}]",
       "poc": null,
       "confidence": 1.0,
       "status": "confirmed",
@@ -45,7 +45,7 @@
       "category": "DEBUG",
       "safety_class": "read-only",
       "depth_reached": 1,
-      "final_preview": "{\"header\": {\"alg\": \"none\"}, \"payload\": {\"user\": \"labadmin\", \"role\": \"admin\", \"exp\": 1916239023}, \"signature\": \"c2ln\", \"_note\": \"TIDAK diverifikasi — hanya didekode (analisis)\"}"
+      "final_preview": "{\"header\": {\"alg\": \"none\"}, \"payload\": {\"user\": \"labadmin\", \"role\": \"admin\", \"exp\": 1916239023}, \"signature\": \"c2ln\", \"_note\": \"NOT verified: decoded only (analysis)\"}"
     }
   ],
   "requests": 0

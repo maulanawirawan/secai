@@ -1,11 +1,11 @@
-"""Test suite skill banner-plex — body/header di-mock, NOL jaringan.
+"""Test suite for the banner-plex skill — body/headers mocked, ZERO network.
 
-Kontrak yang dikunci:
-  - token produk ketat: header X-Plex-Protocol ATAU frasa
-    "plex media server" — "plex"/"multiplex" polos TIDAK cukup;
-  - maks 2 GET (root -> /web/ fallback hanya bila perlu);
-  - versi tidak terekspos => CVE mapping TIDAK diklaim (fail-closed);
-  - fetch gagal => finding unconfirmed, bukan dibungkam.
+Contract locked in here:
+  - strict product token: header X-Plex-Protocol OR the phrase
+    "plex media server" — a bare "plex"/"multiplex" is NOT enough;
+  - max 2 GETs (root -> /web/ fallback only when needed);
+  - version not exposed => CVE mapping NOT claimed (fail-closed);
+  - failed fetch => an unconfirmed finding, not silence.
 """
 from __future__ import annotations
 
@@ -45,7 +45,7 @@ class ProductDetectionTest(unittest.TestCase):
         self.assertEqual(meta["requests"], 1)
 
     def test_body_phrase_detected_via_web_fallback(self):
-        # root tanpa header (reverse proxy menyaring) -> /web/ berfrasa
+        # root without the header (filtered by a reverse proxy) -> /web/
         rows, meta = bp.audit(
             "http://media.example.lan/",
             [_res("http://media.example.lan/", "<html>hello</html>",
@@ -78,7 +78,7 @@ class VersionClaimTest(unittest.TestCase):
         self.assertTrue(any("version exposed" in t for t in titles))
 
     def test_body_version_fallback(self):
-        hdrs = {"X-Plex-Protocol": "1.0"}  # tanpa X-Plex-Version
+        hdrs = {"X-Plex-Protocol": "1.0"}  # without X-Plex-Version
         rows, meta = bp.audit(
             "http://media.example.lan:32400/",
             [_res("http://media.example.lan:32400/",
@@ -88,7 +88,7 @@ class VersionClaimTest(unittest.TestCase):
         self.assertTrue(any("version exposed" in r["title"] for r in rows))
 
     def test_version_not_exposed_means_no_cve_claim(self):
-        hdrs = {"X-Plex-Protocol": "1.0"}  # tanpa versi, body polos
+        hdrs = {"X-Plex-Protocol": "1.0"}  # no version, plain body
         rows, meta = bp.audit(
             "http://media.example.lan:32400/",
             [_res("http://media.example.lan:32400/",

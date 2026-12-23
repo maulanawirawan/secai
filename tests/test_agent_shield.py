@@ -1,6 +1,6 @@
 """Test tools/agent_shield.py — tamper-evidence file panduan agent.
 
-Nol jaringan. Semua operasi di tmpdir dengan WATCHED_FILES suntik:
+Zero network. Semua operasi di tmpdir dengan WATCHED_FILES suntik:
 pin -> verify bersih; tamper/missing/unpinned terdeteksi; scan menangkap
 penyelundupan marker override di file panduan (string sintetis, bukan
 kutipan dokumen nyata).

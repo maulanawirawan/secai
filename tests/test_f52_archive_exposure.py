@@ -1,6 +1,6 @@
 """Test F52 — audit arsip kemasan: asar (Electron) + APK/zip.
 
-NOL jaringan; arsip dibangun sendiri di fixture. Yang dikunci:
+ZERO network; arsip dibangun sendiri di fixture. Locked in:
   - asar: header pickle diurai (fail-closed), entri teks + sourcemap
     di dalam arsip ter-audit dgn provenance #entry;
   - apk/zip: entri teks + classes.dex via strings surface;
@@ -106,7 +106,7 @@ class ApkTest(unittest.TestCase):
         self.assertEqual(secret["verdict"], 1)
         self.assertIn("classes.dex", secret["target_url"])
 
-    def test_clean_zip_single_aman(self):
+    def test_clean_zip_single_clear(self):
         with tempfile.TemporaryDirectory() as td:
             f = Path(td) / "clean.zip"
             with zipfile.ZipFile(f, "w") as zf:

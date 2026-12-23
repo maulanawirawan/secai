@@ -1,6 +1,6 @@
 """test_zeek_lateral_scan — triase log Zeek TSV/JSONL utk lateral
 movement: admin share, SMB spread, DCE-RPC service/WMI, NTLM spray
-(#0427), nol jaringan.
+(#0427), zero network.
 """
 from __future__ import annotations
 
@@ -54,7 +54,7 @@ def test_unknown_dir_fails_closed(tmp_path):
     d = tmp_path / "kosong"
     d.mkdir()
     rc, out, err = _run("--dir", str(d))
-    assert rc == 2 and "tidak ada log Zeek" in err
+    assert rc == 2 and "no recognised Zeek logs" in err
 
 
 def test_missing_logs_noted(tmp_path):
@@ -63,7 +63,7 @@ def test_missing_logs_noted(tmp_path):
          [["1", "10.0.0.1", "10.0.0.2", "80"]])
     rc, out, _ = _run("--dir", str(d))
     assert rc == 0
-    assert any("smb_mapping.log tidak tersedia" in n
+    assert any("smb_mapping.log not available" in n
                for n in out["notes"])
 
 

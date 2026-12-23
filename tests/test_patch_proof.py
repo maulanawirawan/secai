@@ -1,6 +1,6 @@
 """Test patch_proof — pembuktian tiga-lengan perbaikan bug.
 
-NOL jaringan: semua skenario memakai repositori git lokal sementara
+ZERO network: semua skenario memakai repositori git lokal sementara
 (tmp_path) dan harness Python sintetis yang mematuhi/melanggar kontrak
 PATCH_CASE/PATCH_REACHED sesuai kebutuhan kasus.
 """
@@ -124,7 +124,7 @@ sys.exit(0)
     repo, base, patched = make_repo(tmp_path)
     proof, code = pp.run_proof(repo, base, patched, harness, 60)
     assert code == pp.EXIT_NOT_PROVED
-    assert "tidak GAGAL di baseline" in " ".join(proof["reasons"])
+    assert "did not FAIL on the baseline" in " ".join(proof["reasons"])
 
 
 def test_not_proved_rep_still_fails_on_patched(tmp_path):
@@ -141,7 +141,7 @@ sys.exit(1)
     repo, base, patched = make_repo(tmp_path)
     proof, code = pp.run_proof(repo, base, patched, harness, 60)
     assert code == pp.EXIT_NOT_PROVED
-    assert "masih GAGAL di patched" in " ".join(proof["reasons"])
+    assert "still FAILS on patched" in " ".join(proof["reasons"])
 
 
 def test_not_proved_control_fails_on_baseline(tmp_path):
@@ -199,7 +199,7 @@ sys.exit(0 if ok else 1)
     new_base = _git("rev-parse", "HEAD", cwd=repo)
     proof, code = pp.run_proof(repo, new_base, patched, harness, 60)
     assert code == pp.EXIT_NOT_PROVED
-    assert "berbeda antar lengan" in " ".join(proof["reasons"])
+    assert "differs between arms" in " ".join(proof["reasons"])
 
 
 def test_not_proved_exit_contract_violation(tmp_path):
@@ -244,7 +244,7 @@ sys.exit(0)
     repo, base, patched = make_repo(tmp_path)
     proof, code = pp.run_proof(repo, base, patched, harness, 60)
     assert code == pp.EXIT_INCONCLUSIVE
-    assert "kontrak harness dilanggar" in " ".join(proof["reasons"])
+    assert "harness contract violated" in " ".join(proof["reasons"])
 
 
 def test_inconclusive_timeout(tmp_path):
@@ -282,7 +282,7 @@ def test_parse_cases_role_and_pass_rejected():
 def test_input_error_same_sha(tmp_path):
     repo, base, patched = make_repo(tmp_path)
     harness = write_harness(tmp_path)
-    with pytest.raises(pp.InputError, match="tidak ada diferensial"):
+    with pytest.raises(pp.InputError, match="there is no differential"):
         pp.run_proof(repo, base, base, harness, 60)
 
 
@@ -290,18 +290,18 @@ def test_input_error_not_a_repo(tmp_path):
     plain = tmp_path / "plain"
     plain.mkdir()
     harness = write_harness(tmp_path)
-    with pytest.raises(pp.InputError, match="bukan repositori git"):
+    with pytest.raises(pp.InputError, match="not a git repository"):
         pp.run_proof(plain, "HEAD", "HEAD~1", harness, 60)
 
 
 def test_input_error_bad_ref(tmp_path):
     repo, base, patched = make_repo(tmp_path)
     harness = write_harness(tmp_path)
-    with pytest.raises(pp.InputError, match="tidak resolve"):
+    with pytest.raises(pp.InputError, match="does not resolve"):
         pp.run_proof(repo, "bukan-sha-valid", patched, harness, 60)
 
 
 def test_input_error_missing_harness(tmp_path):
     repo, base, patched = make_repo(tmp_path)
-    with pytest.raises(pp.InputError, match="harness tidak ada"):
+    with pytest.raises(pp.InputError, match="harness not found"):
         pp.run_proof(repo, base, patched, tmp_path / "hilang.py", 60)

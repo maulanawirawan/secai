@@ -1,10 +1,10 @@
-"""[SAFETY: bounded-requests] java-console-surface — deteksi konsol
-manajemen Java app-server yang terpapar publik (Tomcat manager,
-JBoss jmx/web-console, WebLogic console — kelas deployment-console
-dampak deploy-remote bila tidak terlindungi). Read-only, maks 4 GET,
-signature token ketat per produk (zero-FP).
+"""[SAFETY: bounded-requests] java-console-surface: detects Java
+app-server management consoles exposed to the public (Tomcat manager,
+JBoss jmx/web-console, WebLogic console: the deployment-console class,
+remote-deploy impact when unprotected). Read-only, max 4 GETs,
+strict per-product token signatures (zero-FP).
 
-Marker ketat:
+Strict markers:
   - /manager/html      : "Tomcat Web Application Manager" / "Tomcat
                          Web Application Manager" style marker token
                          "Tomcat" + "Manager".
@@ -12,7 +12,7 @@ Marker ketat:
   - /web-console/      : "JBoss Web Console" / "JBoss".
   - /console/login/LoginForm.jsp : "WebLogic Server Console" /
                          "Oracle WebLogic".
-401/403 = terlindungi (tidak diklaim paparan). Fail-closed jaringan.
+401/403 = protected (not claimed as exposure). Fail-closed on network.
 """
 from __future__ import annotations
 
@@ -64,7 +64,7 @@ def _fetch(base: str, path: str) -> dict:
 
 
 def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
-    """Murni: hasil probe -> (rows, meta) kontrak."""
+    """Pure: probe results -> (rows, meta) contract."""
     base = url.rstrip("/")
     by = {r.get("path"): r for r in results}
     rows: list[dict] = []
@@ -76,14 +76,14 @@ def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
             exposed.append(label)
             rows.append(make_finding(
                 tool="java-console-surface",
-                title="%s terpapar publik di %s" % (label, base),
+                title="%s exposed to the public on %s" % (label, base),
                 severity="high",
-                description="%s merespons 200 dgn signature khas di %s — "
-                            "konsol deployment/management terbuka (bila "
-                            "login default/guessable = jalur deploy)."
+                description="%s answers 200 with its typical signature at %s: "
+                            "an open deployment/management console (with "
+                            "a default/guessable login = a deploy path)."
                             % (label, path),
-                recommendation="Blokir dari internet, require auth kuat "
-                               "+ IP allowlist, hapus default akun.",
+                recommendation="Block it from the internet, require strong auth "
+                               "+ an IP allowlist, remove default accounts.",
                 target_url=base + path, evidence_kind="request-response",
                 finding_class="posture", confidence=1.0,
                 status="confirmed", verdict=1,
@@ -94,27 +94,27 @@ def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
     if not rows and not responded:
         rows.append(make_finding(
             tool="java-console-surface",
-            title="Gagal jaringan pada %s — tanpa klaim AMAN" % base,
+            title="Network failure on %s: no CLEAR claim" % base,
             severity="info",
-            description="Semua GET gagal jaringan (fail-closed).",
+            description="Every GET failed at the network level (fail-closed).",
             target_url=base, evidence_kind="request-response",
             finding_class="posture", confidence=1.0, status="confirmed",
             verdict=0,
-            extra={"category": "AMAN", "safety_class": "bounded-requests",
+            extra={"category": "CLEAR", "safety_class": "bounded-requests",
                    "network_error": True,
                    "error": (results[0].get("error") if results else "") or ""}))
     elif not rows:
         rows.append(make_finding(
             tool="java-console-surface",
-            title="Tidak ada konsol Java terpapar di %s" % base,
+            title="No exposed Java console on %s" % base,
             severity="info",
-            description="Probe konsol (Tomcat/JBoss/WebLogic) tidak "
-                        "memenuhi signature (AMAN/inventaris; 401/403 "
-                        "dianggap terlindungi).",
+            description="The console probes (Tomcat/JBoss/WebLogic) did not "
+                        "match a signature (CLEAR/inventory; 401/403 "
+                        "counts as protected).",
             target_url=base, evidence_kind="request-response",
             finding_class="posture", confidence=1.0, status="confirmed",
             verdict=0,
-            extra={"category": "AMAN", "safety_class": "bounded-requests"}))
+            extra={"category": "CLEAR", "safety_class": "bounded-requests"}))
 
     meta = {"url": base, "requests": len(results), "exposed": exposed}
     return rows, meta

@@ -1,4 +1,4 @@
-"""test_mft_scan — parser NTFS $MFT (#0220), nol jaringan.
+"""test_mft_scan — parser NTFS $MFT (#0220), zero network.
 
 Fixtures = record $MFT sintetis dibangun byte-per-byte (struktur dari
 spesifikasi on-disk NTFS yang terbuka).

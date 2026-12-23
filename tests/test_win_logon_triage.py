@@ -1,5 +1,5 @@
 """test_win_logon_triage — brute force logon RDP/NLA dari XML Security
-4625/4624 (#0452), nol jaringan.
+4625/4624 (#0452), zero network.
 
 Fixture = ekspor Windows Security XML sintetis dari spesifikasi konsep
 sumber (LogonType 10/3, SubStatus 0xC0000064/0xC000006A, 4624 sukses).
@@ -68,9 +68,9 @@ def test_parse_invalid_xml_raises():
     try:
         wlt.parse_events("<Events><Event>", "x")
     except ValueError as exc:
-        assert "tidak valid" in str(exc)
+        assert "invalid XML" in str(exc)
     else:
-        raise AssertionError("harusnya ValueError")
+        raise AssertionError("should be ValueError")
 
 
 # ------------------------------------------------------- brute force
@@ -170,7 +170,7 @@ def test_invalid_xml_exit2(tmp_path):
     p = tmp_path / "bad.xml"
     p.write_text("<Events><Event>", encoding="utf-8")
     rc, out, err = _run("--log", str(p))
-    assert rc == 2 and "tidak valid" in err
+    assert rc == 2 and "invalid XML" in err
 
 
 def test_zero_logon_events_exit2(tmp_path):
@@ -180,7 +180,7 @@ def test_zero_logon_events_exit2(tmp_path):
         '<TimeCreated SystemTime="2026-01-01T10:00:00.000Z"/>'
         "</System></Event></Events>", encoding="utf-8")
     rc, out, err = _run("--log", str(p))
-    assert rc == 2 and "nol event" in err
+    assert rc == 2 and "zero logon events" in err
 
 
 def test_no_4625_note(tmp_path):

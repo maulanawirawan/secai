@@ -1,37 +1,37 @@
-r"""[SAFETY: read-only] kubebench_ingest — ingest & triase output kube-bench
-(CIS Kubernetes Benchmark) dari file hasil: format TEKS ([PASS]/[FAIL]/
-[WARN]/[INFO] + summary) maupun JSON (daftar Controls dgn
-tests/results). NOL jaringan, read-only, stdlib murni.
+r"""[SAFETY: read-only] kubebench_ingest — ingest & triage of kube-bench output
+(CIS Kubernetes Benchmark) from result files: TEXT format ([PASS]/[FAIL]/
+[WARN]/[INFO] + summary) or JSON (a list of Controls with
+tests/results). ZERO network, read-only, pure stdlib.
 
-Mekanisme:
-  1. Deteksi format per file: JSON (list Controls / objek tunggal /
-     {"Controls": [...]}) ATAU teks baris [STATUS] nomor deskripsi.
-     Entri tak ter-parse DIHITUNG unparsed (fail-closed, tidak dibuang).
-  2. Triase FAIL:
-     - FAIL dgn kata-kunci kontrol kritis (anonymous-auth, rbac,
+Mechanism:
+  1. Per-file format detection: JSON (list of Controls / a single object /
+     {"Controls": [...]}) OR text lines [STATUS] number description.
+     Unparsed entries are COUNTED as unparsed (fail-closed, not dropped).
+  2. FAIL triage:
+     - FAIL with critical control keywords (anonymous-auth, rbac,
        client-cert-auth, authorization-mode, encryption, admission
-       — dicocokkan dari DESKRIPSI, bukan nomor, agar tahan lintas
-       versi CIS) = severity high.
-     - FAIL lain = medium (fakta konfigurasi CIS, urgensi variatif).
-     - Mode --managed (klaster terkelola EKS/GKE/AKS): FAIL bagian
-       control-plane/etcd DITURUNKAN ke medium + label managed-
-       cluster-exception EKSPLOSIT (butuh dokumentasi pengecualian
-       vendor — TIDAK pernah dihapus senyap).
-  3. WARN = butuh verifikasi manual (info) — bukan pass, bukan fail.
-  4. Ringkasan PASS/FAIL/WARN/INFO di meta; duplikat test_number
-     dihitung eksplisit.
+       — matched on the DESCRIPTION, not the number, so it survives across
+       CIS versions) = severity high.
+     - Other FAILs = medium (CIS configuration facts, varying urgency).
+     - --managed mode (managed EKS/GKE/AKS clusters): control-plane/etcd
+       FAILs are LOWERED to medium + an EXPLICIT managed-
+       cluster-exception label (needs vendor exception documentation —
+       NEVER silently removed).
+  3. WARN = needs manual verification (info) — not a pass, not a fail.
+  4. PASS/FAIL/WARN/INFO summary in meta; duplicate test_numbers
+     are counted explicitly.
 
-Verdict: status PASS/FAIL adalah fakta output alat tersimpan -> status
-confirmed, evidence_kind "tool-output", verdict L3, poc = baris/entri
-asal. Tool ini TRIASE — tidak mengklaim klaster aman: PASS per kontrol
-bukan postur keseluruhan (meta.summary + note).
+Verdict: PASS/FAIL status is a fact from stored tool output -> status
+confirmed, evidence_kind "tool-output", verdict L3, poc = the original
+line/entry. This tool TRIAGES — it does not claim the cluster is secure: a PASS per control
+is not the overall posture (meta.summary + note).
 
-Fail-closed: file tidak ada / JSON rusak / 0 hasil dikenali -> exit 2.
+Fail-closed: missing file / broken JSON / 0 recognised results -> exit 2.
 
-Pemakaian:
+Usage:
   python tools/kubebench_ingest.py --report kube-bench.json --out f.json
   python tools/kubebench_ingest.py --report kb.txt --managed --out f.json
-Exit: 0 tanpa FAIL, 1 ada FAIL, 2 error input.
+Exit: 0 no FAILs, 1 FAILs present, 2 input error.
 """
 from __future__ import annotations
 
@@ -52,7 +52,7 @@ CRITICAL_KEYWORDS = (
     "anonymous-auth", "rbac", "client-cert-auth", "authorization-mode",
     "encryption", "admission control",
 )
-# bagian yang bisa jadi pengecualian klaster terkelola
+# sections that may be managed-cluster exceptions
 MANAGED_SECTIONS = ("control plane", "master", "etcd", "api server")
 
 _LINE_RE = re.compile(
@@ -69,13 +69,13 @@ def _critical(desc: str) -> str | None:
 
 
 def parse_text(text: str) -> tuple[list[dict], list[str]]:
-    """Parse format teks kube-bench. Return (results, unparsed).
+    """Parse the kube-bench text format. Returns (results, unparsed).
 
-    Heuristik: [INFO] dengan nomor TANPA titik ('1', '2') = header
-    bagian; baris [STATUS] lain = hasil (nomor kube-bench selalu
-    bertitik x.y.z). Hasil [INFO] bertitik dianggap header juga
-    (tidak membawa temuan — dicatat di unparsed-count, bukan hilang
-    senyap dari meta.unparsed).
+    Heuristic: [INFO] with a number WITHOUT dots ('1', '2') = a section
+    header; other [STATUS] lines = results (kube-bench numbers are always
+    dotted x.y.z). Dotted [INFO] results are treated as headers too
+    (they carry no findings — recorded in the unparsed count, not silently
+    lost from meta.unparsed).
     """
     results: list[dict] = []
     unparsed: list[str] = []
@@ -117,7 +117,7 @@ def parse_json(doc: object) -> tuple[list[dict], list[str]]:
     unparsed: list[str] = []
     for c in controls:
         if not isinstance(c, dict):
-            unparsed.append("control bukan objek")
+            unparsed.append("control is not an object")
             continue
         section = str(c.get("text", ""))
         tests = c.get("tests")
@@ -133,7 +133,7 @@ def parse_json(doc: object) -> tuple[list[dict], list[str]]:
                 num = str(r.get("test_number", "")).strip()
                 status = str(r.get("status", "")).strip().upper()
                 if not num or not status:
-                    unparsed.append(f"result tanpa number/status di "
+                    unparsed.append(f"result without number/status in "
                                     f"{section[:60]}")
                     continue
                 found_any = True
@@ -149,7 +149,7 @@ def parse_json(doc: object) -> tuple[list[dict], list[str]]:
                                    f"[{status}]",
                 })
         if not found_any:
-            unparsed.append(f"control tanpa results: {section[:60]}")
+            unparsed.append(f"control without results: {section[:60]}")
     return results, unparsed
 
 
@@ -167,9 +167,9 @@ def triage(results: list[dict], managed: bool) -> tuple[list[dict], dict]:
         section_low = r["section"].lower()
         critical = _critical(r["test_desc"])
         if st == "WARN":
-            sev, label = "info", "perlu-verifikasi-manual"
+            sev, label = "info", "needs-manual-verification"
         elif critical:
-            sev, label = "high", "kontrol-kritis"
+            sev, label = "high", "critical-control"
         else:
             sev, label = "medium", "cis-fail"
         if managed and st == "FAIL" and \
@@ -182,19 +182,19 @@ def triage(results: list[dict], managed: bool) -> tuple[list[dict], dict]:
                   + (f" ({label})" if label != "cis-fail" else ""),
             severity=sev,
             description=(
-                f"kube-bench {label}: {r['test_desc']} — bagian: "
+                f"kube-bench {label}: {r['test_desc']} — section: "
                 f"{r['section'] or '?'}"
-                + (" — kontrol kritis keamanan klaster" if critical
+                + (" — a critical cluster security control" if critical
                    and st == "FAIL" else "")
-                + (" — pada klaster TERKELOLA bagian ini biasanya di luar "
-                   "kendali operator: dokumentasikan pengecualian vendor "
-                   "dengan jelas, jangan dihapus senyap"
+                + (" — on a MANAGED cluster this section is usually outside "
+                   "the operator's control: document the vendor exception "
+                   "clearly, do not remove it silently"
                    if label == "managed-cluster-exception" else "")
-                + (" — WARN berarti kube-bench tidak bisa memastikan; "
-                   "verifikasi manual wajib sebelum dianggap lolos"
+                + (" — WARN means kube-bench could not determine it; "
+                   "manual verification is required before treating it as passed"
                    if st == "WARN" else "")),
             recommendation=(r.get("remediation")
-                            or "Perbaiki sesuai remediation CIS "
+                            or "Fix according to CIS remediation "
                                f"{r['test_number']}"),
             param=r["test_number"],
             poc=r.get("source_line", "")[:300],
@@ -218,28 +218,28 @@ def triage(results: list[dict], managed: bool) -> tuple[list[dict], dict]:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         description="[SAFETY: read-only] kubebench_ingest — ingest & "
-                    "triase output kube-bench (teks/JSON), NOL jaringan")
+                    "triage of kube-bench output (text/JSON), ZERO network")
     ap.add_argument("--report", required=True,
-                    help="file output kube-bench (JSON atau teks)")
+                    help="kube-bench output file (JSON or text)")
     ap.add_argument("--out", default="kubebench_ingest_findings.json")
     ap.add_argument("--managed", action="store_true",
-                    help="klaster terkelola (EKS/GKE/AKS): FAIL control-"
-                         "plane/etcd diturunkan + label exception "
-                         "eksplisit (tidak dihapus)")
+                    help="managed cluster (EKS/GKE/AKS): control-"
+                         "plane/etcd FAILs are lowered + an explicit exception "
+                         "label (not removed)")
     args = ap.parse_args(argv)
 
     p = Path(args.report)
     if not p.is_file():
-        print(f"[kubebench_ingest] report tidak ada: {p} (fail-closed)",
+        print(f"[kubebench_ingest] report not found: {p} (fail-closed)",
               file=sys.stderr)
         return 2
     if p.stat().st_size > MAX_FILE_BYTES:
-        print(f"[kubebench_ingest] report terlalu besar ({p}) "
+        print(f"[kubebench_ingest] report too large ({p}) "
               "(fail-closed)", file=sys.stderr)
         return 2
     text = p.read_text(encoding="utf-8", errors="replace")
     if not text.strip():
-        print("[kubebench_ingest] report kosong (fail-closed)",
+        print("[kubebench_ingest] empty report (fail-closed)",
               file=sys.stderr)
         return 2
 
@@ -251,8 +251,8 @@ def main(argv: list[str] | None = None) -> int:
         try:
             doc = json.loads(text)
         except json.JSONDecodeError:
-            # teks kube-bench JUGA bisa mulai '[' (baris [FAIL]...) —
-            # jatuh ke parser teks, bukan langsung gagal
+            # kube-bench text CAN also start with '[' (a [FAIL]... line) —
+            # fall through to the text parser, do not fail outright
             doc = None
         if doc is not None:
             results, unparsed = parse_json(doc)
@@ -262,8 +262,8 @@ def main(argv: list[str] | None = None) -> int:
         results.extend(r2)
         unparsed.extend(u2)
     if not results:
-        print(f"[kubebench_ingest] 0 hasil dikenali dari {p} "
-              f"({len(unparsed)} unparsed) — bukan output kube-bench? "
+        print(f"[kubebench_ingest] 0 results recognised from {p} "
+              f"({len(unparsed)} unparsed) — not kube-bench output? "
               "(fail-closed)", file=sys.stderr)
         return 2
 
@@ -277,9 +277,9 @@ def main(argv: list[str] | None = None) -> int:
         "summary": stats["counts"],
         "duplicates": stats["duplicates"],
         "managed": args.managed,
-        "note": "PASS per kontrol bukan postur keseluruhan; WARN wajib "
-                "verifikasi manual; exception klaster terkelola "
-                "didokumentasikan, tidak dihapus senyap",
+        "note": "a PASS per control is not the overall posture; WARN requires "
+                "manual verification; managed-cluster exceptions are "
+                "documented, not silently removed",
     }
     write_findings(args.out, findings, meta)
     fails = stats["counts"]["FAIL"]
@@ -288,7 +288,7 @@ def main(argv: list[str] | None = None) -> int:
               f"{stats['counts']['WARN']} WARN / "
               f"{stats['counts']['PASS']} PASS -> {args.out}")
         return 1
-    print(f"[kubebench_ingest] tanpa FAIL ({stats['counts']['WARN']} WARN "
+    print(f"[kubebench_ingest] no FAILs ({stats['counts']['WARN']} WARN "
           f"/ {stats['counts']['PASS']} PASS) -> {args.out}")
     return 0
 

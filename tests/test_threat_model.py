@@ -35,14 +35,14 @@ class ThreatModelTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
 
-    def test_tidak_ada_file(self):
+    def test_no_files(self):
         pdir = make_programs(self.tmp, {"programs": [
             {"id": "p1", "name": "P1"}]})
         out = threat_model.load_for_program(
             {"id": "p1"}, programs_dir=pdir, root=self.tmp)
         self.assertIsNone(out)  # opsional — bukan error
 
-    def test_muat_normal_dengan_hash_dan_sections(self):
+    def test_load_normal_with_hash_and_sections(self):
         content = ("# Threat model: P2\n\n"
                    "## Where untrusted input enters\nhttp API.\n\n"
                    "## How you rate severity\nhigh+critical only.\n")
@@ -58,28 +58,28 @@ class ThreatModelTest(unittest.TestCase):
         self.assertEqual(len(out["sha256"]), 16)
         self.assertIn("severity", out["text"])
 
-    def test_ukuran_lebih_dari_bound_ditolak(self):
+    def test_size_over_bound_rejected(self):
         pdir = make_programs(self.tmp, {
             "programs": [{"id": "p3"}],
             "files": {"p3/threat_model.md": "x" * (threat_model.MAX_BYTES + 1)}})
         out = threat_model.load_for_program({"id": "p3"}, programs_dir=pdir,
                                             root=self.tmp)
         self.assertIsNotNone(out)
-        self.assertIn("ditolak", out.get("rejected", ""))
+        self.assertIn("denied", out.get("rejected", ""))
 
-    def test_field_path_luar_programs_ditolak(self):
+    def test_field_path_outside_programs_rejected(self):
         pdir = make_programs(self.tmp, {"programs": [
             {"id": "p4", "threat_model": "findings/rahasia/tm.md"}]})
         out = threat_model.load_for_program(
             {"id": "p4", "threat_model": "findings/rahasia/tm.md"},
             programs_dir=pdir, root=self.tmp)
         self.assertIsNotNone(out)
-        self.assertIn("di luar programs/", out.get("rejected", ""))
+        self.assertIn("outside programs/", out.get("rejected", ""))
 
-    def test_traversal_keluar_ditolak(self):
+    def test_escaping_traversal_rejected(self):
         pdir = make_programs(self.tmp, {"programs": [
             {"id": "p5", "threat_model": "programs/../secrets/tm.md"}]})
-        # buat file target di luar programs/
+        # buat file target outside programs/
         target = self.tmp / "secrets"
         target.mkdir()
         (target / "tm.md").write_text("# secret", encoding="utf-8")
@@ -87,9 +87,9 @@ class ThreatModelTest(unittest.TestCase):
             {"id": "p5", "threat_model": "programs/../secrets/tm.md"},
             programs_dir=pdir, root=self.tmp)
         self.assertIsNotNone(out)
-        self.assertIn("di luar programs/", out.get("rejected", ""))
+        self.assertIn("outside programs/", out.get("rejected", ""))
 
-    def test_symlink_keluar_ditolak(self):
+    def test_escaping_symlink_rejected(self):
         pdir = make_programs(self.tmp, {"programs": [{"id": "p6"}]})
         target = self.tmp / "outside.md"
         target.write_text("# rahasia", encoding="utf-8")
@@ -101,9 +101,9 @@ class ThreatModelTest(unittest.TestCase):
             self.skipTest("symlink tidak didukung di lingkungan ini")
         out = threat_model.load_for_program({"id": "p6"}, programs_dir=pdir,
                                             root=self.tmp)
-        self.assertIn("di luar programs/", out.get("rejected", ""))
+        self.assertIn("outside programs/", out.get("rejected", ""))
 
-    def test_summarize_pendek(self):
+    def test_summarize_short(self):
         meta = {"title": "TM X", "sections": ["A", "B"],
                 "text": "# TM X\n\n## A\n\n## B\n"}
         s = threat_model.summarize(meta)

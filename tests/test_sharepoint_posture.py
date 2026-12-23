@@ -1,4 +1,4 @@
-"""Test sharepoint_posture — NOL jaringan, probe di-mock.
+"""Test sharepoint_posture — ZERO network, probe mocked.
 
 Kontrak: token SharePoint eksplisit -> lead medium + versi fakta;
 frasa generik -> zero-FP; /_api/web 200 SP -> lead; 401 tanpa token ->
@@ -75,7 +75,7 @@ class SharepointPostureTest(unittest.TestCase):
             res("/_api/web", None, "", error="Err"),
             res("/", None, "", error="Err"),
         ])
-        self.assertTrue(any("tanpa klaim AMAN" in r["title"] for r in rows))
+        self.assertTrue(any("no CLEAR claim" in r["title"] for r in rows))
 
 
 if __name__ == "__main__":

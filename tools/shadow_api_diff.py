@@ -1,44 +1,44 @@
-r"""[SAFETY: read-only] shadow_api_diff — diff OFFLINE endpoint API yang
-TERAMATI di access log vs yang TERDOKUMENTASI di spesifikasi OpenAPI —
-shadow/zombie API (endpoint di luar dokumentasi, atau didokumentasi tapi
-tak pernah dipakai). TANPA jaringan.
+r"""[SAFETY: read-only] shadow_api_diff — OFFLINE diff of API endpoints
+OBSERVED in access logs vs those DOCUMENTED in an OpenAPI specification —
+shadow/zombie APIs (endpoints outside the documentation, or documented but
+never used). NO network.
 
-Input -> mekanisme -> output:
-  - Input : --spec openapi.json (dokumen OpenAPI 2/3 versi JSON) ATAU
-            --paths file teks (satu "METHOD /path" atau "/path" per
-            baris), plus --log access log (Combined/Common Log Format
-            atau JSONL per baris dgn field method/path/status/ip).
-  - Mekanisme: setiap request teramati dicocokkan ke template path
-            terdokumentasi ({param} -> [^/]+); tak cocok = shadow.
-            Volume/keunikan IP/status menentukan skor risiko.
-  - Output: temuan {check, severity, method, path, ...} + stats.
+Input -> mechanism -> output:
+  - Input : --spec openapi.json (an OpenAPI 2/3 JSON document) OR
+            --paths text file (one "METHOD /path" or "/path" per
+            line), plus --log access log (Combined/Common Log Format
+            or per-line JSONL with method/path/status/ip fields).
+  - Mechanism: every observed request is matched against the documented path
+            templates ({param} -> [^/]+); no match = shadow.
+            Volume/IP uniqueness/status determine the risk score.
+  - Output: findings {check, severity, method, path, ...} + stats.
 
-Cek:
-  shadow-endpoint       (score) : endpoint teramati TIDAK cocok ke
-                                  dokumentasi (kandidat shadow API).
-  unobserved-documented (low)   : endpoint terdokumentasi yang tak
-                                  pernah teramati di log — kandidat
-                                  zombie API (inventaris, bukan
-                                  temuan serangan).
+Checks:
+  shadow-endpoint       (score) : an observed endpoint does NOT match the
+                                  documentation (shadow API candidate).
+  unobserved-documented (low)   : documented endpoints never
+                                  observed in the log — zombie API
+                                  candidates (inventory, not an
+                                  attack finding).
 
-Skor risiko shadow (dari ditulis eksplisit):
-  +3 tanpa header Authorization teramati (JSON log saja; CLF tidak
-     merekam header -> +1 "tidak diketahui", dicatat di meta)
+Shadow risk score (written out explicitly):
+  +3 no Authorization header observed (JSON logs only; CLF does not
+     record headers -> +1 "unknown", recorded in meta)
   +2 volume > 1000 request; +1 volume > 100
-  +2 IP sumber unik > 10
-  +1 pernah mendapat respons 2xx (endpoint berfungsi)
-  severity: >=5 high; >=3 medium; sisanya low.
+  +2 unique source IPs > 10
+  +1 ever got a 2xx response (the endpoint works)
+  severity: >=5 high; >=3 medium; the rest low.
 
 Fail-closed:
-  - spec tidak ada / bukan JSON / nol path  -> exit 2.
-  - log tidak ada / NOL baris ter-parse     -> exit 2.
-  - baris log rusak dicatat di meta (maks 20), tidak dibuang diam.
-  - presence header auth hanya dinilai utk JSON log; CLF = "tidak
-    diketahui" (tidak pernah pura-pura memeriksa).
+  - spec missing / not JSON / zero paths  -> exit 2.
+  - log missing / ZERO parsed lines       -> exit 2.
+  - broken log lines are recorded in meta (max 20), not silently dropped.
+  - auth header presence is only assessed for JSON logs; CLF = "unknown"
+    (never pretends to check).
 
-Exit: 0 bersih; 1 ada temuan >= --fail-on (default medium); 2 error.
+Exit: 0 clean; 1 findings >= --fail-on (default medium); 2 error.
 
-Pemakaian:
+Usage:
   python tools/shadow_api_diff.py --spec openapi.json --log access.log
   python tools/shadow_api_diff.py --spec api.json --log lb.jsonl \\
       --prefix /api --fail-on high
@@ -74,7 +74,7 @@ _DYNAMIC_SEGS = (
 
 
 def normalize_observed(path: str) -> str:
-    """Path teramati -> template: segmen dinamis -> {var}."""
+    """Observed path -> template: dynamic segments -> {var}."""
     segs = path.split("/")
     out = []
     for s in segs:
@@ -103,11 +103,11 @@ def load_documented(spec_path: "Path | None",
             doc = json.loads(spec_path.read_text(encoding="utf-8",
                                                  errors="replace"))
         except ValueError as exc:
-            raise ValueError(f"{spec_path}: JSON tidak valid ({exc})"
+            raise ValueError(f"{spec_path}: invalid JSON ({exc})"
                              ) from None
         paths = doc.get("paths", {}) if isinstance(doc, dict) else {}
         if not isinstance(paths, dict) or not paths:
-            raise ValueError(f"{spec_path}: tidak ada objek 'paths'")
+            raise ValueError(f"{spec_path}: no 'paths' object")
         for p, ops in paths.items():
             templates.append(normalize_spec_path(p))
             if isinstance(ops, dict):
@@ -128,12 +128,12 @@ def load_documented(spec_path: "Path | None",
             else:
                 m, p = "GET", parts[0]
             if not p.startswith("/"):
-                raise ValueError(f"{paths_file}:L{idx}: path tidak "
-                                 f"valid '{p}'")
+                raise ValueError(f"{paths_file}:L{idx}: invalid "
+                                 f"path '{p}'")
             documented[m].add(normalize_spec_path(p))
             templates.append(normalize_spec_path(p))
     if not any(documented[m] for m in HTTP_METHODS):
-        raise ValueError("nol endpoint terdokumentasi ter-parse")
+        raise ValueError("zero documented endpoints parsed")
     return documented
 
 
@@ -142,8 +142,8 @@ def normalize_spec_path(p: str) -> str:
 
 
 def parse_log(text: str, src: str) -> tuple[list[dict], list[str]]:
-    """Access log CLF/JSONL -> daftar request (method, path, status,
-    ip, has_auth). Format tak dikenal pada baris -> unparsed."""
+    """CLF/JSONL access log -> list of requests (method, path, status,
+    ip, has_auth). Unknown formats on a line -> unparsed."""
     reqs: list[dict] = []
     unparsed: list[str] = []
     for idx, line in enumerate(text.splitlines(), 1):
@@ -167,7 +167,7 @@ def parse_log(text: str, src: str) -> tuple[list[dict], list[str]]:
                             item.get("auth_header") or
                             item.get("has_auth"))
             if not raw_path:
-                unparsed.append(f"L{idx}: tanpa path")
+                unparsed.append(f"L{idx}: no path")
                 continue
             if not status:
                 status = 0
@@ -192,16 +192,16 @@ def parse_log(text: str, src: str) -> tuple[list[dict], list[str]]:
             "ip": m.group("ip"),
             "auth": "yes" if "Authorization" in raw or "authorization" \
                 in raw.lower() else "no",
-            "auth_known": False,  # CLF tak merekam header
+            "auth_known": False,  # CLF does not record headers
         })
     if not reqs:
-        raise ValueError(f"{src}: nol baris access log ter-parse")
+        raise ValueError(f"{src}: zero access log lines parsed")
     return reqs, unparsed
 
 
 def triage(reqs: list[dict], documented: dict[str, set[str]],
            prefix: str) -> tuple[list[dict], dict]:
-    """Request teramati vs dokumentasi -> (temuan, stats)."""
+    """Observed requests vs documentation -> (findings, stats)."""
     spec_regexes = [(tmpl, spec_template_re(tmpl))
                     for m in HTTP_METHODS for tmpl in documented[m]]
     spec_norm = {t for m in HTTP_METHODS for t in documented[m]}
@@ -257,8 +257,8 @@ def triage(reqs: list[dict], documented: dict[str, set[str]],
             "normalized": norm, "risk_score": score,
             "requests": o["count"], "unique_ips": len(o["ips"]),
             "statuses": sorted(s for s in o["status"] if s),
-            "message": f"endpoint teramati {o['count']}x tak cocok "
-                       "dokumentasi OpenAPI (skor risiko "
+            "message": f"endpoint observed {o['count']}x does not match the "
+                       "OpenAPI documentation (risk score "
                        f"{score})",
         })
     seen_documented = {norm for (m, norm), o in observed.items()
@@ -266,8 +266,8 @@ def triage(reqs: list[dict], documented: dict[str, set[str]],
     zombie = sorted(t for t in spec_norm if t not in seen_documented)
     findings.append({
         "check": "unobserved-documented", "severity": "low",
-        "message": f"{len(zombie)} endpoint terdokumentasi tak "
-                   "teramati di log (kandidat zombie API — inventaris)",
+        "message": f"{len(zombie)} documented endpoints not "
+                   "observed in the log (zombie API candidates — inventory)",
         "paths": zombie[:100],
     })
     stats = {
@@ -283,21 +283,21 @@ def triage(reqs: list[dict], documented: dict[str, set[str]],
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Diff OFFLINE endpoint teramati (access log) vs "
-                    "terdokumentasi (OpenAPI JSON) — shadow API, nol "
-                    "jaringan")
-    ap.add_argument("--spec", help="OpenAPI spec versi JSON")
-    ap.add_argument("--paths", help="file teks daftar 'METHOD /path' "
-                                    "(alternatif --spec)")
+        description="OFFLINE diff of observed endpoints (access log) vs "
+                    "documented ones (OpenAPI JSON) — shadow APIs, zero "
+                    "network")
+    ap.add_argument("--spec", help="OpenAPI spec in JSON")
+    ap.add_argument("--paths", help="text file listing 'METHOD /path' "
+                                    "(alternative to --spec)")
     ap.add_argument("--log", required=True, help="access log CLF/JSONL")
     ap.add_argument("--prefix", default="",
-                    help="hanya path berawalan ini (mis. /api)")
+                    help="only paths with this prefix (e.g. /api)")
     ap.add_argument("--fail-on", choices=["low", "medium", "high"],
                     default="medium")
-    ap.add_argument("--out", help="tulis hasil JSON ke file ini")
+    ap.add_argument("--out", help="write the JSON result to this file")
     args = ap.parse_args(argv)
     if not args.spec and not args.paths:
-        print("ERROR: wajib --spec atau --paths", file=sys.stderr)
+        print("ERROR: --spec or --paths is required", file=sys.stderr)
         return 2
 
     try:
@@ -306,7 +306,7 @@ def main(argv: "list[str] | None" = None) -> int:
             Path(args.paths) if args.paths else None)
         log_path = Path(args.log)
         if not log_path.exists():
-            raise FileNotFoundError(f"{args.log}: file tidak ada")
+            raise FileNotFoundError(f"{args.log}: file not found")
         if log_path.stat().st_size > MAX_FILE_BYTES:
             raise ValueError(f"{args.log} > {MAX_FILE_BYTES} byte")
         reqs, unparsed = parse_log(
@@ -323,12 +323,12 @@ def main(argv: "list[str] | None" = None) -> int:
         "findings": findings,
         "stats": stats,
         "notes": [
-            "CLF tidak merekam header Authorization — kehadiran auth "
-            "hanya dinilai utk JSON log; skor risiko memakai nilai "
-            "'tidak diketahui' (+1) bila format tak merekam",
-            "kecocokan template: {param} spec dicocokkan ke segmen "
-            "dinamis teramati; pola path tak lazim (regex manual di "
-            "spec) bisa salah cocok — lead perlu verifikasi manusia",
+            "CLF does not record the Authorization header — auth presence "
+            "is only assessed for JSON logs; the risk score uses the "
+            "'unknown' value (+1) when the format does not record it",
+            "template matching: spec {param} is matched against dynamic "
+            "observed segments; unusual path patterns (manual regex in the "
+            "spec) can mismatch — leads need human verification",
         ],
         "meta": {"unparsed": unparsed, "prefix": args.prefix,
                  "fail_on": args.fail_on,

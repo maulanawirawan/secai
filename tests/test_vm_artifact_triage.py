@@ -1,12 +1,12 @@
-"""Test vm_artifact_triage — NOL jaringan, dump di-mock.
+"""Test vm_artifact_triage — ZERO network, dump mocked.
 
-Kontrak yang dikunci:
+Contracts locked in:
   - dump dropper dgn cek anti-VM (proses guest + hypervisor brand + MAC
     prefix + tool analisis) terskor high;
   - zero-FP: script deploy normal tanpa artefak -> 0 sinyal, clean;
   - tiap sinyal deterministik (vm-process/vm-driver/vm-registry/
     hypervisor-brand/mac-prefix-check/analysis-tool/sandbox-path);
-  - fail-closed: dump < 32 char -> exit 2 via main; file hilang -> 2.
+  - fail-closed: dump < 32 char -> exit 2 via main; missing file -> 2.
 """
 from __future__ import annotations
 

@@ -1,81 +1,82 @@
-# F66 — Batch agresif pasca-Black October (2026-10-28)
+# F66 — Aggressive post-Black-October batch (2026-10-28)
 
-> **Prinsip batch ini**: "lebih agresif" = **cakupan + kedalaman bukti**,
-> bukan kekerasan request. Semua modul tetap read-only/bounded, signature
-> ketat, zero-FP, dan ladder verdict tidak dilonggar. Tidak ada modul
-> brute-force, DoS, atau mass-exploit.
+> **Principle of this batch**: "more aggressive" = **coverage + depth of
+> evidence**, not request violence. Every module stays read-only/bounded,
+> with strict signatures, zero-FP, and the verdict ladder is not loosened.
+> There are no brute-force, DoS or mass-exploit modules.
 
-## 1. Pemicu
+## 1. Trigger
 
-Riset ulang 2026-10-28 (KEV + berita) menemukan delta di luar cakupan
-F61:
+The 2026-10-28 re-research (KEV + news) found deltas outside the F61
+coverage:
 
-| Item | CVE | Status verifikasi | Dasar |
+| Item | CVE | Verification status | Basis |
 |---|---|---|---|
-| Bricksforge (WP plugin) | CVE-2026-85097 | headline-level (THN) | CVSS 10.0, upload+eksekusi PHP, eksploitasi 07 Okt |
-| Adobe Commerce / Magento | CVE-2026-48356 | KEV 2026-10-27 | headline "PolyShell"; detail body 403 |
-| Oracle E-Business Suite | CVE-2026-101767 | headline-level | CVSS 9.8 unauth SQLi->RCE, probing 27 Okt |
-| Plex Media Server | CVE-2026-96652 (+96654/96655/96656) | KEV 2026-10-20 | rantai SSRF/token theft/file write |
-| PHP (tambahan) | CVE-2026-115560 | mitigasi-only | belum ada patch — di luar KB |
-| AGENTS.md/CLAUDE.md hijack | — | laporan BleepingComputer 2026-10-25 | file instruksi agen di Downloads |
+| Bricksforge (WP plugin) | CVE-2026-85097 | headline-level (THN) | CVSS 10.0, PHP upload+execution, exploited 07 Oct |
+| Adobe Commerce / Magento | CVE-2026-48356 | KEV 2026-10-27 | "PolyShell" headline; body detail 403 |
+| Oracle E-Business Suite | CVE-2026-101767 | headline-level | CVSS 9.8 unauth SQLi->RCE, probing 27 Oct |
+| Plex Media Server | CVE-2026-96652 (+96654/96655/96656) | KEV 2026-10-20 | SSRF/token theft/file write chain |
+| PHP (addition) | CVE-2026-115560 | mitigation-only | no patch yet — outside the KB |
+| AGENTS.md/CLAUDE.md hijack | — | BleepingComputer report 2026-10-25 | agent instruction files in Downloads |
 
-**Aturan**: item headline-level tetap dipakai **hanya** sebagai seed
-watchlist product-level (maks L1, tanpa klaim versi). Nomor fix/rentang
-versi tidak difabrikasi — KB operator hanya diisi dari advisory vendor.
+**Rule**: headline-level items are still used **only** as product-level
+watchlist seeds (max L1, no version claims). Fixed versions/version ranges
+are never fabricated — the operator KB is only filled from vendor
+advisories.
 
-## 2. Skill baru (registry 83 -> 88)
+## 2. New skills (registry 83 -> 88)
 
-| Skill | Safety class | Request | Bukti / zero-FP |
+| Skill | Safety class | Requests | Evidence / zero-FP |
 |---|---|---|---|
-| `php-posture` | bounded-requests | 4 GET | marker PHP (X-Powered-By/PHPSESSID/error body), easter-egg expose_php (content-type image/gif + body GIF89a), phpinfo (3 signature sekaligus) |
-| `brotli-stack-surface` | 1-request | 1 GET (Accept-Encoding br) | token utuh `br` di Content-Encoding; marker Express/connect.sid/__NEXT_DATA__/Kestrel/ASP.NET |
-| `wp-plugin-surface` | bounded-requests | 6 GET | readme.txt publik 5 plugin kandidat (bricksforge/elementor/woocommerce/contact-form-7/wordpress-seo); bentuk readme wajib |
-| `magento-surface` | bounded-requests | 3 GET | /magento_version (`Magento/X.Y.Z`), login, downloader; token word-boundary |
-| `agent-instruction-exposure` | bounded-requests | 5 GET | /AGENTS.md,/CLAUDE.md,/.cursorrules,/.mcp.json,/.windsurfrules; AGENTS/CLAUDE/MCP = L2 CWE-538; fallback HTML ditolak |
+| `php-posture` | bounded-requests | 4 GET | PHP markers (X-Powered-By/PHPSESSID/error body), expose_php easter egg (content-type image/gif + GIF89a body), phpinfo (3 signatures at once) |
+| `brotli-stack-surface` | 1-request | 1 GET (Accept-Encoding br) | whole `br` token in Content-Encoding; Express/connect.sid/__NEXT_DATA__/Kestrel/ASP.NET markers |
+| `wp-plugin-surface` | bounded-requests | 6 GET | public readme.txt of 5 candidate plugins (bricksforge/elementor/woocommerce/contact-form-7/wordpress-seo); readme shape required |
+| `magento-surface` | bounded-requests | 3 GET | /magento_version (`Magento/X.Y.Z`), login, downloader; word-boundary tokens |
+| `agent-instruction-exposure` | bounded-requests | 5 GET | /AGENTS.md,/CLAUDE.md,/.cursorrules,/.mcp.json,/.windsurfrules; AGENTS/CLAUDE/MCP = L2 CWE-538; HTML fallback rejected |
 
-### Kontrak bukti
+### Evidence contract
 
-- **L0** — inventaris/SURFACE (deteksi teknologi, Brotli aktif).
-- **L1** — lead (versi ter-expose, stack Node, kandidat file aturan).
-- **L2** — phpinfo terbuka, file instruksi agen ter-expose (signature
-  kuat, bukan fallback SPA).
-- Tidak ada jalur L3+ di batch ini (butuh PoC/impact, tetap domain
-  playbook lab).
+- **L0** — inventory/SURFACE (technology detection, Brotli active).
+- **L1** — lead (exposed version, Node stack, candidate rules file).
+- **L2** — open phpinfo, exposed agent instruction file (strong
+  signature, not an SPA fallback).
+- There is no L3+ path in this batch (it needs a PoC/impact, which stays
+  the domain of the lab playbooks).
 
-## 3. Integrasi
+## 3. Integration
 
-- `skills/registry.json`: 5 entri baru (total **88**).
+- `skills/registry.json`: 5 new entries (**88** in total).
 - `tools/cve_matcher.py`: `ALLOWED_SOURCE_TOOLS` += `php-posture`,
   `brotli-stack-surface`, `wp-plugin-surface`, `magento-surface`.
-- `assets/intel/watchlist-seeds.json`: 7 -> **11** seed (+Bricksforge,
+- `assets/intel/watchlist-seeds.json`: 7 -> **11** seeds (+Bricksforge,
   Adobe Commerce, Oracle EBS, Plex2Shell).
-- Sync watchlist: `window-20261028` = **94 entri** (11 seed + 83 NVD
-  critical), delta +13 dari window-20261025.
-- Docs: `docs/CVE-MATCHER.md` §8 diperbarui; riset:
+- Watchlist sync: `window-20261028` = **94 entries** (11 seeds + 83 NVD
+  critical), delta +13 from window-20261025.
+- Docs: `docs/CVE-MATCHER.md` §8 updated; research:
   `work/study/black-october-2026-intel.md` UPDATE 4.
 
-## 4. Verifikasi
+## 4. Verification
 
-- Test baru: `tests/test_f66_posture_batch.py` — **17 test**, nol jaringan
-  (urlopen di-mock), termasuk kontrak `validate_finding`, guard return
-  shape, dan rantai watchlist bricksforge -> CVE-2026-85097.
-- Pin registry 83 -> 88 di 9 file test (konvensi batch).
-- Suite penuh: **726 test hijau** (1 skip terdokumentasi).
+- New tests: `tests/test_f66_posture_batch.py` — **17 tests**, zero network
+  (urlopen mocked), including the `validate_finding` contract, a return
+  shape guard, and the watchlist chain bricksforge -> CVE-2026-85097.
+- Registry pin 83 -> 88 in 9 test files (batch convention).
+- Full suite: **726 tests green** (1 documented skip).
 
-## 5. Antrian berikutnya (status 2026-11-14 — 3 dari 4 selesai)
+## 5. Next in the queue (status 2026-11-14 — 3 of 4 done)
 
-1. **KB Bricksforge/Magento**: HOLD sampai advisory vendor resmi memuat
-   nomor fix (no fabrication). *(tetap HOLD)*
-2. **Skill banner Oracle EBS / Plex**: ✅ SELESAI 2026-11-14 —
-   `skills/banner_oracle_ebs.py` + `skills/banner_plex.py` (maks 2 GET,
-   token ketat, versi tak terekspos = CVE mapping TIDAK diklaim),
-   terdaftar di registry (95 skill) + terkurasi di verdict-audit;
-   16 test (anti-FP, fail-closed, fallback path).
-3. **Playbook prompt-injection MCP live**: ✅ SELESAI 2026-11-14 —
+1. **Bricksforge/Magento KB**: HOLD until an official vendor advisory
+   states the fixed version (no fabrication). *(still HOLD)*
+2. **Oracle EBS / Plex banner skills**: ✅ DONE 2026-11-14 —
+   `skills/banner_oracle_ebs.py` + `skills/banner_plex.py` (max 2 GETs,
+   strict tokens, no exposed version = CVE mapping NOT claimed),
+   registered (95 skills) + curated in verdict-audit;
+   16 tests (anti-FP, fail-closed, fallback path).
+3. **Live MCP prompt-injection playbook**: ✅ DONE 2026-11-14 —
    `McpPromptInjectionPlaybook` (`mcp-prompt-injection`, tier-1,
-   JSON-RPC 2.0 `initialize`/`tools/call`, kontrol tool `-safe` wajib
-   menolak) + simulator server MCP di `tools/lab_target.py` (`/mcp`);
-   3 test differential (L3 / not-proven / kontrol imun).
-4. **KEV watch**: ✅ BERJALAN — watchlist otomatis kalah oleh KEV saat
-   masuk (dedup diuji); backlog kontribusi operator via
-   `tools/kev_gap.py` (F69).
+   JSON-RPC 2.0 `initialize`/`tools/call`, the `-safe` control tool must
+   refuse) + an MCP server simulator in `tools/lab_target.py` (`/mcp`);
+   3 differential tests (L3 / not-proven / immune control).
+4. **KEV watch**: ✅ RUNNING — the watchlist automatically yields to KEV
+   when a CVE enters it (dedup is tested); operator contribution backlog
+   via `tools/kev_gap.py` (F69).

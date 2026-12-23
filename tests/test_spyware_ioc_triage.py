@@ -1,5 +1,5 @@
 """test_spyware_ioc_triage — pencocokan indikator spyware lintas sumber,
-nol jaringan. Fixture sintetis: SQLite Chromium/Firefox, log teks, file
+zero network. Fixture sintetis: SQLite Chromium/Firefox, log teks, file
 untuk hash, dan set indikator TSV/STIX/MISP/teks (termasuk ter-defang)."""
 from __future__ import annotations
 
@@ -125,7 +125,7 @@ def test_clean_run_exit_zero(tmp_path):
                        "--artifact", str(db))
     assert rc == 0
     assert data["verdict"] == "no-known-indicators"
-    assert any("bukan jaminan" in n for n in data["notes"])
+    assert any("no guarantee" in n for n in data["notes"])
 
 
 def test_stix_and_misp_loaders(tmp_path):
@@ -169,17 +169,17 @@ def test_text_iocs_prefix_and_package(tmp_path):
 def test_default_set_loads():
     ioc, notes = sit.load_iocs([sit.DEFAULT_IOCS])
     assert ioc.count() > 300
-    assert any("dikurasi" in n for n in notes)
+    assert any("curated" in n for n in notes)
 
 
 def test_errors_exit_2(tmp_path):
     rc, _, err = _run("--no-default-iocs", "--iocs", str(_iocs(tmp_path)))
-    assert rc == 2 and "butuh --artifact" in err
+    assert rc == 2 and "need --artifact" in err
     empty = tmp_path / "empty.txt"
     empty.write_text("# nothing\n", encoding="utf-8")
     rc, _, err = _run("--no-default-iocs", "--iocs", str(empty),
                       "--artifact", str(empty))
-    assert rc == 2 and "nol indikator" in err
+    assert rc == 2 and "zero indicators" in err
 
 
 def test_non_ascii_output_survives_legacy_console(tmp_path):

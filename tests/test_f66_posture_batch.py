@@ -1,6 +1,6 @@
 """Test F66 — batch agresif pasca-Black October (5 skill baru).
 
-NOL jaringan (urlopen di-mock). Yang dikunci:
+ZERO network (urlopen mocked). Locked in:
   - php-posture: versi PHP = L1 + fakta tech; easter-egg GIF89a = L1;
     phpinfo tiga-signature = L2; bukan PHP = AMAN; network = no-claim.
   - brotli-stack-surface: Content-Encoding br = L0; marker Express =
@@ -107,7 +107,7 @@ class PhpPostureTest(unittest.TestCase):
         self.assertTrue(any("expose_php" in r["title"] for r in rows))
         self.assertTrue(all(validate_finding(r) == [] for r in rows))
 
-    def test_not_php_is_aman(self):
+    def test_not_php_is_clear(self):
         routes = {"/": (200, "<html>plain</html>", {}),
                   EASTER: (404, "nope", {}),
                   "/phpinfo.php": (404, "nope", {}),
@@ -116,7 +116,7 @@ class PhpPostureTest(unittest.TestCase):
             rows, meta = pp.audit(URL)
         self.assertFalse(meta["is_php"])
         self.assertEqual(rows[0]["verdict"], 0)
-        self.assertEqual(rows[0]["category"], "AMAN")
+        self.assertEqual(rows[0]["category"], "CLEAR")
 
     def test_network_fail_closed(self):
         with _boom(pp):
@@ -136,14 +136,14 @@ class BrotliStackTest(unittest.TestCase):
         self.assertTrue(meta["brotli"])
         self.assertIn("node.js", meta["stack"])
         self.assertIn("br", next(r for r in rows
-                                 if "Brotli aktif" in r["title"])
+                                 if "Brotli active" in r["title"])
                       ["response"])
-        node = next(r for r in rows if "Stack Node.js" in r["title"])
+        node = next(r for r in rows if "Node.js stack" in r["title"])
         self.assertEqual(node["verdict"], 1)
         self.assertTrue(node["tech"].startswith("node.js"))
         self.assertTrue(all(validate_finding(r) == [] for r in rows))
 
-    def test_no_marker_is_aman(self):
+    def test_no_marker_is_clear(self):
         routes = {"/": (200, "<html>plain</html>",
                         {"Content-Encoding": "gzip",
                          "Server": "nginx"})}
@@ -152,7 +152,7 @@ class BrotliStackTest(unittest.TestCase):
         self.assertFalse(meta["brotli"])
         self.assertEqual(meta["stack"], [])
         self.assertEqual(rows[0]["verdict"], 0)
-        self.assertEqual(rows[0]["category"], "AMAN")
+        self.assertEqual(rows[0]["category"], "CLEAR")
 
     def test_network_fail_closed(self):
         with _boom(bss):
@@ -179,17 +179,17 @@ class WpPluginSurfaceTest(unittest.TestCase):
         fact = next(r for r in rows if r["title"].startswith("Plugin"))
         self.assertIn("bricksforge 3.1.8.9", fact["tech"])
         summary = next(r for r in rows if r["verdict"] == 1)
-        self.assertIn("Versi plugin publik", summary["title"])
+        self.assertIn("Public plugin versions", summary["title"])
         self.assertEqual(summary["cwe"], "CWE-200")
         self.assertTrue(all(validate_finding(r) == [] for r in rows))
 
-    def test_not_wordpress_is_aman(self):
+    def test_not_wordpress_is_clear(self):
         routes = {"/": (200, "<html>builder</html>", {})}
         with _patch(wps, routes):
             rows, meta = wps.audit(URL)
         self.assertFalse(meta["is_wp"])
         self.assertEqual(rows[0]["verdict"], 0)
-        self.assertEqual(rows[0]["category"], "AMAN")
+        self.assertEqual(rows[0]["category"], "CLEAR")
 
     def test_network_fail_closed(self):
         with _boom(wps):
@@ -208,20 +208,20 @@ class MagentoSurfaceTest(unittest.TestCase):
             rows, meta = ms.audit(URL)
         self.assertTrue(meta["detected"])
         self.assertEqual(meta["versions"], ["2.4.7"])
-        det = next(r for r in rows if "terdeteksi" in r["title"])
+        det = next(r for r in rows if "detected" in r["title"])
         self.assertEqual(det["verdict"], 1)
         self.assertIn("magento 2.4.7", det["tech"])
-        self.assertTrue(any("Versi Magento ter-expose" in r["title"]
+        self.assertTrue(any("Magento version exposed" in r["title"]
                             and r["verdict"] == 1 for r in rows))
         self.assertTrue(all(validate_finding(r) == [] for r in rows))
 
-    def test_no_marker_is_aman(self):
+    def test_no_marker_is_clear(self):
         routes = {p: (404, "nope", {}) for p in ms.PROBES}
         with _patch(ms, routes):
             rows, meta = ms.audit(URL)
         self.assertFalse(meta["detected"])
         self.assertEqual(rows[0]["verdict"], 0)
-        self.assertEqual(rows[0]["category"], "AMAN")
+        self.assertEqual(rows[0]["category"], "CLEAR")
 
     def test_network_fail_closed(self):
         with _boom(ms):
@@ -254,7 +254,7 @@ class AgentInstructionExposureTest(unittest.TestCase):
             rows, meta = aie.audit(URL)
         self.assertEqual(meta["exposed"], [])
         self.assertEqual(rows[0]["verdict"], 0)
-        self.assertEqual(rows[0]["category"], "AMAN")
+        self.assertEqual(rows[0]["category"], "CLEAR")
 
     def test_network_fail_closed(self):
         with _boom(aie):

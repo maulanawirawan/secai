@@ -1,7 +1,7 @@
 """Test F40 — playbook fintech baru (idempotency replay + CSV injection).
 
-NOL jaringan eksternal: lawan uji = tools/lab_target.py di 127.0.0.1
-port ephemeral. Yang dikunci:
+ZERO external network: test opponent = tools/lab_target.py on 127.0.0.1
+port ephemeral. Locked in:
   - replay-transfer (tier-2): transfer canary dikirim 2x dengan
     idempotency key sama -> diproses 2x (CWE-837) -> L3; safe endpoint
     kontrol menahan replay (409);
@@ -62,9 +62,9 @@ class LabTestCase(unittest.TestCase):
 
 
 class TestFintechPlaybooks(LabTestCase):
-    """Nol jaringan — dua playbook baru end-to-end via engine."""
+    """Zero network — dua playbook baru end-to-end via engine."""
 
-    def test_replay_transfer_terbukti_l3(self):
+    def test_replay_transfer_proven_l3(self):
         d = self._run(["replay-transfer"])
         rows = [f for f in d["findings"] if f.get("playbook") ==
                 "replay-transfer" and "not proven" not in f.get("title", "")]
@@ -76,7 +76,7 @@ class TestFintechPlaybooks(LabTestCase):
                                 if "extra" in f else f["occurrences"], 2)
         self.assertEqual(validate_finding(f), [])
 
-    def test_csv_injection_terbukti_l3(self):
+    def test_csv_injection_proven_l3(self):
         d = self._run(["csv-injection"])
         rows = [f for f in d["findings"] if f.get("playbook") ==
                 "csv-injection" and "not proven" not in f.get("title", "")]
@@ -86,7 +86,7 @@ class TestFintechPlaybooks(LabTestCase):
         self.assertEqual(f["cwe"], "CWE-1236")
         self.assertEqual(validate_finding(f), [])
 
-    def test_canary_bersih_setelah_kedua_playbook(self):
+    def test_canary_clean_after_both_playbooks(self):
         # engine run penuh, lalu verifikasi lab bersih via endpoint publik
         self._run(["replay-transfer", "csv-injection"])
         import urllib.request
@@ -108,7 +108,7 @@ class TestFintechPlaybooks(LabTestCase):
         self.assertNotIn("=HYPERLINK", body,
                          "note canary wajib terhapus setelah cleanup")
 
-    def test_tier2_ditolak_di_mode_proof(self):
+    def test_tier2_rejected_in_proof_mode(self):
         # tangga agresi: mode proof menolak playbook tier-2 (skip, bukan run)
         d = self._run(["replay-transfer", "csv-injection"], mode="proof")
         self.assertEqual(d.get("findings", []), [])
@@ -118,9 +118,9 @@ class TestFintechPlaybooks(LabTestCase):
 
 
 class TestRegistry(unittest.TestCase):
-    """Nol jaringan — registry count + never-list."""
+    """Zero network — registry count + never-list."""
 
-    def test_registry_41_dan_never_list_bersih(self):
+    def test_registry_41_and_never_list_clean(self):
         self.assertEqual(len(ep.PLAYBOOKS), 42)
         self.assertIn("replay-transfer", ep.PLAYBOOKS)
         self.assertIn("csv-injection", ep.PLAYBOOKS)

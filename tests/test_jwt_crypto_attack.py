@@ -1,4 +1,4 @@
-"""test_jwt_crypto_attack — offline JWT crypto engine, nol jaringan.
+"""test_jwt_crypto_attack — offline JWT crypto engine, zero network.
 Semua token DIBANGUN runtime (hmac/base64) — tidak ada literal secret/token
 di file ini (disiplin fixture repo). Mencakup: crack HS256 -> L3 arithmetic,
 secret kuat -> L0 (kontrol anti-FP), alg:none -> L1 LEAD, konfusi RS->HS ->
@@ -136,7 +136,7 @@ def test_every_token_yields_a_finding():
 
 def test_malformed_token_noted_not_crash():
     r = J.analyze(["this-is-not-a-jwt"])
-    assert any("rusak" in n for n in r["notes"])
+    assert any("broken" in n for n in r["notes"])
 
 
 # ----------------------------------------------------------- determinisme

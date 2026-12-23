@@ -1,7 +1,7 @@
 """Test F30 — code-map (fase 3): attack-surface.json dari source code.
 
-NOL jaringan, NOL eksekusi kode target — fixture repo sintetis.
-Yang dikunci:
+ZERO network, NOL eksekusi kode target — fixture repo sintetis.
+Locked in:
   - routes python (AST) + JS (regex): method/path/file/line;
   - flag auth dari decorator/middleware; flag upload;
   - skip .git/node_modules; secret kandidat (konservatif);

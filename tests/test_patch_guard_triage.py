@@ -1,8 +1,8 @@
-"""Test patch_guard_triage — NOL jaringan, unified diff di-mock.
+"""Test patch_guard_triage — ZERO network, unified diff mocked.
 
 Kontrak: guard bounds/overflow/lock + CVE ref -> multi-sinyal high;
 diff refactor tanpa guard -> clean zero-FP; dangerous call removed ->
-sinyal; bukan unified diff -> exit 2; file hilang -> 2.
+sinyal; bukan unified diff -> exit 2; missing file -> 2.
 """
 from __future__ import annotations
 

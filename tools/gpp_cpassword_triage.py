@@ -1,31 +1,31 @@
-"""[SAFETY: read-only] gpp_cpassword_triage — wave-4 GPP: deteksi OFFLINE
-kredensial ter-embed di Group Policy Preferences (referensi teknik
-Crassus / Get-GPPPassword dari pustaka referensi, kode dibangun dari
-nol).
+"""[SAFETY: read-only] gpp_cpassword_triage — wave-4 GPP: OFFLINE detection of
+credentials embedded in Group Policy Preferences (technique references
+Crassus / Get-GPPPassword from a reference library, code built from
+scratch).
 
-Sinyal per dump (semua deterministik dari data):
-  - cpassword-embedded : atribut cpassword ditemukan di XML GPP
+Signals per dump (all deterministic from the data):
+  - cpassword-embedded : cpassword attribute found in GPP XML
                          (groups.xml / drives.xml / scheduledtasks.xml /
                          services.xml / printers.xml / datasources.xml)
-                         — kredensial ter-embed yang bisa didekripsi siapa
-                         pun dengan AES key statis yang diterbitkan MS
-  - user-context       : atribut userName/guestName/acctName di elemen
-                         yang sama (target kredensial ter-identifikasi)
-  - aes-key-referenced : teks menyebut key statis MS32 {31B2F340-...}
-                         (analisis/eksploitasi yang sedang dijalankan)
-  - plaintext-recovered: dekripsi AES-256-CBC berhasil (hanya bila paket
-                         kripto opsional tersedia; tanpa paket, sinyal
-                         utama tetap high)
-Skor = jumlah sinyal; >= 2 high, == 1 medium. Zero-FP: XML GPP tanpa
-cpassword (policy biasa tanpa kredensial) -> 0 sinyal, clean.
+                         — embedded credentials that anyone can decrypt
+                         with the static AES key published by MS
+  - user-context       : userName/guestName/acctName attribute in the
+                         same element (credential target identified)
+  - aes-key-referenced : text mentions the static MS32 key {31B2F340-...}
+                         (analysis/exploitation in progress)
+  - plaintext-recovered: AES-256-CBC decryption succeeded (only when the
+                         optional crypto package is available; without it, the
+                         main signal stays high)
+Score = number of signals; >= 2 high, == 1 medium. Zero-FP: GPP XML without
+cpassword (an ordinary policy without credentials) -> 0 signals, clean.
 
-Fail-closed: teks tanpa markup/tag XML sama sekali -> exit 2. Temuan =
-LEAD (kredensial ter-embed GPP adalah temuan nyata; ganti password
-terkait setelah konfirmasi).
+Fail-closed: text without any XML markup/tags -> exit 2. Findings =
+LEAD (GPP-embedded credentials are a real finding; rotate the related
+password after confirmation).
 
-Pemakaian:
-  python tools/gpp_cpassword_triage.py --file groups.xml --out hasil.json
-Exit: 0 sukses; 2 input error.
+Usage:
+  python tools/gpp_cpassword_triage.py --file groups.xml --out result.json
+Exit: 0 success; 2 input error.
 """
 from __future__ import annotations
 
@@ -38,8 +38,8 @@ from pathlib import Path
 
 SCHEMA = "secai.gpp-cpassword-triage/1"
 
-# Key AES statis MS GPP (diterbitkan publik di MS-GPPREF) — dipakai
-# untuk memverifikasi panjang/format; dekripsi opsional.
+# Static MS GPP AES key (published in MS-GPPREF) — used
+# to verify length/format; decryption is optional.
 _AES_KEY_HEX = (
     "4e9906e8fcb66cc9faf49310620ffee8f496e806cc057990209b09a433b66c1b"
 )
@@ -58,8 +58,8 @@ _RE_AES_KEY_REF = re.compile(
 
 
 def _try_decrypt(cpassword_b64: str) -> str | None:
-    """Dekripsi AES-256-CBC cpassword (opsional — butuh paket kripto
-    pihak ketiga; tanpa itu kembalikan None, sinyal utama tetap jalan)."""
+    """AES-256-CBC decryption of the cpassword (optional — needs a third-party
+    crypto package; without it returns None, the main signal still runs)."""
     try:
         from Crypto.Cipher import AES  # type: ignore
     except Exception:
@@ -76,7 +76,7 @@ def _try_decrypt(cpassword_b64: str) -> str | None:
 
 
 def audit_xml(text: str) -> dict | None:
-    """Skor satu dump GPP XML. None = bukan XML/teks terstruktur."""
+    """Score one GPP XML dump. None = not XML/structured text."""
     if not _RE_XML_TAG.search(text) and "cpassword" not in text:
         return None
     signals: list[str] = []
@@ -108,8 +108,8 @@ def audit_xml(text: str) -> dict | None:
 def triage_text(text: str) -> dict:
     res = audit_xml(text)
     if res is None:
-        raise ValueError("bukan dump XML/terstruktur — tidak ada tag atau "
-                         "kata kunci GPP")
+        raise ValueError("not an XML/structured dump — no tags or "
+                         "GPP keywords")
     score = res["score"]
     severity = ("high" if score >= 2 else
                 "medium" if score == 1 else "info")
@@ -127,9 +127,9 @@ def triage_text(text: str) -> dict:
                        "signals": res["signals"],
                        "evidence": res["evidence"]}] if score > 0 else []),
         "clean_count": 0 if score > 0 else 1,
-        "note": "cpassword GPP = kredensial ter-embed yang didekripsi siapa "
-                "pun dengan key statis MS — ganti kredensial terkait setelah "
-                "konfirmasi",
+        "note": "GPP cpassword = embedded credentials anyone can decrypt "
+                "with the static MS key — rotate the related credentials after "
+                "confirmation",
         "read_only": True,
     }
 
@@ -138,12 +138,12 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--file", required=True,
                     help="dump XML GPP (groups/drives/scheduledtasks/...)")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+    ap.add_argument("--out", help="write the JSON result to a file")
     args = ap.parse_args(argv)
 
     path = Path(args.file)
     if not path.is_file():
-        print(f"ERROR: file tidak ada: {path}", file=sys.stderr)
+        print(f"ERROR: file not found: {path}", file=sys.stderr)
         return 2
     text = path.read_text(encoding="utf-8", errors="replace")
     try:

@@ -1,60 +1,60 @@
-r"""[SAFETY: read-only] oauth_grant_audit — audit OFFLINE inventaris OAuth
-grant/scope pihak ketiga (ekspor Microsoft Graph oauth2PermissionGrants
-/ daftar grant generik): klasifikasi risiko scope, konsen admin-tenant,
-izin application (all-user), bandingkan dgn katalog approved -> temuan
-over-permission. TANPA jaringan.
+r"""[SAFETY: read-only] oauth_grant_audit — OFFLINE audit of third-party OAuth
+grant/scope inventories (Microsoft Graph oauth2PermissionGrants exports
+/ generic grant lists): scope risk classification, tenant admin consent,
+application (all-user) permissions, comparison with an approved catalogue -> findings on
+over-permission. NO network.
 
-Input -> mekanisme -> output:
-  - Input : --grants JSON, dua bentuk dikenali per-entri:
-            (a) ekspor Graph: {"value":[{clientId, scope:"A B",
+Input -> mechanism -> output:
+  - Input : --grants JSON, two shapes recognised per entry:
+            (a) Graph export: {"value":[{clientId, scope:"A B",
                 consentType:"Principal"|"AllPrincipals", ...}]}
-            (b) generik: [{"app_name"| "app_id", "permission_type":
+            (b) generic: [{"app_name"| "app_id", "permission_type":
                 "delegated"|"application", "scope": "A B",
                 "consent": "user"|"admin"}]
-            Opsional: --principals JSON Graph (id->displayName),
-            --catalog JSON {app: {"approved_scopes":[...]}} atau
-            [{"app":..., "approved_scopes":[...]}]. Baca-saja.
-  - Mekanisme: tiap grant -> pecah scope (whitespace) -> klasifikasi
-            risiko (tabel seed Graph + pola sufiks .ReadWrite.All/
-            .Read.All/.FullControl.*; TAK DIKENAL = high + flag unknown,
-            fail-closed) -> agregat per aplikasi (bobot 40/20/10/2 +
-            15 per application-permission + 10 per konsen admin) ->
-            temuan: konsen-admin-tenant dgn scope kritis, application
-            permission kritis, aplikasi tak-terdaftar, scope melebihi
-            katalog, downgrade ReadWrite->Read yang tersedia.
+            Optional: --principals Graph JSON (id->displayName),
+            --catalog JSON {app: {"approved_scopes":[...]}} or
+            [{"app":..., "approved_scopes":[...]}]. Read-only.
+  - Mechanism: each grant -> split scopes (whitespace) -> risk
+            classification (Graph seed table + .ReadWrite.All/
+            .Read.All/.FullControl.* suffix patterns; UNKNOWN = high + unknown flag,
+            fail-closed) -> per-application aggregate (weights 40/20/10/2 +
+            15 per application permission + 10 per admin consent) ->
+            findings: tenant admin consent with critical scopes, critical application
+            permissions, unregistered apps, scopes exceeding the
+            catalogue, available ReadWrite->Read downgrades.
   - Output: JSON {schema, stats, apps, findings, notes}.
 
-Cek:
-  admin-consent-critical (high): konsen tenant-wide (AllPrincipals/
-                         admin) + scope kritis.
+Checks:
+  admin-consent-critical (high): tenant-wide consent (AllPrincipals/
+                         admin) + a critical scope.
   app-permission-critical (high): permission_type application + scope
-                         kritis (akses seluruh user tanpa konteks).
-  unapproved-app         (high): aplikasi tak ada di katalog (butuh
+                         (access to all users without context).
+  unapproved-app         (high): app not in the catalogue (needs
                          --catalog).
-  excessive-scope        (high/medium): scope di luar approved_scopes
-                         (severity = risiko tertinggi scope-nya).
-  over-broad-scope       (medium): X.ReadWrite diberikan sementara
-                         katalog hanya menyetujui X.Read — saran
+  excessive-scope        (high/medium): scopes outside approved_scopes
+                         (severity = the highest risk of its scopes).
+  over-broad-scope       (medium): X.ReadWrite granted while the
+                         catalogue only approves X.Read — a downgrade
                          downgrade.
-  app-aggregate-critical (high): skor agregat >= 100 (CRITICAL).
-  scope-unknown          (high): scope di luar tabel & pola — butuh
-                         klasifikasi manual (fail-closed, bukan diam).
+  app-aggregate-critical (high): aggregate score >= 100 (CRITICAL).
+  scope-unknown          (high): scopes outside the table & patterns — need
+                         manual classification (fail-closed, not silent).
 
 Fail-closed:
-  - --grants/--catalog/--principals JSON rusak -> exit 2.
-  - nol grant dikenali (bentuk tak dikenal semua) -> exit 2.
-  - scope tak dikenal = temuan high + flag unknown (tidak pernah
-    diasumsikan aman).
-  - deteksi GRANT STALE (tak terpakai 90 hari) butuh log sign-in yang
-    TIDAK ada di inventaris — dilaporkan sebagai keterbatasan di notes,
-    bukan temuan palsu.
+  - broken --grants/--catalog/--principals JSON -> exit 2.
+  - zero recognised grants (all shapes unknown) -> exit 2.
+  - unknown scopes = a high finding + unknown flag (never
+    assumed clear).
+  - STALE GRANT detection (unused for 90 days) needs sign-in logs that
+    are NOT in the inventory — reported as a limitation in notes,
+    not a false finding.
 
-Anti-FP: pencocokan scope case-insensitive persis token; pola sufiks
-hanya utk bentuk Graph standar; --fail-on default medium.
+Anti-FP: scope matching is case-insensitive exact tokens; suffix patterns
+only for standard Graph forms; --fail-on default medium.
 
-Exit: 0 bersih; 1 ada temuan >= --fail-on (default medium); 2 error input.
+Exit: 0 clean; 1 findings >= --fail-on (default medium); 2 input error.
 
-Pemakaian:
+Usage:
   python tools/oauth_grant_audit.py --grants grants.json --out audit.json
   python tools/oauth_grant_audit.py --grants grants.json \
       --principals sp.json --catalog approved.json
@@ -102,7 +102,7 @@ READ_ALL_PATTERN = ".Read.All"
 
 
 def classify_scope(scope: str) -> "tuple[str, bool]":
-    """(risk, unknown) — case-insensitive; pola sufiks Graph standar."""
+    """(risk, unknown) — case-insensitive; standard Graph suffix patterns."""
     s = scope.strip()
     if not s:
         return "low", False
@@ -123,7 +123,7 @@ def classify_scope(scope: str) -> "tuple[str, bool]":
         return "medium", False
     if low.endswith(".read"):
         return "medium", False
-    return "high", True  # tak dikenal = fail-closed, bukan aman
+    return "high", True  # unknown = fail-closed, not clear
 
 
 def _norm_consent(consent: str) -> str:
@@ -141,7 +141,7 @@ def _norm_type(ptype: str) -> str:
 
 
 def _parse_grants(doc: "dict | list") -> "tuple[list[dict], int]":
-    """Kembalikan (grants ternormalisasi, jumlah entri bentuk-asing)."""
+    """Return (normalised grants, number of foreign-shaped entries)."""
     if isinstance(doc, dict):
         raw = doc.get("value", [])
         shape = "graph"
@@ -229,42 +229,42 @@ def audit(grants: "list[dict]", cat: "dict[str, set[str]]",
                 rec["application_permissions"] += 1
             if g["consent"] == "admin":
                 rec["admin_consents"] += 1
-            # temuan per scope
+            # findings per scope
             if g["consent"] == "admin" and risk == "critical":
                 findings.append({
                     "check": "admin-consent-critical", "severity": "high",
                     "app": display, "scope": scope,
-                    "message": f"scope KRITIS '{scope}' di-approve "
-                               "tenant-wide (AllPrincipals) — seluruh "
-                               "user terdampak; verifikasi kebutuhan & "
+                    "message": f"CRITICAL scope '{scope}' approved "
+                               "tenant-wide (AllPrincipals) — every "
+                               "user is affected; verify the need & the "
                                "publisher.",
                 })
             if g["ptype"] == "application" and risk == "critical":
                 findings.append({
                     "check": "app-permission-critical", "severity": "high",
                     "app": display, "scope": scope,
-                    "message": f"APPLICATION permission kritis '{scope}' "
-                               "— akses data SELURUH user tanpa konteks "
-                               "user; review tiap kuartal.",
+                    "message": f"critical APPLICATION permission '{scope}' "
+                               "— access to ALL users' data without user "
+                               "context; review it every quarter.",
                 })
             if unknown:
                 findings.append({
                     "check": "scope-unknown", "severity": "high",
                     "app": display, "scope": scope,
-                    "message": f"scope '{scope}' tidak ada di tabel & "
-                               "pola — butuh klasifikasi manual "
-                               "(fail-closed, tidak diasumsikan aman).",
+                    "message": f"scope '{scope}' is not in the table & "
+                               "patterns — needs manual classification "
+                               "(fail-closed, not assumed clear).",
                 })
-        # diff katalog
+        # catalogue diff
         if cat:
             approved = cat.get(display) or cat.get(g["app"])
             if approved is None:
                 findings.append({
                     "check": "unapproved-app", "severity": "high",
                     "app": display,
-                    "message": f"aplikasi '{display}' tidak ada di "
-                               "katalog approved — review & revoke atau "
-                               "daftarkan resmi.",
+                    "message": f"app '{display}' is not in the "
+                               "approved catalogue — review & revoke or "
+                               "register it officially.",
                 })
             else:
                 actual = set(g["scopes"])
@@ -279,9 +279,9 @@ def audit(grants: "list[dict]", cat: "dict[str, set[str]]",
                         if SEV_ORDER[worst] >= SEV_ORDER["high"]
                         else "medium",
                         "app": display,
-                        "message": f"{len(excess)} scope di luar katalog "
+                        "message": f"{len(excess)} scopes outside the approved "
                                    f"approved: {sorted(excess)[:8]} — "
-                                   "hapus atau perbarui katalog.",
+                                   "remove them or update the catalogue.",
                     })
                 for s in actual & approved:
                     low_s = s.lower()
@@ -291,12 +291,12 @@ def audit(grants: "list[dict]", cat: "dict[str, set[str]]",
                             findings.append({
                                 "check": "over-broad-scope",
                                 "severity": "medium", "app": display,
-                                "message": f"'{s}' diberikan padahal "
-                                           f"katalog menyetujui '{twin}' "
-                                           "— downgrade minimasi scope.",
+                                "message": f"'{s}' granted although the "
+                                           f"catalogue approves '{twin}' "
+                                           "— downgrade to minimise scope.",
                             })
 
-    # agregasi skor per aplikasi
+    # score aggregation per application
     for rec in apps.values():
         score = 0
         for info in rec["scopes"].values():
@@ -311,9 +311,9 @@ def audit(grants: "list[dict]", cat: "dict[str, set[str]]",
             findings.append({
                 "check": "app-aggregate-critical", "severity": "high",
                 "app": rec["app"],
-                "message": f"skor agregat {score} (CRITICAL) — kombinasi "
-                           "scope/izin paling berbahaya; prioritaskan "
-                           "review aplikasi ini.",
+                "message": f"aggregate score {score} (CRITICAL) — the most dangerous "
+                           "scope/permission combination; prioritise "
+                           "reviewing this app.",
             })
     findings_out = sorted(
         findings,
@@ -332,27 +332,27 @@ def audit(grants: "list[dict]", cat: "dict[str, set[str]]",
 def _load_json(path: str, label: str) -> "object":
     p = Path(path)
     if not p.is_file():
-        raise ValueError(f"file {label} tidak ada: {p}")
+        raise ValueError(f"{label} file not found: {p}")
     if p.stat().st_size > MAX_FILE_BYTES:
-        raise ValueError(f"file {label} terlalu besar")
+        raise ValueError(f"{label} file too large")
     try:
         return json.loads(p.read_text(encoding="utf-8"))
     except (json.JSONDecodeError, UnicodeDecodeError) as exc:
-        raise ValueError(f"JSON {label} rusak: {exc}") from exc
+        raise ValueError(f"corrupt JSON {label}: {exc}") from exc
 
 
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Audit inventaris OAuth grant/scope offline, nol "
-                    "jaringan.")
+        description="Offline OAuth grant/scope inventory audit, zero "
+                    "network.")
     ap.add_argument("--grants", required=True,
-                    help="JSON ekspor Graph oauth2PermissionGrants ATAU "
-                         "array grant generik")
+                    help="Graph oauth2PermissionGrants export JSON OR "
+                         "a generic grant array")
     ap.add_argument("--principals", default=None,
-                    help="JSON Graph servicePrincipals (id->nama, "
-                         "opsional)")
+                    help="Graph servicePrincipals JSON (id->name, "
+                         "optional)")
     ap.add_argument("--catalog", default=None,
-                    help="JSON katalog aplikasi disetujui (opsional)")
+                    help="approved app catalogue JSON (optional)")
     ap.add_argument("--fail-on", default="medium",
                     choices=["info", "low", "medium", "high", "critical"])
     ap.add_argument("--out", default=None)
@@ -380,8 +380,8 @@ def main(argv: "list[str] | None" = None) -> int:
     if not grants:
         print(json.dumps({
             "schema": SCHEMA,
-            "error": "nol grant dikenali (bentuk tidak cocok: Graph "
-                     "{\"value\": [...]} atau array generik) — "
+            "error": "zero recognised grants (shape does not match: Graph "
+                     "{\"value\": [...]} or a generic array) — "
                      "fail-closed",
         }), file=sys.stderr)
         return 2
@@ -395,21 +395,21 @@ def main(argv: "list[str] | None" = None) -> int:
            if SEV_ORDER.get(f["severity"], 0) >= threshold]
 
     notes = [
-        "analisis inventaris yang SUDAH diekspor — enum LIVE via Graph "
-        "API tidak diport (sisi jaringan acuan internal); ekspor dulu di "
-        "lab, audit di sini.",
-        "deteksi GRANT STALE (tanpa aktivitas API 90 hari) butuh log "
-        "sign-in servicePrincipal yang tidak ada di inventaris ini — "
-        "keterbatasan, bukan kebersihan.",
-        "scope tak dikenal dilaporkan scope-unknown (high) — tidak "
-        "pernah diasumsikan aman; perluas tabel bila ada scope vendor "
-        "baru.",
-        "revoking integrasi bisnis kritis tanpa koordinasi = gangguan "
-        "layanan — rencana remediasi butuh owner (cf. METHODS).",
+        "analysis of an ALREADY exported inventory — LIVE enumeration via the Graph "
+        "API is not ported (the network side of the internal reference); export first in "
+        "the lab, audit here.",
+        "STALE GRANT detection (no API activity for 90 days) needs "
+        "servicePrincipal sign-in logs that are not in this inventory — "
+        "a limitation, not cleanliness.",
+        "unknown scopes are reported as scope-unknown (high) — never "
+        "assumed clear; extend the table when there are new vendor "
+        "scopes.",
+        "revoking critical business integrations without coordination = service "
+        "disruption — a remediation plan needs an owner (cf. METHODS).",
     ]
     if stats.get("unknown"):
-        notes.append(f"{stats['unknown']} scope tak dikenal perlu "
-                     "klasifikasi manual sebelum verdict final.")
+        notes.append(f"{stats['unknown']} unknown scopes need manual "
+                     "classification before a final verdict.")
 
     report = {
         "schema": SCHEMA,

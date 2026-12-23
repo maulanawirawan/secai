@@ -1,52 +1,52 @@
-r"""[GATE: read-only] submission_gate — gerbang 7-pertanyaan pra- submission
-bug bounty: satu temuan dinilai terhadap disiplin laporan sebelum
-ditulis/dikirim. Satu jawaban negatif eksplisit = KILL; jawaban yang
-datanya absen = NEEDS-MORE-INFO (fail-closed — kegelapan tidak pernah
-dianggap lolos).
+r"""[GATE: read-only] submission_gate — 7-question bug bounty pre-submission
+gate: one finding is assessed against report discipline before it is
+written/sent. One explicit negative answer = KILL; answers whose
+data is absent = NEEDS-MORE-INFO (fail-closed — darkness is never
+treated as a pass).
 
-Ranah tetangga EKSPLISIT (tidak diduplikasi):
-  - verify_gate      = klaim STATUS KERJA butuh bukti segar
-  - brocards_triage  = logika triase laporan (threat model, "langit",
-                       perilaku terdokumentasi) — bila --brocards
-                       diberikan, verdictnya DIPAKAI sebagai jawaban
-                       pertanyaan terkait, bukan dinilai ulang
-  - triage_advisor   = loop belajar prioritas per kelas
-  - scope_gate       = pencocokan scope (W1, mini-program ABH) — bila
-                       --scope-verdict diberikan, jawaban Q3 memakainya
-  - ssvc_triage / owasp_risk_rating = PRIORITAS — gate ini bukan
-                       penskoran; ia menanyakan kelayakan SUBMISI
+EXPLICIT neighbouring domains (not duplicated):
+  - verify_gate      = WORK STATUS claims need fresh evidence
+  - brocards_triage  = report triage logic (threat model, "sky",
+                       documented behaviour) — when --brocards
+                       is given, its verdict is USED as the answer to
+                       the related question, not re-assessed
+  - triage_advisor   = per-class priority learning loop
+  - scope_gate       = scope matching (W1, ABH mini-program) — when
+                       --scope-verdict is given, the Q3 answer uses it
+  - ssvc_triage / owasp_risk_rating = PRIORITY — this gate is not
+                       scoring; it asks about SUBMISSION eligibility
 
-Tujuh pertanyaan (sumber: skill triage-validation):
-  Q1 executable-now  : temuan membawa request/poc yang bisa diulang
-                       langkah demi langkah? (tanpa bukti = NEEDS-
-                       EVIDENCE; bukti klaim "tidak bisa" = KILL)
-  Q2 impact-listed   : kelas temuan ada di daftar impact yang diterima
-                       program? (di daftar exclusion = KILL)
-  Q3 in-scope        : aset terdampak in-scope? (via --scope-verdict
-                       atau daftar scope di profil; absen = NEEDS-INFO)
-  Q4 no-priv-required: butuh akses terprivilege yang penyerang nyata
-                       tak mungkin punya? (profile.requires_admin /
-                       finding.requires_privileged_access eksplisit
-                       true = KILL; absen = NEEDS-INFO)
-  Q5 not-documented  : perilaku sudah dinyatakan intended/terdokumen-
-                       si? (profil.disclosed + verdict --brocards)
-  Q6 not-duplicate   : laporan duplikat/disclosed sebelumnya? (profil.
-                       duplicates cocok pola endpoint/kelas = KILL)
-  Q7 impact-first    : severity temuan selaras konteks (severity
-                       critical tanpa impact narrative = NEEDS-INFO)
+Seven questions (source: the triage-validation skill):
+  Q1 executable-now  : does the finding carry a request/poc that can be repeated
+                       step by step? (no evidence = NEEDS-
+                       EVIDENCE; evidence it "cannot" = KILL)
+  Q2 impact-listed   : is the finding class in the program's accepted impact
+                       list? (in the exclusion list = KILL)
+  Q3 in-scope        : is the affected asset in scope? (via --scope-verdict
+                       or the profile's scope list; absent = NEEDS-INFO)
+  Q4 no-priv-required: does it need privileged access a real attacker
+                       could not have? (explicit profile.requires_admin /
+                       finding.requires_privileged_access
+                       true = KILL; absent = NEEDS-INFO)
+  Q5 not-documented  : is the behaviour already stated as intended/documen-
+                       ted? (profile.disclosed + --brocards verdict)
+  Q6 not-duplicate   : a duplicate/previously disclosed report? (profile.
+                       duplicates matching an endpoint/class pattern = KILL)
+  Q7 impact-first    : finding severity matches the context (critical
+                       severity without an impact narrative = NEEDS-INFO)
 
-Input -> output: --finding FILE (satu temuan / array / {findings:[...]};
-satu temuan dipilih via --index) + --program FILE (JSON profil:
+Input -> output: --finding FILE (one finding / array / {findings:[...]};
+one finding selected via --index) + --program FILE (JSON profile:
 {impact_list:{critical:[],high:[]}, exclusions:[], scope:{...}|null,
 requires_admin:bool|null, disclosed:[], duplicates:[], known_intended:
-[]}) + --scope-verdict / --brocards opsional. Output: jawaban per
-pertanyaan (PASS/KILL/NEEDS-EVIDENCE/NEEDS-INFO) + overall (SUBMIT /
-DO-NOT-SUBMIT bila ada KILL / NEEDS-MORE-INFO) + next-step per
-NEEDS; exit 1 bila DO-NOT-SUBMIT atau NEEDS, 0 bila SUBMIT, 2 bila
-input rusak / profil tak ada (fail-closed — tanpa data program gate
-menolak menilai).
+[]}) + optional --scope-verdict / --brocards. Output: an answer per
+question (PASS/KILL/NEEDS-EVIDENCE/NEEDS-INFO) + overall (SUBMIT /
+DO-NOT-SUBMIT when there is a KILL / NEEDS-MORE-INFO) + a next step per
+NEEDS; exit 1 on DO-NOT-SUBMIT or NEEDS, 0 on SUBMIT, 2 on
+broken input / missing profile (fail-closed — without program data the gate
+refuses to assess).
 
-Stdlib json/argparse/re. Nol jaringan.
+Stdlib json/argparse/re. Zero network.
 """
 
 from __future__ import annotations
@@ -68,11 +68,11 @@ QIDS = ("q1-executable-now", "q2-impact-listed", "q3-in-scope",
 
 def _load(path: Path, what: str) -> dict:
     if not path.exists():
-        raise ValueError(f"{what} tidak ada: {path}")
+        raise ValueError(f"{what} does not exist: {path}")
     try:
         return json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
-        raise ValueError(f"{what} tidak terurai: {exc}")
+        raise ValueError(f"{what} cannot be parsed: {exc}")
 
 
 def _pick_finding(data: dict | list, index: int) -> dict:
@@ -80,19 +80,19 @@ def _pick_finding(data: dict | list, index: int) -> dict:
         if "findings" in data:
             data = data["findings"]
         elif any(k in data for k in ("tool", "check", "title")):
-            data = [data]  # satu temuan polos juga sah
+            data = [data]  # a single plain finding is valid too
         else:
-            raise ValueError("objek tanpa kunci 'findings' dan bukan "
-                             "temuan — bentuk tidak dikenal (fail-closed)")
+            raise ValueError("object without a 'findings' key and not a "
+                             "finding — unrecognised shape (fail-closed)")
     if not isinstance(data, list) or not data:
-        raise ValueError("temuan kosong / bukan array")
+        raise ValueError("findings empty / not an array")
     try:
         f = data[index]
     except IndexError:
-        raise ValueError(f"--index {index} di luar jangkauan "
-                         f"({len(data)} temuan)")
+        raise ValueError(f"--index {index} out of range "
+                         f"({len(data)} findings)")
     if not isinstance(f, dict):
-        raise ValueError(f"temuan indeks {index} bukan objek")
+        raise ValueError(f"finding at index {index} is not an object")
     return f
 
 
@@ -106,14 +106,14 @@ def _host(target: str) -> str:
 
 
 def _wildcard_hit(patterns: "list[str]", host: str) -> "str | None":
-    """Pencocokan scope: wildcard '*' = satu label host; pola polos =
-    sama-dengan/substring. Kembalikan pola yang kena."""
+    """Scope matching: wildcard '*' = one host label; plain patterns =
+    equal/substring. Returns the pattern that hit."""
     for pat in patterns:
         pat_l = pat.lower().strip()
         if "*" in pat_l:
             rx = "^" + ".*".join(re.escape(x)
                                  for x in pat_l.split("*")) + "$"
-            # '*.' di depan juga menerima apex (konvensi umum scope)
+            # a leading '*.' also accepts the apex (common scope convention)
             if re.match(rx, host) or re.match(
                     rx.replace("^[.*]", "^", 1)
                     if rx.startswith("^[.*]") else rx, host):
@@ -128,8 +128,8 @@ def _wildcard_hit(patterns: "list[str]", host: str) -> "str | None":
 
 
 def _text_hit(patterns: "list[str]", *texts: str) -> "str | None":
-    """Pola substring/kata utk pencocokan endpoint/kelas — kembalikan
-    pola yang kena (deterministik, case-insensitive)."""
+    """Substring/word patterns for endpoint/class matching — returns
+    the pattern that hit (deterministic, case-insensitive)."""
     blob = " ".join(t.lower() for t in texts if t)
     for pat in patterns:
         if pat.lower() in blob:
@@ -145,20 +145,20 @@ def evaluate(f: dict, program: dict, scope_verdict: "dict | None",
         answers.append({"question": qid, "verdict": verdict,
                         "reason": reason, "next_step": next_step})
 
-    # Q1 — bukti request/poc yang bisa diulang
+    # Q1 — repeatable request/poc evidence
     has_evidence = any(
         (f.get(k) or "") for k in ("request", "response", "poc"))
     if has_evidence and f.get("status") == "confirmed":
-        add(QIDS[0], PASS, "temuan confirmed dgn request/poc "
-            "copy-paste-ready")
+        add(QIDS[0], PASS, "confirmed finding with a copy-paste-ready "
+            "request/poc")
     elif has_evidence:
         add(QIDS[0], NEEDS_EV,
-            "ada bukti tapi status 'unconfirmed' — reproduksi dulu "
-            "sampai confirmed (L3)", "jalankan probe + verify_gate")
+            "evidence exists but status is 'unconfirmed' — reproduce first "
+            "until confirmed (L3)", "run the probe + verify_gate")
     else:
         add(QIDS[0], NEEDS_EV,
-            "tanpa request/poc — tidak bisa ditulis langkah demi "
-            "langkah", "rekam request + response nyata dahulu")
+            "no request/poc — cannot be written step by "
+            "step", "record a real request + response first")
 
     # Q2 — impact list program
     impact = program.get("impact_list") or {}
@@ -169,17 +169,17 @@ def evaluate(f: dict, program: dict, scope_verdict: "dict | None",
     for sev, items in impact.items():
         hit_impact = _text_hit(items, fclass) or hit_impact
     if hit_excl:
-        add(QIDS[1], KILL, f"kelas ada di daftar exclusion program "
-            f"(pola '{hit_excl}')", "matikan temuan, cari kelas lain")
+        add(QIDS[1], KILL, f"class is in the program's exclusion list "
+            f"(pattern '{hit_excl}')", "kill the finding, look for another class")
     elif hit_impact:
-        add(QIDS[1], PASS, f"kelas terpetakan ke daftar impact "
-            f"(pola '{hit_impact}')")
+        add(QIDS[1], PASS, f"class maps to the impact list "
+            f"(pattern '{hit_impact}')")
     else:
-        add(QIDS[1], NEEDS_IN, "kelas tidak terpetakan ke daftar impact "
-            "mana pun — perlu pemetaan manual ke tipologi program",
-            "cocokkan kelas ke halaman program / tanyakan triager")
+        add(QIDS[1], NEEDS_IN, "class does not map to any impact list "
+            "entry — needs manual mapping to the program's typology",
+            "match the class to the program page / ask the triager")
 
-    # Q3 — scope (via scope_gate bila ada)
+    # Q3 — scope (via scope_gate when present)
     sv = scope_verdict or program.get("scope_verdict")
     target = f.get("target_url") or f.get("file_path") or ""
     if sv is not None:
@@ -188,93 +188,93 @@ def evaluate(f: dict, program: dict, scope_verdict: "dict | None",
                     if str(r.get("asset", "")) and
                     str(r.get("asset")) in str(target)), None)
         if row is None:
-            add(QIDS[2], NEEDS_IN, "scope-verdict diberikan tapi aset "
-                "tidak ditemukan di dalamnya",
-                "jalankan scope_gate utk aset ini")
+            add(QIDS[2], NEEDS_IN, "scope-verdict given but the asset "
+                "was not found in it",
+                "run scope_gate for this asset")
         elif str(row.get("verdict", "")).lower() in ("out-of-scope",
                                                     "out_of_scope"):
-            add(QIDS[2], KILL, "aset out-of-scope (dari scope_gate)",
-                "hentikan — satu request di luar scope bisa melanggar "
-                "aturan program")
+            add(QIDS[2], KILL, "asset out-of-scope (from scope_gate)",
+                "stop — a single out-of-scope request can break "
+                "the program rules")
         else:
-            add(QIDS[2], PASS, "aset in-scope (dari scope_gate)")
+            add(QIDS[2], PASS, "asset in-scope (from scope_gate)")
     elif program.get("scope"):
         in_scope = _wildcard_hit(list(program["scope"]), _host(target))
         if in_scope:
-            add(QIDS[2], PASS, f"aset cocok entri scope profil "
+            add(QIDS[2], PASS, f"asset matches a profile scope entry "
                 f"('{in_scope}')")
         else:
-            add(QIDS[2], NEEDS_IN, "aset tidak cocok entri scope profil "
-                "mana pun — profil mungkin tak lengkap",
-                "jalankan scope_gate utk kepastian wildcard")
+            add(QIDS[2], NEEDS_IN, "asset matches no profile scope entry "
+                "— the profile may be incomplete",
+                "run scope_gate for wildcard certainty")
     else:
-        add(QIDS[2], NEEDS_IN, "tidak ada data scope (profil tanpa "
-            "'scope' dan tanpa --scope-verdict)",
-            "jalankan scope_gate dgn kebijakan program")
+        add(QIDS[2], NEEDS_IN, "no scope data (profile without "
+            "'scope' and no --scope-verdict)",
+            "run scope_gate with the program policy")
 
-    # Q4 — akses terprivilege
+    # Q4 — privileged access
     priv = program.get("requires_admin")
     if priv is None:
         priv = f.get("requires_privileged_access")
     if priv is True:
         add(QIDS[3], KILL,
-            "butuh akses admin/terprivilege — di mayoritas program ini "
-            "centralization risk", "matikan kecuali program menerima "
-            "kelas ini")
+            "needs admin/privileged access — in most programs this is "
+            "centralization risk", "kill it unless the program accepts "
+            "this class")
     elif priv is False:
-        add(QIDS[3], PASS, "tidak butuh akses terprivilege (dinyatakan "
-            "eksplisit)")
+        add(QIDS[3], PASS, "no privileged access needed (stated "
+            "explicitly)")
     else:
-        add(QIDS[3], NEEDS_IN, "kebutuhan akses tidak dinyatakan "
-            "(profil.requires_admin dan temuan sama-sama absen)",
-            "nyatakan prasyarat akses temuan")
+        add(QIDS[3], NEEDS_IN, "access requirement not stated "
+            "(profile.requires_admin and the finding are both absent)",
+            "state the finding's access prerequisites")
 
-    # Q5 — sudah didokumentasikan / intended
+    # Q5 — already documented / intended
     intended = _text_hit(list(program.get("known_intended") or []),
                          fclass)
     broc = (brocards or {}).get("overall") or (
         (brocards or {}).get("summary") or {}).get("overall")
     if intended:
-        add(QIDS[4], KILL, f"perilaku terdokumentasi sbg intended "
-            f"(pola '{intended}')", "matikan — design decision")
+        add(QIDS[4], KILL, f"behaviour documented as intended "
+            f"(pattern '{intended}')", "kill it — design decision")
     elif broc and str(broc).upper().startswith("DISMISS"):
-        add(QIDS[4], KILL, f"brocards_triage menilai DISMISS "
-            f"({broc})", "ikuti verdict brocards — jangan dinilai ulang")
+        add(QIDS[4], KILL, f"brocards_triage judged DISMISS "
+            f"({broc})", "follow the brocards verdict — do not re-assess")
     elif broc and "NEEDS" in str(broc).upper():
-        add(QIDS[4], NEEDS_IN, f"brocards_triage minta info tambahan "
-            f"({broc})", "lengkapi konteks yang diminta brocards")
+        add(QIDS[4], NEEDS_IN, f"brocards_triage asks for more info "
+            f"({broc})", "complete the context brocards asks for")
     else:
-        add(QIDS[4], PASS, "tidak ada indikasi perilaku intended / "
-            "verdict brocards positif atau absen")
+        add(QIDS[4], PASS, "no indication of intended behaviour / "
+            "brocards verdict positive or absent")
 
-    # Q6 — duplikat / sudah didisclose
+    # Q6 — duplicate / already disclosed
     dup = _text_hit(list(program.get("duplicates") or []),
                     f.get("target_url") or "", fclass)
     disc = _text_hit(list(program.get("disclosed") or []),
                      f.get("target_url") or "", fclass)
     if dup:
-        add(QIDS[5], KILL, f"cocok daftar duplikat (pola '{dup}')",
-            "cari variasi/kelas lain pada endpoint sama")
+        add(QIDS[5], KILL, f"matches the duplicate list (pattern '{dup}')",
+            "look for variations/other classes on the same endpoint")
     elif disc:
-        add(QIDS[5], KILL, f"sudah disclosed sebelumnya (pola '{disc}')",
-            "matikan kecuali ada dampak baru yang jelas")
+        add(QIDS[5], KILL, f"already disclosed before (pattern '{disc}')",
+            "kill it unless there is a clearly new impact")
     else:
-        add(QIDS[5], PASS, "tidak ada indikasi duplikat/disclosed pada "
-            "profil program")
+        add(QIDS[5], PASS, "no indication of duplicate/disclosed in the "
+            "program profile")
 
-    # Q7 — severity selaras dampak
+    # Q7 — severity matches impact
     sev = (f.get("severity") or "").lower()
     if sev in ("critical", "high") and not (f.get("poc") or
                                             f.get("response")):
-        add(QIDS[6], NEEDS_IN, "severity tinggi tanpa bukti dampak "
-            "konkret (poc/response kosong)",
-            "tambahkan bukti dampak nyata sebelum klaim severity")
+        add(QIDS[6], NEEDS_IN, "high severity without concrete impact "
+            "evidence (poc/response empty)",
+            "add real impact evidence before claiming the severity")
     elif not sev:
-        add(QIDS[6], NEEDS_IN, "temuan tanpa severity",
-            "tetapkan severity via ssvc_triage/owasp_risk_rating")
+        add(QIDS[6], NEEDS_IN, "finding without severity",
+            "set the severity via ssvc_triage/owasp_risk_rating")
     else:
-        add(QIDS[6], PASS, f"severity '{sev}' dibawa temuan dgn bukti "
-            "yang cukup")
+        add(QIDS[6], PASS, f"severity '{sev}' carried by the finding with sufficient "
+            "evidence")
 
     kills = [a for a in answers if a["verdict"] == KILL]
     needs = [a for a in answers if a["verdict"].startswith("NEEDS")]
@@ -288,15 +288,15 @@ def evaluate(f: dict, program: dict, scope_verdict: "dict | None",
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--finding", type=Path, required=True,
-                    help="findings.json (satu temuan dipilih --index)")
+                    help="findings.json (one finding selected by --index)")
     ap.add_argument("--index", type=int, default=0)
     ap.add_argument("--program", type=Path, required=True,
-                    help="profil program JSON (impact_list, exclusions, "
+                    help="JSON program profile (impact_list, exclusions, "
                          "scope, disclosed, duplicates, requires_admin)")
     ap.add_argument("--scope-verdict", type=Path, default=None,
-                    help="opsional: keluaran scope_gate")
+                    help="optional: scope_gate output")
     ap.add_argument("--brocards", type=Path, default=None,
-                    help="opsional: keluaran brocards_triage")
+                    help="optional: brocards_triage output")
     ap.add_argument("--out", type=Path)
     args = ap.parse_args(argv)
 
@@ -312,19 +312,19 @@ def main(argv: "list[str] | None" = None) -> int:
         return 2
     if not isinstance(program, dict):
         print(json.dumps({"schema": SCHEMA,
-                          "error": "profil program bukan objek"}),
+                          "error": "program profile is not an object"}),
               file=sys.stderr)
         return 2
 
     result = evaluate(f, program, sv, bc)
     notes = [
-        "satu KILL = jangan submit (rasio validitas lebih mahal dari "
-        "satu laporan); NEEDS = lengkapi dulu, bukan lolos",
-        "tool ini bukan penskoran (prioritas = ssvc_triage / "
-        "owasp_risk_rating) dan bukan penilai bukti teknis "
-        "(verify_gate) — ia gerbang disiplin submission",
-        "keputusan akhir selalu manusia; tool mencegah laporan lemah "
-        "terkirim tanpa sadar",
+        "one KILL = do not submit (the validity ratio is worth more than "
+        "one report); NEEDS = complete it first, not a pass",
+        "this tool is not scoring (priority = ssvc_triage / "
+        "owasp_risk_rating) nor a technical evidence assessor "
+        "(verify_gate) — it is a submission discipline gate",
+        "the final decision is always human; the tool prevents weak reports "
+        "being sent unknowingly",
     ]
     report = {
         "schema": SCHEMA,

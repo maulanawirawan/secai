@@ -1,4 +1,4 @@
-"""Test spring_actuator_surface — NOL jaringan, probe di-mock.
+"""Test spring_actuator_surface — ZERO network, probe mocked.
 
 Kontrak: /actuator 200 + _links -> medium; env 200 + propertySources ->
 high; heapdump 200 + octet-stream -> high; 401 = terlindungi clean;
@@ -74,7 +74,7 @@ class SpringActuatorSurfaceTest(unittest.TestCase):
             res("/actuator/env", None, "", error="Err"),
             res("/actuator/heapdump", None, "", error="Err"),
         ])
-        self.assertTrue(any("tanpa klaim AMAN" in r["title"] for r in rows))
+        self.assertTrue(any("no CLEAR claim" in r["title"] for r in rows))
 
 
 if __name__ == "__main__":

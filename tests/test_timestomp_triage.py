@@ -119,7 +119,7 @@ def test_wrong_columns_fail_closed(tmp_path):
     p = tmp_path / "bad.csv"
     p.write_text("a,b,c\n1,2,3\n", encoding="utf-8")
     rc, out, err = _run("--csv", str(p))
-    assert rc == 2 and "kolom hilang" in err
+    assert rc == 2 and "missing columns" in err
 
 
 def test_no_input_flag_fails_closed(tmp_path):
@@ -166,7 +166,7 @@ def test_mft_json_composition(tmp_path):
     f = [x for x in out["findings"]
          if x["check"] == "si-created-before-fn"]
     assert len(f) == 1 and f[0]["path"] == "implant.dll"
-    assert any("presisi detik" in n for n in out["notes"])
+    assert any("second precision" in n for n in out["notes"])
     assert all(x["check"] != "zero-precision-si"
                for x in out["findings"])
 

@@ -1,5 +1,5 @@
 """test_waf_sqli_triage — triase OFFLINE log WAF utk kampanye SQLi
-(#0461), nol jaringan.
+(#0461), zero network.
 
 Fixture = audit log ModSecurity sintetis + JSONL generik dari
 spesifikasi internal (UNION SELECT, OR 1=1, SLEEP/BENCHMARK).
@@ -63,12 +63,12 @@ def test_parse_modsec_empty_raises(tmp_path):
     try:
         wst.parse_modsec("--abc-A--\n[bad] x\n--abc-Z--\n", "x")
     except ValueError as exc:
-        assert "nol transaksi" in str(exc)
+        assert "zero ModSecurity transactions" in str(exc)
     else:
-        raise AssertionError("harusnya ValueError")
+        raise AssertionError("should be ValueError")
 
 
-# ------------------------------------------------------- klasifikasi
+# ------------------------------------------------------- classification
 def test_union_select(tmp_path):
     f = _file(tmp_path, _tx(
         "aa1", "10.0.0.5",
@@ -204,7 +204,7 @@ def test_unknown_format_exit2(tmp_path):
     p = tmp_path / "waf.log"
     p.write_text("baris biasa bukan log\n" * 3, encoding="utf-8")
     rc, out, err = _run("--log", str(p))
-    assert rc == 2 and "nol event" in err
+    assert rc == 2 and "zero WAF JSON events" in err
 
 
 def test_unparsed_recorded(tmp_path):

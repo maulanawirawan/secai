@@ -1,4 +1,4 @@
-"""test_attack_navigator_export — nol jaringan. techniques->layer+L0,
+"""test_attack_navigator_export — zero network. techniques->layer+L0,
 coverage dict, tid tak valid->fail-closed, validasi, CLI tulis layer.
 """
 from __future__ import annotations

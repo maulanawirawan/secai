@@ -1,21 +1,21 @@
-"""[SAFETY: read-only, NOL jaringan] attack_navigator_export — ekspor layer
-MITRE ATT&CK Navigator (JSON) dari laporan attack_coverage atau daftar teknik.
-Blue-bridge: visualisasi cakupan. TIDAK ada jaringan.
+"""[SAFETY: read-only, ZERO network] attack_navigator_export — exports a MITRE
+ATT&CK Navigator layer (JSON) from an attack_coverage report or a technique list.
+Blue bridge: coverage visualisation. NO network.
 
-Dibangun FROM SCRATCH, stdlib murni.
+Built FROM SCRATCH, pure stdlib.
 
-Ceruk vs modul lain (anti-duplikasi):
-  - `attack_coverage.py` = MENGHITUNG matriks cakupan. Tool ini meng-EKSPOR
-    layer Navigator yang bisa diunggah ke ATT&CK Navigator, plus findings.json
-    paralel (L0 count).
+Niche vs other modules (anti-duplication):
+  - `attack_coverage.py` = COMPUTES the coverage matrix. This tool EXPORTS a
+    Navigator layer that can be uploaded to ATT&CK Navigator, plus a parallel
+    findings.json (L0 count).
 
-Verdict: ekspor = L0 OBSERVED (ringkasan hitung). Selalu >=1 finding.
+Verdict: export = L0 OBSERVED (count summary). Always >=1 finding.
 
-Input -> mekanisme -> output:
-  - Input : --coverage <JSON attack_coverage {techniques:[{id,state|score}]}> ATAU
-            --techniques "T1059:100,T1071:50,T1566" (id[:score], pisah koma);
-            --name <nama layer>; --out-layer <tulis layer JSON>.
-  - Output: JSON kontrak; --out; --fail-on. Exit 0/2.
+Input -> mechanism -> output:
+  - Input : --coverage <JSON attack_coverage {techniques:[{id,state|score}]}> OR
+            --techniques "T1059:100,T1071:50,T1566" (id[:score], comma-separated);
+            --name <layer name>; --out-layer <write layer JSON>.
+  - Output: contract JSON; --out; --fail-on. Exit 0/2.
 """
 from __future__ import annotations
 
@@ -37,10 +37,10 @@ STATE_SCORE = {"covered": 100, "partial": 50, "gap": 0, "detected": 100,
 
 def _color(score: int) -> str:
     if score >= 70:
-        return "#2ca25f"      # hijau: tercakup
+        return "#2ca25f"      # green: covered
     if score >= 1:
-        return "#fec44f"      # kuning: parsial
-    return "#de2d26"          # merah: gap
+        return "#fec44f"      # yellow: partial
+    return "#de2d26"          # red: gap
 
 
 def _tech_entry(tid: str, score: int, comment: str = "") -> dict:
@@ -57,18 +57,18 @@ def _parse_techniques(spec: str) -> list[dict]:
         tid, _, sc = item.partition(":")
         tid = tid.strip().upper()
         if not _TID.match(tid):
-            raise ValueError("technique id tak valid: %r (format T1059 / T1059.001)" % tid)
+            raise ValueError("invalid technique id: %r (format T1059 / T1059.001)" % tid)
         score = int(sc) if sc.strip().isdigit() else 100
         out.append(_tech_entry(tid, score))
     if not out:
-        raise ValueError("nol teknik")
+        raise ValueError("zero techniques")
     return out
 
 
 def _from_coverage(doc: dict) -> list[dict]:
     techs = doc.get("techniques") if isinstance(doc, dict) else None
     if not isinstance(techs, list):
-        raise ValueError("coverage harus {techniques:[...]}")
+        raise ValueError("coverage must be {techniques:[...]}")
     out = []
     for t in techs:
         if not isinstance(t, dict):
@@ -82,7 +82,7 @@ def _from_coverage(doc: dict) -> list[dict]:
             score = STATE_SCORE.get(str(t.get("state", "")).lower(), 0)
         out.append(_tech_entry(tid, score, str(t.get("comment", ""))))
     if not out:
-        raise ValueError("coverage tak memuat teknik valid")
+        raise ValueError("coverage contains no valid techniques")
     return out
 
 
@@ -127,7 +127,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--coverage", help="JSON attack_coverage {techniques:[...]}")
     ap.add_argument("--techniques", help="'T1059:100,T1071:50,T1566'")
     ap.add_argument("--name", default="secai coverage")
-    ap.add_argument("--out-layer", help="tulis layer Navigator JSON")
+    ap.add_argument("--out-layer", help="write the Navigator layer JSON")
     ap.add_argument("--out")
     ap.add_argument("--fail-on", default="none",
                     choices=["none", "any", "high", "medium", "low"])
@@ -138,8 +138,8 @@ def main(argv: list[str] | None = None) -> int:
         elif args.techniques:
             techs = _parse_techniques(args.techniques)
         else:
-            print("[attack-navigator-export] input error: --coverage atau "
-                  "--techniques wajib", file=sys.stderr)
+            print("[attack-navigator-export] input error: --coverage or "
+                  "--techniques is required", file=sys.stderr)
             return 2
         result = analyze(techs, args.name)
     except (OSError, ValueError, json.JSONDecodeError) as exc:

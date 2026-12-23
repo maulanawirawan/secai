@@ -1,37 +1,37 @@
-"""[AUDIT: read-only] secret_history_scan — kandidat rahasia di RIWAYAT git,
-bukan hanya working tree.
+"""[AUDIT: read-only] secret_history_scan — secret candidates in git HISTORY,
+not only the working tree.
 
-Inti keamanan alur "open-sourcing" (konsep dari skill open-sourcing repo
-trailofbits/skills — 8k+ stars, CC-BY-SA-4.0: audit rahasia wajib PALING
-AWAL karena hasilnya menentukan repo dipublikasikan apa dibuat ulang) yang
-belum dipadankan di secai: repo-secret-scan melewati direktori .git —
-coverage-nya working tree saja. Rahasia di commit lama tetap bocor begitu
-repo privat dipublikasikan, meski sudah lama dihapus di HEAD. Tool ini
-menutup gap itu. Dibangun from scratch (mekanisme walk-objek git ditulis
-sendiri); kosakata pola DIPAKAI ULANG dari repo-secret-scan supaya disiplin
-zero-FP identik (pola kuat + generik berentropi + penekan placeholder +
-masking nilai). Lisensi secai: PolyForm NC.
+The security core of the "open-sourcing" flow (a concept from the open-sourcing skill of
+trailofbits/skills — 8k+ stars, CC-BY-SA-4.0: the secret audit must come
+FIRST because its result decides whether a repo is published or rebuilt) that
+had no counterpart in secai: repo-secret-scan skips the .git directory —
+its coverage is the working tree only. Secrets in old commits still leak once
+a private repo is published, even if they were deleted from HEAD long ago. This tool
+closes that gap. Built from scratch (the git object walk mechanism was written
+by us); the pattern vocabulary is REUSED from repo-secret-scan so the
+zero-FP discipline is identical (strong patterns + generic with entropy + placeholder suppression +
+value masking). secai licence: PolyForm NC.
 
-Mekanisme (NOL jaringan, objek git lokal):
-  1. `git rev-list --objects --all` (dibatasi --max-commits commit terbaru,
-     default 5000) -> semua objek berpath yang terjangkau riwayat.
-  2. `git cat-file --batch-check`: saring tipe blob + ukuran; blob >
-     MAX_BLOB_BYTES di-skip SEBELUM dibaca (dicatat di meta).
-  3. `git cat-file --batch` streaming (Popen, dibaca per header+body):
-     blob biner (NUL di 8KB pertama) di-skip dan dicatat.
-  4. Teks dipindai dengan kosakata repo_secret_scan yang di-import.
-  5. Blob yang ditandai dipetakan ke commit pengenalnya
-     (`git log --all --find-object`, dibatasi --max-intro-commits).
+Mechanism (ZERO network, local git objects):
+  1. `git rev-list --objects --all` (limited to the --max-commits newest commits,
+     default 5000) -> every path-bearing object reachable from history.
+  2. `git cat-file --batch-check`: filter by blob type + size; blobs >
+     MAX_BLOB_BYTES are skipped BEFORE reading (recorded in meta).
+  3. `git cat-file --batch` streaming (Popen, read per header+body):
+     binary blobs (NUL in the first 8KB) are skipped and recorded.
+  4. Text is scanned with the imported repo_secret_scan vocabulary.
+  5. Flagged blobs are mapped to their introducing commit
+     (`git log --all --find-object`, limited by --max-intro-commits).
 
-Temuan = make_finding kontrak secai: status "confirmed" (blob terbukti
-ada di riwayat — bukti sha blob + commit), verdict L2 REPRODUCED (bukti
-path+baris; klaim "terlihat publik" butuh konteks publikasi, bukan L3).
-Nilai rahasia TIDAK pernah dicetak penuh (mask: prefix 6 + panjang).
+Findings = secai contract make_finding: status "confirmed" (the blob is proven
+to be in history — blob sha + commit evidence), verdict L2 REPRODUCED (path+line
+evidence; a "publicly visible" claim needs publication context, not L3).
+Secret values are NEVER printed in full (mask: 6-char prefix + length).
 
-Pemakaian:
-  python tools/secret_history_scan.py --repo path/ke/repo --out f.json
+Usage:
+  python tools/secret_history_scan.py --repo path/to/repo --out f.json
   python tools/secret_history_scan.py --repo . --max-commits 1000
-Exit: 0 bersih; 1 ada temuan; 2 input error.
+Exit: 0 clean; 1 findings; 2 input error.
 """
 from __future__ import annotations
 
@@ -45,7 +45,7 @@ sys.path.insert(0, str(ROOT / "skills"))
 sys.path.insert(0, str(ROOT / "core"))
 
 from findings import make_finding, write_findings  # noqa: E402
-import repo_secret_scan as rss  # noqa: E402  (kosakata pola + shannon + mask)
+import repo_secret_scan as rss  # noqa: E402  (pattern vocabulary + shannon + mask)
 
 SCHEMA = "secai.secret-history-scan/1"
 TOOL_NAME = "secret-history-scan"
@@ -59,7 +59,7 @@ BINARY_SNIFF = 8192
 
 
 class InputError(Exception):
-    """Input tidak valid -> exit 2."""
+    """Invalid input -> exit 2."""
 
 
 def _git(repo: Path, *args: str, data: bytes | None = None,
@@ -69,12 +69,12 @@ def _git(repo: Path, *args: str, data: bytes | None = None,
 
 
 def list_objects(repo: Path, max_commits: int) -> tuple[list[tuple[str, str]], int]:
-    """Semua objek berpath dari riwayat -> [(sha, path)], jumlah commit dipindai."""
+    """Every path-bearing object from history -> [(sha, path)], number of commits scanned."""
     r = _git(repo, "rev-list", "--objects", "--all",
              f"--max-count={max_commits}")
     if r.returncode != 0:
         raise InputError(
-            "git rev-list gagal: " + r.stderr.decode("utf-8", "replace")[:200])
+            "git rev-list failed: " + r.stderr.decode("utf-8", "replace")[:200])
     objects: list[tuple[str, str]] = []
     for raw in r.stdout.decode("utf-8", "replace").splitlines():
         if not raw:
@@ -82,8 +82,8 @@ def list_objects(repo: Path, max_commits: int) -> tuple[list[tuple[str, str]], i
         sha, _, path = raw.partition(" ")
         if len(sha) == 40 and path:
             objects.append((sha, path))
-    # jumlah commit dihitung eksplisit (baris tanpa path di --objects bisa
-    # juga root tree — bukan hanya commit)
+    # the commit count is computed explicitly (lines without a path in --objects can
+    # also be root trees — not only commits)
     rc = _git(repo, "rev-list", "--all", f"--max-count={max_commits}", "--count")
     commits = int(rc.stdout.decode().strip() or "0") if rc.returncode == 0 else 0
     return objects, commits
@@ -91,16 +91,16 @@ def list_objects(repo: Path, max_commits: int) -> tuple[list[tuple[str, str]], i
 
 def filter_blobs(repo: Path, objects: list[tuple[str, str]],
                  ) -> tuple[list[tuple[str, str, int]], dict[str, int]]:
-    """Saring blob via cat-file --batch-check -> ([(sha, path, size)], skip).
+    """Filter blobs via cat-file --batch-check -> ([(sha, path, size)], skip).
 
-    skip = {"non_blob": n, "large": n} — blob besar di-skip SEBELUM dibaca.
+    skip = {"non_blob": n, "large": n} — large blobs are skipped BEFORE reading.
     """
     if not objects:
         return [], {"non_blob": 0, "large": 0}
     shas = [sha for sha, _ in objects]
     r = _git(repo, "cat-file", "--batch-check", data="\n".join(shas).encode())
     if r.returncode != 0:
-        raise InputError("git cat-file --batch-check gagal: "
+        raise InputError("git cat-file --batch-check failed: "
                          + r.stderr.decode("utf-8", "replace")[:200])
     info: dict[str, tuple[str, int]] = {}
     for line in r.stdout.decode("utf-8", "replace").splitlines():
@@ -127,10 +127,10 @@ def _read_blob_batches(repo: Path, blobs: list[tuple[str, str, int]],
                        max_batch_bytes: int = 64 * 1024 * 1024):
     """Yield (sha, content_bytes) per blob via `git cat-file --batch`.
 
-    Interaktif-pipe digantikan batch subprocess.run (protokol pipe interaktif
-    tidak reliable di Windows: short-read/hang). Satu batch = sekumpulan SHA
-    dengan total ukuran <= max_batch_bytes — memori terkendali, tanpa deadlock.
-    Format per objek: '<sha> blob <size>\\n' + body + '\\n' (LF trailing).
+    The interactive pipe is replaced by batched subprocess.run (the interactive pipe protocol
+    is not reliable on Windows: short reads/hangs). One batch = a set of SHAs
+    with a total size <= max_batch_bytes — controlled memory, no deadlock.
+    Per-object format: '<sha> blob <size>\\n' + body + '\\n' (trailing LF).
     """
     batch: list[tuple[str, int]] = []
     total = 0
@@ -142,20 +142,20 @@ def _read_blob_batches(repo: Path, blobs: list[tuple[str, str, int]],
         r = _git(repo, "cat-file", "--batch",
                  data="\n".join(s for s, _ in batch).encode())
         if r.returncode != 0:
-            raise InputError("git cat-file --batch gagal: "
+            raise InputError("git cat-file --batch failed: "
                              + r.stderr.decode("utf-8", "replace")[:200])
         buf = r.stdout
         pos = 0
         for sha, size in batch:
             nl = buf.find(b"\n", pos)
             if nl < 0:
-                return  # respons terpotong — berhenti bersih
+                return  # truncated response — stop cleanly
             header = buf[pos:nl].decode("utf-8", "replace").split()
             if len(header) != 3 or header[1] != "blob" or int(header[2]) != size:
-                return  # desink/tak terduga — berhenti bersih
+                return  # desync/unexpected — stop cleanly
             start = nl + 1
             yield sha, buf[start:start + size]
-            pos = start + size + 1  # +1: LF trailing tiap objek
+            pos = start + size + 1  # +1: the trailing LF of each object
         batch, total = [], 0
 
     for sha, _, size in blobs:
@@ -167,10 +167,10 @@ def _read_blob_batches(repo: Path, blobs: list[tuple[str, str, int]],
 
 
 def scan_blob_text(text: str) -> list[tuple[str, str, int, str]]:
-    """Klasifikasi hit satu blob -> [(kind, value, offset, strength)].
+    """Classify the hits of one blob -> [(kind, value, offset, strength)].
 
-    Kosakata & disiplin identik repo_secret_scan: pola kuat = cukup;
-    generik wajib lolos penekan placeholder + entropi minimum.
+    Vocabulary & discipline identical to repo_secret_scan: strong patterns = enough;
+    generic ones must pass placeholder suppression + minimum entropy.
     """
     hits: list[tuple[str, str, int, str]] = []
     for kind, pattern in rss.STRONG_PATTERNS:
@@ -179,15 +179,15 @@ def scan_blob_text(text: str) -> list[tuple[str, str, int, str]]:
     for m in rss.GENERIC_PATTERN.finditer(text):
         value = m.group(1)
         if rss.PLACEHOLDER_RE.search(value):
-            continue  # placeholder — bukan rahasia
+            continue  # placeholder — not a secret
         if rss.shannon(value) < rss.ENTROPY_MIN:
-            continue  # nilai generik rendah entropi
+            continue  # low-entropy generic value
         hits.append(("generic-credential", value, m.start(1), "generic"))
     return hits
 
 
 def first_intro_commit(repo: Path, blob_sha: str) -> str | None:
-    """Commit pertama yang memperkenalkan blob (fail-diam: None bila gagal)."""
+    """The first commit that introduced a blob (silent failure: None on failure)."""
     r = _git(repo, "log", "--all", f"--find-object={blob_sha}",
              "--format=%H", "-n", "1", timeout=60)
     if r.returncode != 0:
@@ -199,11 +199,11 @@ def first_intro_commit(repo: Path, blob_sha: str) -> str | None:
 def audit_history(repo: Path, max_commits: int = MAX_COMMITS_DEFAULT,
                   max_intro_commits: int = MAX_INTRO_COMMITS_DEFAULT,
                   ) -> tuple[list[dict], dict]:
-    """Pindai riwayat git repo -> (findings, meta). Kontrak (rows, meta)."""
+    """Scan a repo's git history -> (findings, meta). Contract (rows, meta)."""
     if not repo.is_dir():
-        raise InputError(f"repo tidak ada: {repo}")
+        raise InputError(f"repo not found: {repo}")
     if not (repo / ".git").exists():
-        raise InputError(f"bukan repositori git: {repo}")
+        raise InputError(f"not a git repository: {repo}")
     meta: dict = {"schema": SCHEMA, "tool": TOOL_NAME, "ok": True,
                   "max_commits": max_commits,
                   "commits_scanned": 0, "objects_listed": 0,
@@ -248,20 +248,20 @@ def audit_history(repo: Path, max_commits: int = MAX_COMMITS_DEFAULT,
                 extra["intro_commit"] = intro
             rows.append(make_finding(
                 tool=TOOL_NAME,
-                title=f"Kandidat rahasia di RIWAYAT git ({kind}) di {loc}",
+                title=f"Secret candidate in git HISTORY ({kind}) at {loc}",
                 severity="high" if strength == "strong" else "medium",
                 description=(
-                    "Pola kredensial terdeteksi pada blob riwayat git "
+                    "Credential pattern detected in git history blob "
                     f"{sha[:12]}"
-                    + (f" (commit pengenal {intro[:12]})" if intro else "")
-                    + " — tetap terbaca dari history meski sudah dihapus di "
-                    f"HEAD. NILAI DISENSOR: {rss.mask(value)}. Verifikasi "
-                    "manual wajib sebelum disimpulkan bocor nyata (bisa "
-                    "sampel/uji)."),
+                    + (f" (introducing commit {intro[:12]})" if intro else "")
+                    + " — still readable from history even though deleted from "
+                    f"HEAD. VALUE CENSORED: {rss.mask(value)}. Manual verification "
+                    "is required before concluding a real leak (it may be a "
+                    "sample/test)."),
                 recommendation=(
-                    "Putar (rotate) kredensial segera; hapus dari riwayat "
-                    "(git filter-repo/BFG) SEBELUM repo dipublikasikan — "
-                    "hapus di commit baru tidak menghapus dari history."),
+                    "Rotate the credential immediately; remove it from history "
+                    "(git filter-repo/BFG) BEFORE the repo is published — "
+                    "deleting it in a new commit does not remove it from history."),
                 request=f"git -C <repo> show {sha}",
                 poc=f"git -C <repo> log --all --find-object={sha} --format=%H -n 1",
                 file_path=path or None,
@@ -278,16 +278,16 @@ def audit_history(repo: Path, max_commits: int = MAX_COMMITS_DEFAULT,
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
-        description="secret_history_scan — kandidat rahasia di riwayat git "
-                    "(blob lama tetap terbaca meski dihapus di HEAD)")
-    ap.add_argument("--repo", default=".", help="path repositori git (default .)")
-    ap.add_argument("--out", default=None, help="tulis findings JSON ke file")
+        description="secret_history_scan — secret candidates in git history "
+                    "(old blobs stay readable even when deleted from HEAD)")
+    ap.add_argument("--repo", default=".", help="git repository path (default .)")
+    ap.add_argument("--out", default=None, help="write the findings JSON to a file")
     ap.add_argument("--max-commits", type=int, default=MAX_COMMITS_DEFAULT,
-                    help=f"batas commit terbaru yang dibaca "
+                    help=f"limit of newest commits read "
                          f"(default {MAX_COMMITS_DEFAULT})")
     ap.add_argument("--max-intro-commits", type=int,
                     default=MAX_INTRO_COMMITS_DEFAULT,
-                    help="batas pemetaan blob->commit pengenal")
+                    help="limit for blob->introducing commit mapping")
     args = ap.parse_args(argv)
     try:
         rows, meta = audit_history(Path(args.repo), args.max_commits,
@@ -297,11 +297,11 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     if args.out:
         write_findings(args.out, rows, meta)
-    tag = "AMAN-RIWAYAT" if not rows else f"{len(rows)} KANDIDAT"
+    tag = "CLEAR-HISTORY" if not rows else f"{len(rows)} CANDIDATES"
     print(f"secret_history_scan: {tag}; commit={meta['commits_scanned']} "
           f"blob={meta['blobs_scanned']} "
-          f"(skip biner={meta['blobs_skipped_binary']} "
-          f"besar={meta['blobs_skipped_large']}) "
+          f"(skipped binary={meta['blobs_skipped_binary']} "
+          f"large={meta['blobs_skipped_large']}) "
           f"truncated={meta['blobs_truncated'] or meta['rows_truncated']}")
     return 1 if rows else 0
 

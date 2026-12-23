@@ -1,20 +1,20 @@
-"""[SAFETY: read-only] crawler-attribution — siapa yang mengunjungi situsmu?
+"""[SAFETY: read-only] crawler-attribution — who is visiting your site?
 
-Skill F21: analisis atribusi untuk crawler/bot yang tercatat di logmu.
-Input: export log Cloudflare (JSON array) atau --ua/--ip eksplisit.
-Semua data dari sumber publik: DoH PTR, RDAP IP (rdap.org), dan database
-crawler terdokumentasi lokal. NOL trafik ke target.
+Skill F21: attribution analysis for crawlers/bots recorded in your logs.
+Input: a Cloudflare log export (JSON array) or explicit --ua/--ip.
+All data comes from public sources: DoH PTR, IP RDAP (rdap.org) and a
+local database of documented crawlers. ZERO traffic to the target.
 
-Yang dihasilkan:
-  - Crawler TERDOKUMENTASI (mis. ClaudeBot -> Anthropic via AWS)
-    -> L0 SURFACE (inventaris, bukan klaim)
-  - Crawler TIDAK terdokumentasi
-    -> L1 lead + profil infrastruktur per IP (PTR, organisasi RDAP)
-       sebagai bukti atribusi — bukan tuduhan
-  - Ringkasan: berapa UA dianalisis, berapa terdokumentasi
+What it produces:
+  - DOCUMENTED crawler (e.g. ClaudeBot -> Anthropic via AWS)
+    -> L0 SURFACE (inventory, not a claim)
+  - UNDOCUMENTED crawler
+    -> L1 lead + an infrastructure profile per IP (PTR, RDAP
+       organisation) as attribution evidence — not an accusation
+  - Summary: how many UAs were analysed, how many are documented
 
-Disiplin: "tidak terdokumentasi" adalah FAKTA yang dilaporkan apa adanya;
-atribusi ke perusahaan tertentu TIDAK diklaim tanpa bukti (fail-closed).
+Discipline: "undocumented" is a FACT reported as such; attribution to a
+specific company is NOT claimed without evidence (fail-closed).
 """
 from __future__ import annotations
 
@@ -29,9 +29,9 @@ from findings import make_finding, write_findings  # noqa: E402
 
 TOOL = "crawler-attribution"
 UA_HDR = "secai-audit/0.1"
-MAX_RESPONSE_BYTES = 262_144  # 256 KB — cap bukti; lebih besar = fail-closed
+MAX_RESPONSE_BYTES = 262_144  # 256 KB — evidence cap; larger = fail-closed
 
-# Crawler terdokumentasi: (substring UA, nama, operator, asal-usual, doc)
+# Documented crawlers: (UA substring, name, operator, usual origin, doc)
 DOCUMENTED_CRAWLERS = [
     ("ClaudeBot", "ClaudeBot", "Anthropic", "AWS (AS16509)",
      "https://support.claude.com/en/articles/8898731-anthropic-crawlers-overview"),
@@ -53,13 +53,13 @@ DOCUMENTED_CRAWLERS = [
      "attack-surface scanner (self-identifying)",
      "https://docs-cortex.paloaltonetworks.com/r/1/Cortex-Xpanse/Scanning-activity"),
     ("Let's Encrypt validation server", "Let's Encrypt ACME validation",
-     "Let's Encrypt / ISRG", "validasi sertifikat", ""),
+     "Let's Encrypt / ISRG", "certificate validation", ""),
     ("WhatsApp", "WhatsApp link preview", "Meta", "preview bot", ""),
 ]
 
 
 def _get(url: str, timeout: float = 20.0):
-    """GET publik dengan cap 256 KB; return bytes atau None (fail-closed)."""
+    """Public GET capped at 256 KB; returns bytes or None (fail-closed)."""
     req = urllib.request.Request(url, headers={"User-Agent": UA_HDR})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -72,7 +72,7 @@ def _get(url: str, timeout: float = 20.0):
 
 
 def doh_ptr(ip: str) -> list[str]:
-    """PTR record IP via DoH; [] bila tidak ada/gagal."""
+    """PTR record for an IP via DoH; [] when missing/failed."""
     name = ".".join(reversed(ip.split("."))) + ".in-addr.arpa"
     raw = _get(f"https://dns.google/resolve?name={name}&type=PTR")
     if not raw:
@@ -86,7 +86,7 @@ def doh_ptr(ip: str) -> list[str]:
 
 
 def rdap_ip(ip: str) -> dict:
-    """RDAP IP: {org, name, country, range} atau {} bila gagal."""
+    """IP RDAP: {org, name, country, range}, or {} on failure."""
     raw = _get(f"https://rdap.org/ip/{ip}")
     if not raw:
         return {}
@@ -117,7 +117,7 @@ def rdap_ip(ip: str) -> dict:
 
 
 def match_ua(ua: str) -> dict | None:
-    """Kembalikan entri crawler terdokumentasi yang cocok, atau None."""
+    """Return the matching documented-crawler entry, or None."""
     low = ua.lower()
     for needle, name, operator, origin, doc in DOCUMENTED_CRAWLERS:
         if needle.lower() in low:
@@ -127,17 +127,17 @@ def match_ua(ua: str) -> dict | None:
 
 
 def parse_log(path: str) -> list[dict]:
-    """Parse export log Cloudflare (JSON array) -> [{ip, ua, host, path, ts}].
-    Fail-closed: file tidak ada / bukan JSON array = error keras."""
+    """Parse a Cloudflare log export (JSON array) -> [{ip, ua, host, path,
+    ts}]. Fail-closed: a missing file / non-JSON-array is a hard error."""
     p = Path(path)
     if not p.exists():
-        raise SystemExit(f"{path}: tidak ada — fail-closed")
+        raise SystemExit(f"{path}: does not exist — fail-closed")
     try:
         doc = json.loads(p.read_text(encoding="utf-8-sig"))
     except Exception as exc:
-        raise SystemExit(f"{path}: bukan JSON valid ({exc}) — fail-closed")
+        raise SystemExit(f"{path}: not valid JSON ({exc}) — fail-closed")
     if not isinstance(doc, list):
-        raise SystemExit(f"{path}: bukan array log — fail-closed")
+        raise SystemExit(f"{path}: not a log array — fail-closed")
     out = []
     for row in doc:
         if not isinstance(row, dict):
@@ -154,7 +154,7 @@ def parse_log(path: str) -> list[dict]:
 
 def audit(entries: list[dict], extra_ips: list[str],
           extra_uas: list[str]) -> tuple[list[dict], dict]:
-    """Atribusi semua (UA, IP) unik. Return (rows, meta)."""
+    """Attribute every unique (UA, IP). Returns (rows, meta)."""
     pairs = {(e["ua"], e["ip"]) for e in entries if e["ua"] and e["ip"]}
     for ua in extra_uas:
         pairs.add((ua, ""))
@@ -166,7 +166,7 @@ def audit(entries: list[dict], extra_ips: list[str],
         if ua:
             by_ua.setdefault(ua, set()).add(ip)
         elif ip:
-            by_ua.setdefault("(tanpa UA)", set()).add(ip)
+            by_ua.setdefault("(no UA)", set()).add(ip)
 
     rows: list[dict] = []
     infra_cache: dict[str, dict] = {}
@@ -183,10 +183,11 @@ def audit(entries: list[dict], extra_ips: list[str],
                       f"({hit['operator']})",
                 severity="info",
                 description=(
-                    f"UA '{ua[:80]}' cocok crawler resmi {hit['operator']} — "
-                    f"asal-usual: {hit['expected_origin']}. Kunjungan crawler "
-                    "pencarian adalah inventaris normal situs publik "
-                    "(SURFACE, bukan klaim)."),
+                    f"UA '{ua[:80]}' matches the official "
+                    f"{hit['operator']} crawler — usual origin: "
+                    f"{hit['expected_origin']}. Search-crawler visits are "
+                    "normal inventory for a public site (SURFACE, not a "
+                    "claim)."),
                 target_url=", ".join(sorted(
                     {e["host"] for e in entries if e["ua"] == ua}) or ["-"])[:120],
                 response=json.dumps(
@@ -199,7 +200,7 @@ def audit(entries: list[dict], extra_ips: list[str],
                        "doc": hit["doc"], "ip_count": len(ips)}))
             continue
 
-        # Tidak terdokumentasi — kumpulkan profil infra per IP
+        # Undocumented — collect an infra profile per IP
         profiles = []
         no_ptr = 0
         for ip in sorted(ips):
@@ -228,14 +229,15 @@ def audit(entries: list[dict], extra_ips: list[str],
                   f"({len(ips)} IP)",
             severity="low",
             description=(
-                f"UA '{ua[:80]}' tidak ada di database crawler terdokumentasi "
-                f"mancanegara maupun publik. Profil infrastruktur: {len(ips)} "
-                f"IP, {no_ptr} tanpa PTR, jaringan: "
+                f"UA '{ua[:80]}' is absent from both the international and "
+                f"the public documented-crawler databases. Infrastructure "
+                f"profile: {len(ips)} IPs, {no_ptr} without PTR, networks: "
                 f"{', '.join(orgs[:3]) or '-'} ({', '.join(countries[:3]) or '-'}). "
-                "FAKTA yang dilaporkan: tidak terdokumentasi — atribusi ke "
-                "perusahaan tertentu TIDAK diklaim tanpa bukti tambahan "
-                "(fail-closed). Pola IP ISP residensial/ISP bisnis tanpa PTR "
-                "adalah ciri jaringan distribusi pihak ketiga."),
+                "The FACT reported is: undocumented — attribution to a "
+                "specific company is NOT claimed without further evidence "
+                "(fail-closed). A pattern of residential/business ISP IPs "
+                "without PTR is characteristic of a third-party "
+                "distribution network."),
             target_url=", ".join(sorted(
                 {e["host"] for e in entries if e["ua"] == ua}) or ["-"])[:120],
             response=profile_txt,
@@ -255,11 +257,11 @@ def audit(entries: list[dict], extra_ips: list[str],
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--log", action="append", default=[],
-                    help="file export log Cloudflare (JSON); boleh diulang")
+                    help="Cloudflare log export file (JSON); may be repeated")
     ap.add_argument("--ua", action="append", default=[],
-                    help="User-Agent eksplisit; boleh diulang")
+                    help="explicit User-Agent; may be repeated")
     ap.add_argument("--ip", action="append", default=[],
-                    help="IP eksplisit; boleh diulang")
+                    help="explicit IP; may be repeated")
     ap.add_argument("--out", default="crawler_attribution_findings.json")
     args = ap.parse_args()
 
@@ -267,15 +269,15 @@ def main() -> int:
     for lg in args.log:
         entries.extend(parse_log(lg))
     if not entries and not args.ua and not args.ip:
-        ap.error("butuh --log dan/atau --ua/--ip — fail-closed")
+        ap.error("needs --log and/or --ua/--ip — fail-closed")
 
     rows, meta = audit(entries, args.ip, args.ua)
     write_findings(args.out, rows, {
         "logs": args.log, "safety_class": "read-only", **meta})
     undoc = meta.get("undocumented", 0)
-    print(f"{TOOL}: {len(rows)} temuan "
-          f"({meta.get('documented', 0)} terdokumentasi, {undoc} tidak "
-          f"terdokumentasi) -> {args.out}")
+    print(f"{TOOL}: {len(rows)} findings "
+          f"({meta.get('documented', 0)} documented, {undoc} "
+          f"undocumented) -> {args.out}")
     return 0
 
 

@@ -1,16 +1,16 @@
-"""[SAFETY: read-only] sourcemap-exposure-checker — Sourcemap exposure
-(.map) — 0 request (dari evidence). Flag opt-in --verify (+1 GET ke URL
-.map yang ditemukan di evidence; default: URL dari sourceMappingURL,
-atau --map-url eksplisit):
+"""[SAFETY: read-only] sourcemap-exposure-checker: sourcemap exposure
+(.map), 0 requests (from evidence). Opt-in --verify flag (+1 GET to the .map
+URL found in the evidence; default: the URL from sourceMappingURL,
+or an explicit --map-url):
 
-  - map ter-fetch + JSON valid ("version" + "sources") = **L2** — file
-    map terbukti dapat diunduh (TEREPRODUKSI dgn konten nyata, bukan
-    cuma referensi di evidence);
-  - map + "sourcesContent" tidak kosong = **L3** — SOURCE ASLI
-    pra-minify terbaca (nama variabel/struktur/komentar) — dampak penuh
-    CWE-540 terbukti deterministik (isi TIDAK disimpan di bukti, hanya
-    jumlah entri + nama path pertama yang disanitasi);
-  - fetch gagal/bukan map = tetap L1 + catatan jujur (fail-closed).
+  - map fetched + valid JSON ("version" + "sources") = **L2**: the map
+    file is proven downloadable (REPRODUCED with real content, not just a
+    reference in the evidence);
+  - map + non-empty "sourcesContent" = **L3**: the ORIGINAL pre-minify
+    SOURCE is readable (variable names/structure/comments): the full
+    CWE-540 impact is proven deterministically (the content is NOT kept in the
+    evidence, only the entry count + the sanitised first path name);
+  - fetch failed/not a map = stays L1 + an honest note (fail-closed).
 """
 from __future__ import annotations
 import argparse, json, re, sys, urllib.error, urllib.request
@@ -23,14 +23,14 @@ from ua import user_agent  # noqa: E402
 UA = user_agent()
 
 PAT = re.compile(r"""\.map["\']""", re.I | re.S)
-# URL map dari directive baku (sourcemap spec) — lebih spesifik daripada
-# regex longgar; fallback: string berakhiran .map dalam tanda kutip
+# The map URL from the standard directive (sourcemap spec): more specific than
+# a loose regex; fallback: a quoted string ending in .map
 _SMURL = re.compile(r"sourceMappingURL\s*=\s*([^\s'\"<>]+\.map)", re.I)
 _SMURL_Q = re.compile(r"[\"']([^\"']*\.map)[\"']", re.I)
 
 
 def map_url_from_evidence(html: str) -> str | None:
-    """URL map pertama dari evidence (sourceMappingURL diutamakan)."""
+    """The first map URL in the evidence (sourceMappingURL preferred)."""
     if not html:
         return None
     m = _SMURL.search(html) or _SMURL_Q.search(html)
@@ -38,8 +38,8 @@ def map_url_from_evidence(html: str) -> str | None:
 
 
 def strict_map(body: str) -> dict | None:
-    """Signature ketat map: JSON valid dgn "version" + "sources".
-    Return ringkasan ter-sanitasi (tanpa isi source) atau None."""
+    """Strict map signature: valid JSON with "version" + "sources".
+    Returns a sanitised summary (no source content) or None."""
     try:
         doc = json.loads(body)
     except Exception:
@@ -79,21 +79,21 @@ def audit(url, html):
     map_url = map_url_from_evidence(html or "")
     if m:
         sample = str(m[:3])[:300]
-        desc = (f"Sourcemap exposure (.map) — 0 request: {sample} — "
+        desc = (f"Sourcemap exposure (.map), 0 request: {sample} "
                 "(lead, 0 request).")
         if map_url:
-            desc += (f" URL map terbaca dari evidence ({map_url}) — "
-                     "jalur --verify tersedia utk naik L2/L3.")
-        rows.append(make_finding(tool="sourcemap-exposure-checker", title=f"Sourcemap exposure found on {url}", severity="low", description=desc, recommendation="Periksa konfigurasi.", cwe="CWE-538", target_url=url, response=sample, evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=1, extra={"category":"MISC","safety_class":"read-only","map_url": map_url}))
+            desc += (f" Map URL read from the evidence ({map_url}): "
+                     "the --verify path is available to reach L2/L3.")
+        rows.append(make_finding(tool="sourcemap-exposure-checker", title=f"Sourcemap exposure found on {url}", severity="low", description=desc, recommendation="Review the configuration.", cwe="CWE-538", target_url=url, response=sample, evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=1, extra={"category":"MISC","safety_class":"read-only","map_url": map_url}))
     else:
-        rows.append(make_finding(tool="sourcemap-exposure-checker", title=f"No sourcemap exposure on {url}", severity="info", description=f"Tidak ada sourcemap exposure (.map) — 0 request di HTML evidence — AMAN observation (0 request).", target_url=url, response=f"len={len(html) if html else 0}", evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=0, extra={"category":"AMAN","safety_class":"read-only"}))
+        rows.append(make_finding(tool="sourcemap-exposure-checker", title=f"No sourcemap exposure on {url}", severity="info", description=f"No sourcemap exposure (.map) in the HTML evidence: CLEAR observation (0 request).", target_url=url, response=f"len={len(html) if html else 0}", evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=0, extra={"category":"CLEAR","safety_class":"read-only"}))
     return rows, {"url":url, "requests":0, "matched":bool(m),
                   "map_url": map_url}
 
 
 def apply_verify(rows, meta, map_url: str, res: dict):
-    """Naikkan lead L1 -> L2 (map valid ter-fetch) / L3 (sourcesContent
-    terbaca). Gagal/bukan map = tetap L1 + catatan (fail-closed)."""
+    """Raise the L1 lead -> L2 (a valid map was fetched) / L3 (sourcesContent
+    is readable). Failure/not a map = stays L1 + a note (fail-closed)."""
     lead = next((r for r in rows if r.get("verdict") == 1), None)
     meta["verify"] = {"url": map_url, "status": res.get("status"),
                       "outcome": None}
@@ -103,8 +103,8 @@ def apply_verify(rows, meta, map_url: str, res: dict):
     if res.get("status") is None:
         meta["verify"]["outcome"] = "error"
         lead["description"] = (str(lead["description"])
-                               + f" Verifikasi gagal jaringan "
-                                 f"({res.get('error')}) — tetap lead "
+                               + f" Verification failed at the network level "
+                                 f"({res.get('error')}): stays a lead "
                                  "(fail-closed).")
         return rows, meta
     info = strict_map(res.get("body", "") or "")
@@ -112,8 +112,8 @@ def apply_verify(rows, meta, map_url: str, res: dict):
         meta["verify"]["outcome"] = "not-a-map"
         lead["description"] = (str(lead["description"])
                                + f" GET {map_url} -> HTTP "
-                                 f"{res.get('status')}, bukan file map "
-                                 "valid — tetap lead, verifikasi manual.")
+                                 f"{res.get('status')}, not a valid map "
+                                 "file: stays a lead, verify manually.")
         return rows, meta
     n_sc = info["n_sources_content"]
     verdict = 3 if n_sc > 0 else 2
@@ -122,14 +122,14 @@ def apply_verify(rows, meta, map_url: str, res: dict):
                            "n_sources": info["n_sources"],
                            "n_sources_content": n_sc})
     lead["verdict"] = verdict
-    # sinkron kontrak: verdict_tag + reportable (pelajaran batch 1 —
-    # kontrak menolak mutasi setengah)
+    # keep the contract in sync: verdict_tag + reportable (batch 1 lesson:
+    # the contract rejects half-done mutations)
     from findings import verdict_tag as _vt
     lead["verdict_tag"] = _vt(verdict)
     lead["reportable"] = verdict >= 3
     if verdict == 3:
-        lead["cwe"] = "CWE-540"  # source asli terbaca — kelas penuh
-    lead["request"] = f"GET {map_url} (verifikasi map)"
+        lead["cwe"] = "CWE-540"  # original source readable: the full class
+    lead["request"] = f"GET {map_url} (map verification)"
     lead["response"] = json.dumps(
         {"status": res.get("status"), "map_version": info["version"],
          "n_sources": info["n_sources"],
@@ -139,15 +139,15 @@ def apply_verify(rows, meta, map_url: str, res: dict):
     lead["evidence_kind"] = "request-response"
     lead["finding_class"] = "weakness"
     lead["description"] = (
-        ("Source asli pra-minify TERBACA dari map publik ("
-         f"{n_sc}/{info['n_sources']} entri sourcesContent) — dampak "
-         "penuh sourcemap exposure terbukti deterministik. "
+        ("The original pre-minify source is READABLE from the public map ("
+         f"{n_sc}/{info['n_sources']} sourcesContent entries): the full "
+         "sourcemap exposure impact is proven deterministically. "
          if verdict == 3 else
-         f"File map publik TERKONFIRMASI ter-fetch (HTTP "
-         f"{res.get('status')}, {info['n_sources']} entri sources, "
-         "tanpa sourcesContent) — ")
-        + "Isi source TIDAK disimpan di bukti ini (disiplin zero-"
-        "retention; hanya jumlah + nama path pertama).")
+         f"The public map file is CONFIRMED fetchable (HTTP "
+         f"{res.get('status')}, {info['n_sources']} sources entries, "
+         "no sourcesContent). ")
+        + "The source content is NOT kept in this evidence (zero-"
+        "retention discipline; only the count + the first path name).")
     lead["extra"] = {**(lead.get("extra") or {}),
                      "verify": {**meta["verify"],
                                 "reproduced": True}}
@@ -160,9 +160,9 @@ def main():
     ap.add_argument("--from-raw", required=True, help="path HTML evidence (0 request)")
     ap.add_argument("--out", default="sourcemap_exposure_checker_findings.json")
     ap.add_argument("--verify", action="store_true",
-                    help="opt-in: 1 GET ke URL map utk bukti L2/L3")
+                    help="opt-in: 1 GET to the map URL for L2/L3 evidence")
     ap.add_argument("--map-url", default=None,
-                    help="URL map eksplisit (default: dari evidence)")
+                    help="explicit map URL (default: from the evidence)")
     args=ap.parse_args()
     html=Path(args.from_raw).read_text(encoding="utf-8-sig", errors="replace") if Path(args.from_raw).exists() else ""
     rows,meta=audit(args.url, html)
@@ -174,14 +174,14 @@ def main():
             res = _fetch(full)
             rows, meta = apply_verify(rows, meta, full, res)
         else:
-            # tidak ada lead / tidak ada URL map — NOL request (bounded)
+            # no lead / no map URL: ZERO requests (bounded)
             meta["verify"] = {"url": raw_map_url, "outcome": "no-lead",
                               "status": None, "requests": 0}
     meta["safety_class"]="read-only"
     write_findings(args.out, rows, meta)
-    aman=sum(1 for r in rows if r.get("category")=="AMAN")
+    clear = sum(1 for r in rows if r.get("category") in ("CLEAR", "AMAN"))
     vinfo = meta.get("verify") or {}
-    print(f"sourcemap-exposure-checker: {len(rows)} temuan ({aman} AMAN) "
+    print(f"sourcemap-exposure-checker: {len(rows)} findings ({clear} CLEAR) "
           f"(0 request{' +1 verify: ' + str(vinfo.get('outcome')) if vinfo else ''}) -> {args.out}")
     return 0
 if __name__=="__main__":

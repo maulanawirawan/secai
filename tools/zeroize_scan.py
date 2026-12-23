@@ -1,40 +1,40 @@
-r"""[SAFETY: read-only] zeroize_scan — pemindai zeroization material
-sensitif di source.
+r"""[SAFETY: read-only] zeroize_scan — scanner for zeroization of sensitive
+material in source code.
 
-Input -> mekanisme -> output:
-  - Input : file .c/.cc/.cpp/.h/.hpp/.rs atau direktori (read-only,
-            NOL jaringan, NOL eksekusi kode target).
-  - Mekanisme: baris dibersihkan dari komentar (// /* */) dan string
-            literal; brace depth menandai scope fungsi; deklarasi buffer
-            sensitif (nama memuat key/secret/password/token/credential/
-            seed/nonce pada batas segmen) dicocokkan dengan pola C/C++/
-            Rust; dalam scope yang sama dicari token approved-wipe.
-  - Output: daftar lead {file, line, kind, severity, message} + meta.
+Input -> mechanism -> output:
+  - Input : .c/.cc/.cpp/.h/.hpp/.rs files or directories (read-only,
+            ZERO network, ZERO execution of target code).
+  - Mechanism: lines are stripped of comments (// /* */) and string
+            literals; brace depth marks function scope; sensitive buffer
+            declarations (names containing key/secret/password/token/credential/
+            seed/nonce at segment boundaries) are matched with C/C++/
+            Rust patterns; approved-wipe tokens are searched in the same scope.
+  - Output: a list of leads {file, line, kind, severity, message} + meta.
 
-Kategori lead:
-  secret-buffer-tanpa-wipe (medium): buffer sensitif dideklarasikan,
-    scope fungsi berakhir TANPA approved-wipe. memset() polos SENGAJA
-    TIDAK dihitung (dead-store elimination bisa menghapusnya — itulah
-    inti ).
-  secret-buffer-global    (medium): buffer sensitif di scope file
-    (global/statik) — material kunci statis di binary, review kebiasaan
-    wipe.
-  secret-copy-memcpy      (medium): memcpy/strcpy dkk. menyalin dari/ke
-    identifier sensitif — salinan tak terpantau jejak wipe-nya.
-  file-unparsed           (high)  : kurung tak seimbang / tak terbaca —
-    file TIDAK dinilai, tidak pernah dihitung bersih (fail-closed).
+Lead categories:
+  secret-buffer-no-wipe   (medium): a sensitive buffer is declared and the
+    function scope ends WITHOUT an approved wipe. Plain memset() is deliberately
+    NOT counted (dead-store elimination can remove it — that is the
+    core point).
+  secret-buffer-global    (medium): a sensitive buffer at file scope
+    (global/static) — static key material in the binary, review wipe
+    habits.
+  secret-copy-memcpy      (medium): memcpy/strcpy etc. copy from/to a
+    sensitive identifier — copies whose wipe trail is not tracked.
+  file-unparsed           (high)  : unbalanced braces / unreadable —
+    the file is NOT assessed and never counted as clean (fail-closed).
 
-Presisi di atas recall (NO-FP): nama yang memuat public/pub/path/file/
-dir/name/url/uri/env/len/size/count dilewati (public key, path, label —
-bukan material rahasia); kata kunci wajib pada batas segmen nama
-(api_key cocok, monkey tidak); identifier di dalam komentar dan string
-dilewati. Cakupan bahasa: C/C++/Rust; ekstensi lain dilewati (meta).
+Precision over recall (NO-FP): names containing public/pub/path/file/
+dir/name/url/uri/env/len/size/count are skipped (public key, path, label —
+not secret material); keywords must be at name segment boundaries
+(api_key matches, monkey does not); identifiers inside comments and strings
+are skipped. Language coverage: C/C++/Rust; other extensions are skipped (meta).
 
-Exit: 0 bersih; 1 ada lead >= --fail-on (default medium); 2 error input.
+Exit: 0 clean; 1 lead >= --fail-on (default medium); 2 input error.
 
-Pemakaian:
+Usage:
   python tools/zeroize_scan.py --source src/
-  python tools/zeroize_scan.py --source vault.c --json hasil.json --fail-on high
+  python tools/zeroize_scan.py --source vault.c --json result.json --fail-on high
 """
 from __future__ import annotations
 
@@ -49,20 +49,20 @@ SCHEMA = "secai.zeroize-scan/1"
 
 EXT = {".c", ".cc", ".cpp", ".h", ".hpp", ".rs"}
 
-# approved-wipe: API zeroization yang (secara ) tidak bisa
-# dihapus compiler / eksplisit aman — ditulis sendiri dari dokumentasi
-# publik masing-masing pustaka.
+# approved-wipe: zeroization APIs that (by design) cannot be
+# removed by the compiler / are explicitly safe — written by us from each
+# library's public documentation.
 WIPE_C = frozenset({
     "explicit_bzero", "memset_s", "SecureZeroMemory", "OPENSSL_cleanse",
     "sodium_memzero", "CRYPTO_memzero", "explicit_memset",
 })
 WIPE_RUST = ("zeroize", "Zeroizing")
 
-# kata kunci sensitif pada batas segmen nama (presisi, anti "monkey")
+# sensitive keywords at name segment boundaries (precision, anti "monkey")
 SENSITIVE_RE = re.compile(
     r"(?:^|_)(?:key|secret|password|passwd|token|credential|cred|seed|nonce)"
     r"(?:s)?(?:_|[0-9]|$)")
-# nama yang jelas BUKAN material rahasia (public key, path, label, dst.)
+# names that are clearly NOT secret material (public key, path, label, etc.)
 NAME_EXCLUDE = ("public", "pub", "path", "file", "dir", "name", "url",
                 "uri", "env", "len", "size", "count")
 
@@ -89,7 +89,7 @@ def _is_sensitive(name: str) -> bool:
 
 
 def strip_line(line: str, in_block: bool) -> tuple[str, bool]:
-    """Buang komentar (//, /* */) dan isi string/char literal — teks kode saja."""
+    """Remove comments (//, /* */) and string/char literal contents — code text only."""
     out: list[str] = []
     i = 0
     n = len(line)
@@ -147,9 +147,9 @@ def _match_rust_decl(code: str) -> str | None:
 
 
 def scan_source(text: str, filename: str) -> list[dict[str, Any]]:
-    """Pindai satu file — hasil daftar lead (tanpa klaim terkonfirmasi)."""
+    """Scan one file — returns a list of leads (no confirmed claims)."""
     cleaned: list[str] = []
-    depths: list[int] = []          # depth SETELAH tiap baris
+    depths: list[int] = []          # depth AFTER each line
     depth = 0
     in_block = False
     for raw in text.splitlines():
@@ -160,7 +160,7 @@ def scan_source(text: str, filename: str) -> list[dict[str, Any]]:
     if depth != 0:
         return [{"file": filename, "line": 0, "kind": "file-unparsed",
                  "severity": "high",
-                 "message": f"kurung tak seimbang ({depth:+d}) — file TIDAK dinilai"}]
+                 "message": f"unbalanced braces ({depth:+d}) — file NOT assessed"}]
 
     findings: list[dict[str, Any]] = []
     n = len(cleaned)
@@ -171,7 +171,7 @@ def scan_source(text: str, filename: str) -> list[dict[str, Any]]:
             continue
         decl_depth = depths[idx - 1] if idx else 0
         floor = 1 if decl_depth >= 1 else 0
-        # scope = sampai depth turun di bawah floor (fungsi) / EOF (global)
+        # scope = until depth drops below the floor (function) / EOF (global)
         end = n
         for j in range(idx, n):
             if depths[j] < floor:
@@ -184,17 +184,17 @@ def scan_source(text: str, filename: str) -> list[dict[str, Any]]:
         if decl_depth == 0:
             findings.append({"file": filename, "line": idx + 1,
                              "kind": "secret-buffer-global", "severity": "medium",
-                             "message": f"buffer sensitif '{name}' di scope file "
-                                        f"(global/statik) — material kunci statis, "
-                                        f"review kebiasaan wipe (lead)"})
+                             "message": f"sensitive buffer '{name}' at file scope "
+                                        f"(global/static) — static key material, "
+                                        f"review wipe habits (lead)"})
         elif not wiped:
             findings.append({"file": filename, "line": idx + 1,
-                             "kind": "secret-buffer-tanpa-wipe", "severity": "medium",
-                             "message": f"buffer sensitif '{name}' tidak ada jejak "
-                                        f"approved-wipe di scope yang sama (memset "
-                                        f"polos tidak dihitung — bisa dihapus DSE) "
+                             "kind": "secret-buffer-no-wipe", "severity": "medium",
+                             "message": f"sensitive buffer '{name}' has no "
+                                        f"approved-wipe trail in the same scope (plain "
+                                        f"memset is not counted — DSE can remove it) "
                                         f"(lead)"})
-        # salinan sensitif di scope yang sama
+        # sensitive copies in the same scope
         name_re = re.compile(rf"\b{re.escape(name)}\b")
         for k, line2 in enumerate(cleaned[idx:end], start=idx):
             cm = COPY_CALL_RE.search(line2)
@@ -202,9 +202,9 @@ def scan_source(text: str, filename: str) -> list[dict[str, Any]]:
                        or name_re.search(line2[:cm.start()])):
                 findings.append({"file": filename, "line": k + 1,
                                  "kind": "secret-copy-memcpy", "severity": "medium",
-                                 "message": f"{cm.group(1)} menyentuh '{name}' — "
-                                            f"salinan secret, jejak wipe dst tak "
-                                            f"terpantau (lead)"})
+                                 "message": f"{cm.group(1)} touches '{name}' — "
+                                            f"a secret copy, the destination's wipe trail is not "
+                                            f"tracked (lead)"})
     return findings
 
 
@@ -216,22 +216,22 @@ def iter_source(root: Path) -> list[Path]:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Pindai zeroization material sensitif di source C/C++/"
-                    "Rust (read-only, nol jaringan; subset source-level dari "
-                    "konsep zeroize-audit).")
-    ap.add_argument("--source", required=True, help="file sumber atau direktori")
+        description="Scan for zeroization of sensitive material in C/C++/"
+                    "Rust source (read-only, zero network; a source-level subset of "
+                    "the zeroize-audit concept).")
+    ap.add_argument("--source", required=True, help="source file or directory")
     ap.add_argument("--fail-on", choices=["medium", "high"], default="medium",
-                    help="ambang exit 1 (default medium)")
-    ap.add_argument("--json", metavar="OUT", help="tulis hasil ke file JSON")
+                    help="exit 1 threshold (default medium)")
+    ap.add_argument("--json", metavar="OUT", help="write the result to a JSON file")
     args = ap.parse_args(argv)
 
     root = Path(args.source)
     if not root.exists():
-        print(f"ERROR: sumber tidak ada: {root}", file=sys.stderr)
+        print(f"ERROR: source not found: {root}", file=sys.stderr)
         return 2
     files = iter_source(root)
     if not files:
-        print("ERROR: tidak ada file C/C++/Rust di sumber", file=sys.stderr)
+        print("ERROR: no C/C++/Rust files in the source", file=sys.stderr)
         return 2
 
     threshold = {"medium": 0, "high": 1}[args.fail_on]
@@ -245,7 +245,7 @@ def main(argv: list[str] | None = None) -> int:
         except (UnicodeDecodeError, OSError) as e:
             findings.append({"file": str(f), "line": 0, "kind": "file-unparsed",
                              "severity": "high",
-                             "message": f"file tidak bisa dibaca: {e}"})
+                             "message": f"file cannot be read: {e}"})
             meta["unparsed"] += 1
             continue
         meta["scanned"] += 1
@@ -257,9 +257,9 @@ def main(argv: list[str] | None = None) -> int:
     for x in findings:
         print(f"[{x['severity']:>6}] {x['file']}:{x['line']} {x['kind']}: "
               f"{x['message']}")
-    print(f"RINGKAS: {meta['files']} file, {meta['scanned']} dipindai, "
+    print(f"SUMMARY: {meta['files']} files, {meta['scanned']} scanned, "
           f"{meta['unparsed']} unparsed, {len(findings)} lead "
-          f"({len(counted)} >= ambang {args.fail_on})")
+          f"({len(counted)} >= threshold {args.fail_on})")
 
     if args.json:
         Path(args.json).write_text(

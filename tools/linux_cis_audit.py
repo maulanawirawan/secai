@@ -1,31 +1,31 @@
-r"""[AUDIT: read-only] linux_cis_audit — audit OFFLINE berkas konfigurasi
-Linux terkumpul (sshd_config, sysctl, pwquality.conf, login.defs)
-terhadap cek turunan CIS Benchmark (kelas sumber #0528).
+r"""[AUDIT: read-only] linux_cis_audit — OFFLINE audit of collected Linux
+configuration files (sshd_config, sysctl, pwquality.conf, login.defs)
+against checks derived from the CIS Benchmark (source class #0528).
 
-Ranah tetangga eksplisit: integritas file = aide_change_triage (#0626),
-integritas log = log_chain_verify (#0656), audit Docker = docker_audit,
+Explicit neighbouring scopes: file integrity = aide_change_triage (#0626),
+log integrity = log_chain_verify (#0656), Docker audit = docker_audit,
 audit Kubernetes = k8s_podsec_audit/netpol_audit/psa_ns_audit, audit
-AWS/GCP = aws_config_audit/gcp_*. Tool ini TIDAK menjalankan SSH,
-TIDAK membaca host jauh.
+AWS/GCP = aws_config_audit/gcp_*. This tool does NOT run SSH,
+does NOT read remote hosts.
 
-Input -> mekanisme -> output:
+Input -> mechanism -> output:
   - Input   : --sshd FILE... (sshd_config), --sysctl FILE...
-              (sysctl.conf / gabungan /etc/sysctl.d atau dump
+              (sysctl.conf / merged /etc/sysctl.d or a
               `sysctl -a`), --pwquality FILE... , --login-defs FILE...
-              (minimal satu kelompok; boleh berulang / beberapa file).
-  - Mekanisme: parser baris-basis per format; komentar dilewati;
-              sshd = nilai PERTAMA yang menang (semantik OpenSSH),
-              sysctl = nilai TERAKHIR yang menang (semantik sysctl.d),
-              pwquality/login.defs = nilai terakhir; nilai salah /
-              parameter absen = temuan (absen TIDAK dianggap aman —
-              fail-closed, message menyebut default).
-  - Output  : temuan {check, severity, object, field, message} +
-              summary + notes; exit 1 bila temuan >= --fail-on
-              (default medium), exit 2 bila file tidak terbaca atau
-              tak ada kelompok file yang diberikan.
+              (at least one group; repeatable / several files).
+  - Mechanism: line-based parser per format; comments are skipped;
+              sshd = the FIRST value wins (OpenSSH semantics),
+              sysctl = the LAST value wins (sysctl.d semantics),
+              pwquality/login.defs = the last value; wrong values /
+              absent parameters = findings (absent is NOT treated as clear —
+              fail-closed, the message mentions the default).
+  - Output  : findings {check, severity, object, field, message} +
+              summary + notes; exit 1 when findings >= --fail-on
+              (default medium), exit 2 when a file cannot be read or
+              no file group was given.
 
-Anti-FP: --allow-check NAME (boleh diulang), jumlah saringan dicatat.
-Stdlib re/argparse/json. Nol jaringan.
+Anti-FP: --allow-check NAME (repeatable), the filtered count is recorded.
+Stdlib re/argparse/json. Zero network.
 """
 
 from __future__ import annotations
@@ -41,8 +41,8 @@ SEVERITY_ORDER = {"low": 1, "medium": 2, "high": 3}
 # ---------------------------------------------------------------- parser
 
 def _read_kv(text: str, sep: str) -> "list[tuple[str, str, bool]]":
-    """(kunci, nilai, terkomentar) per baris efektif; komentar # dilewati
-    sebagai entri terkomentar (untuk catatan default)."""
+    """(key, value, commented) per effective line; # comments are carried
+    as commented entries (for default notes)."""
     rows = []
     for raw in text.splitlines():
         line = raw.strip()
@@ -68,7 +68,7 @@ def _read_kv(text: str, sep: str) -> "list[tuple[str, str, bool]]":
 def _first_win(rows, key):
     for k, v, commented in rows:
         if commented:
-            continue  # direktif terkomentar = tidak aktif (absen)
+            continue  # a commented directive = not active (absent)
         if k.lower() == key.lower():
             return v, commented
     return None, None
@@ -97,7 +97,7 @@ def _read_files(paths: "list[Path]", findings, what: str) -> "list[str]":
             findings.append({
                 "check": "input-unreadable", "severity": "high",
                 "object": str(p), "field": "-",
-                "message": f"{what} tidak terbaca: {exc}",
+                "message": f"{what} unreadable: {exc}",
             })
     return texts
 
@@ -105,32 +105,32 @@ def _read_files(paths: "list[Path]", findings, what: str) -> "list[str]":
 # ---------------------------------------------------------------- sshd
 
 _SSHD_CHECKS = [
-    # (param, (nilai_benar...), severity_salah, severity_absen, pesan)
+    # (param, (correct_values...), severity_wrong, severity_absent, message)
     ("PermitRootLogin", {"no"}, "high", "medium",
-     "root login via SSH harus 'no' (acuan internal: CIS 5.2); "
-     "absen = default OpenSSH 'prohibit-password' — masih mengizinkan "
-     "kunci root"),
+     "root login via SSH must be 'no' (internal reference: CIS 5.2); "
+     "absent = OpenSSH default 'prohibit-password' — still allows "
+     "root keys"),
     ("PasswordAuthentication", {"no"}, "high", "medium",
-     "autentikasi password sebaiknya 'no' (kunci saja); absen = "
-     "distro banyak yang default 'yes'"),
+     "password authentication should be 'no' (keys only); absent = "
+     "many distros default to 'yes'"),
     ("PermitEmptyPasswords", {"no"}, "high", "medium",
-     "password kosong wajib 'no'; absen = default OpenSSH 'no' pada "
-     "rilis modern, verifikasi eksplisit"),
+     "empty passwords must be 'no'; absent = OpenSSH default 'no' on "
+     "modern releases, verify explicitly"),
     ("MaxAuthTries", None, "medium", "medium",
-     "MaxAuthTries sebaiknya <= 4 (acuan internal: CIS 5.2)"),
+     "MaxAuthTries should be <= 4 (internal reference: CIS 5.2)"),
     ("LoginGraceTime", None, "medium", "medium",
-     "LoginGraceTime sebaiknya <= 60 detik"),
+     "LoginGraceTime should be <= 60 seconds"),
     ("MaxStartups", None, "medium", "low",
-     "MaxStartups pola awal:rate:full, acuan 10:30:60"),
+     "MaxStartups start:rate:full pattern, reference 10:30:60"),
     ("X11Forwarding", {"no"}, "medium", "low",
-     "X11Forwarding sebaiknya 'no' di server"),
+     "X11Forwarding should be 'no' on servers"),
     ("AllowTcpForwarding", {"no"}, "medium", "low",
-     "AllowTcpForwarding sebaiknya 'no' bila tak dipakai"),
+     "AllowTcpForwarding should be 'no' when unused"),
     ("LogLevel", {"VERBOSE"}, "low", "low",
-     "LogLevel sebaiknya VERBOSE agar proses login tercatat"),
+     "LogLevel should be VERBOSE so login processes are recorded"),
     ("ClientAliveInterval", None, "low", "low",
-     "ClientAliveInterval 300 + CountMax 3 (acuan sumber); 0 = idle "
-     "tanpa batas"),
+     "ClientAliveInterval 300 + CountMax 3 (source reference); 0 = unlimited "
+     "idle"),
 ]
 
 
@@ -141,7 +141,7 @@ def audit_sshd(text: str, src: str, add) -> None:
         field = f"{src}:{param}"
         if val is None:
             add(f"sshd-{param.lower().replace('_', '-')}", sev_absent,
-                field, param, f"{param} tidak ditemukan (aktif) — "
+                field, param, f"{param} not found (active) — "
                 f"{message}")
             continue
         if good is not None:
@@ -151,7 +151,7 @@ def audit_sshd(text: str, src: str, add) -> None:
                     field, f"{param} {val}", f"{param} = '{val}' — "
                     f"{message}")
             continue
-        # parameter bernilai angka / pola
+        # numeric / pattern parameters
         if param == "MaxAuthTries":
             try:
                 if int(val) > 4:
@@ -159,36 +159,36 @@ def audit_sshd(text: str, src: str, add) -> None:
                         f"{param} {val}", f"MaxAuthTries = {val} > 4")
             except ValueError:
                 add("sshd-maxauthtries", "medium", field,
-                    f"{param} {val}", f"nilai tak terurai: '{val}'")
+                    f"{param} {val}", f"unparseable value: '{val}'")
         elif param == "LoginGraceTime":
             secs = 0 if val.lower() == "0" else _seconds(val)
             if secs is None or secs > 60:
                 add("sshd-login-gracetime", "medium", field,
                     f"{param} {val}", f"LoginGraceTime = '{val}' — "
-                    "harus <= 60s (0/unlimited = tanpa batas)")
+                    "must be <= 60s (0/unlimited = no limit)")
         elif param == "MaxStartups":
             start = val.split(":")[0]
             try:
                 if int(start) > 10:
                     add("sshd-maxstartups", "medium", field,
                         f"{param} {val}",
-                        f"ambang awal {start} > 10")
+                        f"start threshold {start} > 10")
             except ValueError:
                 add("sshd-maxstartups", "medium", field,
-                    f"{param} {val}", f"nilai tak terurai: '{val}'")
+                    f"{param} {val}", f"unparseable value: '{val}'")
         elif param == "ClientAliveInterval":
             try:
                 if int(val) == 0:
                     add("sshd-clientalive", "low", field,
-                        f"{param} {val}", "keepalive SSH dinonaktifkan")
+                        f"{param} {val}", "SSH keepalive disabled")
             except ValueError:
                 add("sshd-clientalive", "low", field,
-                    f"{param} {val}", f"nilai tak terurai: '{val}'")
+                    f"{param} {val}", f"unparseable value: '{val}'")
     if any(k.lower() == "include" for k, _, _ in rows):
         add("sshd-include-unaudited", "low", f"{src}:Include", "Include",
-            "sshd_config memuat Include — berkas acuan tidak diberikan "
-            "ke tool; nilai di sana bisa menimpa cek di sini (first-wins "
-            "per parameter pada berkas gabungan)")
+            "sshd_config contains an Include — the referenced files were not given "
+            "to the tool; values there can override the checks here (first-wins "
+            "per parameter in the merged file)")
 
 
 def _seconds(val: str) -> "int | None":
@@ -240,11 +240,11 @@ def audit_sysctl(text: str, src: str, add) -> None:
         field = f"{src}:{key}"
         if val is None:
             add("sysctl-param", "medium", field, key,
-                f"{key} tidak ditemukan (harus {expected}) — pastikan "
-                "ekspor/berkas yang diberikan mencakup parameter ini")
+                f"{key} not found (should be {expected}) — make sure "
+                "the export/files given cover this parameter")
         elif val != expected:
             add("sysctl-param", "medium", field, f"{key}={val}",
-                f"{key} = {val}, seharusnya {expected}")
+                f"{key} = {val}, should be {expected}")
 
 
 # ------------------------------------------------------------ pwquality
@@ -255,7 +255,7 @@ def audit_pwquality(text: str, src: str, add) -> None:
     field = f"{src}:minlen"
     if val is None:
         add("pwq-minlen", "medium", field, "minlen",
-            "minlen tidak ditemukan — acuan >= 14 (acuan internal: CIS 5.3)")
+            "minlen not found — reference >= 14 (internal reference: CIS 5.3)")
     else:
         try:
             if int(val) < 14:
@@ -263,15 +263,15 @@ def audit_pwquality(text: str, src: str, add) -> None:
                     f"minlen = {val} < 14")
         except ValueError:
             add("pwq-minlen", "medium", field, f"minlen={val}",
-                f"nilai tak terurai: '{val}'")
+                f"unparseable value: '{val}'")
     for cls in ("dcredit", "ucredit", "ocredit", "lcredit"):
         val, _ = _last_win(rows, cls)
         field = f"{src}:{cls}"
         if val is None or val.strip() != "-1":
             add("pwq-class-credit", "low", field,
                 cls + (f"={val}" if val else ""),
-                f"{cls} sebaiknya -1 (wajib kelas karakter); "
-                f"nilai sekarang: {val or 'absen'}")
+                f"{cls} should be -1 (character class required); "
+                f"current value: {val or 'absent'}")
 
 
 # ----------------------------------------------------------- login.defs
@@ -281,28 +281,28 @@ def audit_login_defs(text: str, src: str, add) -> None:
     val, _ = _last_win(rows, "PASS_MAX_DAYS")
     if val is None or not val.isdigit() or int(val) > 365:
         add("ldefs-pass-max-days", "medium", f"{src}:PASS_MAX_DAYS",
-            f"PASS_MAX_DAYS={val or 'absen'}",
-            "PASS_MAX_DAYS <= 365 (acuan sumber); absen = tergantung "
+            f"PASS_MAX_DAYS={val or 'absent'}",
+            "PASS_MAX_DAYS <= 365 (source reference); absent = depends on the "
             "distro")
     val, _ = _last_win(rows, "PASS_MIN_DAYS")
     if val is None or not val.isdigit() or int(val) < 1:
         add("ldefs-pass-min-days", "low", f"{src}:PASS_MIN_DAYS",
-            f"PASS_MIN_DAYS={val or 'absen'}",
-            "PASS_MIN_DAYS >= 1 mencegah rotasi instan")
+            f"PASS_MIN_DAYS={val or 'absent'}",
+            "PASS_MIN_DAYS >= 1 prevents instant rotation")
     val, _ = _last_win(rows, "PASS_WARN_AGE")
     if val is None or not val.isdigit() or int(val) < 7:
         add("ldefs-pass-warn-age", "low", f"{src}:PASS_WARN_AGE",
-            f"PASS_WARN_AGE={val or 'absen'}",
-            "PASS_WARN_AGE >= 7 hari")
+            f"PASS_WARN_AGE={val or 'absent'}",
+            "PASS_WARN_AGE >= 7 days")
     val, _ = _last_win(rows, "ENCRYPT_METHOD")
     if val is None:
         add("ldefs-encrypt-method", "low", f"{src}:ENCRYPT_METHOD",
-            "ENCRYPT_METHOD=absen",
-            "ENCRYPT_METHOD eksplisit (SHA512/YESCRYPT)")
+            "ENCRYPT_METHOD=absent",
+            "explicit ENCRYPT_METHOD (SHA512/YESCRYPT)")
     elif val.upper() not in ("SHA512", "YESCRYPT"):
         add("ldefs-encrypt-method", "medium",
             f"{src}:ENCRYPT_METHOD", f"ENCRYPT_METHOD={val}",
-            f"ENCRYPT_METHOD = '{val}' lemah — gunakan SHA512/YESCRYPT")
+            f"ENCRYPT_METHOD = '{val}' is weak — use SHA512/YESCRYPT")
 
 
 # ---------------------------------------------------------------- main
@@ -310,10 +310,10 @@ def audit_login_defs(text: str, src: str, add) -> None:
 def main(argv: "list[str] | None" = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--sshd", nargs="*", type=Path, default=[],
-                    metavar="FILE", help="sshd_config (boleh beberapa)")
+                    metavar="FILE", help="sshd_config (may be several)")
     ap.add_argument("--sysctl", nargs="*", type=Path, default=[],
                     metavar="FILE",
-                    help="sysctl.conf / gabungan sysctl.d / dump sysctl -a")
+                    help="sysctl.conf / merged sysctl.d / sysctl -a dump")
     ap.add_argument("--pwquality", nargs="*", type=Path, default=[],
                     metavar="FILE", help="pwquality.conf")
     ap.add_argument("--login-defs", nargs="*", type=Path, default=[],
@@ -328,7 +328,7 @@ def main(argv: "list[str] | None" = None) -> int:
             or args.login_defs):
         print(json.dumps({
             "schema": SCHEMA,
-            "error": "berikan minimal satu kelompok berkas "
+            "error": "give at least one file group "
                      "(--sshd/--sysctl/--pwquality/--login-defs) — "
                      "fail-closed",
         }), file=sys.stderr)
@@ -359,20 +359,20 @@ def main(argv: "list[str] | None" = None) -> int:
     hit = any(SEVERITY_ORDER.get(f["severity"], 0) >= threshold
               for f in findings)
     notes = [
-        "audit statis atas berkas yang DIKUMPUL — bukan hasil live host; "
-        "efektivitas berlaku selama berkas masih yang dipakai host",
-        "sshd: nilai PERTAMA per parameter yang menang (semantik "
-        "OpenSSH); sysctl: nilai TERAKHIR yang menang (semaktik sysctl.d)",
-        "parameter absen selalu jadi temuan (fail-closed) — tidak pernah "
-        "diasumsikan 'sudah aman default'",
-        "blok Match sshd_config tidak diurai terpisah — arahan di dalam "
-        "Match diperlakukan sebagai berlaku umum; cek manual bila host "
-        "memakai Match",
-        "remedi live (systemctl/sed/sysctl -w) = di luar tool — skill "
-        "sumber memegang runbook itu",
+        "static audit over COLLECTED files — not a live host result; "
+        "valid only while the files are still the ones the host uses",
+        "sshd: the FIRST value per parameter wins (OpenSSH "
+        "semantics); sysctl: the LAST value wins (sysctl.d semantics)",
+        "absent parameters always become findings (fail-closed) — never "
+        "assumed to be 'already safe by default'",
+        "sshd_config Match blocks are not parsed separately — directives inside "
+        "Match are treated as applying globally; check manually when the host "
+        "uses Match",
+        "live remediation (systemctl/sed/sysctl -w) = outside the tool — the "
+        "source skill holds that runbook",
     ]
     if allowed:
-        notes.append(f"check disaring: {', '.join(sorted(allowed))}")
+        notes.append(f"check filtered: {', '.join(sorted(allowed))}")
     report = {
         "schema": SCHEMA,
         "summary": {

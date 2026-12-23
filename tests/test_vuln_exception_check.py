@@ -1,4 +1,4 @@
-"""Nol jaringan — test vuln_exception_check (register pengecualian,
+"""Zero network — test vuln_exception_check (register pengecualian,
 fail-closed)."""
 from __future__ import annotations
 
@@ -61,7 +61,7 @@ class VulnExceptionCheckUnit(unittest.TestCase):
         row, issues = vec.check_record(_ok_rec(expires_at="2026-12-15"),
                                        AS_OF_D, 14)
         self.assertEqual(row["duration_days"], 44)
-        self.assertTrue(any("melebihi maks" in i for i in issues))
+        self.assertTrue(any("exceeds the max" in i for i in issues))
         self.assertEqual(row["state"], "invalid")
 
     def test_max_duration_per_category(self) -> None:
@@ -112,15 +112,15 @@ class VulnExceptionCheckUnit(unittest.TestCase):
             AS_OF_D, 14)
         self.assertEqual(row["state"], "invalid")
         joined = " | ".join(issues)
-        for frag in ("kategori tak dikenal", "justification",
-                     "requested_by", "bukan tanggal ISO"):
+        for frag in ("unknown category", "justification",
+                     "requested_by", "not an ISO date"):
             self.assertIn(frag, joined)
 
     def test_expires_before_approved(self) -> None:
         row, issues = vec.check_record(_ok_rec(approved_at="2026-11-05",
                                                expires_at="2026-11-01"),
                                        AS_OF_D, 14)
-        self.assertTrue(any("sebelum" in i for i in issues))
+        self.assertTrue(any("before" in i for i in issues))
         self.assertIsNone(row["duration_days"])
         self.assertEqual(row["state"], "invalid")
 

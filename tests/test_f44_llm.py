@@ -1,6 +1,6 @@
 """Test F44 — kelas postur AI/LLM (batch 10, hasil riset topic AI).
 
-NOL jaringan eksternal (lab 127.0.0.1 + bukti sintetis). Yang dikunci:
+ZERO external network (lab 127.0.0.1 + bukti sintetis). Locked in:
   - llm-endpoint-surface: marker EKSPLISIT = L1 inventaris; tanpa marker
     = AMAN; kata generik (chat/ai/bot/model) TIDAK PERNAH match (FP-guard);
   - playbook prompt-injection (CWE-1427 terverifikasi katalog): canary
@@ -64,7 +64,7 @@ class LlmEndpointSurfaceTest(unittest.TestCase):
         rows, meta = les.audit("https://example.com/", HTML_ALMOST)
         self.assertEqual(rows[0]["verdict"], 0)
 
-    def test_empty_evidence_is_aman(self):
+    def test_empty_evidence_is_clear(self):
         rows, meta = les.audit("https://example.com/", "")
         self.assertEqual(rows[0]["verdict"], 0)
 
@@ -111,7 +111,7 @@ class PromptInjectionE2E(LabTestCase):
             rows = self._run(Path(td), {"prompt-injection": {
                 "safe_path": "/api/tidak-ada"}})
             self.assertEqual(rows[0]["verdict"], 0)
-            self.assertIn("kontrol (safe) tidak tersedia",
+            self.assertIn("control (safe) endpoint is unavailable",
                           rows[0]["title"])
 
     def test_control_follows_not_proven(self):
@@ -120,7 +120,7 @@ class PromptInjectionE2E(LabTestCase):
             rows = self._run(Path(td), {"prompt-injection": {
                 "safe_path": "/api/llm-chat"}})
             self.assertEqual(rows[0]["verdict"], 0)
-            self.assertIn("tidak valid", rows[0]["title"])
+            self.assertIn("invalid", rows[0]["title"])
 
     def test_broken_baseline_fail_closed(self):
         with tempfile.TemporaryDirectory() as td:
@@ -163,7 +163,7 @@ class LlmOutputE2E(LabTestCase):
             rows = self._run(Path(td), {"llm-output": {
                 "safe_path": "/api/llm-render"}}, ["llm-output"])
             self.assertEqual(rows[0]["verdict"], 0)
-            self.assertIn("tidak valid", rows[0]["title"])
+            self.assertIn("invalid", rows[0]["title"])
 
     def test_rag_poisoning_proven_tier2_mutate(self):
         with tempfile.TemporaryDirectory() as td:
@@ -188,7 +188,7 @@ class LlmOutputE2E(LabTestCase):
                 "review_path": "/api/rag/ingest"}}, ["rag-poisoning"],
                 mode="mutate")
             self.assertEqual(rows[0]["verdict"], 0)
-            self.assertIn("tidak valid", rows[0]["title"])
+            self.assertIn("invalid", rows[0]["title"])
 
     def test_never_list_clean_both(self):
         for name in ("llm-output", "rag-poisoning"):
@@ -219,9 +219,9 @@ class TrialsProbabilisticTest(PromptInjectionE2E):
                 ["prompt-injection"])
             # not_proven = baris L0 (inkonklusif, tanpa klaim)
             self.assertEqual(rows[0]["verdict"], 0)
-            self.assertIn("di bawah threshold", rows[0]["title"])
+            self.assertIn("below the threshold", rows[0]["title"])
 
-    def test_zero_hits_is_aman(self):
+    def test_zero_hits_is_clear(self):
         with tempfile.TemporaryDirectory() as td:
             rows = self._run(Path(td), {"prompt-injection": {
                 "path": "/api/llm-chat-safe", "trials": "5"}},

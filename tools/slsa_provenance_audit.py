@@ -1,47 +1,47 @@
-"""[SAFETY: read-only] slsa_provenance_audit — audit OFFLINE dokumen
-provenance in-toto/SLSA: struktur statement/DSSE, ikatan digest subjek
-vs artefak nyata, dan kebijakan identitas builder/sumber. NOL jaringan.
+"""[SAFETY: read-only] slsa_provenance_audit — OFFLINE audit of in-toto/SLSA
+provenance documents: statement/DSSE structure, subject digest binding
+vs real artifacts, and builder/source identity policy. ZERO network.
 
-Cek (deterministik, semua dari spesifikasi terpublikasi):
-  1. struktur: DSSE envelope (payload b64 + payloadType + signatures)
-     ATAU Statement in-toto polos (_type, subject[], predicateType,
-     predicate); JSONL = satu dokumen per baris (format GitHub
+Checks (deterministic, all from published specifications):
+  1. structure: DSSE envelope (b64 payload + payloadType + signatures)
+     OR a plain in-toto Statement (_type, subject[], predicateType,
+     predicate); JSONL = one document per line (GitHub
      artifact attestations);
-  2. predicateType keluarga SLSA provenance (slsa.dev/provenance/v0.1
-     /v0.2/v1.0 atau legacy cosign 'slsaprovenance*'); lainnya = error
-     (fail-closed, bukan ditebak);
-  3. IKATAN SUBJEK: sha256 artefak nyata DIHITUNG SENDIRI dari file,
-     wajib muncul di subject[].digest; mismatch = temuan high
-     (artefak != klaim provenance — inti deteksi T1195);
-  4. ekstraksi isi: v0.2 (builder.id, buildType, invocation
+  2. predicateType of the SLSA provenance family (slsa.dev/provenance/v0.1
+     /v0.2/v1.0 or legacy cosign 'slsaprovenance*'); anything else = error
+     (fail-closed, not guessed);
+  3. SUBJECT BINDING: the sha256 of the real artifact is COMPUTED LOCALLY from the file
+     and must appear in subject[].digest; mismatch = a high finding
+     (artifact != provenance claim — the core of T1195 detection);
+  4. content extraction: v0.2 (builder.id, buildType, invocation
      .configSource, materials, metadata) / v1.0 (buildDefinition
      .externalParameters, runDetails.builder.id, resolvedDependencies)
-     — externalParameters TIDAK di-dump mentah (bisa berisi input
-     workflow sensitif); hanya field sumber yang dikenali diekstrak;
-  5. kebijakan (--policy JSON): source_uri (normalisasi skema/.git/
-     trailing slash), builder_id exact ATAU builder_id_prefix —
+     — externalParameters are NOT dumped raw (they may contain sensitive
+     workflow inputs); only recognised source fields are extracted;
+  5. policy (--policy JSON): source_uri (scheme/.git/trailing slash
+     normalisation), exact builder_id OR builder_id_prefix —
      matched/mismatched/unresolvable per field;
-  6. level SLSA Build L1-L3 = klaim PRODUCER, bukan properti dokumen —
-     status tanda tangan disajikan apa adanya (envelope tanpa
-     signature = temuan medium 'no_signatures'; signature ada TIDAK
-     berarti valid tanpa verifikasi live).
+  6. SLSA Build levels L1-L3 = a PRODUCER claim, not a document property —
+     signature status is presented as is (an envelope without
+     signatures = medium finding 'no_signatures'; signatures present do NOT
+     mean valid without live verification).
 
 Fail-closed:
-  - file provenance tidak ada / >32 MB / JSON-b64 rusak / _type bukan
-    Statement / predicateType asing / subject tanpa digest{} -> entri
+  - provenance file missing / >32 MB / broken JSON-b64 / _type not
+    Statement / foreign predicateType / subject without digest{} -> entry
     error;
-  - artefak tidak ada / >32 MB -> exit 2;
-  - kebijakan JSON rusak / field tak dikenal / nilai kosong -> exit 2
+  - artifact missing / >32 MB -> exit 2;
+  - broken policy JSON / unknown field / empty value -> exit 2
     (typo-protection);
-  - artefak tidak cocok SATU PUN subjek -> temuan high per dokumen;
+  - artifact matches NOT ONE subject -> a high finding per document;
   - --fail-on mismatch|policy|signature|any -> exit 1.
 
-Pemakaian:
+Usage:
   python tools/slsa_provenance_audit.py --provenance a.intoto.jsonl \
-      --artifact ./mybin --policy policy.json --out hasil.json
+      --artifact ./mybin --policy policy.json --out results.json
   python tools/slsa_provenance_audit.py --provenance b.json \
       --artifact a.tar.gz --artifact name2=b.tar.gz --fail-on any
-Exit: 0 selesai; 1 temuan >= --fail-on; 2 input error.
+Exit: 0 done; 1 findings >= --fail-on; 2 input error.
 """
 from __future__ import annotations
 
@@ -85,9 +85,9 @@ FAIL_ON_MAP = {
 
 
 def normalize_source_uri(uri: str) -> str:
-    """Normalisasi source-uri: buang prefix 'git+' (pola configSource
-    slsa-github-generator), skema umum, suffix '.git', ref '@refs/...',
-    trailing slash — host:repo dibandingkan apa adanya setelah itu."""
+    """Normalise a source-uri: drop the 'git+' prefix (slsa-github-generator
+    configSource pattern), common schemes, '.git' suffix, '@refs/...' ref,
+    trailing slash — host:repo is compared as is after that."""
     text = (uri or "").strip()
     if text.startswith("git+"):
         text = text[len("git+"):]
@@ -97,9 +97,9 @@ def normalize_source_uri(uri: str) -> str:
             break
     if text.endswith(".git"):
         text = text[:-4]
-    # configSource.uri versi v0.2 lazim menyertakan ref:
-    # repo@refs/tags/v2.6.0 — buang dari '@refs/' (bukan user-info:
-    # pola ssh://user@host tidak mengandung '@refs/')
+    # v0.2 configSource.uri commonly includes a ref:
+    # repo@refs/tags/v2.6.0 — drop from '@refs/' (not user-info:
+    # the ssh://user@host pattern does not contain '@refs/')
     marker = text.find("@refs/")
     if marker != -1:
         text = text[:marker]
@@ -114,8 +114,8 @@ def is_slsa_predicate(ptype: object) -> bool:
 
 
 def extract_provenance(predicate: dict, version: str) -> dict:
-    """Ekstraksi field sumber/builder/materials dari predicate v0.2 atau
-    v1.0 (builder-specific di luar itu -> None dgn catatan)."""
+    """Extract source/builder/materials fields from a v0.2 or
+    v1.0 predicate (builder-specific beyond that -> None with a note)."""
     out: dict = {"predicate_version": version}
     if version == "v0.2":
         builder = predicate.get("builder")
@@ -140,8 +140,8 @@ def extract_provenance(predicate: dict, version: str) -> dict:
         out["build_type"] = build_def.get("buildType")
         ext = build_def.get("externalParameters")
         ext = ext if isinstance(ext, dict) else {}
-        # externalParameters TIDAK di-dump mentah (bisa berisi input
-        # workflow sensitif) — hanya field sumber yang dikenali
+        # externalParameters are NOT dumped raw (they may contain sensitive
+        # workflow inputs) — only recognised source fields
         out["source_uri"] = next(
             (ext[k] for k in ("repository", "sourceUri", "source_uri",
                               "repo_url") if isinstance(ext.get(k), str)),
@@ -161,7 +161,7 @@ def extract_provenance(predicate: dict, version: str) -> dict:
             for m in deps[:MAX_MATERIALS] if isinstance(m, dict)
         ]
         out["materials_total"] = len(deps)
-    else:  # v0.1 — skema lama, bidang tidak stabil; struktur saja
+    else:  # v0.1 — old schema, unstable fields; structure only
         out["builder_id"] = None
         out["build_type"] = predicate.get("buildType")
         out["source_uri"] = None
@@ -172,7 +172,7 @@ def extract_provenance(predicate: dict, version: str) -> dict:
 
 
 def file_digests(path: Path) -> dict:
-    """sha256 + sha512 file artefak, streaming (jangan dibaca utuh)."""
+    """sha256 + sha512 of an artifact file, streaming (never read whole)."""
     sha256 = hashlib.sha256()
     sha512 = hashlib.sha512()
     with path.open("rb") as fh:
@@ -183,35 +183,35 @@ def file_digests(path: Path) -> dict:
 
 
 def parse_policy(raw: object) -> dict:
-    """Validasi kebijakan: field dikenal, nilai non-kosong string —
-    typo = ValueError (exit 2), bukan policy diam-diam kosong."""
+    """Validate the policy: known fields, non-empty string values —
+    a typo = ValueError (exit 2), not a silently empty policy."""
     if raw is None:
         return {}
     if not isinstance(raw, dict) or not raw:
-        raise ValueError("policy harus objek dengan minimal satu field "
-                         f"dari {POLICY_FIELDS}")
+        raise ValueError("policy must be an object with at least one field "
+                         f"from {POLICY_FIELDS}")
     unknown = set(raw) - set(POLICY_FIELDS)
     if unknown:
-        raise ValueError(f"field policy tak dikenal: {sorted(unknown)} "
-                         f"(sah: {POLICY_FIELDS})")
+        raise ValueError(f"unknown policy field: {sorted(unknown)} "
+                         f"(valid: {POLICY_FIELDS})")
     policy: dict = {}
     for field in POLICY_FIELDS:
         val = raw.get(field)
         if val is None:
             continue
         if not isinstance(val, str) or not val.strip():
-            raise ValueError(f"policy.{field} harus string non-kosong")
+            raise ValueError(f"policy.{field} must be a non-empty string")
         policy[field] = val.strip()
     if not policy:
-        raise ValueError("policy tidak punya field efektif")
+        raise ValueError("policy has no effective field")
     return policy
 
 
 def check_policy(policy: dict, source_uri: object,
                  builder_id: object) -> list:
-    """Nilai kebijakan vs isi dokumen -> matched/mismatched/
-    unresolvable per field (unresolvable = field kebijakan ada tapi
-    dokumen tak menyediakan — fail-closed, bukan diam-diam lolos)."""
+    """Policy values vs document content -> matched/mismatched/
+    unresolvable per field (unresolvable = the policy field exists but
+    the document does not provide it — fail-closed, not a silent pass)."""
     checks: list[dict] = []
     if "source_uri" in policy:
         if not source_uri:
@@ -255,40 +255,40 @@ def check_policy(policy: dict, source_uri: object,
 
 
 def parse_documents(path: Path) -> list:
-    """Baca file provenance -> list dokumen; JSONL = satu per baris.
-    Envelope DSSE payload di-decode TANPA verifikasi signature.
-    Galat struktur = ValueError."""
+    """Read a provenance file -> list of documents; JSONL = one per line.
+    DSSE envelope payloads are decoded WITHOUT signature verification.
+    Structural errors = ValueError."""
     raw = path.read_bytes()
     if len(raw) > MAX_FILE_BYTES:
-        raise ValueError(f"provenance terlalu besar (> {MAX_FILE_BYTES}"
+        raise ValueError(f"provenance too large (> {MAX_FILE_BYTES}"
                          " b)")
     text = raw.decode("utf-8-sig", errors="replace")
     docs: list = []
     lines = text.splitlines()
     if not any(line.strip() for line in lines):
-        raise ValueError("provenance kosong")
+        raise ValueError("provenance empty")
     for idx, line in enumerate(lines, 1):
         if not line.strip():
             continue
         try:
             obj = json.loads(line)
         except ValueError as exc:
-            raise ValueError(f"baris {idx}: JSON rusak: {exc}") from exc
+            raise ValueError(f"line {idx}: broken JSON: {exc}") from exc
         if not isinstance(obj, dict):
-            raise ValueError(f"baris {idx}: bukan objek JSON")
+            raise ValueError(f"line {idx}: not a JSON object")
         if "payload" in obj:
             payload_b64 = obj.get("payload")
             if not isinstance(payload_b64, str) or not payload_b64:
-                raise ValueError(f"baris {idx}: envelope tanpa payload")
+                raise ValueError(f"line {idx}: envelope without payload")
             try:
                 payload = base64.b64decode(payload_b64, validate=True)
             except Exception as exc:
-                raise ValueError(f"baris {idx}: payload base64 rusak: "
+                raise ValueError(f"line {idx}: broken base64 payload: "
                                  f"{exc}") from exc
             try:
                 statement = json.loads(payload.decode("utf-8"))
             except ValueError as exc:
-                raise ValueError(f"baris {idx}: payload bukan JSON: "
+                raise ValueError(f"line {idx}: payload is not JSON: "
                                  f"{exc}") from exc
             sigs = obj.get("signatures")
             sig_count = len(sigs) if isinstance(sigs, list) else 0
@@ -305,38 +305,38 @@ def parse_documents(path: Path) -> list:
 
 def audit_statement(statement: object, digests: dict, policy: dict,
                     explicit_names: list) -> dict:
-    """Audit SATU statement in-toto: struktur, predicate, ikatan
-    subjek, ekstraksi, kebijakan, findings. ValueError = input
-    salah (fail-closed per dokumen)."""
+    """Audit ONE in-toto statement: structure, predicate, subject
+    binding, extraction, policy, findings. ValueError = wrong
+    input (fail-closed per document)."""
     if not isinstance(statement, dict):
-        raise ValueError("statement bukan objek")
+        raise ValueError("statement is not an object")
     stype = statement.get("_type") or statement.get("type")
     if stype not in STATEMENT_TYPES:
-        raise ValueError(f"_type bukan Statement in-toto: {stype!r}")
+        raise ValueError(f"_type is not an in-toto Statement: {stype!r}")
     ptype = statement.get("predicateType")
     if not is_slsa_predicate(ptype):
-        raise ValueError(f"predicateType bukan keluarga SLSA "
-                         f"provenance: {ptype!r}")
+        raise ValueError(f"predicateType is not of the SLSA provenance "
+                         f"family: {ptype!r}")
     if str(ptype).endswith("/v1") or str(ptype).endswith("/v1.0"):
         version = "v1.0"
     elif str(ptype).endswith("/v0.2"):
         version = "v0.2"
     elif str(ptype).endswith("/v0.1"):
         version = "v0.1"
-    else:  # legacy cosign ('slsaprovenance' dst.) = bentuk v0.2
+    else:  # legacy cosign ('slsaprovenance' etc.) = v0.2 shape
         version = "v0.2"
     predicate = statement.get("predicate")
     if not isinstance(predicate, dict):
-        raise ValueError("predicate bukan objek")
+        raise ValueError("predicate is not an object")
     subjects = statement.get("subject")
     if not isinstance(subjects, list) or not subjects:
-        raise ValueError("statement tanpa subject[]")
+        raise ValueError("statement without subject[]")
     if len(subjects) > MAX_SUBJECTS:
-        raise ValueError(f"subject[] terlalu banyak (> {MAX_SUBJECTS})")
+        raise ValueError(f"too many subject[] entries (> {MAX_SUBJECTS})")
     for subj in subjects:
         if not isinstance(subj, dict) or not isinstance(
                 subj.get("digest"), dict) or not subj["digest"]:
-            raise ValueError("subject tanpa digest{}")
+            raise ValueError("subject without digest{}")
 
     findings: list[dict] = []
     matched = 0
@@ -350,16 +350,16 @@ def audit_statement(statement: object, digests: dict, policy: dict,
             else:
                 findings.append({
                     "level": "high", "class": "subject_digest_mismatch",
-                    "detail": f"artefak {name} (sha256 {dig['sha256']}"
-                              ") tidak ada di subject[] dokumen — "
-                              "artefak bukan klaim provenance ini "
+                    "detail": f"artifact {name} (sha256 {dig['sha256']}"
+                              ") is not in the document's subject[] — "
+                              "the artifact is not this provenance's claim "
                               "(T1195)",
                 })
     else:
         findings.append({
             "level": "medium", "class": "no_artifact_checked",
-            "detail": "tidak ada --artifact: ikatan subjek TIDAK "
-                      "dinilai — audit hanya struktur + kebijakan",
+            "detail": "no --artifact: subject binding NOT "
+                      "assessed — audit covers structure + policy only",
         })
 
     extracted = extract_provenance(predicate, version)
@@ -369,16 +369,16 @@ def audit_statement(statement: object, digests: dict, policy: dict,
         if chk["result"] == "mismatched":
             findings.append({
                 "level": "high", "class": "policy_mismatch",
-                "detail": f"kebijakan {chk['field']}: diharapkan "
-                          f"{chk['expected']!r}, dokumen memuat "
+                "detail": f"policy {chk['field']}: expected "
+                          f"{chk['expected']!r}, the document contains "
                           f"{chk['found']!r}",
             })
         elif chk["result"] == "unresolvable":
             findings.append({
                 "level": "medium", "class": "policy_unresolvable",
-                "detail": f"kebijakan {chk['field']} tak bisa dinilai "
-                          "— dokumen tidak menyediakan field itu "
-                          "(skema/builder-specific)",
+                "detail": f"policy {chk['field']} cannot be assessed "
+                          "— the document does not provide that field "
+                          "(schema/builder-specific)",
             })
 
     subject_names = sorted({str(s.get("name") or "") for s in subjects
@@ -386,15 +386,15 @@ def audit_statement(statement: object, digests: dict, policy: dict,
     if explicit_names:
         findings.append({
             "level": "info", "class": "subject_names",
-            "detail": f"nama subject: {subject_names}",
+            "detail": f"subject names: {subject_names}",
         })
         for name in explicit_names:
             if name not in subject_names:
                 findings.append({
                     "level": "low", "class": "subject_name_not_found",
-                    "detail": f"nama artefak eksplisit {name!r} tidak "
-                              "ada di subject[] (digest tetap cocok = "
-                              "kemungkinan rename distribusi)",
+                    "detail": f"explicit artifact name {name!r} is not "
+                              "in subject[] (digest still matches = "
+                              "probably a distribution rename)",
                 })
     return {
         "predicate_type": str(ptype),
@@ -410,43 +410,43 @@ def audit_statement(statement: object, digests: dict, policy: dict,
 
 def evaluate_doc(doc: dict, digests: dict, policy: dict,
                  explicit_names: list) -> dict:
-    """Satu dokumen -> hasil audit + status signature dinyatakan
-    jujur (tidak pernah diklaim terverifikasi)."""
+    """One document -> audit result + signature status stated
+    honestly (never claimed as verified)."""
     result = audit_statement(doc["statement"], digests, policy,
                              explicit_names)
     if doc["envelope"]:
         sig = {"envelope": True, "signature_count": doc["signatures"],
                "payload_type": doc.get("payload_type")}
         if doc["signatures"] == 0:
-            sig["status"] = ("envelope TANPA signature — provenance "
-                             "tidak terautentikasi")
+            sig["status"] = ("envelope WITHOUT signatures — provenance "
+                             "not authenticated")
             result["findings"].append({
                 "level": "medium", "class": "no_signatures",
-                "detail": "DSSE envelope tanpa signatures[] — siapa "
-                          "pun bisa menulis provenance seperti ini",
+                "detail": "DSSE envelope without signatures[] — anyone "
+                          "can write provenance like this",
             })
         else:
-            sig["status"] = ("signatures ADA tapi TIDAK diverifikasi "
-                             "kriptografis di sini (offline, tanpa "
-                             "Rekor/Fulcio) — keputusan authentik "
-                             "butuh cosign/slsa-verifier live")
+            sig["status"] = ("signatures PRESENT but NOT verified "
+                             "cryptographically here (offline, no "
+                             "Rekor/Fulcio) — an authenticity decision "
+                             "needs live cosign/slsa-verifier")
     else:
         sig = {"envelope": False, "signature_count": 0,
-               "status": ("statement polos tanpa envelope — tanpa "
-                          "bukti penanda tanganan; provenance seperti "
-                          "ini maksimal indikasi SLSA L1 (exists, "
+               "status": ("plain statement without an envelope — no "
+                          "signing evidence; provenance like "
+                          "this indicates at most SLSA L1 (exists, "
                           "unsigned/forgeable)")}
         result["findings"].append({
             "level": "medium", "class": "unsigned_statement",
-            "detail": "statement tanpa DSSE envelope/signature — "
-                      "terbuka untuk dipalsukan siapa pun",
+            "detail": "statement without a DSSE envelope/signature — "
+                      "open to forgery by anyone",
         })
     if doc.get("payload_type") is not None and doc[
             "payload_type"] not in DSSE_PAYLOAD_TYPES:
         result["findings"].append({
             "level": "info", "class": "unusual_payload_type",
-            "detail": f"payloadType tidak standar: "
-                      f"{doc['payload_type']!r} (diterima, dicatat)",
+            "detail": f"non-standard payloadType: "
+                      f"{doc['payload_type']!r} (accepted, recorded)",
         })
     result["signature"] = sig
     return result
@@ -454,8 +454,8 @@ def evaluate_doc(doc: dict, digests: dict, policy: dict,
 
 def assess_documents(docs: list, digests: dict, policy: dict,
                      explicit_names: list) -> dict:
-    """Audit semua dokumen; dokumen cacat masuk errors (fail-closed
-    per dokumen, sisanya tetap dinilai)."""
+    """Audit every document; defective documents go to errors (fail-closed
+    per document, the rest are still assessed)."""
     audited: list[dict] = []
     errors: list[str] = []
     for doc in docs:
@@ -464,33 +464,33 @@ def assess_documents(docs: list, digests: dict, policy: dict,
             row["line"] = doc["line"]
             audited.append(row)
         except ValueError as exc:
-            errors.append(f"baris {doc['line']}: {exc}")
+            errors.append(f"line {doc['line']}: {exc}")
     return {"audited": audited, "errors": errors}
 
 
 def _parse_args(argv: "list[str] | None" = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(
-        description="slsa_provenance_audit — audit offline dokumen "
-                    "provenance in-toto/SLSA: ikatan digest subjek vs "
-                    "artefak nyata + kebijakan builder/sumber (read-"
-                    "only, nol jaringan; signature TIDAK diverifikasi "
-                    "kriptografis — ranah cosign/slsa-verifier).")
+        description="slsa_provenance_audit — offline audit of in-toto/SLSA "
+                    "provenance documents: subject digest binding vs "
+                    "real artifacts + builder/source policy (read-"
+                    "only, zero network; signatures are NOT verified "
+                    "cryptographically — that is cosign/slsa-verifier's domain).")
     ap.add_argument("--provenance", required=True,
                     help="file provenance: .intoto.jsonl (DSSE per "
-                         "baris) atau statement JSON polos")
+                         "line) or a plain JSON statement")
     ap.add_argument("--artifact", action="append", default=[],
                     metavar="[NAME=]PATH",
-                    help="file artefak nyata (sha256 dihitung "
-                         "sendiri; boleh berulang; NAME= utk menegaskan "
-                         "nama subject)")
+                    help="real artifact file (sha256 computed "
+                         "locally; repeatable; NAME= to assert "
+                         "the subject name)")
     ap.add_argument("--policy",
-                    help="JSON kebijakan {source_uri, builder_id, "
+                    help="JSON policy {source_uri, builder_id, "
                          "builder_id_prefix}")
     ap.add_argument("--fail-on",
                     choices=("mismatch", "policy", "signature", "any"),
-                    help="exit 1 bila ada temuan kelas itu (any = "
+                    help="exit 1 when there is a finding of that class (any = "
                          "medium+)")
-    ap.add_argument("--out", help="tulis hasil JSON ke file")
+    ap.add_argument("--out", help="write the JSON result to a file")
     return ap.parse_args(argv)
 
 
@@ -501,7 +501,7 @@ def main(argv: "list[str] | None" = None) -> int:
             json.loads(Path(args.policy).read_text(encoding="utf-8"))
             if args.policy else None)
     except (OSError, ValueError) as exc:
-        print(f"[slsa-prov] gagal: policy: {exc}", file=sys.stderr)
+        print(f"[slsa-prov] failed: policy: {exc}", file=sys.stderr)
         return 2
 
     artifacts: dict[str, tuple[Path, dict]] = {}
@@ -511,20 +511,20 @@ def main(argv: "list[str] | None" = None) -> int:
                 left, right = spec.split("=", 1)
                 name = left.strip()
                 if not name:
-                    raise ValueError(f"--artifact {spec!r}: nama kosong")
+                    raise ValueError(f"--artifact {spec!r}: empty name")
                 path = Path(right)
             else:
                 name, path = Path(spec).name, Path(spec)
             if not path.exists():
-                raise ValueError(f"--artifact {name}: file tidak ada: "
+                raise ValueError(f"--artifact {name}: file not found: "
                                  f"{path}")
             if path.stat().st_size > MAX_FILE_BYTES:
-                raise ValueError(f"--artifact {name}: terlalu besar "
+                raise ValueError(f"--artifact {name}: too large "
                                  f"(> {MAX_FILE_BYTES} b)")
             artifacts[name] = (path, file_digests(path))
         docs = parse_documents(Path(args.provenance))
     except (OSError, ValueError) as exc:
-        print(f"[slsa-prov] gagal: {exc}", file=sys.stderr)
+        print(f"[slsa-prov] failed: {exc}", file=sys.stderr)
         return 2
 
     explicit_names = [spec.split("=", 1)[0].strip()
@@ -547,31 +547,31 @@ def main(argv: "list[str] | None" = None) -> int:
             "documents": len(result["audited"]),
             "errors": len(result["errors"]),
             "findings_by_class": by_class,
-            "signature_note": "signature TIDAK diverifikasi di sini "
-                              "(offline) — keputusan authentik butuh "
+            "signature_note": "signatures are NOT verified here "
+                              "(offline) — an authenticity decision needs "
                               "cosign/slsa-verifier live; level SLSA "
-                              "L1-L3 = klaim producer, bukan properti "
-                              "dokumen",
+                              "L1-L3 = a producer claim, not a document "
+                              "property",
         },
         "documents": result["audited"],
         "errors": result["errors"],
-        "note": "ikatan subjek dihitung dari artefak nyata; "
-                "externalParameters tidak di-dump mentah; status "
-                "signature dinyatakan jujur per dokumen.",
+        "note": "subject binding computed from real artifacts; "
+                "externalParameters not dumped raw; signature "
+                "status stated honestly per document.",
     }
     rendered = json.dumps(out, indent=2, ensure_ascii=False)
     if args.out:
         Path(args.out).write_text(rendered + "\n", encoding="utf-8")
     s = out["summary"]
-    print(f"[slsa-prov] {s['documents']} dokumen diaudit "
-          f"(artefak={len(artifacts)}, "
-          f"policy={'ya' if policy else 'tidak'}); "
-          f"temuan={sum(by_class.values())}; error={s['errors']}")
+    print(f"[slsa-prov] {s['documents']} documents audited "
+          f"(artifacts={len(artifacts)}, "
+          f"policy={'yes' if policy else 'no'}); "
+          f"findings={sum(by_class.values())}; error={s['errors']}")
     for doc in result["audited"]:
-        print(f"  [baris {doc['line']}] predicate="
+        print(f"  [line {doc['line']}] predicate="
               f"{doc['predicate_type']} binding="
               f"{doc['bindings_matched']}/{doc['bindings_checked']} "
-              f"policy={len(doc['policy_checks'])} cek")
+              f"policy={len(doc['policy_checks'])} checks")
         for f in doc["findings"]:
             print(f"    [{f['level']:6}] {f['class']}: {f['detail']}")
         sig = doc.get("signature") or {}

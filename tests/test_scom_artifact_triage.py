@@ -1,6 +1,6 @@
-"""Test scom_artifact_triage — NOL jaringan, artefak SCOM di-mock.
+"""Test scom_artifact_triage — ZERO network, artefak SCOM mocked.
 
-Kontrak yang dikunci:
+Contracts locked in:
   - MP XML dgn <SecureData> + <RunAsAccount> + usage SCOMDecrypt ->
     3 sinyal (high): blob + runas-mp + decrypt-usage;
   - <Password> plaintext terisi -> scom-plaintext-password (isi TIDAK
@@ -8,7 +8,7 @@ Kontrak yang dikunci:
   - registry RunAs -> scom-runas-registry;
   - konteks SCOM tanpa artefak kredensial (dok monitoring) -> 0 sinyal
     clean (zero-FP);
-  - file tanpa konteks SCOM -> exit 2; file hilang -> exit 2.
+  - file tanpa konteks SCOM -> exit 2; missing file -> exit 2.
 """
 from __future__ import annotations
 
@@ -103,7 +103,7 @@ class ScomArtifactTriageTest(unittest.TestCase):
             d = self._run(Path(td), MP_PLAIN_PW)
             self.assertIn("scom-plaintext-password", d["signals"])
             ev = d["evidence"]["plaintext-pw"]
-            self.assertIn("tidak dicetak", ev)
+            self.assertIn("not printed", ev)
             self.assertNotIn("S3cr3t", json.dumps(d))
             self.assertEqual(d["severity"], "low")
 

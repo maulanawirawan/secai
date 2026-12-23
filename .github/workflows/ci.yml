@@ -17,8 +17,8 @@ jobs:
       - run: python -m pip install --quiet pytest
       - run: python -m pytest tests/ -q
 
-  # Issue #1 — coverage diukur & di-badge (angka jujur, dari job summary
-  # + badge endpoint di branch gh-pages; hanya di-push saat main).
+  # Issue #1 — coverage is measured & badged (honest number, from the job summary
+  # + a badge endpoint on the gh-pages branch; pushed only on main).
   coverage:
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -89,7 +89,7 @@ jobs:
           FINDINGS: ${{ steps.secai.outputs.findings }}
         run: test "$FINDINGS" = 0
 
-  # Issue #2 — Dockerfile di-build dan di-smoke setiap push/PR.
+  # Issue #2 — the Dockerfile is built and smoke-tested on every push/PR.
   docker-smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -99,9 +99,9 @@ jobs:
         run: docker build -t secai:smoke .
       - name: Smoke — Rust core info (HEALTHCHECK command, exit 0)
         run: docker run --rm secai:smoke info
-      - name: Smoke — Rust core validate (exit 1 di input invalid)
+      - name: Smoke — Rust core validate (exit 1 on invalid input)
         run: |
           docker run --rm secai:smoke validate /dev/null || test $? -eq 1
-      - name: Smoke — python registry terbaca di container
+      - name: Smoke — python registry readable in the container
         run: |
           docker run --rm --entrypoint python secai:smoke -c "import json; r=json.load(open('skills/registry.json')); print('registry ok:', len(r['skills']), 'skills')"

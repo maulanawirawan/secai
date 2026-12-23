@@ -1,50 +1,50 @@
-r"""[SAFETY: read-only] ble_tracker_triage — triase OFFLINE log pemindaian
-Bluetooth Low Energy untuk pelacak lokasi tak dikenal yang ikut bepergian
-bersama seseorang (AirTag/Find My, SmartTag, Tile, Chipolo, jaringan Find
-My Device Google). TANPA jaringan dan tanpa radio: hanya membaca log yang
-sudah direkam (nRF Connect CSV, bluetoothctl/btmon, ekspor aplikasi
-pemindai, atau JSON/JSONL milik sendiri).
+r"""[SAFETY: read-only] ble_tracker_triage — OFFLINE triage of Bluetooth Low
+Energy scan logs for unknown location trackers travelling along
+with a person (AirTag/Find My, SmartTag, Tile, Chipolo, Google's Find
+My Device network). NO network and no radio: it only reads logs that
+were already recorded (nRF Connect CSV, bluetoothctl/btmon, scanner app
+exports, or your own JSON/JSONL).
 
-Input: --scan FILE (boleh berulang; satu file = satu sesi/lokasi, atau
-kolom `location`/`session` per baris). Kolom yang dikenali (nama
-fleksibel, case-insensitive):
-  time|timestamp|ts        ISO-8601 atau epoch (detik/milidetik)
-  address|mac|addr|id      alamat/identitas iklan
-  rssi                     opsional
-  manufacturer|mfg|manufacturer_data   hex, boleh diawali company id
-                           little-endian (4c00...) atau dict {"76": "12.."}
-  company|company_id       opsional bila mfg tanpa company id
-  service_uuids|uuids      daftar/teks UUID 16-bit
-  service_data|svc_data    hex atau dict {uuid: hex}
-  location|session|place   label lokasi opsional
+Input: --scan FILE (repeatable; one file = one session/location, or a
+`location`/`session` column per row). Recognised columns (flexible
+names, case-insensitive):
+  time|timestamp|ts        ISO-8601 or epoch (seconds/milliseconds)
+  address|mac|addr|id      advertising address/identity
+  rssi                     optional
+  manufacturer|mfg|manufacturer_data   hex, may start with a company id
+                           little-endian (4c00...) or a dict {"76": "12.."}
+  company|company_id       optional when mfg has no company id
+  service_uuids|uuids      list/text of 16-bit UUIDs
+  service_data|svc_data    hex or a dict {uuid: hex}
+  location|session|place   optional location label
 
-Klasifikasi (dari bentuk iklan, bukan nama):
-  apple-findmy-separated : Apple (0x004C) tipe 0x12 panjang penuh —
-                           perangkat Find My yang TERPISAH dari pemiliknya
-                           (AirTag milik orang lain yang terbawa)
-  apple-findmy-nearby    : Apple tipe 0x12 bentuk pendek (pemilik dekat)
+Classification (from the advertisement shape, not the name):
+  apple-findmy-separated : Apple (0x004C) type 0x12 full length —
+                           a Find My device SEPARATED from its owner
+                           (someone else's AirTag being carried along)
+  apple-findmy-nearby    : Apple type 0x12 short form (owner nearby)
   samsung-smarttag       : service data UUID 0xFD5A
   tile                   : UUID 0xFEED/0xFEEC
   chipolo                : UUID 0xFE33
   google-fmdn            : service data 0xFEAA frame 0x40/0x41
 
-Cek (verdict = LEAD):
-  tracker-following (high)  : pelacak (separated/ tag pihak ketiga) yang
-                              sama terlihat selama >= --min-span menit
-                              ATAU di >= 2 lokasi berbeda
-  tracker-recurring (medium): pelacak yang sama di >= 2 rekaman terpisah
-                              > 5 menit tetapi di bawah ambang following
-  tracker-nearby    (low)   : pelacak terlihat sekali (umum di tempat ramai)
+Checks (verdict = LEAD):
+  tracker-following (high)  : the same tracker (separated/ third-party tag)
+                              seen for >= --min-span minutes
+                              OR at >= 2 different locations
+  tracker-recurring (medium): the same tracker in >= 2 separate recordings
+                              > 5 minutes apart but below the following threshold
+  tracker-nearby    (low)   : a tracker seen once (common in crowded places)
 
-Batas yang dilaporkan jujur: alamat AirTag/SmartTag berotasi (hingga
-harian) sehingga satu pelacak bisa tampil sebagai beberapa ID; ketiadaan
-temuan bukan jaminan tidak ada pelacak (tag bisa senyap/di luar jangkauan).
+Honestly reported limits: AirTag/SmartTag addresses rotate (up to
+daily) so one tracker can show up as several IDs; the absence of
+findings is no guarantee that there is no tracker (tags can be silent/out of range).
 
-Exit: 0 tanpa temuan >= --fail-on; 1 ada temuan >= --fail-on (default
-high); 2 error input (nol rekaman BLE ter-parse).
+Exit: 0 no findings >= --fail-on; 1 findings >= --fail-on (default
+high); 2 input error (zero BLE records parsed).
 
-Pemakaian:
-  python tools/ble_tracker_triage.py --scan rumah.csv --scan kantor.csv
+Usage:
+  python tools/ble_tracker_triage.py --scan home.csv --scan office.csv
   python tools/ble_tracker_triage.py --scan walk.jsonl --min-span 20
 """
 from __future__ import annotations
@@ -170,7 +170,7 @@ def classify(row: dict) -> str | None:
         svc_items = [(uuid16(k), _hex(v)) for k, v in svc.items()]
     elif svc:
         h = _hex(svc)
-        if len(h) >= 4:  # uuid16 little-endian di depan
+        if len(h) >= 4:  # uuid16 little-endian at the front
             svc_items = [(h[2:4] + h[0:2], h[4:])]
     for uuid, data in svc_items:
         if uuid == "feaa" and data[:2] in ("40", "41"):
@@ -189,9 +189,9 @@ def classify(row: dict) -> str | None:
 
 def load_rows(path: Path) -> list[dict]:
     if not path.is_file():
-        raise ValueError(f"file tidak ada: {path}")
+        raise ValueError(f"file not found: {path}")
     if path.stat().st_size > MAX_BYTES:
-        raise ValueError(f"file terlalu besar: {path}")
+        raise ValueError(f"file too large: {path}")
     text = path.read_text(encoding="utf-8-sig", errors="replace")
     s = text.lstrip()
     if s.startswith("["):
@@ -235,22 +235,22 @@ def analyze(tracks: dict[tuple[str, str], Track], min_span: int
         if follows and (span >= min_span or len(locations) >= 2):
             findings.append({
                 "check": "tracker-following", "severity": "high",
-                "message": f"{klass} {addr} terlihat {len(tr.sightings)}x "
-                           f"selama {span:.0f} menit di {len(locations) or 1}"
-                           " lokasi — mungkin ikut bepergian; periksa tas/"
-                           "kendaraan, aktifkan peringatan pelacak di ponsel",
+                "message": f"{klass} {addr} seen {len(tr.sightings)}x "
+                           f"over {span:.0f} minutes at {len(locations) or 1}"
+                           " location(s) — may be travelling with you; check bags/"
+                           "vehicles, enable tracker alerts on your phone",
                 **base})
         elif follows and span > 5:
             findings.append({
                 "check": "tracker-recurring", "severity": "medium",
-                "message": f"{klass} {addr} terlihat berulang selama "
-                           f"{span:.0f} menit (di bawah ambang {min_span})",
+                "message": f"{klass} {addr} seen repeatedly over "
+                           f"{span:.0f} minutes (below the {min_span} threshold)",
                 **base})
         else:
             findings.append({
                 "check": "tracker-nearby", "severity": "low",
-                "message": f"{klass} {addr} terlihat — wajar di tempat "
-                           "ramai bila hanya sekali", **base})
+                "message": f"{klass} {addr} seen — normal in crowded "
+                           "places if only once", **base})
     return findings
 
 
@@ -261,11 +261,11 @@ def main(argv: "list[str] | None" = None) -> int:
         except (AttributeError, ValueError):
             pass
     ap = argparse.ArgumentParser(
-        description="Triase OFFLINE log pemindaian BLE untuk pelacak lokasi "
-                    "tak dikenal — read-only.")
+        description="OFFLINE triage of BLE scan logs for unknown location "
+                    "trackers — read-only.")
     ap.add_argument("--scan", type=Path, action="append", required=True)
     ap.add_argument("--min-span", type=int, default=30,
-                    help="menit minimum untuk 'following' (default 30)")
+                    help="minimum minutes for 'following' (default 30)")
     ap.add_argument("--fail-on", choices=["low", "medium", "high"],
                     default="high")
     ap.add_argument("--out", type=Path)
@@ -294,14 +294,14 @@ def main(argv: "list[str] | None" = None) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     if total == 0:
-        print("error: nol rekaman BLE ter-parse", file=sys.stderr)
+        print("error: zero BLE records parsed", file=sys.stderr)
         return 2
     findings = analyze(tracks, args.min_span)
-    notes = ["alamat AirTag/SmartTag berotasi: satu pelacak bisa tampil "
-             "sebagai beberapa ID; tanpa temuan bukan jaminan bebas pelacak"]
+    notes = ["AirTag/SmartTag addresses rotate: one tracker can show up "
+             "as several IDs; no findings is no guarantee of being tracker-free"]
     if no_time:
-        notes.append(f"{no_time} rekaman pelacak tanpa waktu yang valid: "
-                     "durasi tidak bisa dihitung untuk rekaman itu")
+        notes.append(f"{no_time} tracker records without a valid time: "
+                     "duration cannot be computed for those records")
     report = {"schema": SCHEMA,
               "stats": {"records": total, "tracker_records": classified,
                         "trackers": len(tracks),
@@ -318,7 +318,7 @@ def main(argv: "list[str] | None" = None) -> int:
     else:
         for f in findings:
             print(f"[{f['severity'].upper():6}] {f['check']}: {f['message']}")
-        print(f"-- {total} rekaman, {len(tracks)} pelacak; "
+        print(f"-- {total} records, {len(tracks)} trackers; "
               f"verdict={report['verdict']}")
         for n in notes:
             print(f"note: {n}")

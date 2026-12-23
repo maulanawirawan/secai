@@ -2,7 +2,7 @@
 xxe-file, cache-poison, idor-mass) + perluasan cors-checker
 wildcard-subdomain.
 
-NOL jaringan eksternal (lab 127.0.0.1 + mock). Yang dikunci:
+ZERO external network (lab 127.0.0.1 + mock). Locked in:
   - ssrf-chain: marker unik ter-echo service internal VIA fetch (L3);
     kontrol fetch-safe menolak internal; kontrol ikut-menjangkau -> L0;
   - xxe-file: isi canary terbaca in-band via entity file:// (L3);
@@ -71,7 +71,7 @@ class CorsSuffixTest(unittest.TestCase):
         self.assertEqual(f["verdict"], 2)
         self.assertEqual(f["cwe"], "CWE-942")
 
-    def test_no_reflection_is_aman(self):
+    def test_no_reflection_is_clear(self):
         res = {"status": 200, "headers": {},
                "sub": {"origin": "https://evil-probe.lab.local",
                        "status": 200, "headers": {}}}
@@ -129,7 +129,7 @@ class Batch7E2E(LabTestCase):
             rows = self._run(Path(td), ["ssrf-chain"],
                              {"ssrf-chain": {"safe_fetch_path": "/fetch"}})
             self.assertEqual(rows[0]["verdict"], 0)
-            self.assertIn("tidak dapat dipercaya", rows[0]["title"])
+            self.assertIn("cannot be trusted", rows[0]["title"])
 
     # --- xxe-file ---------------------------------------------------------
 
@@ -182,7 +182,7 @@ class Batch7E2E(LabTestCase):
                              {"cache-poison": {"path_prefix":
                                                "/cache-safe-header/"}})
             self.assertEqual(rows[0]["verdict"], 0)
-            self.assertIn("tidak direfleksikan", rows[0]["title"])
+            self.assertIn("is not reflected", rows[0]["title"])
 
     # --- idor-mass --------------------------------------------------------
 

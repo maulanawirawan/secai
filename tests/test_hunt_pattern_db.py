@@ -1,4 +1,4 @@
-"""Test hunt_pattern_db — nol jaringan, DB fixture di tempfile.
+"""Test hunt_pattern_db — zero network, DB fixture di tempfile.
 
 Cakupan: add (validasi + dedup + fail-closed tanpa bukti), match (kelas
 + irisan tech-stack sebagian + sorting), rotasi (ambang + keep), stats,
@@ -103,7 +103,7 @@ class TestAdd(Base):
         self._add(target="t.example", vuln_class="idor",
                   technique="id-swap", evidence_ref="f#1")
         with open(self.db, "a", encoding="utf-8") as f:
-            f.write("{baris rusak bukan json\n")
+            f.write("{baris rusak not json\n")
         out = Path(self.tmp.name) / "r.json"
         rc = self._add(target="u.example", vuln_class="ssrf",
                        technique="metadata", evidence_ref="f#2", out=out)
