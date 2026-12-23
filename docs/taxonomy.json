@@ -4,9 +4,9 @@
  "description": "What secai can check and what it still has to build. Every entry belongs to one skill and has a coverage status. Capabilities only, built from scratch; no procedures and no third-party tools.",
  "counts": {
   "total": 2058,
-  "covered": 661,
-  "partial": 318,
-  "missing": 1079,
+  "covered": 796,
+  "partial": 359,
+  "missing": 903,
   "skills": 129,
   "underrated": 378,
   "retired": 3673
@@ -52,15 +52,17 @@
    "value": 5,
    "effort": "medium",
    "coverage": "partial",
-   "covered": 4,
-   "partial": 6,
-   "missing": 13,
+   "covered": 14,
+   "partial": 5,
+   "missing": 4,
    "modules": [
     "cookie_flags_aggregate",
     "cookie_scope",
     "cors_checker",
+    "csrf_prover",
     "exploit_playbooks",
-    "form_csrf_checker"
+    "form_csrf_checker",
+    "graphql_active_check"
    ]
   },
   {
@@ -71,10 +73,11 @@
    "value": 5,
    "effort": "medium",
    "coverage": "partial",
-   "covered": 7,
-   "partial": 4,
-   "missing": 23,
+   "covered": 24,
+   "partial": 3,
+   "missing": 7,
    "modules": [
+    "cache_key_prober",
     "cache_poison_clue_check",
     "exploit_playbooks",
     "header_reflection_matrix",
@@ -114,11 +117,13 @@
    "input": "authorised host, check files",
    "value": 5,
    "effort": "large",
-   "coverage": "missing",
-   "covered": 0,
+   "coverage": "covered",
+   "covered": 1,
    "partial": 0,
-   "missing": 1,
-   "modules": []
+   "missing": 0,
+   "modules": [
+    "check_engine"
+   ]
   },
   {
    "key": "web-upload",
@@ -128,12 +133,13 @@
    "value": 5,
    "effort": "medium",
    "coverage": "partial",
-   "covered": 5,
-   "partial": 0,
-   "missing": 20,
+   "covered": 11,
+   "partial": 2,
+   "missing": 12,
    "modules": [
     "exploit_playbooks",
-    "upload_surface_check"
+    "upload_surface_check",
+    "upload_validation_matrix"
    ]
   },
   {
@@ -159,11 +165,14 @@
    "input": "own test account, WebAuthn options JSON",
    "value": 5,
    "effort": "medium",
-   "coverage": "missing",
-   "covered": 0,
-   "partial": 0,
-   "missing": 7,
-   "modules": []
+   "coverage": "partial",
+   "covered": 1,
+   "partial": 4,
+   "missing": 2,
+   "modules": [
+    "account_recovery_audit",
+    "mfa_step_prover"
+   ]
   },
   {
    "key": "web-oauth",
@@ -204,12 +213,14 @@
    "value": 5,
    "effort": "medium",
    "coverage": "partial",
-   "covered": 3,
+   "covered": 5,
    "partial": 3,
-   "missing": 8,
+   "missing": 6,
    "modules": [
+    "account_recovery_audit",
     "exploit_playbooks",
-    "host_header_abuse_check"
+    "host_header_abuse_check",
+    "mfa_step_prover"
    ]
   },
   {
@@ -236,12 +247,13 @@
    "effort": "medium",
    "coverage": "partial",
    "covered": 1,
-   "partial": 5,
-   "missing": 9,
+   "partial": 13,
+   "missing": 1,
    "modules": [
     "entra_posture",
     "okta_posture",
-    "saml_metadata_audit"
+    "saml_metadata_audit",
+    "saml_response_audit"
    ]
   },
   {
@@ -274,12 +286,13 @@
    "value": 5,
    "effort": "medium",
    "coverage": "partial",
-   "covered": 13,
-   "partial": 2,
-   "missing": 44,
+   "covered": 35,
+   "partial": 4,
+   "missing": 20,
    "modules": [
     "exploit_playbooks",
     "payload_lab",
+    "ssrf_filter_matrix",
     "ssrf_metadata_lab",
     "ssrf_metadata_map",
     "taint_engine"
@@ -616,10 +629,11 @@
    "value": 5,
    "effort": "medium",
    "coverage": "partial",
-   "covered": 4,
+   "covered": 12,
    "partial": 4,
-   "missing": 16,
+   "missing": 8,
    "modules": [
+    "graphql_active_check",
     "graphql_depth_audit",
     "graphql_schema_map",
     "graphql_surface_detector"
@@ -927,10 +941,11 @@
    "value": 5,
    "effort": "medium",
    "coverage": "partial",
-   "covered": 4,
-   "partial": 2,
-   "missing": 8,
+   "covered": 10,
+   "partial": 4,
+   "missing": 0,
    "modules": [
+    "ci_trust_audit",
     "gha_workflow_audit"
    ]
   },
@@ -942,14 +957,15 @@
    "value": 5,
    "effort": "medium",
    "coverage": "partial",
-   "covered": 11,
-   "partial": 1,
-   "missing": 3,
+   "covered": 14,
+   "partial": 0,
+   "missing": 1,
    "modules": [
     "dep_confusion_check",
     "dependency_cve",
     "gha_workflow_audit",
     "pkg_typosquat_check",
+    "sbom_gen",
     "supplychain_check"
    ]
   },
@@ -997,12 +1013,14 @@
    "value": 5,
    "effort": "large",
    "coverage": "partial",
-   "covered": 7,
-   "partial": 14,
-   "missing": 46,
+   "covered": 12,
+   "partial": 19,
+   "missing": 36,
    "modules": [
     "aws_config_audit",
+    "cloud_audit_triage",
     "cloudtrail_scan",
+    "idp_signin_triage",
     "waf_sqli_triage"
    ]
   },
@@ -1182,11 +1200,13 @@
    "input": "model files, dataset",
    "value": 5,
    "effort": "medium",
-   "coverage": "missing",
-   "covered": 0,
+   "coverage": "covered",
+   "covered": 2,
    "partial": 0,
-   "missing": 2,
-   "modules": []
+   "missing": 0,
+   "modules": [
+    "model_file_scan"
+   ]
   },
   {
    "key": "mobile-app",
@@ -1247,11 +1267,13 @@
    "input": "template and CA export",
    "value": 5,
    "effort": "medium",
-   "coverage": "missing",
-   "covered": 0,
-   "partial": 0,
-   "missing": 20,
-   "modules": []
+   "coverage": "partial",
+   "covered": 15,
+   "partial": 2,
+   "missing": 3,
+   "modules": [
+    "adcs_template_audit"
+   ]
   },
   {
    "key": "ad-changes",
@@ -1261,11 +1283,12 @@
    "value": 5,
    "effort": "medium",
    "coverage": "partial",
-   "covered": 5,
-   "partial": 5,
-   "missing": 33,
+   "covered": 18,
+   "partial": 10,
+   "missing": 15,
    "modules": [
     "account_manip_triage",
+    "ad_change_triage",
     "dcsync_triage",
     "kerberos_log_triage"
    ]
@@ -1277,11 +1300,13 @@
    "input": "driver list with hashes",
    "value": 5,
    "effort": "small",
-   "coverage": "missing",
-   "covered": 0,
-   "partial": 0,
-   "missing": 5,
-   "modules": []
+   "coverage": "partial",
+   "covered": 2,
+   "partial": 2,
+   "missing": 1,
+   "modules": [
+    "driver_hash_audit"
+   ]
   },
   {
    "key": "win-hardening",
@@ -1367,11 +1392,12 @@
    "value": 4,
    "effort": "medium",
    "coverage": "partial",
-   "covered": 0,
-   "partial": 7,
+   "covered": 1,
+   "partial": 6,
    "missing": 3,
    "modules": [
     "docker_audit",
+    "file_integrity_baseline",
     "linux_cis_audit",
     "linux_persist_scan",
     "nightrun",
@@ -1532,15 +1558,17 @@
    "value": 5,
    "effort": "medium",
    "coverage": "partial",
-   "covered": 8,
-   "partial": 2,
-   "missing": 15,
+   "covered": 11,
+   "partial": 9,
+   "missing": 5,
    "modules": [
     "attack_coverage",
     "attack_navigator_export",
     "detection_freshness",
     "detection_rule_gen",
     "ids_rule_lint",
+    "rule_convert",
+    "sigma_hunt",
     "sigma_rule_triage"
    ]
   },
@@ -1552,10 +1580,11 @@
    "value": 5,
    "effort": "medium",
    "coverage": "partial",
-   "covered": 0,
-   "partial": 1,
-   "missing": 12,
+   "covered": 8,
+   "partial": 5,
+   "missing": 0,
    "modules": [
+    "idp_signin_triage",
     "oauth_grant_audit"
    ]
   },
@@ -1668,6 +1697,7 @@
     "evtx_hunt",
     "lolbin_scan",
     "ps_scriptlog_triage",
+    "sigma_hunt",
     "sysmon_triage"
    ]
   },
@@ -1744,11 +1774,13 @@
    "input": "output of the other triage tools",
    "value": 5,
    "effort": "medium",
-   "coverage": "missing",
-   "covered": 0,
-   "partial": 0,
-   "missing": 6,
-   "modules": []
+   "coverage": "partial",
+   "covered": 4,
+   "partial": 2,
+   "missing": 0,
+   "modules": [
+    "timeline_builder"
+   ]
   },
   {
    "key": "win-artifacts",
@@ -1758,15 +1790,16 @@
    "value": 5,
    "effort": "large",
    "coverage": "partial",
-   "covered": 6,
+   "covered": 12,
    "partial": 0,
-   "missing": 8,
+   "missing": 2,
    "modules": [
     "browser_history_triage",
     "dpapi_blob_scan",
     "lnk_triage",
     "mft_scan",
-    "usb_device_triage"
+    "usb_device_triage",
+    "win_exec_artifacts"
    ]
   },
   {
@@ -2245,162 +2278,162 @@
   {
    "order": 1,
    "wave": 1,
-   "skill": "web-ssrf",
-   "build": "ssrf_filter_matrix",
-   "does": "Address, parser and scheme variants for one authorised fetch parameter, confirmed with an own callback marker.",
-   "control": "An endpoint with a strict allowlist."
+   "skill": "web-cors",
+   "build": "cors_origin_matrix",
+   "does": "Origin variants (prefix, suffix, null, scheme, port, dots, special characters) against one endpoint, with and without credentials.",
+   "control": "An endpoint with an exact allowlist."
   },
   {
    "order": 2,
    "wave": 1,
-   "skill": "web-csrf",
-   "build": "csrf_prover",
-   "does": "Replays one captured state-changing request without the token, with another user's token, and with a changed method or content type.",
-   "control": "An endpoint that checks token and origin."
+   "skill": "web-ratelimit",
+   "build": "rate_limit_matrix",
+   "does": "Client address headers, case, encoding and endpoint variants after a limit was reached, with a canary account.",
+   "control": "A limit bound to the account."
   },
   {
    "order": 3,
    "wave": 1,
-   "skill": "web-reset",
-   "build": "account_recovery_audit",
-   "does": "Reset token entropy, reuse, expiry and Referer leak, plus skipped or replayed MFA steps, on own test accounts. Covers the MFA skill too.",
-   "control": "A correct flow with single-use tokens and server-side MFA state."
+   "skill": "identity-policy",
+   "build": "conditional_access_audit",
+   "does": "Exported conditional access, federation and cross-tenant settings: gaps, exclusions, report-only policies.",
+   "control": "A complete baseline policy set."
   },
   {
    "order": 4,
    "wave": 1,
-   "skill": "web-saml",
-   "build": "saml_response_audit",
-   "does": "Offline check of a captured SAML response: unsigned assertions, signature wrapping shapes, comments in identifiers, audience, recipient and expiry.",
-   "control": "A correctly signed response."
+   "skill": "netdev",
+   "build": "netdev_config_audit",
+   "does": "Router, switch and firewall configuration: management access, weak secrets, any-any rules, missing logging.",
+   "control": "A hardened configuration."
   },
   {
    "order": 5,
    "wave": 1,
-   "skill": "web-graphql",
-   "build": "graphql_active_check",
-   "does": "Batching, aliasing, GET and form requests, cost limits, and schema recovery from error suggestions. Bounded requests.",
-   "control": "A hardened schema with limits and suggestions off."
+   "skill": "macos",
+   "build": "macos_persist_triage",
+   "does": "Launch agents and daemons, login items, profiles and privacy grants from a host snapshot.",
+   "control": "A clean default snapshot."
   },
   {
    "order": 6,
    "wave": 1,
-   "skill": "web-upload",
-   "build": "upload_validation_matrix",
-   "does": "Extension, content type, magic byte, archive and SVG variants with a harmless canary file and guaranteed cleanup.",
-   "control": "An allowlisting endpoint that re-encodes images."
+   "skill": "entitlement",
+   "build": "entitlement_review",
+   "does": "Access exports: dormant and orphaned privileged accounts, conflicting rights, never-expiring grants.",
+   "control": "A reviewed export."
   },
   {
    "order": 7,
    "wave": 1,
-   "skill": "web-cache",
-   "build": "cache_key_prober",
-   "does": "Finds unkeyed headers, parameters and path delimiters with an own cache key, then proves the stored response.",
-   "control": "A cache that keys every input."
+   "skill": "vpn-posture",
+   "build": "vpn_config_audit",
+   "does": "WireGuard, OpenVPN and IPsec configuration: weak algorithms, missing certificate checks, open routes.",
+   "control": "A hardened configuration of each kind."
   },
   {
    "order": 8,
    "wave": 1,
-   "skill": "ci-audit",
-   "build": "ci_trust_audit",
-   "does": "Cache and artifact poisoning paths, self-hosted runners, reusable workflows and OIDC trust policies. Extends the workflow audit.",
-   "control": "A pinned, least-privilege workflow with a bound OIDC subject."
+   "skill": "recon-asn",
+   "build": "bgp_route_audit",
+   "does": "Announced prefixes compared with route origin authorisations and an own baseline.",
+   "control": "Announcements that all validate."
   },
   {
    "order": 9,
    "wave": 1,
-   "skill": "driver-audit",
-   "build": "driver_hash_audit",
-   "does": "Compares installed driver hashes and signers with a list of known vulnerable drivers.",
-   "control": "A clean driver list."
+   "skill": "container-image",
+   "build": "container_image_scan",
+   "does": "Saved image archives: users, secrets in layers, setuid files, installed packages and an SBOM.",
+   "control": "A minimal image with a plain user."
   },
   {
    "order": 10,
    "wave": 1,
-   "skill": "check-engine",
-   "build": "check_engine",
-   "does": "Our own declarative check format and bounded runner, so secai no longer needs an external template engine.",
-   "control": "The non-matching response that every check must ship with."
+   "skill": "canary",
+   "build": "canary_kit",
+   "does": "Creates own canary links, host names and credentials, and finds them again in own logs.",
+   "control": "Logs without any canary."
   },
   {
    "order": 11,
    "wave": 2,
-   "skill": "identity-logs",
-   "build": "idp_signin_triage",
-   "does": "Impossible travel, MFA fatigue, device code, token replay and break-glass use from identity provider sign-in logs.",
-   "control": "A normal week of sign-ins."
+   "skill": "web-smuggling",
+   "build": "desync_prober",
+   "does": "Timing and differential checks for request smuggling on one authorised host, over raw sockets.",
+   "control": "A front end that rejects ambiguous requests."
   },
   {
    "order": 12,
    "wave": 2,
-   "skill": "adcs",
-   "build": "adcs_template_audit",
-   "does": "Certificate template and CA settings checked for the ESC1 to ESC17 conditions from an export.",
-   "control": "A hardened template set."
+   "skill": "web-session",
+   "build": "session_token_audit",
+   "does": "Randomness and structure of session identifiers and remember-me tokens from own samples.",
+   "control": "Random 128-bit identifiers."
   },
   {
    "order": 13,
    "wave": 2,
-   "skill": "ad-changes",
-   "build": "ad_change_triage",
-   "does": "ACL, GPO, trust, shadow credential and dMSA changes, plus Kerberoasting bursts, from Windows Security logs.",
-   "control": "Planned administrator changes on an allowlist."
+   "skill": "linux-logs",
+   "build": "journal_triage",
+   "does": "Journal, mail and firewall logs with the same frame as the other log tools.",
+   "control": "A normal day of logs."
   },
   {
    "order": 14,
    "wave": 2,
-   "skill": "win-artifacts",
-   "build": "win_exec_artifacts",
-   "does": "Own parsers for Prefetch, AmCache, ShimCache, UserAssist and SRUM.",
-   "control": "A clean profile. Truncated files count as unreadable, never as clean."
+   "skill": "mem-forensics",
+   "build": "mem_image_triage",
+   "does": "Processes, injected code and connections from a memory image.",
+   "control": "A clean image."
   },
   {
    "order": 15,
    "wave": 2,
-   "skill": "timeline",
-   "build": "timeline_builder",
-   "does": "Merges the output of every triage tool into one sorted timeline with source references.",
-   "control": "Not a detector. Records without a timestamp are listed, not dropped."
+   "skill": "pcap",
+   "build": "pcap_protocol_audit",
+   "does": "TLS, SMB, LDAP and Kerberos facts from a capture.",
+   "control": "An encrypted, signed capture."
   },
   {
    "order": 16,
    "wave": 2,
-   "skill": "rules",
-   "build": "rule_convert",
-   "does": "Converts Sigma rules to KQL, SPL, EQL and Lucene, and runs a rule against sample events.",
-   "control": "Sample events that do not match. Unsupported modifiers fail loudly."
+   "skill": "mobile-app",
+   "build": "apk_static_audit",
+   "does": "Own parser for the binary manifest, certificates and code strings of an app package.",
+   "control": "A hardened app."
   },
   {
    "order": 17,
    "wave": 2,
-   "skill": "cloud-logs",
-   "build": "cloud_audit_triage",
-   "does": "Entra ID, Azure Activity and Google Cloud audit logs with the same checks as the CloudTrail tool.",
-   "control": "Routine administrator activity."
+   "skill": "bytecode",
+   "build": "jvm_class_audit",
+   "does": "Class file parser with dangerous calls and obfuscation signs.",
+   "control": "A plain library."
   },
   {
    "order": 18,
    "wave": 2,
-   "skill": "deps",
-   "build": "sbom_gen",
-   "does": "Builds an SBOM from lockfiles and installed packages, with licence and lockfile integrity checks.",
-   "control": "A lockfile whose hashes and licences are all in order."
+   "skill": "boot-audit",
+   "build": "secure_boot_audit",
+   "does": "Boot files and revocation lists from an EFI partition copy.",
+   "control": "A current, signed boot chain."
   },
   {
    "order": 19,
    "wave": 2,
-   "skill": "ai-model",
-   "build": "model_file_scan",
-   "does": "Finds code execution in pickle, archive and template parts of model files, and writes an AI bill of materials.",
-   "control": "Plain weight files."
+   "skill": "ics",
+   "build": "ics_pcap_audit",
+   "does": "Industrial protocol commands in a capture, compared with an own baseline.",
+   "control": "Read-only polling."
   },
   {
    "order": 20,
    "wave": 2,
-   "skill": "linux-hardening",
-   "build": "file_integrity_baseline",
-   "does": "Own file integrity baseline and comparison, so no external integrity checker is needed.",
-   "control": "An unchanged tree."
+   "skill": "sast",
+   "build": "taint_rules_pack",
+   "does": "More languages and sinks for the taint engine, each with a clean twin.",
+   "control": "The clean twin of every sample."
   }
  ],
  "external_dependencies": [
@@ -3021,10 +3054,11 @@
    "id": "TX-0463",
    "name": "CSRF testing",
    "skill": "web-csrf",
-   "coverage": "partial",
+   "coverage": "covered",
    "modules": [
-    "form_csrf_checker",
-    "cookie_flags_aggregate"
+    "cookie_flags_aggregate",
+    "csrf_prover",
+    "form_csrf_checker"
    ],
    "underrated": false
   },
@@ -3043,10 +3077,11 @@
    "id": "TX-2179",
    "name": "Classic CSRF",
    "skill": "web-csrf",
-   "coverage": "partial",
+   "coverage": "covered",
    "modules": [
-    "form_csrf_checker",
-    "cookie_flags_aggregate"
+    "cookie_flags_aggregate",
+    "csrf_prover",
+    "form_csrf_checker"
    ],
    "underrated": false
   },
@@ -3054,17 +3089,21 @@
    "id": "TX-2180",
    "name": "CSRF via GET",
    "skill": "web-csrf",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "csrf_prover"
+   ]
   },
   {
    "id": "TX-2181",
    "name": "CSRF via POST",
    "skill": "web-csrf",
-   "coverage": "partial",
+   "coverage": "covered",
    "modules": [
-    "form_csrf_checker",
-    "cookie_flags_aggregate"
+    "cookie_flags_aggregate",
+    "csrf_prover",
+    "form_csrf_checker"
    ],
    "underrated": false
   },
@@ -3072,10 +3111,11 @@
    "id": "TX-2182",
    "name": "CSRF token bypass (missing, predictable, weak)",
    "skill": "web-csrf",
-   "coverage": "partial",
+   "coverage": "covered",
    "modules": [
-    "form_csrf_checker",
-    "cookie_flags_aggregate"
+    "cookie_flags_aggregate",
+    "csrf_prover",
+    "form_csrf_checker"
    ],
    "underrated": false
   },
@@ -3090,22 +3130,31 @@
    "id": "TX-2184",
    "name": "CSRF via JSON (content-type confusion)",
    "skill": "web-csrf",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "csrf_prover"
+   ]
   },
   {
    "id": "TX-2185",
    "name": "CSRF via form enctype",
    "skill": "web-csrf",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "csrf_prover"
+   ]
   },
   {
    "id": "TX-2186",
    "name": "CSRF via multipart",
    "skill": "web-csrf",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "csrf_prover"
+   ]
   },
   {
    "id": "TX-2187",
@@ -3121,8 +3170,11 @@
    "id": "TX-2188",
    "name": "CSRF via SameSite bypass",
    "skill": "web-csrf",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "csrf_prover"
+   ]
   },
   {
    "id": "TX-2189",
@@ -3155,8 +3207,11 @@
    "id": "TX-2192",
    "name": "Logout CSRF",
    "skill": "web-csrf",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "csrf_prover"
+   ]
   },
   {
    "id": "TX-2193",
@@ -3172,8 +3227,11 @@
    "id": "TX-2194",
    "name": "SameSite=Lax bypass via top-level GET",
    "skill": "web-csrf",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "csrf_prover"
+   ]
   },
   {
    "id": "TX-2195",
@@ -3203,15 +3261,21 @@
    "id": "TX-2200",
    "name": "CSRF via method override (_method=POST)",
    "skill": "web-csrf",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "csrf_prover"
+   ]
   },
   {
    "id": "TX-2630",
    "name": "GraphQL CSRF",
    "skill": "web-csrf",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "graphql_active_check"
+   ]
   },
   {
    "id": "TX-1305",
@@ -3253,8 +3317,11 @@
    "id": "TX-2540",
    "name": "Cache key confusion",
    "skill": "web-cache",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "cache_key_prober"
+   ]
   },
   {
    "id": "TX-2541",
@@ -3279,15 +3346,21 @@
    "id": "TX-2543",
    "name": "Cache poisoning via unkeyed query",
    "skill": "web-cache",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "cache_key_prober"
+   ]
   },
   {
    "id": "TX-2544",
    "name": "Cache poisoning via unkeyed cookie",
    "skill": "web-cache",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "cache_key_prober"
+   ]
   },
   {
    "id": "TX-2545",
@@ -3300,8 +3373,11 @@
    "id": "TX-2546",
    "name": "Cache poisoning via unkeyed body",
    "skill": "web-cache",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "partial",
+   "underrated": true,
+   "modules": [
+    "cache_key_prober"
+   ]
   },
   {
    "id": "TX-2547",
@@ -3331,8 +3407,9 @@
    "id": "TX-2549",
    "name": "Cache poisoning via X-Forwarded-Scheme",
    "skill": "web-cache",
-   "coverage": "partial",
+   "coverage": "covered",
    "modules": [
+    "cache_key_prober",
     "cache_poison_clue_check",
     "header_reflection_matrix"
    ],
@@ -3342,8 +3419,9 @@
    "id": "TX-2550",
    "name": "Cache poisoning via X-Original-URL",
    "skill": "web-cache",
-   "coverage": "partial",
+   "coverage": "covered",
    "modules": [
+    "cache_key_prober",
     "cache_poison_clue_check",
     "header_reflection_matrix"
    ],
@@ -3353,8 +3431,9 @@
    "id": "TX-2551",
    "name": "Cache poisoning via X-Rewrite-URL",
    "skill": "web-cache",
-   "coverage": "partial",
+   "coverage": "covered",
    "modules": [
+    "cache_key_prober",
     "cache_poison_clue_check",
     "header_reflection_matrix"
    ],
@@ -3375,15 +3454,21 @@
    "id": "TX-2553",
    "name": "Cache poisoning via Referer",
    "skill": "web-cache",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "cache_key_prober"
+   ]
   },
   {
    "id": "TX-2554",
    "name": "Cache poisoning via User-Agent",
    "skill": "web-cache",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "cache_key_prober"
+   ]
   },
   {
    "id": "TX-2555",
@@ -3396,22 +3481,31 @@
    "id": "TX-2556",
    "name": "Cache poisoning via Accept-Language",
    "skill": "web-cache",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "cache_key_prober"
+   ]
   },
   {
    "id": "TX-2558",
    "name": "Cache poisoning via fat GET",
    "skill": "web-cache",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "cache_key_prober"
+   ]
   },
   {
    "id": "TX-2559",
    "name": "Cache poisoning via parameter cloaking",
    "skill": "web-cache",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "cache_key_prober"
+   ]
   },
   {
    "id": "TX-2560",
@@ -3438,8 +3532,11 @@
    "id": "TX-2569",
    "name": "Web cache deception via path confusion",
    "skill": "web-cache",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "cache_key_prober"
+   ]
   },
   {
    "id": "TX-2570",
@@ -3457,43 +3554,61 @@
    "id": "TX-2571",
    "name": "Web cache deception via delimiter",
    "skill": "web-cache",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "cache_key_prober"
+   ]
   },
   {
    "id": "TX-2577",
    "name": "Web cache deception via semicolon",
    "skill": "web-cache",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "cache_key_prober"
+   ]
   },
   {
    "id": "TX-2578",
    "name": "Web cache deception via dot",
    "skill": "web-cache",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "partial",
+   "underrated": true,
+   "modules": [
+    "cache_key_prober"
+   ]
   },
   {
    "id": "TX-2579",
    "name": "Web cache deception via slash",
    "skill": "web-cache",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "cache_key_prober"
+   ]
   },
   {
    "id": "TX-2580",
    "name": "Web cache deception via backslash",
    "skill": "web-cache",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "cache_key_prober"
+   ]
   },
   {
    "id": "TX-2581",
    "name": "Web cache deception via encoded slash",
    "skill": "web-cache",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "cache_key_prober"
+   ]
   },
   {
    "id": "TX-2582",
@@ -3658,8 +3773,11 @@
    "id": "TX-5434",
    "name": "Template-driven vulnerability check engine",
    "skill": "check-engine",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "check_engine"
+   ]
   },
   {
    "id": "TX-0471",
@@ -3694,8 +3812,11 @@
    "id": "TX-2133",
    "name": "Stored XSS via SVG",
    "skill": "web-upload",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "upload_validation_matrix"
+   ]
   },
   {
    "id": "TX-2136",
@@ -3719,8 +3840,11 @@
    "id": "TX-2264",
    "name": "Extension bypass (.php, .phtml, .php3, .php4, .php5, .php7, .phar, .pht, .phps)",
    "skill": "web-upload",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "upload_validation_matrix"
+   ]
   },
   {
    "id": "TX-2265",
@@ -3737,8 +3861,11 @@
    "id": "TX-2266",
    "name": "Null byte injection (.php%00.jpg)",
    "skill": "web-upload",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "upload_validation_matrix"
+   ]
   },
   {
    "id": "TX-2267",
@@ -3755,15 +3882,21 @@
    "id": "TX-2268",
    "name": "Magic bytes bypass (GIF89a, JPEG header)",
    "skill": "web-upload",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "upload_validation_matrix"
+   ]
   },
   {
    "id": "TX-2269",
    "name": "Polyglot file (image + PHP)",
    "skill": "web-upload",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "partial",
+   "underrated": true,
+   "modules": [
+    "upload_validation_matrix"
+   ]
   },
   {
    "id": "TX-2270",
@@ -3797,8 +3930,11 @@
    "id": "TX-2274",
    "name": "Path traversal via filename",
    "skill": "web-upload",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "upload_validation_matrix"
+   ]
   },
   {
    "id": "TX-2275",
@@ -3818,8 +3954,11 @@
    "id": "TX-2277",
    "name": "SVG upload → XSS",
    "skill": "web-upload",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "upload_validation_matrix"
+   ]
   },
   {
    "id": "TX-2278",
@@ -3839,8 +3978,11 @@
    "id": "TX-2282",
    "name": "Polyglot GIF+JS",
    "skill": "web-upload",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "partial",
+   "underrated": true,
+   "modules": [
+    "upload_validation_matrix"
+   ]
   },
   {
    "id": "TX-2290",
@@ -4123,29 +4265,41 @@
    "id": "TX-0102",
    "name": "FIDO2/WebAuthn enforcement",
    "skill": "web-mfa",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "account_recovery_audit"
+   ]
   },
   {
    "id": "TX-1290",
    "name": "MFA bypass testing",
    "skill": "web-mfa",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "mfa_step_prover"
+   ]
   },
   {
    "id": "TX-2359",
    "name": "MFA rate limit bypass",
    "skill": "web-mfa",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "mfa_step_prover"
+   ]
   },
   {
    "id": "TX-2384",
    "name": "MFA bypass via response manipulation",
    "skill": "web-mfa",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "partial",
+   "underrated": true,
+   "modules": [
+    "mfa_step_prover"
+   ]
   },
   {
    "id": "TX-2385",
@@ -4165,8 +4319,11 @@
    "id": "TX-5575",
    "name": "Passkey and phishing-resistant MFA downgrade",
    "skill": "web-mfa",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "partial",
+   "underrated": true,
+   "modules": [
+    "account_recovery_audit"
+   ]
   },
   {
    "id": "TX-0156",
@@ -4338,15 +4495,21 @@
    "id": "TX-2361",
    "name": "Password reset token prediction",
    "skill": "web-reset",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "account_recovery_audit"
+   ]
   },
   {
    "id": "TX-2362",
    "name": "Password reset token leakage (Referer)",
    "skill": "web-reset",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "account_recovery_audit"
+   ]
   },
   {
    "id": "TX-2363",
@@ -4396,6 +4559,7 @@
    "skill": "web-reset",
    "coverage": "partial",
    "modules": [
+    "account_recovery_audit",
     "exploit_playbooks"
    ],
    "underrated": false
@@ -4417,6 +4581,7 @@
    "skill": "web-reset",
    "coverage": "partial",
    "modules": [
+    "account_recovery_audit",
     "exploit_playbooks"
    ],
    "underrated": false
@@ -4427,7 +4592,8 @@
    "skill": "web-reset",
    "coverage": "partial",
    "modules": [
-    "exploit_playbooks"
+    "exploit_playbooks",
+    "mfa_step_prover"
    ],
    "underrated": false
   },
@@ -4520,8 +4686,11 @@
    "id": "TX-0159",
    "name": "SAML assertion validation",
    "skill": "web-saml",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "saml_response_audit"
+   ]
   },
   {
    "id": "TX-0160",
@@ -4561,7 +4730,8 @@
    "skill": "web-saml",
    "coverage": "partial",
    "modules": [
-    "saml_metadata_audit"
+    "saml_metadata_audit",
+    "saml_response_audit"
    ],
    "underrated": false
   },
@@ -4571,7 +4741,8 @@
    "skill": "web-saml",
    "coverage": "partial",
    "modules": [
-    "saml_metadata_audit"
+    "saml_metadata_audit",
+    "saml_response_audit"
    ],
    "underrated": false
   },
@@ -4579,43 +4750,61 @@
    "id": "TX-2348",
    "name": "SAML signature bypass",
    "skill": "web-saml",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "saml_response_audit"
+   ]
   },
   {
    "id": "TX-2349",
    "name": "SAML replay",
    "skill": "web-saml",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "saml_response_audit"
+   ]
   },
   {
    "id": "TX-2350",
    "name": "SAML XML signature wrapping",
    "skill": "web-saml",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "partial",
+   "underrated": true,
+   "modules": [
+    "saml_response_audit"
+   ]
   },
   {
    "id": "TX-2351",
    "name": "SAML comment injection",
    "skill": "web-saml",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "partial",
+   "underrated": true,
+   "modules": [
+    "saml_response_audit"
+   ]
   },
   {
    "id": "TX-2352",
    "name": "SAML XXE",
    "skill": "web-saml",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "partial",
+   "underrated": true,
+   "modules": [
+    "saml_response_audit"
+   ]
   },
   {
    "id": "TX-2353",
    "name": "SAML relay",
    "skill": "web-saml",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "saml_response_audit"
+   ]
   },
   {
    "id": "TX-2354",
@@ -4630,7 +4819,8 @@
    "skill": "web-saml",
    "coverage": "partial",
    "modules": [
-    "saml_metadata_audit"
+    "saml_metadata_audit",
+    "saml_response_audit"
    ],
    "underrated": false
   },
@@ -4638,8 +4828,11 @@
    "id": "TX-5587",
    "name": "SAML parser differential",
    "skill": "web-saml",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "partial",
+   "underrated": true,
+   "modules": [
+    "saml_response_audit"
+   ]
   },
   {
    "id": "TX-0465",
@@ -5142,8 +5335,11 @@
    "id": "TX-2017",
    "name": "DNS rebinding",
    "skill": "web-ssrf",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "ssrf_filter_matrix"
+   ]
   },
   {
    "id": "TX-2201",
@@ -5171,30 +5367,40 @@
    "id": "TX-2203",
    "name": "SSRF via URL parser confusion",
    "skill": "web-ssrf",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "ssrf_filter_matrix"
+   ]
   },
   {
    "id": "TX-2204",
    "name": "SSRF via DNS rebinding",
    "skill": "web-ssrf",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "partial",
+   "underrated": true,
+   "modules": [
+    "ssrf_filter_matrix"
+   ]
   },
   {
    "id": "TX-2205",
    "name": "SSRF via redirect",
    "skill": "web-ssrf",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "ssrf_filter_matrix"
+   ]
   },
   {
    "id": "TX-2206",
    "name": "SSRF via gopher",
    "skill": "web-ssrf",
-   "coverage": "partial",
+   "coverage": "covered",
    "modules": [
-    "payload_lab"
+    "payload_lab",
+    "ssrf_filter_matrix"
    ],
    "underrated": false
   },
@@ -5202,8 +5408,11 @@
    "id": "TX-2207",
    "name": "SSRF via dict",
    "skill": "web-ssrf",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "ssrf_filter_matrix"
+   ]
   },
   {
    "id": "TX-2208",
@@ -5216,8 +5425,11 @@
    "id": "TX-2209",
    "name": "SSRF via ftp",
    "skill": "web-ssrf",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "ssrf_filter_matrix"
+   ]
   },
   {
    "id": "TX-2210",
@@ -5345,9 +5557,10 @@
    "id": "TX-2224",
    "name": "SSRF via IPv6 (::1, ::ffff:127.0.0.1)",
    "skill": "web-ssrf",
-   "coverage": "partial",
+   "coverage": "covered",
    "modules": [
-    "payload_lab"
+    "payload_lab",
+    "ssrf_filter_matrix"
    ],
    "underrated": false
   },
@@ -5355,85 +5568,121 @@
    "id": "TX-2225",
    "name": "SSRF via decimal IP (2130706433)",
    "skill": "web-ssrf",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "ssrf_filter_matrix"
+   ]
   },
   {
    "id": "TX-2226",
    "name": "SSRF via octal IP (0177.0.0.1)",
    "skill": "web-ssrf",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "ssrf_filter_matrix"
+   ]
   },
   {
    "id": "TX-2227",
    "name": "SSRF via hex IP (0x7f.0.0.1)",
    "skill": "web-ssrf",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "ssrf_filter_matrix"
+   ]
   },
   {
    "id": "TX-2228",
    "name": "SSRF via IPv4-mapped IPv6",
    "skill": "web-ssrf",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "ssrf_filter_matrix"
+   ]
   },
   {
    "id": "TX-2229",
    "name": "SSRF via wildcard DNS names that resolve to loopback",
    "skill": "web-ssrf",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "partial",
+   "underrated": true,
+   "modules": [
+    "ssrf_filter_matrix"
+   ]
   },
   {
    "id": "TX-2230",
    "name": "SSRF via @ in URL",
    "skill": "web-ssrf",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "ssrf_filter_matrix"
+   ]
   },
   {
    "id": "TX-2231",
    "name": "SSRF via fragment",
    "skill": "web-ssrf",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "ssrf_filter_matrix"
+   ]
   },
   {
    "id": "TX-2232",
    "name": "SSRF via semicolon",
    "skill": "web-ssrf",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "ssrf_filter_matrix"
+   ]
   },
   {
    "id": "TX-2233",
    "name": "SSRF via backslash",
    "skill": "web-ssrf",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "ssrf_filter_matrix"
+   ]
   },
   {
    "id": "TX-2234",
    "name": "SSRF via URL encoding",
    "skill": "web-ssrf",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "ssrf_filter_matrix"
+   ]
   },
   {
    "id": "TX-2235",
    "name": "SSRF via double encoding",
    "skill": "web-ssrf",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "ssrf_filter_matrix"
+   ]
   },
   {
    "id": "TX-2236",
    "name": "SSRF via unicode",
    "skill": "web-ssrf",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "ssrf_filter_matrix"
+   ]
   },
   {
    "id": "TX-2237",
@@ -5467,8 +5716,11 @@
    "id": "TX-2241",
    "name": "SSRF via webhook",
    "skill": "web-ssrf",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "ssrf_filter_matrix"
+   ]
   },
   {
    "id": "TX-2242",
@@ -5523,36 +5775,51 @@
    "id": "TX-2251",
    "name": "SSRF via redirect chain to bypass an allowlist",
    "skill": "web-ssrf",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "partial",
+   "underrated": true,
+   "modules": [
+    "ssrf_filter_matrix"
+   ]
   },
   {
    "id": "TX-2252",
    "name": "SSRF via IPv6 zone ID",
    "skill": "web-ssrf",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "ssrf_filter_matrix"
+   ]
   },
   {
    "id": "TX-2253",
    "name": "SSRF via 0.0.0.0",
    "skill": "web-ssrf",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "ssrf_filter_matrix"
+   ]
   },
   {
    "id": "TX-2254",
    "name": "SSRF via [::]",
    "skill": "web-ssrf",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "ssrf_filter_matrix"
+   ]
   },
   {
    "id": "TX-2255",
    "name": "SSRF via shortened loopback address (127.1, 127.0.1)",
    "skill": "web-ssrf",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "ssrf_filter_matrix"
+   ]
   },
   {
    "id": "TX-3164",
@@ -7942,8 +8209,9 @@
    "skill": "web-graphql",
    "coverage": "partial",
    "modules": [
-    "graphql_schema_map",
-    "graphql_depth_audit"
+    "graphql_active_check",
+    "graphql_depth_audit",
+    "graphql_schema_map"
    ],
    "underrated": false
   },
@@ -7962,10 +8230,11 @@
    "id": "TX-1258",
    "name": "GraphQL scanning",
    "skill": "web-graphql",
-   "coverage": "partial",
+   "coverage": "covered",
    "modules": [
-    "graphql_schema_map",
-    "graphql_depth_audit"
+    "graphql_active_check",
+    "graphql_depth_audit",
+    "graphql_schema_map"
    ],
    "underrated": false
   },
@@ -8005,15 +8274,21 @@
    "id": "TX-2622",
    "name": "GraphQL batching",
    "skill": "web-graphql",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "graphql_active_check"
+   ]
   },
   {
    "id": "TX-2623",
    "name": "GraphQL aliasing",
    "skill": "web-graphql",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "graphql_active_check"
+   ]
   },
   {
    "id": "TX-2624",
@@ -8030,15 +8305,21 @@
    "id": "TX-2625",
    "name": "GraphQL rate limit bypass",
    "skill": "web-graphql",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "graphql_active_check"
+   ]
   },
   {
    "id": "TX-2626",
    "name": "GraphQL field suggestion",
    "skill": "web-graphql",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "graphql_active_check"
+   ]
   },
   {
    "id": "TX-2629",
@@ -8062,8 +8343,11 @@
    "id": "TX-2632",
    "name": "GraphQL introspection via GET",
    "skill": "web-graphql",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "graphql_active_check"
+   ]
   },
   {
    "id": "TX-2633",
@@ -8087,15 +8371,21 @@
    "id": "TX-2638",
    "name": "GraphQL rate limit bypass via batching",
    "skill": "web-graphql",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "graphql_active_check"
+   ]
   },
   {
    "id": "TX-2639",
    "name": "GraphQL rate limit bypass via aliasing",
    "skill": "web-graphql",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "graphql_active_check"
+   ]
   },
   {
    "id": "TX-2640",
@@ -8133,8 +8423,11 @@
    "id": "TX-5464",
    "name": "GraphQL schema recovery without introspection",
    "skill": "web-graphql",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "graphql_active_check"
+   ]
   },
   {
    "id": "TX-0448",
@@ -9930,8 +10223,11 @@
    "id": "TX-0123",
    "name": "Workload identity federation",
    "skill": "ci-audit",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "ci_trust_audit"
+   ]
   },
   {
    "id": "TX-0419",
@@ -9939,6 +10235,7 @@
    "skill": "ci-audit",
    "coverage": "partial",
    "modules": [
+    "ci_trust_audit",
     "gha_workflow_audit"
    ],
    "underrated": false
@@ -9957,15 +10254,21 @@
    "id": "TX-0422",
    "name": "CI/CD runner isolation",
    "skill": "ci-audit",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "ci_trust_audit"
+   ]
   },
   {
    "id": "TX-1360",
    "name": "Cloud workload identity abuse",
    "skill": "ci-audit",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "ci_trust_audit"
+   ]
   },
   {
    "id": "TX-5245",
@@ -9973,6 +10276,7 @@
    "skill": "ci-audit",
    "coverage": "partial",
    "modules": [
+    "ci_trust_audit",
     "gha_workflow_audit"
    ],
    "underrated": false
@@ -10001,8 +10305,11 @@
    "id": "TX-5673",
    "name": "CI cache poisoning",
    "skill": "ci-audit",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "ci_trust_audit"
+   ]
   },
   {
    "id": "TX-5674",
@@ -10018,29 +10325,41 @@
    "id": "TX-5675",
    "name": "CI OIDC trust policy misconfiguration",
    "skill": "ci-audit",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "ci_trust_audit"
+   ]
   },
   {
    "id": "TX-5676",
    "name": "Trusted publishing review",
    "skill": "ci-audit",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "ci_trust_audit"
+   ]
   },
   {
    "id": "TX-5677",
    "name": "Self-hosted CI runner takeover",
    "skill": "ci-audit",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "ci_trust_audit"
+   ]
   },
   {
    "id": "TX-5678",
    "name": "CI artifact poisoning",
    "skill": "ci-audit",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "ci_trust_audit"
+   ]
   },
   {
    "id": "TX-0411",
@@ -10076,8 +10395,11 @@
    "id": "TX-0426",
    "name": "SBOM generation",
    "skill": "deps",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "sbom_gen"
+   ]
   },
   {
    "id": "TX-0427",
@@ -10110,8 +10432,11 @@
    "id": "TX-0433",
    "name": "Open-source license review",
    "skill": "deps",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "sbom_gen"
+   ]
   },
   {
    "id": "TX-0435",
@@ -10128,9 +10453,10 @@
    "id": "TX-0436",
    "name": "Lockfile integrity verification",
    "skill": "deps",
-   "coverage": "partial",
+   "coverage": "covered",
    "modules": [
-    "dep_confusion_check"
+    "dep_confusion_check",
+    "sbom_gen"
    ],
    "underrated": false
   },
@@ -10426,6 +10752,7 @@
    "skill": "cloud-logs",
    "coverage": "partial",
    "modules": [
+    "cloud_audit_triage",
     "cloudtrail_scan"
    ],
    "underrated": false
@@ -10447,6 +10774,7 @@
    "skill": "cloud-logs",
    "coverage": "partial",
    "modules": [
+    "cloud_audit_triage",
     "cloudtrail_scan"
    ],
    "underrated": false
@@ -10457,6 +10785,7 @@
    "skill": "cloud-logs",
    "coverage": "partial",
    "modules": [
+    "cloud_audit_triage",
     "cloudtrail_scan"
    ],
    "underrated": false
@@ -10573,8 +10902,11 @@
    "id": "TX-3169",
    "name": "GCP bucket data exfiltration",
    "skill": "cloud-logs",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "cloud_audit_triage"
+   ]
   },
   {
    "id": "TX-3233",
@@ -10770,22 +11102,31 @@
    "id": "TX-4703",
    "name": "Azure Activity Log",
    "skill": "cloud-logs",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "cloud_audit_triage"
+   ]
   },
   {
    "id": "TX-4704",
    "name": "Entra ID sign-in logs",
    "skill": "cloud-logs",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "idp_signin_triage"
+   ]
   },
   {
    "id": "TX-4705",
    "name": "Entra ID audit logs",
    "skill": "cloud-logs",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "cloud_audit_triage"
+   ]
   },
   {
    "id": "TX-4706",
@@ -10798,8 +11139,11 @@
    "id": "TX-4707",
    "name": "Entra ID risk detections",
    "skill": "cloud-logs",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "idp_signin_triage"
+   ]
   },
   {
    "id": "TX-4710",
@@ -10880,29 +11224,41 @@
    "id": "TX-4732",
    "name": "GCP Cloud Audit Logs",
    "skill": "cloud-logs",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "cloud_audit_triage"
+   ]
   },
   {
    "id": "TX-4733",
    "name": "GCP Admin Activity audit logs",
    "skill": "cloud-logs",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "cloud_audit_triage"
+   ]
   },
   {
    "id": "TX-4734",
    "name": "GCP Data Access audit logs",
    "skill": "cloud-logs",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "cloud_audit_triage"
+   ]
   },
   {
    "id": "TX-4736",
    "name": "GCP Policy Denied audit logs",
    "skill": "cloud-logs",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "cloud_audit_triage"
+   ]
   },
   {
    "id": "TX-4743",
@@ -10922,8 +11278,11 @@
    "id": "TX-4746",
    "name": "GCP IAM logs",
    "skill": "cloud-logs",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "cloud_audit_triage"
+   ]
   },
   {
    "id": "TX-4748",
@@ -13068,15 +13427,21 @@
    "id": "TX-5640",
    "name": "Malicious model file deserialization",
    "skill": "ai-model",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "model_file_scan"
+   ]
   },
   {
    "id": "TX-5648",
    "name": "AI bill of materials",
    "skill": "ai-model",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "model_file_scan"
+   ]
   },
   {
    "id": "TX-0493",
@@ -13743,8 +14108,11 @@
    "id": "TX-1329",
    "name": "AD CS abuse (ESC1-ESC17)",
    "skill": "adcs",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "adcs_template_audit"
+   ]
   },
   {
    "id": "TX-3306",
@@ -13757,78 +14125,111 @@
    "id": "TX-3341",
    "name": "AD CS ESC1 (template misconfig)",
    "skill": "adcs",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "adcs_template_audit"
+   ]
   },
   {
    "id": "TX-3342",
    "name": "AD CS ESC2 (any purpose)",
    "skill": "adcs",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "adcs_template_audit"
+   ]
   },
   {
    "id": "TX-3343",
    "name": "AD CS ESC3 (enrollment agent)",
    "skill": "adcs",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "adcs_template_audit"
+   ]
   },
   {
    "id": "TX-3344",
    "name": "AD CS ESC4 (template ACL)",
    "skill": "adcs",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "adcs_template_audit"
+   ]
   },
   {
    "id": "TX-3345",
    "name": "AD CS ESC5 (PKI object ACL)",
    "skill": "adcs",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "adcs_template_audit"
+   ]
   },
   {
    "id": "TX-3346",
    "name": "AD CS ESC6 (EDITF_ATTRIBUTESUBJECTALTNAME2)",
    "skill": "adcs",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "adcs_template_audit"
+   ]
   },
   {
    "id": "TX-3347",
    "name": "AD CS ESC7 (CA access control)",
    "skill": "adcs",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "adcs_template_audit"
+   ]
   },
   {
    "id": "TX-3348",
    "name": "AD CS ESC8 (NTLM relay to HTTP enrollment)",
    "skill": "adcs",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "adcs_template_audit"
+   ]
   },
   {
    "id": "TX-3349",
    "name": "AD CS ESC9 (no security extension)",
    "skill": "adcs",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "adcs_template_audit"
+   ]
   },
   {
    "id": "TX-3350",
    "name": "AD CS ESC10 (weak certificate mapping)",
    "skill": "adcs",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "adcs_template_audit"
+   ]
   },
   {
    "id": "TX-3351",
    "name": "AD CS ESC11 (NTLM relay to ICPR)",
    "skill": "adcs",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "adcs_template_audit"
+   ]
   },
   {
    "id": "TX-3352",
@@ -13841,39 +14242,54 @@
    "id": "TX-3353",
    "name": "AD CS ESC13 (issuance policy)",
    "skill": "adcs",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "adcs_template_audit"
+   ]
   },
   {
    "id": "TX-3354",
    "name": "AD CS ESC14 (explicit mapping)",
    "skill": "adcs",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "adcs_template_audit"
+   ]
   },
   {
    "id": "TX-3355",
    "name": "AD CS ESC15 (v1 template)",
    "skill": "adcs",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "adcs_template_audit"
+   ]
   },
   {
    "id": "TX-3356",
    "name": "AD CS ESC16 (security extension disabled)",
    "skill": "adcs",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "adcs_template_audit"
+   ]
   },
   {
    "id": "TX-3357",
    "name": "AD CS ESC17 (server authentication template, WSUS spoofing)",
    "skill": "adcs",
-   "coverage": "missing",
+   "coverage": "covered",
    "underrated": false,
    "status": "current",
    "note": "Published in 2026; the earlier label \"CA officer\" was wrong.",
-   "evidence": "https://troopers.de/troopers26/talks/wdatrc"
+   "evidence": "https://troopers.de/troopers26/talks/wdatrc",
+   "modules": [
+    "adcs_template_audit"
+   ]
   },
   {
    "id": "TX-5556",
@@ -13915,8 +14331,9 @@
    "id": "TX-0182",
    "name": "Kerberoasting detection",
    "skill": "ad-changes",
-   "coverage": "partial",
+   "coverage": "covered",
    "modules": [
+    "ad_change_triage",
     "kerberos_log_triage"
    ],
    "underrated": false
@@ -13925,8 +14342,11 @@
    "id": "TX-0183",
    "name": "AS-REP roasting detection",
    "skill": "ad-changes",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "ad_change_triage"
+   ]
   },
   {
    "id": "TX-0184",
@@ -13944,8 +14364,11 @@
    "id": "TX-0185",
    "name": "DCShadow detection",
    "skill": "ad-changes",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "ad_change_triage"
+   ]
   },
   {
    "id": "TX-0186",
@@ -13963,22 +14386,31 @@
    "id": "TX-0187",
    "name": "ACL abuse monitoring",
    "skill": "ad-changes",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "ad_change_triage"
+   ]
   },
   {
    "id": "TX-0188",
    "name": "GPO abuse monitoring",
    "skill": "ad-changes",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "ad_change_triage"
+   ]
   },
   {
    "id": "TX-0189",
    "name": "Trust relationship monitoring",
    "skill": "ad-changes",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "ad_change_triage"
+   ]
   },
   {
    "id": "TX-0190",
@@ -14008,6 +14440,7 @@
    "skill": "ad-changes",
    "coverage": "partial",
    "modules": [
+    "ad_change_triage",
     "kerberos_log_triage"
    ],
    "underrated": true
@@ -14016,8 +14449,11 @@
    "id": "TX-0877",
    "name": "DCShadow",
    "skill": "ad-changes",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "ad_change_triage"
+   ]
   },
   {
    "id": "TX-0878",
@@ -14049,22 +14485,31 @@
    "id": "TX-0881",
    "name": "ACL abuse",
    "skill": "ad-changes",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "ad_change_triage"
+   ]
   },
   {
    "id": "TX-0882",
    "name": "GPO abuse",
    "skill": "ad-changes",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "ad_change_triage"
+   ]
   },
   {
    "id": "TX-0883",
    "name": "Trust abuse",
    "skill": "ad-changes",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "ad_change_triage"
+   ]
   },
   {
    "id": "TX-1194",
@@ -14072,6 +14517,7 @@
    "skill": "ad-changes",
    "coverage": "partial",
    "modules": [
+    "ad_change_triage",
     "kerberos_log_triage"
    ],
    "underrated": false
@@ -14087,29 +14533,41 @@
    "id": "TX-1324",
    "name": "PrinterBug abuse (MS-RPRN coercion)",
    "skill": "ad-changes",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "partial",
+   "underrated": true,
+   "modules": [
+    "ad_change_triage"
+   ]
   },
   {
    "id": "TX-1325",
    "name": "PetitPotam abuse (MS-EFSRPC coercion)",
    "skill": "ad-changes",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "ad_change_triage"
+   ]
   },
   {
    "id": "TX-1326",
    "name": "Zerologon exploitation",
    "skill": "ad-changes",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "ad_change_triage"
+   ]
   },
   {
    "id": "TX-1327",
    "name": "NoPac exploitation",
    "skill": "ad-changes",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "ad_change_triage"
+   ]
   },
   {
    "id": "TX-1328",
@@ -14122,15 +14580,21 @@
    "id": "TX-1331",
    "name": "Shadow credentials",
    "skill": "ad-changes",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "ad_change_triage"
+   ]
   },
   {
    "id": "TX-2048",
    "name": "NTLM relay to LDAP to create a machine account",
    "skill": "ad-changes",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "partial",
+   "underrated": true,
+   "modules": [
+    "ad_change_triage"
+   ]
   },
   {
    "id": "TX-3302",
@@ -14157,15 +14621,21 @@
    "id": "TX-3312",
    "name": "ShadowCoerce (MS-FSRVP coercion)",
    "skill": "ad-changes",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "ad_change_triage"
+   ]
   },
   {
    "id": "TX-3313",
    "name": "DFSCoerce (MS-DFSNM coercion)",
    "skill": "ad-changes",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "ad_change_triage"
+   ]
   },
   {
    "id": "TX-3318",
@@ -14199,8 +14669,11 @@
    "id": "TX-5552",
    "name": "BadSuccessor dMSA abuse (CVE-2025-53779)",
    "skill": "ad-changes",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "ad_change_triage"
+   ]
   },
   {
    "id": "TX-5553",
@@ -14227,29 +14700,41 @@
    "id": "TX-0328",
    "name": "Driver blocklist",
    "skill": "driver-audit",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "driver_hash_audit"
+   ]
   },
   {
    "id": "TX-0329",
    "name": "Vulnerable driver detection",
    "skill": "driver-audit",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "driver_hash_audit"
+   ]
   },
   {
    "id": "TX-0330",
    "name": "BYOVD detection",
    "skill": "driver-audit",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "driver_hash_audit"
+   ]
   },
   {
    "id": "TX-5495",
    "name": "Vulnerable driver knowledge base",
    "skill": "driver-audit",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "driver_hash_audit"
+   ]
   },
   {
    "id": "TX-5602",
@@ -14915,8 +15400,9 @@
    "skill": "linux-hardening",
    "coverage": "partial",
    "modules": [
-    "linux_cis_audit",
     "docker_audit",
+    "file_integrity_baseline",
+    "linux_cis_audit",
     "nightrun"
    ],
    "underrated": false
@@ -14939,8 +15425,9 @@
    "skill": "linux-hardening",
    "coverage": "partial",
    "modules": [
-    "linux_cis_audit",
     "docker_audit",
+    "file_integrity_baseline",
+    "linux_cis_audit",
     "nightrun"
    ],
    "underrated": false
@@ -14960,9 +15447,11 @@
    "id": "TX-0321",
    "name": "File integrity monitoring",
    "skill": "linux-hardening",
-   "coverage": "partial",
-   "needs_external": true,
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "file_integrity_baseline"
+   ]
   },
   {
    "id": "TX-0336",
@@ -16367,8 +16856,11 @@
    "id": "TX-0605",
    "name": "Detection-as-code",
    "skill": "rules",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "rule_convert"
+   ]
   },
   {
    "id": "TX-0606",
@@ -16376,8 +16868,9 @@
    "skill": "rules",
    "coverage": "partial",
    "modules": [
-    "sigma_rule_triage",
-    "detection_freshness"
+    "detection_freshness",
+    "rule_convert",
+    "sigma_rule_triage"
    ],
    "underrated": false
   },
@@ -16385,8 +16878,11 @@
    "id": "TX-0607",
    "name": "Sigma rule conversion",
    "skill": "rules",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "rule_convert"
+   ]
   },
   {
    "id": "TX-0614",
@@ -16436,15 +16932,21 @@
    "id": "TX-0618",
    "name": "Purple team validation",
    "skill": "rules",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "rule_convert"
+   ]
   },
   {
    "id": "TX-0619",
    "name": "Atomic technique test validation",
    "skill": "rules",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "rule_convert"
+   ]
   },
   {
    "id": "TX-1170",
@@ -16470,36 +16972,51 @@
    "id": "TX-1172",
    "name": "KQL detection authoring",
    "skill": "rules",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "partial",
+   "underrated": true,
+   "modules": [
+    "rule_convert"
+   ]
   },
   {
    "id": "TX-1173",
    "name": "SPL detection authoring",
    "skill": "rules",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "partial",
+   "underrated": true,
+   "modules": [
+    "rule_convert"
+   ]
   },
   {
    "id": "TX-1174",
    "name": "EQL detection authoring",
    "skill": "rules",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "partial",
+   "underrated": true,
+   "modules": [
+    "rule_convert"
+   ]
   },
   {
    "id": "TX-1179",
    "name": "Detection validation testing",
    "skill": "rules",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "rule_convert"
+   ]
   },
   {
    "id": "TX-1181",
    "name": "Detection rule regression testing",
    "skill": "rules",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "rule_convert"
+   ]
   },
   {
    "id": "TX-1182",
@@ -16520,7 +17037,8 @@
    "skill": "rules",
    "coverage": "partial",
    "modules": [
-    "detection_rule_gen"
+    "detection_rule_gen",
+    "sigma_hunt"
    ],
    "underrated": false
   },
@@ -16548,8 +17066,11 @@
    "id": "TX-4270",
    "name": "Lucene detection query authoring",
    "skill": "rules",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "partial",
+   "underrated": true,
+   "modules": [
+    "rule_convert"
+   ]
   },
   {
    "id": "TX-4272",
@@ -16583,22 +17104,31 @@
    "id": "TX-0108",
    "name": "Impossible travel detection",
    "skill": "identity-logs",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "idp_signin_triage"
+   ]
   },
   {
    "id": "TX-0140",
    "name": "Break-glass account monitoring",
    "skill": "identity-logs",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "idp_signin_triage"
+   ]
   },
   {
    "id": "TX-0158",
    "name": "OAuth token theft detection",
    "skill": "identity-logs",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "idp_signin_triage"
+   ]
   },
   {
    "id": "TX-0173",
@@ -16606,6 +17136,7 @@
    "skill": "identity-logs",
    "coverage": "partial",
    "modules": [
+    "idp_signin_triage",
     "oauth_grant_audit"
    ],
    "underrated": false
@@ -16614,64 +17145,91 @@
    "id": "TX-0174",
    "name": "Device code phishing detection",
    "skill": "identity-logs",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "idp_signin_triage"
+   ]
   },
   {
    "id": "TX-0175",
    "name": "MFA fatigue detection",
    "skill": "identity-logs",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "idp_signin_triage"
+   ]
   },
   {
    "id": "TX-0176",
    "name": "Adversary-in-the-middle detection",
    "skill": "identity-logs",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "idp_signin_triage"
+   ]
   },
   {
    "id": "TX-0177",
    "name": "Session cookie theft detection",
    "skill": "identity-logs",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "idp_signin_triage"
+   ]
   },
   {
    "id": "TX-0489",
    "name": "Account takeover detection",
    "skill": "identity-logs",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "idp_signin_triage"
+   ]
   },
   {
    "id": "TX-2357",
    "name": "MFA fatigue",
    "skill": "identity-logs",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "idp_signin_triage"
+   ]
   },
   {
    "id": "TX-3100",
    "name": "Entra ID password spray",
    "skill": "identity-logs",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "idp_signin_triage"
+   ]
   },
   {
    "id": "TX-3104",
    "name": "Entra ID device code phishing",
    "skill": "identity-logs",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "idp_signin_triage"
+   ]
   },
   {
    "id": "TX-5565",
    "name": "Adversary-in-the-middle phishing proxy",
    "skill": "identity-logs",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "idp_signin_triage"
+   ]
   },
   {
    "id": "TX-0625",
@@ -17166,10 +17724,11 @@
    "skill": "exec-detect",
    "coverage": "covered",
    "modules": [
+    "evtx_hunt",
     "lolbin_scan",
-    "sysmon_triage",
     "ps_scriptlog_triage",
-    "evtx_hunt"
+    "sigma_hunt",
+    "sysmon_triage"
    ],
    "underrated": false
   },
@@ -17205,10 +17764,11 @@
    "skill": "exec-detect",
    "coverage": "covered",
    "modules": [
+    "evtx_hunt",
     "lolbin_scan",
-    "sysmon_triage",
     "ps_scriptlog_triage",
-    "evtx_hunt"
+    "sigma_hunt",
+    "sysmon_triage"
    ],
    "underrated": false
   },
@@ -17275,10 +17835,11 @@
    "skill": "exec-detect",
    "coverage": "covered",
    "modules": [
+    "evtx_hunt",
     "lolbin_scan",
-    "sysmon_triage",
     "ps_scriptlog_triage",
-    "evtx_hunt"
+    "sigma_hunt",
+    "sysmon_triage"
    ],
    "underrated": false
   },
@@ -17288,10 +17849,11 @@
    "skill": "exec-detect",
    "coverage": "covered",
    "modules": [
+    "evtx_hunt",
     "lolbin_scan",
-    "sysmon_triage",
     "ps_scriptlog_triage",
-    "evtx_hunt"
+    "sigma_hunt",
+    "sysmon_triage"
    ],
    "underrated": false
   },
@@ -17651,71 +18213,101 @@
    "id": "TX-0356",
    "name": "Timeline generation",
    "skill": "timeline",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "timeline_builder"
+   ]
   },
   {
    "id": "TX-0698",
    "name": "Timeline reconstruction",
    "skill": "timeline",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "timeline_builder"
+   ]
   },
   {
    "id": "TX-4471",
    "name": "Super timeline",
    "skill": "timeline",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "timeline_builder"
+   ]
   },
   {
    "id": "TX-4472",
    "name": "Bodyfile",
    "skill": "timeline",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "timeline_builder"
+   ]
   },
   {
    "id": "TX-4473",
    "name": "MACB (Modified, Accessed, Changed, Birth)",
    "skill": "timeline",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "timeline_builder"
+   ]
   },
   {
    "id": "TX-5537",
    "name": "Timeline viewer",
    "skill": "timeline",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "timeline_builder"
+   ]
   },
   {
    "id": "TX-0358",
    "name": "Prefetch analysis",
    "skill": "win-artifacts",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "win_exec_artifacts"
+   ]
   },
   {
    "id": "TX-0359",
    "name": "ShimCache analysis",
    "skill": "win-artifacts",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "win_exec_artifacts"
+   ]
   },
   {
    "id": "TX-0360",
    "name": "AmCache analysis",
    "skill": "win-artifacts",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "win_exec_artifacts"
+   ]
   },
   {
    "id": "TX-0361",
    "name": "UserAssist analysis",
    "skill": "win-artifacts",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "win_exec_artifacts"
+   ]
   },
   {
    "id": "TX-0362",
@@ -17748,8 +18340,11 @@
    "id": "TX-1205",
    "name": "Registry hive analysis",
    "skill": "win-artifacts",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "win_exec_artifacts"
+   ]
   },
   {
    "id": "TX-1212",
@@ -17785,8 +18380,11 @@
    "id": "TX-5597",
    "name": "Run dialog history (RunMRU) analysis",
    "skill": "win-artifacts",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "win_exec_artifacts"
+   ]
   },
   {
    "id": "TX-5598",

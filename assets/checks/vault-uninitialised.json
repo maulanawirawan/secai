@@ -1,0 +1,53 @@
+{
+  "id": "vault-uninitialised",
+  "name": "Vault not initialised",
+  "severity": "high",
+  "cwe": "CWE-1188",
+  "description": "Whoever calls the init endpoint first receives the root token.",
+  "recommendation": "Initialise the server before it becomes reachable.",
+  "request": {
+    "path": "/v1/sys/init"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "json": {
+          "path": "initialized",
+          "equals": false
+        }
+      },
+      {
+        "not": {
+          "body_regex": "(?i)<html|<!doctype"
+        }
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "{\"initialized\": false}"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "{\"initialized\": false}"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "{\"initialized\": true}"
+      }
+    ]
+  }
+}

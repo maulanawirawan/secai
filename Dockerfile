@@ -33,7 +33,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     && rm -rf /tmp/typst.tar.xz /tmp/typst-x86_64-unknown-linux-musl \
     && typst --version
 COPY --from=build /build/core-rs/target/release/secai /usr/local/bin/secai
-COPY core/findings.py core/findings.py
+COPY core core
 COPY skills skills
 COPY tools tools
 COPY assets assets

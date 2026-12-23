@@ -1,0 +1,59 @@
+{
+  "id": "traefik-dashboard-api",
+  "name": "Traefik API without a login",
+  "severity": "medium",
+  "cwe": "CWE-306",
+  "description": "All routes and internal service addresses are readable.",
+  "recommendation": "Turn off api.insecure and protect the dashboard router.",
+  "request": {
+    "path": "/api/overview"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "json": {
+          "path": "http.routers.total",
+          "type": "number"
+        }
+      },
+      {
+        "json": {
+          "path": "http.services.total",
+          "type": "number"
+        }
+      },
+      {
+        "not": {
+          "body_regex": "(?i)<html|<!doctype"
+        }
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "{\"http\": {\"routers\": {\"total\": 4}, \"services\": {\"total\": 4}}}"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "{\"http\": {\"routers\": {\"total\": 4}, \"services\": {\"total\": 4}}}"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "{\"http\": {}}"
+      }
+    ]
+  }
+}

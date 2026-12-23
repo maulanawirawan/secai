@@ -1,0 +1,53 @@
+{
+  "id": "kubelet-pod-list",
+  "name": "Kubelet pod list",
+  "severity": "high",
+  "cwe": "CWE-306",
+  "description": "The node agent answers anonymously. With this access, commands can often be run in containers.",
+  "recommendation": "Set anonymous-auth to false and authorization mode to Webhook.",
+  "request": {
+    "path": "/pods"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "json": {
+          "path": "kind",
+          "equals": "PodList"
+        }
+      },
+      {
+        "not": {
+          "body_regex": "(?i)<html|<!doctype"
+        }
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "{\"kind\": \"PodList\", \"items\": []}"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "{\"kind\": \"PodList\", \"items\": []}"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "{\"kind\": \"Status\"}"
+      }
+    ]
+  }
+}

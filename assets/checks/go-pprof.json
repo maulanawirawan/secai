@@ -1,0 +1,44 @@
+{
+  "id": "go-pprof",
+  "name": "Go profiler",
+  "severity": "medium",
+  "cwe": "CWE-215",
+  "description": "The profiler is public: memory content can be read and profiling slows the service down.",
+  "recommendation": "Serve the profiler on an internal port only.",
+  "request": {
+    "path": "/debug/pprof/"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "body_contains": "Types of profiles available"
+      },
+      {
+        "body_contains": "goroutine"
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "<html><title>/debug/pprof/</title>Types of profiles available: goroutine heap</html>"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "<html><title>/debug/pprof/</title>Types of profiles available: goroutine heap</html>"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      }
+    ]
+  }
+}

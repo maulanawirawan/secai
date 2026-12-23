@@ -1,0 +1,53 @@
+{
+  "id": "yarn-resource-manager",
+  "name": "YARN resource manager without a login",
+  "severity": "high",
+  "cwe": "CWE-306",
+  "description": "The cluster API is open. Jobs, and so commands, can usually be submitted.",
+  "recommendation": "Require authentication, or bind the service to an internal interface behind a firewall.",
+  "request": {
+    "path": "/ws/v1/cluster/info"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "json": {
+          "path": "clusterInfo.hadoopVersion",
+          "type": "string"
+        }
+      },
+      {
+        "not": {
+          "body_regex": "(?i)<html|<!doctype"
+        }
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "{\"clusterInfo\": {\"hadoopVersion\": \"3.3.6\", \"state\": \"STARTED\"}}"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "{\"clusterInfo\": {\"hadoopVersion\": \"3.3.6\", \"state\": \"STARTED\"}}"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "{\"clusterInfo\": {}}"
+      }
+    ]
+  }
+}

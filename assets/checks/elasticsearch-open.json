@@ -1,0 +1,56 @@
+{
+  "id": "elasticsearch-open",
+  "name": "Elasticsearch without a login",
+  "severity": "high",
+  "cwe": "CWE-306",
+  "description": "The search cluster answers without a login; indices can probably be read.",
+  "recommendation": "Require authentication, or bind the service to an internal interface behind a firewall.",
+  "request": {
+    "path": "/"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "json": {
+          "path": "tagline",
+          "equals": "You Know, for Search"
+        }
+      },
+      {
+        "not": {
+          "body_regex": "(?i)<html|<!doctype"
+        }
+      }
+    ]
+  },
+  "extract": {
+    "cluster": "\"cluster_name\"\\s*:\\s*\"([^\"]+)\""
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "{\"name\": \"n\", \"cluster_name\": \"c\", \"tagline\": \"You Know, for Search\"}"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "{\"name\": \"n\", \"cluster_name\": \"c\", \"tagline\": \"You Know, for Search\"}"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "{\"tagline\": \"other\"}"
+      }
+    ]
+  }
+}

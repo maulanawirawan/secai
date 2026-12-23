@@ -1,0 +1,53 @@
+{
+  "id": "chroma-heartbeat",
+  "name": "Chroma server without a login",
+  "severity": "medium",
+  "cwe": "CWE-306",
+  "description": "The vector database is reachable. Check whether collections can be read.",
+  "recommendation": "Require authentication, or bind the service to an internal interface behind a firewall.",
+  "request": {
+    "path": "/api/v2/heartbeat"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "json": {
+          "path": "nanosecond heartbeat",
+          "type": "number"
+        }
+      },
+      {
+        "not": {
+          "body_regex": "(?i)<html|<!doctype"
+        }
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "{\"nanosecond heartbeat\": 1}"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "{\"nanosecond heartbeat\": 1}"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "{\"heartbeat\": 1}"
+      }
+    ]
+  }
+}

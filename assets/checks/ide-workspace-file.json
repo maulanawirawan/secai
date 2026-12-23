@@ -1,0 +1,50 @@
+{
+  "id": "ide-workspace-file",
+  "name": "Editor workspace metadata",
+  "severity": "low",
+  "cwe": "CWE-538",
+  "description": "Editor metadata reveals file names and internal paths.",
+  "recommendation": "Block the file at the web server and keep it out of the web root.",
+  "request": {
+    "path": "/.idea/workspace.xml"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "body_regex": "<project version=\\\"4\\\">"
+      },
+      {
+        "not": {
+          "body_regex": "(?i)<html|<!doctype"
+        }
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "<?xml version=\"1.0\"?>\n<project version=\"4\">\n<component/></project>"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "<?xml version=\"1.0\"?>\n<project version=\"4\">\n<component/></project>"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "<project version=\"1\"/>"
+      }
+    ]
+  }
+}

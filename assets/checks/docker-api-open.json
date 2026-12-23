@@ -1,0 +1,59 @@
+{
+  "id": "docker-api-open",
+  "name": "Container engine API without TLS",
+  "severity": "critical",
+  "cwe": "CWE-306",
+  "description": "The container engine API answers without a client certificate; it gives root access to the host.",
+  "recommendation": "Close the port. Use the local socket, or mutual TLS.",
+  "request": {
+    "path": "/version"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "json": {
+          "path": "ApiVersion",
+          "type": "string"
+        }
+      },
+      {
+        "json": {
+          "path": "MinAPIVersion",
+          "type": "string"
+        }
+      },
+      {
+        "not": {
+          "body_regex": "(?i)<html|<!doctype"
+        }
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "{\"ApiVersion\": \"1.45\", \"MinAPIVersion\": \"1.24\", \"Os\": \"linux\"}"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "{\"ApiVersion\": \"1.45\", \"MinAPIVersion\": \"1.24\", \"Os\": \"linux\"}"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "{\"ApiVersion\": \"1\"}"
+      }
+    ]
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "id": "mlflow-experiments",
+  "name": "MLflow without a login",
+  "severity": "high",
+  "cwe": "CWE-306",
+  "description": "The tracking server is open: experiments and model files can be read and changed.",
+  "recommendation": "Require authentication, or bind the service to an internal interface behind a firewall.",
+  "request": {
+    "path": "/ajax-api/2.0/mlflow/experiments/search?max_results=1"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "json": {
+          "path": "experiments",
+          "type": "array"
+        }
+      },
+      {
+        "not": {
+          "body_regex": "(?i)<html|<!doctype"
+        }
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "{\"experiments\": [{\"experiment_id\": \"0\"}]}"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "{\"experiments\": [{\"experiment_id\": \"0\"}]}"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "{\"error_code\": \"x\"}"
+      }
+    ]
+  }
+}

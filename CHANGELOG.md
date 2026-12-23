@@ -7,6 +7,39 @@ as the compatibility signal.
 
 ## [Unreleased]
 
+### Fixed — Python 3.10 and the Docker image
+
+- Four modules used f-string syntax that only Python 3.12 accepts, although
+  3.10 is the documented minimum. CI now also runs on 3.10 and on Windows.
+- The Docker image contained only one file of `core/`, so skills that need the
+  lab gate could not start in it.
+
+### Added — wave-17: own engines and proofs (7 skills, 15 tools)
+
+- **`sigma_hunt`** runs Sigma rules directly on `.evtx` files with an own log
+  reader and rule engine, standard library only. Checked on 474 published
+  sample logs: all 474 rules fire on their own sample, and 509 of 509 events
+  are identical to what Windows itself renders.
+- **Every Windows log tool now accepts `.evtx`**, not only XML exports.
+- `check_engine` and 63 checks in `assets/checks/`: an own declarative
+  format. A check without samples that must match and lookalikes that must
+  not is refused before any request.
+- Proof skills (exploit-lab tier): `ssrf_filter_matrix`, `csrf_prover`,
+  `mfa_step_prover`, `cache_key_prober`, `upload_validation_matrix`.
+  Bounded: `graphql_active_check`.
+- Identity and cloud: `idp_signin_triage`, `cloud_audit_triage`,
+  `ad_change_triage`, `adcs_template_audit` (ESC1 to ESC17 except ESC12),
+  `saml_response_audit`, `account_recovery_audit`.
+- Forensics: `win_exec_artifacts` (Prefetch, UserAssist, Run dialog,
+  ShimCache, AmCache with own registry and decompression code),
+  `timeline_builder`, `file_integrity_baseline`, `driver_hash_audit`.
+- Rules and supply chain: `rule_convert` (Sigma to KQL, SPL, EQL, Lucene,
+  plus rule tests), `ci_trust_audit`, `sbom_gen`, `model_file_scan`.
+- Shared code: `core/http_probe.py`, `tools/_triage.py`, `_evtx.py`,
+  `_regf.py`, `_xpress.py`, `_miniyaml.py`.
+- Taxonomy coverage: 661 to 796 covered entries. The roadmap lists the next
+  20 skills.
+
 ### Fixed — Windows tools could not read real Windows exports
 
 - `dcsync_triage`, `account_manip_triage` and `win_persist_triage` looked

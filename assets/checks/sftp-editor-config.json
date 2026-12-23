@@ -1,0 +1,62 @@
+{
+  "id": "sftp-editor-config",
+  "name": "Editor deployment configuration",
+  "severity": "high",
+  "cwe": "CWE-538",
+  "description": "The editor's deployment settings name a host and account, often with the password.",
+  "recommendation": "Block the file at the web server and keep it out of the web root. Treat the credentials in it as leaked and replace them.",
+  "request": {
+    "path": "/.vscode/sftp.json"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "json": {
+          "path": "host",
+          "type": "string"
+        }
+      },
+      {
+        "json": {
+          "path": "username",
+          "type": "string"
+        }
+      },
+      {
+        "not": {
+          "body_regex": "(?i)<html|<!doctype"
+        }
+      }
+    ]
+  },
+  "extract": {
+    "host": "\"host\"\\s*:\\s*\"([^\"]+)\""
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "{\"host\": \"files.example\", \"username\": \"deploy\", \"password\": \"x\"}"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "{\"host\": \"files.example\", \"username\": \"deploy\", \"password\": \"x\"}"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "{\"host\": \"files.example\"}"
+      }
+    ]
+  }
+}

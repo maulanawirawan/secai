@@ -1,0 +1,53 @@
+{
+  "id": "node-inspector-port",
+  "name": "Node.js inspector port",
+  "severity": "critical",
+  "cwe": "CWE-489",
+  "description": "The inspector runs any JavaScript in the process.",
+  "recommendation": "Never start production processes with the inspect option; bind it to localhost.",
+  "request": {
+    "path": "/json/version"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "json": {
+          "path": "Browser",
+          "regex": "^node\\.js/"
+        }
+      },
+      {
+        "not": {
+          "body_regex": "(?i)<html|<!doctype"
+        }
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "{\"Browser\": \"node.js/v22.0.0\", \"Protocol-Version\": \"1.1\"}"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "{\"Browser\": \"node.js/v22.0.0\", \"Protocol-Version\": \"1.1\"}"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "{\"Browser\": \"Chrome/130\"}"
+      }
+    ]
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "id": "elmah-error-log",
+  "name": "ELMAH error log",
+  "severity": "high",
+  "cwe": "CWE-532",
+  "description": "The error log shows requests of other users, including cookies.",
+  "recommendation": "Restrict elmah.axd to administrators or localhost.",
+  "request": {
+    "path": "/elmah.axd"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "body_contains": "Error Log for"
+      },
+      {
+        "body_contains": "ELMAH"
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "<html><h1>Error Log for ROOT on X</h1>Powered by ELMAH</html>"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "<html><h1>Error Log for ROOT on X</h1>Powered by ELMAH</html>"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      }
+    ]
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "id": "laravel-log-file",
+  "name": "Laravel log file",
+  "severity": "high",
+  "cwe": "CWE-532",
+  "description": "The application log can be downloaded; stack traces often contain credentials and personal data.",
+  "recommendation": "Block the file at the web server and keep it out of the web root.",
+  "request": {
+    "path": "/storage/logs/laravel.log"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "body_regex": "^\\[\\d{4}-\\d\\d-\\d\\d[ T]\\d\\d:\\d\\d:\\d\\d[^\\]]*\\] \\w+\\.(DEBUG|INFO|NOTICE|WARNING|ERROR|CRITICAL|ALERT|EMERGENCY):"
+      },
+      {
+        "not": {
+          "body_regex": "(?i)<html|<!doctype"
+        }
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "[2026-01-02 03:04:05] production.ERROR: x {\"exception\":\"y\"}\n"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "[2026-01-02 03:04:05] production.ERROR: x {\"exception\":\"y\"}\n"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "[2026-01-02] news\n"
+      }
+    ]
+  }
+}

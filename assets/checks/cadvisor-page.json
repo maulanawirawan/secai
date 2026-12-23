@@ -1,0 +1,41 @@
+{
+  "id": "cadvisor-page",
+  "name": "Container monitoring page",
+  "severity": "low",
+  "cwe": "CWE-200",
+  "description": "Container names, images and processes of the host are public.",
+  "recommendation": "Require authentication, or bind the service to an internal interface behind a firewall.",
+  "request": {
+    "path": "/containers/"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "body_regex": "<title>cAdvisor - /"
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "<html><title>cAdvisor - /</title></html>"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "<html><title>cAdvisor - /</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      }
+    ]
+  }
+}

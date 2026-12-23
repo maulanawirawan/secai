@@ -1,0 +1,44 @@
+{
+  "id": "apache-server-info",
+  "name": "Apache server configuration page",
+  "severity": "medium",
+  "cwe": "CWE-200",
+  "description": "The full module configuration of the web server is shown.",
+  "recommendation": "Restrict the page to localhost.",
+  "request": {
+    "path": "/server-info"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "body_contains": "Apache Server Information"
+      },
+      {
+        "body_contains": "Module Name"
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "<html><h1>Apache Server Information</h1>Module Name: core</html>"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "<html><h1>Apache Server Information</h1>Module Name: core</html>"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      }
+    ]
+  }
+}

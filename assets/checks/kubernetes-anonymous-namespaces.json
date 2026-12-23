@@ -1,0 +1,53 @@
+{
+  "id": "kubernetes-anonymous-namespaces",
+  "name": "Kubernetes API readable anonymously",
+  "severity": "high",
+  "cwe": "CWE-306",
+  "description": "An anonymous request can list namespaces.",
+  "recommendation": "Remove role bindings for system:anonymous and system:unauthenticated.",
+  "request": {
+    "path": "/api/v1/namespaces"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "json": {
+          "path": "kind",
+          "equals": "NamespaceList"
+        }
+      },
+      {
+        "not": {
+          "body_regex": "(?i)<html|<!doctype"
+        }
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "{\"kind\": \"NamespaceList\", \"items\": []}"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "{\"kind\": \"NamespaceList\", \"items\": []}"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "{\"kind\": \"Status\", \"code\": 403}"
+      }
+    ]
+  }
+}

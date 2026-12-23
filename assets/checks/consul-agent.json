@@ -1,0 +1,53 @@
+{
+  "id": "consul-agent",
+  "name": "Consul agent without a token",
+  "severity": "high",
+  "cwe": "CWE-306",
+  "description": "The agent answers without a token; services and often key values can be read.",
+  "recommendation": "Require authentication, or bind the service to an internal interface behind a firewall.",
+  "request": {
+    "path": "/v1/agent/self"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "json": {
+          "path": "Config.Datacenter",
+          "type": "string"
+        }
+      },
+      {
+        "not": {
+          "body_regex": "(?i)<html|<!doctype"
+        }
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "{\"Config\": {\"Datacenter\": \"dc1\", \"NodeName\": \"n\"}}"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "{\"Config\": {\"Datacenter\": \"dc1\", \"NodeName\": \"n\"}}"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "{\"Config\": {}}"
+      }
+    ]
+  }
+}

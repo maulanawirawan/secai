@@ -1,0 +1,47 @@
+{
+  "id": "jenkins-script-console",
+  "name": "Jenkins script console without a login",
+  "severity": "critical",
+  "cwe": "CWE-306",
+  "description": "The console runs any Groovy code on the server.",
+  "recommendation": "Turn on authentication and remove anonymous administrator rights.",
+  "request": {
+    "path": "/script"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "body_contains": "Script Console"
+      },
+      {
+        "body_contains": "Jenkins"
+      },
+      {
+        "body_regex": "<textarea[^>]*name=\\\"script\\\""
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "<html><title>Script Console [Jenkins]</title><textarea id=\"s\" name=\"script\"></textarea></html>"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "<html><title>Script Console [Jenkins]</title><textarea id=\"s\" name=\"script\"></textarea></html>"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      }
+    ]
+  }
+}

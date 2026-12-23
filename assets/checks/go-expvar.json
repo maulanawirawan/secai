@@ -1,0 +1,59 @@
+{
+  "id": "go-expvar",
+  "name": "Go runtime variables",
+  "severity": "low",
+  "cwe": "CWE-200",
+  "description": "The command line of the process, sometimes with secrets, is public.",
+  "recommendation": "Serve this endpoint on an internal port only.",
+  "request": {
+    "path": "/debug/vars"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "json": {
+          "path": "cmdline",
+          "type": "array"
+        }
+      },
+      {
+        "json": {
+          "path": "memstats",
+          "type": "object"
+        }
+      },
+      {
+        "not": {
+          "body_regex": "(?i)<html|<!doctype"
+        }
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "{\"cmdline\": [\"/app\"], \"memstats\": {\"Alloc\": 1}}"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "{\"cmdline\": [\"/app\"], \"memstats\": {\"Alloc\": 1}}"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "{\"cmdline\": \"x\"}"
+      }
+    ]
+  }
+}

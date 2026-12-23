@@ -1,0 +1,41 @@
+{
+  "id": "haproxy-statistics",
+  "name": "HAProxy statistics page",
+  "severity": "medium",
+  "cwe": "CWE-200",
+  "description": "Back-end names, addresses and health are shown; with admin mode on, servers can be disabled.",
+  "recommendation": "Require authentication, or bind the service to an internal interface behind a firewall.",
+  "request": {
+    "path": "/haproxy?stats"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "body_contains": "Statistics Report for HAProxy"
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "<html><title>Statistics Report for HAProxy</title></html>"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "<html><title>Statistics Report for HAProxy</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      }
+    ]
+  }
+}

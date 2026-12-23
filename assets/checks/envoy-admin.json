@@ -1,0 +1,59 @@
+{
+  "id": "envoy-admin",
+  "name": "Envoy administration interface",
+  "severity": "high",
+  "cwe": "CWE-306",
+  "description": "The administration interface shows certificates and configuration and can stop the proxy.",
+  "recommendation": "Bind the administration interface to localhost.",
+  "request": {
+    "path": "/server_info"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "json": {
+          "path": "state",
+          "type": "string"
+        }
+      },
+      {
+        "json": {
+          "path": "command_line_options",
+          "type": "object"
+        }
+      },
+      {
+        "not": {
+          "body_regex": "(?i)<html|<!doctype"
+        }
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "{\"version\": \"a/1.30.0/Clean/RELEASE/BoringSSL\", \"state\": \"LIVE\", \"command_line_options\": {}}"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "{\"version\": \"a/1.30.0/Clean/RELEASE/BoringSSL\", \"state\": \"LIVE\", \"command_line_options\": {}}"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "{\"state\": \"LIVE\"}"
+      }
+    ]
+  }
+}

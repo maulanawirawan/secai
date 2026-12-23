@@ -1,14 +1,14 @@
 {
   "version": 1,
-  "pinned_at": "2026-12-23T05:45:42Z",
+  "pinned_at": "2026-12-23T08:43:31Z",
   "algorithm": "sha256",
   "files": {
-    "SKILL.md": "8627886b4e4b74b50736351ef5faa74a1ed14bc6de0b2f815d3448e5cff86a23",
-    "AGENTS.md": "ee43a5641ae8dc787040fe0fd69e4500da102146162726185013cc1f39923bbb",
+    "SKILL.md": "8e03fc6747fdd71342a01321173713591693ded03bfbc5c404095505c1454e52",
+    "AGENTS.md": "4e9f1c103144ee7237d0dd722e23b2f85c0f0f6d54bc6e51df61b1fb8b443f4e",
     ".claude/skills/secai/SKILL.md": "49cda6287465023e9fa3391b46bc0e768879d007b0a30f08f0ec9895e2e0aaa9",
     "docs/AGENT-SAFETY.md": "5c356dc3970e629b676a976fdae3f7663ecdd228ef08098014c1a858c41b45a4",
     "docs/LEGION-METHOD.md": "08fb88115bda6f1445f97b86a46e8e8d872d5efef6554379b196cc7277dc1982",
-    "skills/registry.json": "1883980d4a0037047b0bbad1d6806c0d3f5e90951e74db66a4db9909ae96c1ac",
+    "skills/registry.json": "8305671a6edcf415956463557aa1e78ee84a685f6d0ebf2a316faff087645df0",
     "tools/agent_shield.py": "96bad628d65d2d702bfef682298377bdf22db6c3bb04a61d58216263192e3835",
     "core/net_guard.py": "fdd223f7aeaceb42a12f97a8f432143f2a994332b2abdf10d20f72d267f57c0b",
     "core/net_guard_scope.py": "26a7cf177b42e4512366ca288ec4389525cf57a7a7d2e80f0a9479d21197a787",

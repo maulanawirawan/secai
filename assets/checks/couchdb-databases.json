@@ -1,0 +1,53 @@
+{
+  "id": "couchdb-databases",
+  "name": "CouchDB database list",
+  "severity": "high",
+  "cwe": "CWE-306",
+  "description": "The database list is readable without a login, which points to an open administrator role.",
+  "recommendation": "Require authentication, or bind the service to an internal interface behind a firewall.",
+  "request": {
+    "path": "/_all_dbs"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "body_regex": "^\\s*\\["
+      },
+      {
+        "body_regex": "\"_(users|replicator)\""
+      },
+      {
+        "not": {
+          "body_regex": "(?i)<html|<!doctype"
+        }
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "[\"_replicator\", \"_users\", \"shop\"]"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "[\"_replicator\", \"_users\", \"shop\"]"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "[\"shop\"]"
+      }
+    ]
+  }
+}

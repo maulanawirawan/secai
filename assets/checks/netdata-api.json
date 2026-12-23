@@ -1,0 +1,59 @@
+{
+  "id": "netdata-api",
+  "name": "Host monitoring API",
+  "severity": "low",
+  "cwe": "CWE-200",
+  "description": "Live system data of the host is public.",
+  "recommendation": "Require authentication, or bind the service to an internal interface behind a firewall.",
+  "request": {
+    "path": "/api/v1/info"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "json": {
+          "path": "mirrored_hosts",
+          "type": "array"
+        }
+      },
+      {
+        "json": {
+          "path": "version",
+          "type": "string"
+        }
+      },
+      {
+        "not": {
+          "body_regex": "(?i)<html|<!doctype"
+        }
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "{\"version\": \"v1.45\", \"mirrored_hosts\": [\"h\"]}"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "{\"version\": \"v1.45\", \"mirrored_hosts\": [\"h\"]}"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "{\"version\": \"1\"}"
+      }
+    ]
+  }
+}

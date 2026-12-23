@@ -1,0 +1,53 @@
+{
+  "id": "ray-dashboard",
+  "name": "Ray dashboard without a login",
+  "severity": "critical",
+  "cwe": "CWE-306",
+  "description": "The jobs API of this cluster runs submitted commands and has no login by design.",
+  "recommendation": "Require authentication, or bind the service to an internal interface behind a firewall.",
+  "request": {
+    "path": "/api/version"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "json": {
+          "path": "ray_version",
+          "type": "string"
+        }
+      },
+      {
+        "not": {
+          "body_regex": "(?i)<html|<!doctype"
+        }
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "{\"version\": \"4\", \"ray_version\": \"2.30.0\"}"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "{\"version\": \"4\", \"ray_version\": \"2.30.0\"}"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "{\"version\": \"4\"}"
+      }
+    ]
+  }
+}

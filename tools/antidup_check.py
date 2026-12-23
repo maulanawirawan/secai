@@ -156,10 +156,10 @@ class AntidupClient:
         has_open = any(h["state"] == "open" for h in hits)
         verdict = ("STOP" if has_open
                    else "CAUTION" if hits else "GO")
+        state = "some are open" if has_open else "all closed"
         return {"check": "keyword_search", "verdict": verdict, "hits": hits,
                 "detail": (f"{len(hits)} item(s) mention the target "
-                           f"({'some are open' if has_open else
-                               'all closed'})")}
+                           f"({state})")}
 
     # --- check 4: file already exists / auto-generated ------------------
     def check_existing_file(self, repo: str, branch: str,

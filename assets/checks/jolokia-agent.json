@@ -1,0 +1,59 @@
+{
+  "id": "jolokia-agent",
+  "name": "Java management bridge",
+  "severity": "high",
+  "cwe": "CWE-306",
+  "description": "Java management operations can be called over HTTP, which often leads to code execution.",
+  "recommendation": "Require authentication, or bind the service to an internal interface behind a firewall.",
+  "request": {
+    "path": "/jolokia/version"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "json": {
+          "path": "value.agent",
+          "type": "string"
+        }
+      },
+      {
+        "json": {
+          "path": "value.protocol",
+          "type": "string"
+        }
+      },
+      {
+        "not": {
+          "body_regex": "(?i)<html|<!doctype"
+        }
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "{\"request\": {\"type\": \"version\"}, \"value\": {\"agent\": \"2.0.0\", \"protocol\": \"7.2\"}, \"status\": 200}"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "{\"request\": {\"type\": \"version\"}, \"value\": {\"agent\": \"2.0.0\", \"protocol\": \"7.2\"}, \"status\": 200}"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "{\"value\": {}}"
+      }
+    ]
+  }
+}

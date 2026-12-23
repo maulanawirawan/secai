@@ -1,0 +1,41 @@
+{
+  "id": "spark-master-page",
+  "name": "Spark master page",
+  "severity": "medium",
+  "cwe": "CWE-306",
+  "description": "The cluster master is public; jobs can often be submitted without a login.",
+  "recommendation": "Require authentication, or bind the service to an internal interface behind a firewall.",
+  "request": {
+    "path": "/"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "body_regex": "Spark Master at spark://\\S+"
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "<html><title>Spark Master at spark://10.0.0.1:7077</title></html>"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "<html><title>Spark Master at spark://10.0.0.1:7077</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      }
+    ]
+  }
+}

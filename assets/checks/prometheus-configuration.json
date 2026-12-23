@@ -1,0 +1,59 @@
+{
+  "id": "prometheus-configuration",
+  "name": "Prometheus configuration",
+  "severity": "medium",
+  "cwe": "CWE-200",
+  "description": "The monitoring server answers without a login and shows its full configuration.",
+  "recommendation": "Require authentication, or bind the service to an internal interface behind a firewall.",
+  "request": {
+    "path": "/api/v1/status/config"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "json": {
+          "path": "status",
+          "equals": "success"
+        }
+      },
+      {
+        "json": {
+          "path": "data.yaml",
+          "type": "string"
+        }
+      },
+      {
+        "not": {
+          "body_regex": "(?i)<html|<!doctype"
+        }
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "{\"status\": \"success\", \"data\": {\"yaml\": \"global: {}\"}}"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "{\"status\": \"success\", \"data\": {\"yaml\": \"global: {}\"}}"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "{\"status\": \"success\", \"data\": {}}"
+      }
+    ]
+  }
+}

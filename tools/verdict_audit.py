@@ -53,6 +53,13 @@ MAX_ROWS = 200_000
 # ---------------------------------------------------------------------------
 STRATEGY = {
     # --- A: differential -----------------------------------------------
+    "check-engine": ("D", "strict signature, repeated GET and random-path control: already L3"),
+    "graphql-active-check": ("A", "already compared with a plain query; a cost limit needs an authorised load test to go higher"),
+    "upload-validation-matrix": ("A", "already differential: baseline upload, computed canary result proves execution"),
+    "cache-key-prober": ("A", "already differential: changed answer returned to a clean request on two separate keys"),
+    "mfa-step-prover": ("A", "already differential: full, half and no session, half accepted twice"),
+    "csrf-prover": ("A", "already differential: baseline, no-session control, variant accepted twice"),
+    "ssrf-filter-matrix": ("A", "already differential: one-time token at the own listener, repeated; closed-port control"),
     "cors-checker": ("A", "Origin+credentials reflection is already differential; raw-vs-safe just needs widening"),
     "error-oracle": ("A", "already differential (canary vs signature); keep it, no change needed"),
     "param-probe-checker": ("A", "already differential (the control is tested too)"),

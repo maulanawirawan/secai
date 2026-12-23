@@ -1,0 +1,53 @@
+{
+  "id": "jenkins-anonymous-api",
+  "name": "Jenkins readable anonymously",
+  "severity": "medium",
+  "cwe": "CWE-306",
+  "description": "Job names, and often build logs, are readable without a login.",
+  "recommendation": "Remove the read permission of anonymous users.",
+  "request": {
+    "path": "/api/json"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "json": {
+          "path": "_class",
+          "equals": "hudson.model.Hudson"
+        }
+      },
+      {
+        "not": {
+          "body_regex": "(?i)<html|<!doctype"
+        }
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "{\"_class\": \"hudson.model.Hudson\", \"jobs\": []}"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "{\"_class\": \"hudson.model.Hudson\", \"jobs\": []}"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "{\"_class\": \"x\"}"
+      }
+    ]
+  }
+}

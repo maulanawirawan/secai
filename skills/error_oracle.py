@@ -157,14 +157,13 @@ def audit(base_url: str, result: dict) -> tuple[list[dict], dict]:
         cwe = "CWE-209"
         cat = {"db": "ERROR-DISCLOSURE", "stack": "ERROR-DISCLOSURE",
                "debug": "DEBUG-EXPOSURE"}[kind]
+        what = {"db": "database exception", "stack": "application stack trace"}.get(kind, "framework debug page")
         rows = [make_finding(
             tool="error-oracle",
             title=f"Verbose error disclosure on {base_url} ({kind})",
             severity=sev,
             description=f"The error page on the canary path contains the signature "
-                        f"'{hit}': internal detail ({'database exception'
-                        if kind == 'db' else 'application stack trace'
-                        if kind == 'stack' else 'framework debug page'}) "
+                        f"'{hit}': internal detail ({what}) "
                         "is open to ordinary visitors; it can become an oracle "
                         "for building further attacks.",
             recommendation="Show a generic error page to end users; log "

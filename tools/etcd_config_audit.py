@@ -341,12 +341,12 @@ def audit_encryption_config(doc: dict, src: str) -> list[tuple[str, str, str]]:
                         f"{src}: key={kname} decoded_len={length} "
                         "value=<redacted>"))
     if not secret_covered:
+        covered = [r.get("resources") for r in resources if isinstance(r, dict)]
         out.append((
             "high",
             f"{src}: EncryptionConfiguration does not cover the resource "
             "'secrets' — Secrets stay plaintext",
-            f"{src}: resources={[r.get('resources') for r in resources
-                                 if isinstance(r, dict)]}"))
+            f"{src}: resources={covered}"))
     return out
 
 

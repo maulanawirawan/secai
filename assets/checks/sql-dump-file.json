@@ -1,0 +1,50 @@
+{
+  "id": "sql-dump-file",
+  "name": "Database dump (dump.sql)",
+  "severity": "high",
+  "cwe": "CWE-530",
+  "description": "A database dump can be downloaded.",
+  "recommendation": "Block the file at the web server and keep it out of the web root. Treat the credentials in it as leaked and replace them.",
+  "request": {
+    "path": "/dump.sql"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "body_regex": "\\A\\s*(-- (MySQL|MariaDB) dump \\d|--\\s*\\n-- PostgreSQL database dump|/\\*M?!\\d+)"
+      },
+      {
+        "not": {
+          "body_regex": "(?i)<html|<!doctype"
+        }
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "-- MySQL dump 10.13  Distrib 8.0.36\n--\n"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "-- MySQL dump 10.13  Distrib 8.0.36\n--\n"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "-- notes for the backup\n"
+      }
+    ]
+  }
+}

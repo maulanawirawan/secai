@@ -1,0 +1,44 @@
+{
+  "id": "apache-server-status",
+  "name": "Apache server status page",
+  "severity": "medium",
+  "cwe": "CWE-200",
+  "description": "The status page shows requests of other visitors, with URLs and addresses.",
+  "recommendation": "Restrict the page to localhost.",
+  "request": {
+    "path": "/server-status"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "body_contains": "Apache Server Status for"
+      },
+      {
+        "body_regex": "Server (Version|uptime):"
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "<html><h1>Apache Server Status for x</h1><dt>Server Version: Apache/2.4</dt></html>"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "<html><h1>Apache Server Status for x</h1><dt>Server Version: Apache/2.4</dt></html>"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      }
+    ]
+  }
+}

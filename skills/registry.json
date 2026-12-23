@@ -1787,6 +1787,134 @@
    "lab_only": true,
    "tier": "exploit-lab",
    "est_requests": 4
+  },
+  {
+   "name": "ssrf-filter-matrix",
+   "cmd": [
+    "python",
+    "skills/ssrf_filter_matrix.py",
+    "--url",
+    "@TARGET@",
+    "--param",
+    "url",
+    "--out",
+    "@OUT@"
+   ],
+   "safety_class": "active-probe",
+   "needs": "target",
+   "desc": "ssrf-filter-matrix — EXPLOIT-LAB: about 40 spellings of one internal address (numeric forms, IPv6, parser tricks, other schemes) against a server-side fetch parameter; proof = one-time token at the own listener, twice; echoing endpoints never count; env LAB=1 required (non-loopback also LAB_REMOTE_ACK)",
+   "requires_evidence": false,
+   "lab_only": true,
+   "tier": "exploit-lab",
+   "est_requests": 70
+  },
+  {
+   "name": "csrf-prover",
+   "cmd": [
+    "python",
+    "skills/csrf_prover.py",
+    "--request",
+    "csrf-request.txt",
+    "--confirm-state-change",
+    "--out",
+    "@OUT@"
+   ],
+   "safety_class": "state-changing",
+   "needs": "none",
+   "desc": "csrf-prover — EXPLOIT-LAB: replays one captured request of your own account the way a foreign site could send it (no token, foreign token, GET, form, text/plain); control without session must fail; SameSite decides the level; env LAB=1 required (non-loopback also LAB_REMOTE_ACK)",
+   "requires_evidence": false,
+   "lab_only": true,
+   "tier": "exploit-lab",
+   "est_requests": 16
+  },
+  {
+   "name": "mfa-step-prover",
+   "cmd": [
+    "python",
+    "skills/mfa_step_prover.py",
+    "--full",
+    "full-session.txt",
+    "--half",
+    "half-session.txt",
+    "--out",
+    "@OUT@"
+   ],
+   "safety_class": "active-probe",
+   "needs": "none",
+   "desc": "mfa-step-prover — EXPLOIT-LAB: does a password-only session already open the private page? Compared with the full session and with no session; optional ten wrong codes for the attempt limit; own test account only; env LAB=1 required (non-loopback also LAB_REMOTE_ACK)",
+   "requires_evidence": false,
+   "lab_only": true,
+   "tier": "exploit-lab",
+   "est_requests": 15
+  },
+  {
+   "name": "cache-key-prober",
+   "cmd": [
+    "python",
+    "skills/cache_key_prober.py",
+    "--url",
+    "@TARGET@",
+    "--out",
+    "@OUT@"
+   ],
+   "safety_class": "active-probe",
+   "needs": "target",
+   "desc": "cache-key-prober — EXPLOIT-LAB: finds headers and parameters a cache does not key, and proves the stored answer with a clean second request; every request stays on a one-time cache key; optional cache deception of your own private page; env LAB=1 required (non-loopback also LAB_REMOTE_ACK)",
+   "requires_evidence": false,
+   "lab_only": true,
+   "tier": "exploit-lab",
+   "est_requests": 90
+  },
+  {
+   "name": "upload-validation-matrix",
+   "cmd": [
+    "python",
+    "skills/upload_validation_matrix.py",
+    "--request",
+    "upload-request.txt",
+    "--keep-files",
+    "--out",
+    "@OUT@"
+   ],
+   "safety_class": "state-changing",
+   "needs": "none",
+   "desc": "upload-validation-matrix — EXPLOIT-LAB: replays your captured upload with 20 harmless names and contents, then checks whether each file is served, as what, and whether it runs (one multiplication as canary); cleans up with --delete; env LAB=1 required (non-loopback also LAB_REMOTE_ACK)",
+   "requires_evidence": false,
+   "lab_only": true,
+   "tier": "exploit-lab",
+   "est_requests": 90
+  },
+  {
+   "name": "graphql-active-check",
+   "cmd": [
+    "python",
+    "skills/graphql_active_check.py",
+    "--url",
+    "@TARGET@",
+    "--out",
+    "@OUT@"
+   ],
+   "safety_class": "bounded-requests",
+   "needs": "target",
+   "desc": "graphql-active-check — batching, aliases, GET, form posts, field suggestions and introspection filter spellings on one GraphQL endpoint; at most 16 harmless requests, never a mutation; stops after one request when it is not GraphQL",
+   "requires_evidence": false,
+   "est_requests": 16
+  },
+  {
+   "name": "check-engine",
+   "cmd": [
+    "python",
+    "skills/check_engine.py",
+    "--url",
+    "@TARGET@",
+    "--out",
+    "@OUT@"
+   ],
+   "safety_class": "bounded-requests",
+   "needs": "target",
+   "desc": "check-engine — runs secai's own declarative checks (assets/checks); every check ships matching samples and lookalikes and is refused when a sample fails; a live match must repeat and must not match a random sibling path",
+   "requires_evidence": false,
+   "est_requests": 120
   }
  ]
 }

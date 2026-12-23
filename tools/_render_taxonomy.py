@@ -158,8 +158,8 @@ def render_roadmap(doc: dict) -> str:
         "5. After merging, set the entries to `covered` or `partial` in",
         "   `taxonomy.json` and run `python tools/_render_taxonomy.py`.", "",
     ]
-    titles = {1: "Wave 1: bug bounty and supply chain",
-              2: "Wave 2: detection, forensics and hygiene"}
+    titles = {1: "Wave 1: smaller gaps, offline or bounded",
+              2: "Wave 2: larger engines"}
     for wave, title in titles.items():
         out += [f"## {title}", "",
                 "| # | Build | What it does | Must stay silent on | Gap | "

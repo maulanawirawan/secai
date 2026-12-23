@@ -1,0 +1,56 @@
+{
+  "id": "docker-client-config",
+  "name": "Container registry credentials",
+  "severity": "high",
+  "cwe": "CWE-538",
+  "description": "The container client configuration with registry logins can be downloaded.",
+  "recommendation": "Block the file at the web server and keep it out of the web root. Treat the credentials in it as leaked and replace them.",
+  "request": {
+    "path": "/.docker/config.json"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "json": {
+          "path": "auths",
+          "type": "object"
+        }
+      },
+      {
+        "body_regex": "\"auth\"\\s*:\\s*\"[A-Za-z0-9+/=]{8,}\""
+      },
+      {
+        "not": {
+          "body_regex": "(?i)<html|<!doctype"
+        }
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "{\"auths\": {\"registry.example\": {\"auth\": \"dXNlcjpwYXNz\"}}}"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "{\"auths\": {\"registry.example\": {\"auth\": \"dXNlcjpwYXNz\"}}}"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "{\"auths\": {\"registry.example\": {}}}"
+      }
+    ]
+  }
+}

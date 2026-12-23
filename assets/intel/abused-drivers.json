@@ -1,0 +1,128 @@
+{
+ "schema": "secai.abused-drivers/1",
+ "source": "File names, versions and hashes as stated in the CVE records (cve.org).",
+ "checked": "2026-12-23",
+ "names": {
+  "rtcore64.sys": {
+   "cve": "CVE-2019-16098",
+   "what": "overclocking driver: memory, port and MSR access"
+  },
+  "rtcore32.sys": {
+   "cve": "CVE-2019-16098",
+   "what": "overclocking driver: memory, port and MSR access"
+  },
+  "gdrv.sys": {
+   "cve": "CVE-2018-19320",
+   "what": "motherboard utility driver: kernel memory copy"
+  },
+  "dbutil_2_3.sys": {
+   "cve": "CVE-2021-21551",
+   "what": "firmware update driver: insufficient access control"
+  },
+  "iqvw32.sys": {
+   "cve": "CVE-2015-2291",
+   "what": "network diagnostics driver: kernel code execution",
+   "fixed": "1.3.1.0"
+  },
+  "iqvw64.sys": {
+   "cve": "CVE-2015-2291",
+   "what": "network diagnostics driver: kernel code execution",
+   "fixed": "1.3.1.0"
+  },
+  "iqvw64e.sys": {
+   "cve": "CVE-2015-2291",
+   "what": "network diagnostics driver: kernel code execution",
+   "fixed": "1.3.1.0"
+  },
+  "winring0.sys": {
+   "cve": "CVE-2020-14979",
+   "what": "hardware access driver: physical memory access"
+  },
+  "winring0x64.sys": {
+   "cve": "CVE-2020-14979",
+   "what": "hardware access driver: physical memory access"
+  },
+  "zam32.sys": {
+   "cve": "CVE-2021-31728",
+   "what": "security product driver: kernel code execution"
+  },
+  "zam64.sys": {
+   "cve": "CVE-2021-31728",
+   "what": "security product driver: kernel code execution"
+  },
+  "zamguard64.sys": {
+   "cve": "CVE-2024-1853",
+   "what": "security product driver: ends any process"
+  },
+  "aswarpot.sys": {
+   "cve": "CVE-2022-26522",
+   "what": "rootkit scanner driver: kernel code execution"
+  },
+  "throttlestop.sys": {
+   "cve": "CVE-2025-7771",
+   "what": "processor tuning driver: physical memory access"
+  },
+  "bdapiutil64.sys": {
+   "cve": "CVE-2024-51324",
+   "what": "security product driver: ends any process"
+  },
+  "wsftprm.sys": {
+   "cve": "CVE-2023-52271",
+   "what": "antifraud driver: ends protected processes"
+  },
+  "rentdrv2.sys": {
+   "cve": "CVE-2023-44976",
+   "what": "process filter driver: ends security software"
+  },
+  "asrdrv103.sys": {
+   "cve": "CVE-2020-15368",
+   "what": "lighting driver: unrestricted hardware access"
+  },
+  "ene.sys": {
+   "cve": "CVE-2020-12446",
+   "what": "lighting driver: physical memory and MSR access"
+  },
+  "msio64.sys": {
+   "cve": "CVE-2019-18845",
+   "what": "lighting driver: physical memory access"
+  },
+  "msio32.sys": {
+   "cve": "CVE-2019-18845",
+   "what": "lighting driver: physical memory access"
+  },
+  "rzpnk.sys": {
+   "cve": "CVE-2017-9769",
+   "what": "peripheral driver: opens any process"
+  },
+  "mhyprot2.sys": {
+   "cve": "CVE-2020-36603",
+   "what": "anti-cheat driver: runs privileged functions for any user"
+  },
+  "gamedriverx64.sys": {
+   "cve": "CVE-2025-61155",
+   "what": "anti-cheat driver: ends other processes"
+  },
+  "k7rkscan.sys": {
+   "cve": "CVE-2025-1055",
+   "what": "security product driver: ends privileged processes"
+  },
+  "sddisk2k.sys": {
+   "cve": "CVE-2020-11519",
+   "what": "disk encryption driver: raw disk access"
+  },
+  "nseckrnl.sys": {
+   "cve": "CVE-2025-68947",
+   "what": "data protection driver: ends protected processes"
+  }
+ },
+ "sha256": {
+  "1aed62a63b4802e599bbd33162319129501d603cceeb5e1eb22fd4733b3018a3": {
+   "cve": "CVE-2023-44976",
+   "what": "process filter driver: ends security software"
+  },
+  "9165d4f3036919a96b86d24b64d75d692802c7513f2b3054b20be40c212240a5": {
+   "cve": "CVE-2023-44976",
+   "what": "process filter driver: ends security software"
+  }
+ }
+}

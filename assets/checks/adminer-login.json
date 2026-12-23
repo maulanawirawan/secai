@@ -1,0 +1,41 @@
+{
+  "id": "adminer-login",
+  "name": "Adminer database login",
+  "severity": "low",
+  "cwe": "CWE-749",
+  "description": "A database administration page is public. Old versions allow server-side requests.",
+  "recommendation": "Remove the file, or restrict it to administrators.",
+  "request": {
+    "path": "/adminer.php"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "body_regex": "<title>Login - Adminer</title>"
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "<html><title>Login - Adminer</title></html>"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "<html><title>Login - Adminer</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      }
+    ]
+  }
+}

@@ -1,0 +1,59 @@
+{
+  "id": "qdrant-collections",
+  "name": "Qdrant collections without a key",
+  "severity": "high",
+  "cwe": "CWE-306",
+  "description": "The vector database answers without an API key; the stored documents can be read.",
+  "recommendation": "Require authentication, or bind the service to an internal interface behind a firewall.",
+  "request": {
+    "path": "/collections"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "json": {
+          "path": "status",
+          "equals": "ok"
+        }
+      },
+      {
+        "json": {
+          "path": "result.collections",
+          "type": "array"
+        }
+      },
+      {
+        "not": {
+          "body_regex": "(?i)<html|<!doctype"
+        }
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "{\"result\": {\"collections\": [{\"name\": \"docs\"}]}, \"status\": \"ok\", \"time\": 0.1}"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "{\"result\": {\"collections\": [{\"name\": \"docs\"}]}, \"status\": \"ok\", \"time\": 0.1}"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "{\"status\": \"ok\", \"result\": {}}"
+      }
+    ]
+  }
+}

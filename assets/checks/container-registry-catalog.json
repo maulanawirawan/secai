@@ -1,0 +1,53 @@
+{
+  "id": "container-registry-catalog",
+  "name": "Container registry catalogue",
+  "severity": "medium",
+  "cwe": "CWE-306",
+  "description": "The list of images is readable without a login; images can probably be pulled.",
+  "recommendation": "Require authentication, or bind the service to an internal interface behind a firewall.",
+  "request": {
+    "path": "/v2/_catalog"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "json": {
+          "path": "repositories",
+          "type": "array"
+        }
+      },
+      {
+        "not": {
+          "body_regex": "(?i)<html|<!doctype"
+        }
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "{\"repositories\": [\"app\"]}"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "{\"repositories\": [\"app\"]}"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "{\"errors\": []}"
+      }
+    ]
+  }
+}

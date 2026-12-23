@@ -1,0 +1,59 @@
+{
+  "id": "jupyter-contents",
+  "name": "Notebook server without a token",
+  "severity": "critical",
+  "cwe": "CWE-306",
+  "description": "Files are listed without a token; the notebook server also runs code.",
+  "recommendation": "Set a token or password and do not expose the server.",
+  "request": {
+    "path": "/api/contents"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "json": {
+          "path": "type",
+          "equals": "directory"
+        }
+      },
+      {
+        "json": {
+          "path": "content",
+          "type": "array"
+        }
+      },
+      {
+        "not": {
+          "body_regex": "(?i)<html|<!doctype"
+        }
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "{\"name\": \"\", \"type\": \"directory\", \"writable\": true, \"content\": []}"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "{\"name\": \"\", \"type\": \"directory\", \"writable\": true, \"content\": []}"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "{\"message\": \"Forbidden\"}"
+      }
+    ]
+  }
+}

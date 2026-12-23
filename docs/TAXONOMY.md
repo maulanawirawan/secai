@@ -33,23 +33,23 @@ Data: [`taxonomy.json`](taxonomy.json) (same IDs). Build order:
 
 | Area | Skills | Covered | Partial | Missing |
 |---|---:|---:|---:|---:|
-| [Web](#web) | 33 | 206 | 79 | 327 |
-| [API](#api) | 5 | 27 | 8 | 38 |
+| [Web](#web) | 33 | 265 | 93 | 254 |
+| [API](#api) | 5 | 35 | 8 | 30 |
 | [Recon](#recon) | 8 | 25 | 12 | 58 |
 | [Code](#code) | 5 | 18 | 9 | 26 |
-| [Supply chain](#supply-chain) | 4 | 22 | 12 | 20 |
-| [Cloud](#cloud) | 5 | 43 | 43 | 116 |
+| [Supply chain](#supply-chain) | 4 | 31 | 13 | 10 |
+| [Cloud](#cloud) | 5 | 48 | 48 | 106 |
 | [Containers](#containers) | 3 | 36 | 9 | 14 |
-| [AI](#ai) | 3 | 16 | 4 | 15 |
+| [AI](#ai) | 3 | 18 | 4 | 13 |
 | [Mobile](#mobile) | 2 | 2 | 13 | 21 |
-| [Active Directory](#active-directory) | 3 | 8 | 26 | 75 |
-| [Windows](#windows) | 5 | 38 | 13 | 19 |
-| [Linux](#linux) | 2 | 18 | 12 | 15 |
+| [Active Directory](#active-directory) | 3 | 36 | 33 | 40 |
+| [Windows](#windows) | 5 | 40 | 15 | 15 |
+| [Linux](#linux) | 2 | 19 | 11 | 15 |
 | [macOS](#macos) | 1 | 0 | 2 | 15 |
 | [Network](#network) | 7 | 23 | 18 | 62 |
-| [Detection](#detection) | 9 | 42 | 19 | 45 |
+| [Detection](#detection) | 9 | 53 | 30 | 23 |
 | [Threat intelligence](#threat-intelligence) | 2 | 13 | 1 | 4 |
-| [Forensics](#forensics) | 6 | 21 | 12 | 58 |
+| [Forensics](#forensics) | 6 | 31 | 14 | 46 |
 | [Malware](#malware) | 5 | 34 | 10 | 32 |
 | [Reverse engineering](#reverse-engineering) | 1 | 0 | 0 | 6 |
 | [Firmware](#firmware) | 2 | 1 | 3 | 22 |
@@ -63,7 +63,7 @@ Data: [`taxonomy.json`](taxonomy.json) (same IDs). Build order:
 | [Governance](#governance) | 4 | 5 | 2 | 21 |
 | [Vulnerability management](#vulnerability-management) | 1 | 33 | 2 | 3 |
 | [Workflow](#workflow) | 1 | 20 | 0 | 2 |
-| **Total** | **129** | **661** | **318** | **1,079** |
+| **Total** | **129** | **796** | **359** | **903** |
 
 A missing entry is often one test case of a skill, not a skill of
 its own. Count skills, not entries, when you plan work.
@@ -153,71 +153,71 @@ Modules: `exploit_playbooks`.
 
 ### CSRF prover (token, SameSite, content type)
 
-4 covered, 6 partial, 13 missing. Input: captured request, two sessions.
-Modules: `cookie_flags_aggregate`, `cookie_scope`, `cors_checker`, `exploit_playbooks`, `form_csrf_checker`.
+14 covered, 5 partial, 4 missing. Input: captured request, two sessions.
+Modules: `cookie_flags_aggregate`, `cookie_scope`, `cors_checker`, `csrf_prover`, `exploit_playbooks`, `form_csrf_checker`, `graphql_active_check`.
 
-- [ ] `TX-0463` CSRF testing *(partial)*
+- [x] `TX-0463` CSRF testing
 - [ ] `TX-0855` CSRF exploitation *(partial)*
-- [ ] `TX-2179` Classic CSRF *(partial)*
-- [ ] `TX-2180` CSRF via GET
-- [ ] `TX-2181` CSRF via POST *(partial)*
-- [ ] `TX-2182` CSRF token bypass (missing, predictable, weak) *(partial)*
+- [x] `TX-2179` Classic CSRF
+- [x] `TX-2180` CSRF via GET
+- [x] `TX-2181` CSRF via POST
+- [x] `TX-2182` CSRF token bypass (missing, predictable, weak)
 - [ ] `TX-2183` CSRF token fixation
-- [ ] `TX-2184` CSRF via JSON (content-type confusion)
-- [ ] `TX-2185` CSRF via form enctype
-- [ ] `TX-2186` CSRF via multipart
+- [x] `TX-2184` CSRF via JSON (content-type confusion)
+- [x] `TX-2185` CSRF via form enctype
+- [x] `TX-2186` CSRF via multipart
 - [x] `TX-2187` CSRF via CORS misconfig
-- [ ] `TX-2188` CSRF via SameSite bypass
+- [ ] `TX-2188` CSRF via SameSite bypass *(partial)*
 - [ ] `TX-2189` CSRF via subdomain
 - [ ] `TX-2190` CSRF via cookie tossing *(partial)*
 - [x] `TX-2191` Login CSRF
-- [ ] `TX-2192` Logout CSRF
+- [ ] `TX-2192` Logout CSRF *(partial)*
 - [x] `TX-2193` SameSite=None + no Secure **(U)**
-- [ ] `TX-2194` SameSite=Lax bypass via top-level GET **(U)**
+- [x] `TX-2194` SameSite=Lax bypass via top-level GET **(U)**
 - [x] `TX-2195` Cookie tossing via subdomain **(U)**
 - [ ] `TX-2198` CSRF via 307 redirect preserving POST **(U)**
 - [ ] `TX-2199` CSRF via form action override **(U)**
-- [ ] `TX-2200` CSRF via method override (_method=POST) **(U)**
-- [ ] `TX-2630` GraphQL CSRF
+- [x] `TX-2200` CSRF via method override (_method=POST) **(U)**
+- [ ] `TX-2630` GraphQL CSRF *(partial)*
 
 ### Cache poisoning and deception prober
 
-7 covered, 4 partial, 23 missing. Input: authorised host, own cache key.
-Modules: `cache_poison_clue_check`, `exploit_playbooks`, `header_reflection_matrix`, `host_header_abuse_check`.
+24 covered, 3 partial, 7 missing. Input: authorised host, own cache key.
+Modules: `cache_key_prober`, `cache_poison_clue_check`, `exploit_playbooks`, `header_reflection_matrix`, `host_header_abuse_check`.
 
 - [x] `TX-1305` Cache poisoning testing
 - [x] `TX-2538` Web cache poisoning
 - [x] `TX-2539` Web cache deception
-- [ ] `TX-2540` Cache key confusion
+- [x] `TX-2540` Cache key confusion
 - [ ] `TX-2541` Cache key injection
 - [x] `TX-2542` Cache poisoning via unkeyed header **(U)**
-- [ ] `TX-2543` Cache poisoning via unkeyed query **(U)**
-- [ ] `TX-2544` Cache poisoning via unkeyed cookie **(U)**
+- [x] `TX-2543` Cache poisoning via unkeyed query **(U)**
+- [x] `TX-2544` Cache poisoning via unkeyed cookie **(U)**
 - [ ] `TX-2545` Cache poisoning via unkeyed method **(U)**
-- [ ] `TX-2546` Cache poisoning via unkeyed body **(U)**
+- [ ] `TX-2546` Cache poisoning via unkeyed body *(partial)* **(U)**
 - [x] `TX-2547` Cache poisoning via host header
 - [x] `TX-2548` Cache poisoning via X-Forwarded-Host **(U)**
-- [ ] `TX-2549` Cache poisoning via X-Forwarded-Scheme *(partial)* **(U)**
-- [ ] `TX-2550` Cache poisoning via X-Original-URL *(partial)* **(U)**
-- [ ] `TX-2551` Cache poisoning via X-Rewrite-URL *(partial)* **(U)**
+- [x] `TX-2549` Cache poisoning via X-Forwarded-Scheme **(U)**
+- [x] `TX-2550` Cache poisoning via X-Original-URL **(U)**
+- [x] `TX-2551` Cache poisoning via X-Rewrite-URL **(U)**
 - [ ] `TX-2552` Cache poisoning via X-Forwarded-For *(partial)* **(U)**
-- [ ] `TX-2553` Cache poisoning via Referer
-- [ ] `TX-2554` Cache poisoning via User-Agent
+- [x] `TX-2553` Cache poisoning via Referer
+- [x] `TX-2554` Cache poisoning via User-Agent
 - [ ] `TX-2555` Cache poisoning via Accept-Encoding
-- [ ] `TX-2556` Cache poisoning via Accept-Language
-- [ ] `TX-2558` Cache poisoning via fat GET **(U)**
-- [ ] `TX-2559` Cache poisoning via parameter cloaking **(U)**
+- [x] `TX-2556` Cache poisoning via Accept-Language
+- [x] `TX-2558` Cache poisoning via fat GET **(U)**
+- [x] `TX-2559` Cache poisoning via parameter cloaking **(U)**
 - [ ] `TX-2560` Cache poisoning via HTTP/2
 - [ ] `TX-2561` Cache poisoning via CDN-specific headers **(U)**
 - [ ] `TX-2565` Cache poisoning via reverse-proxy cache quirks
-- [ ] `TX-2569` Web cache deception via path confusion **(U)**
+- [x] `TX-2569` Web cache deception via path confusion **(U)**
 - [x] `TX-2570` Web cache deception via extension **(U)**
-- [ ] `TX-2571` Web cache deception via delimiter **(U)**
-- [ ] `TX-2577` Web cache deception via semicolon **(U)**
-- [ ] `TX-2578` Web cache deception via dot **(U)**
-- [ ] `TX-2579` Web cache deception via slash **(U)**
-- [ ] `TX-2580` Web cache deception via backslash **(U)**
-- [ ] `TX-2581` Web cache deception via encoded slash **(U)**
+- [x] `TX-2571` Web cache deception via delimiter **(U)**
+- [x] `TX-2577` Web cache deception via semicolon **(U)**
+- [ ] `TX-2578` Web cache deception via dot *(partial)* **(U)**
+- [x] `TX-2579` Web cache deception via slash **(U)**
+- [x] `TX-2580` Web cache deception via backslash **(U)**
+- [x] `TX-2581` Web cache deception via encoded slash **(U)**
 - [ ] `TX-2582` Web cache deception via encoded dot **(U)**
 
 ### Content, parameter and virtual host discovery
@@ -243,38 +243,39 @@ Modules: `archive_url_checker`, `console_exposure_checker`, `file_exposure_check
 
 ### Declarative check engine with our own template format
 
-0 covered, 0 partial, 1 missing. Input: authorised host, check files.
+1 covered, 0 partial, 0 missing. Input: authorised host, check files.
+Modules: `check_engine`.
 
-- [ ] `TX-5434` Template-driven vulnerability check engine
+- [x] `TX-5434` Template-driven vulnerability check engine
 
 ### File upload validation tests
 
-5 covered, 0 partial, 20 missing. Input: authorised upload endpoint.
-Modules: `exploit_playbooks`, `upload_surface_check`.
+11 covered, 2 partial, 12 missing. Input: authorised upload endpoint.
+Modules: `exploit_playbooks`, `upload_surface_check`, `upload_validation_matrix`.
 
 - [x] `TX-0471` File upload testing
 - [ ] `TX-0842` Archive exploitation
 - [x] `TX-0857` File upload exploitation
-- [ ] `TX-2133` Stored XSS via SVG
+- [x] `TX-2133` Stored XSS via SVG
 - [ ] `TX-2136` Stored XSS via filename
 - [x] `TX-2263` Unrestricted file upload
-- [ ] `TX-2264` Extension bypass (.php, .phtml, .php3, .php4, .php5, .php7, .phar, .pht, .phps)
+- [x] `TX-2264` Extension bypass (.php, .phtml, .php3, .php4, .php5, .php7, .phar, .pht, .phps)
 - [x] `TX-2265` Double extension (.jpg.php, .php.jpg)
-- [ ] `TX-2266` Null byte injection (.php%00.jpg) **(U)**
+- [x] `TX-2266` Null byte injection (.php%00.jpg) **(U)**
 - [x] `TX-2267` Content-type bypass
-- [ ] `TX-2268` Magic bytes bypass (GIF89a, JPEG header)
-- [ ] `TX-2269` Polyglot file (image + PHP) **(U)**
+- [x] `TX-2268` Magic bytes bypass (GIF89a, JPEG header)
+- [ ] `TX-2269` Polyglot file (image + PHP) *(partial)* **(U)**
 - [ ] `TX-2270` .htaccess upload **(U)**
 - [ ] `TX-2271` .user.ini upload **(U)**
 - [ ] `TX-2272` web.config upload
 - [ ] `TX-2273` Filename injection
-- [ ] `TX-2274` Path traversal via filename
+- [x] `TX-2274` Path traversal via filename
 - [ ] `TX-2275` Race condition upload **(U)**
 - [ ] `TX-2276` Zip slip via upload **(U)**
-- [ ] `TX-2277` SVG upload → XSS **(U)**
+- [x] `TX-2277` SVG upload → XSS **(U)**
 - [ ] `TX-2278` PDF upload → XSS **(U)**
 - [ ] `TX-2280` Exif injection
-- [ ] `TX-2282` Polyglot GIF+JS **(U)**
+- [ ] `TX-2282` Polyglot GIF+JS *(partial)* **(U)**
 - [ ] `TX-2290` ImageTragick (CVE-2016-3714) **(U)**
 - [ ] `TX-2291` Ghostscript RCE via upload **(U)**
 
@@ -317,15 +318,16 @@ Modules: `smuggling_clue_checker`, `smuggling_desync_analyzer`.
 
 ### MFA and passkey flow audit
 
-0 covered, 0 partial, 7 missing. Input: own test account, WebAuthn options JSON.
+1 covered, 4 partial, 2 missing. Input: own test account, WebAuthn options JSON.
+Modules: `account_recovery_audit`, `mfa_step_prover`.
 
-- [ ] `TX-0102` FIDO2/WebAuthn enforcement
-- [ ] `TX-1290` MFA bypass testing
-- [ ] `TX-2359` MFA rate limit bypass
-- [ ] `TX-2384` MFA bypass via response manipulation **(U)**
+- [ ] `TX-0102` FIDO2/WebAuthn enforcement *(partial)*
+- [x] `TX-1290` MFA bypass testing
+- [ ] `TX-2359` MFA rate limit bypass *(partial)*
+- [ ] `TX-2384` MFA bypass via response manipulation *(partial)* **(U)**
 - [ ] `TX-2385` MFA bypass via race condition **(U)**
 - [ ] `TX-2386` MFA bypass via backup code brute **(U)**
-- [ ] `TX-5575` Passkey and phishing-resistant MFA downgrade **(U)**
+- [ ] `TX-5575` Passkey and phishing-resistant MFA downgrade *(partial)* **(U)**
 
 ### OAuth and OpenID Connect live checks
 
@@ -356,13 +358,13 @@ Modules: `exploit_playbooks`.
 
 ### Password reset and recovery flow audit
 
-3 covered, 3 partial, 8 missing. Input: own test account.
-Modules: `exploit_playbooks`, `host_header_abuse_check`.
+5 covered, 3 partial, 6 missing. Input: own test account.
+Modules: `account_recovery_audit`, `exploit_playbooks`, `host_header_abuse_check`, `mfa_step_prover`.
 
 - [x] `TX-1283` Username enumeration
 - [x] `TX-2360` Password reset poisoning (Host header) **(U)**
-- [ ] `TX-2361` Password reset token prediction
-- [ ] `TX-2362` Password reset token leakage (Referer) **(U)**
+- [x] `TX-2361` Password reset token prediction
+- [x] `TX-2362` Password reset token leakage (Referer) **(U)**
 - [ ] `TX-2363` Password reset race condition **(U)**
 - [ ] `TX-4860` Password policy bypass
 - [ ] `TX-4861` Password complexity bypass
@@ -392,24 +394,24 @@ Modules: `exploit_playbooks`.
 
 ### SAML response signature and parser checks
 
-1 covered, 5 partial, 9 missing. Input: captured SAML response.
-Modules: `entra_posture`, `okta_posture`, `saml_metadata_audit`.
+1 covered, 13 partial, 1 missing. Input: captured SAML response.
+Modules: `entra_posture`, `okta_posture`, `saml_metadata_audit`, `saml_response_audit`.
 
-- [ ] `TX-0159` SAML assertion validation
+- [ ] `TX-0159` SAML assertion validation *(partial)*
 - [ ] `TX-0160` SAML signing certificate rotation *(partial)*
 - [x] `TX-0161` IdP metadata validation
 - [ ] `TX-0162` SSO misconfiguration detection *(partial)*
 - [ ] `TX-1288` SAML testing *(partial)*
 - [ ] `TX-1289` SSO testing *(partial)*
-- [ ] `TX-2348` SAML signature bypass
-- [ ] `TX-2349` SAML replay
-- [ ] `TX-2350` SAML XML signature wrapping **(U)**
-- [ ] `TX-2351` SAML comment injection **(U)**
-- [ ] `TX-2352` SAML XXE **(U)**
-- [ ] `TX-2353` SAML relay
+- [ ] `TX-2348` SAML signature bypass *(partial)*
+- [ ] `TX-2349` SAML replay *(partial)*
+- [ ] `TX-2350` SAML XML signature wrapping *(partial)* **(U)**
+- [ ] `TX-2351` SAML comment injection *(partial)* **(U)**
+- [ ] `TX-2352` SAML XXE *(partial)* **(U)**
+- [ ] `TX-2353` SAML relay *(partial)*
 - [ ] `TX-2354` SAML to XSS
 - [ ] `TX-2355` SSO bypass *(partial)*
-- [ ] `TX-5587` SAML parser differential **(U)**
+- [ ] `TX-5587` SAML parser differential *(partial)* **(U)**
 
 ### SQL, NoSQL, command and header injection checks
 
@@ -466,23 +468,23 @@ Modules: `api_fuzz_lab`, `exploit_playbooks`, `hpp_differential`, `ldap_probe_ch
 
 ### SSRF filter bypass and protocol matrix
 
-13 covered, 2 partial, 44 missing. Input: authorised fetch endpoint, own callback.
-Modules: `exploit_playbooks`, `payload_lab`, `ssrf_metadata_lab`, `ssrf_metadata_map`, `taint_engine`.
+35 covered, 4 partial, 20 missing. Input: authorised fetch endpoint, own callback.
+Modules: `exploit_playbooks`, `payload_lab`, `ssrf_filter_matrix`, `ssrf_metadata_lab`, `ssrf_metadata_map`, `taint_engine`.
 
 - [x] `TX-0462` SSRF testing
 - [x] `TX-0527` SSRF-to-metadata detection
 - [x] `TX-0854` SSRF exploitation
 - [x] `TX-1353` Cloud metadata service abuse
-- [ ] `TX-2017` DNS rebinding
+- [ ] `TX-2017` DNS rebinding *(partial)*
 - [x] `TX-2201` Basic SSRF
 - [x] `TX-2202` Blind SSRF (out-of-band)
-- [ ] `TX-2203` SSRF via URL parser confusion
-- [ ] `TX-2204` SSRF via DNS rebinding **(U)**
-- [ ] `TX-2205` SSRF via redirect
-- [ ] `TX-2206` SSRF via gopher *(partial)*
-- [ ] `TX-2207` SSRF via dict
+- [x] `TX-2203` SSRF via URL parser confusion
+- [ ] `TX-2204` SSRF via DNS rebinding *(partial)* **(U)**
+- [x] `TX-2205` SSRF via redirect
+- [x] `TX-2206` SSRF via gopher
+- [x] `TX-2207` SSRF via dict
 - [ ] `TX-2208` SSRF via file **(U)**
-- [ ] `TX-2209` SSRF via ftp
+- [x] `TX-2209` SSRF via ftp
 - [ ] `TX-2210` SSRF via LDAP
 - [ ] `TX-2211` SSRF via SMTP
 - [x] `TX-2212` SSRF to cloud metadata (169.254.169.254, metadata.google.internal)
@@ -497,24 +499,24 @@ Modules: `exploit_playbooks`, `payload_lab`, `ssrf_metadata_lab`, `ssrf_metadata
 - [x] `TX-2221` SSRF to GCP metadata
 - [x] `TX-2222` SSRF to Alibaba metadata
 - [x] `TX-2223` SSRF to DigitalOcean metadata
-- [ ] `TX-2224` SSRF via IPv6 (::1, ::ffff:127.0.0.1) *(partial)*
-- [ ] `TX-2225` SSRF via decimal IP (2130706433) **(U)**
-- [ ] `TX-2226` SSRF via octal IP (0177.0.0.1) **(U)**
-- [ ] `TX-2227` SSRF via hex IP (0x7f.0.0.1) **(U)**
-- [ ] `TX-2228` SSRF via IPv4-mapped IPv6
-- [ ] `TX-2229` SSRF via wildcard DNS names that resolve to loopback **(U)**
-- [ ] `TX-2230` SSRF via @ in URL
-- [ ] `TX-2231` SSRF via fragment
-- [ ] `TX-2232` SSRF via semicolon
-- [ ] `TX-2233` SSRF via backslash
-- [ ] `TX-2234` SSRF via URL encoding
-- [ ] `TX-2235` SSRF via double encoding
-- [ ] `TX-2236` SSRF via unicode
+- [x] `TX-2224` SSRF via IPv6 (::1, ::ffff:127.0.0.1)
+- [x] `TX-2225` SSRF via decimal IP (2130706433) **(U)**
+- [x] `TX-2226` SSRF via octal IP (0177.0.0.1) **(U)**
+- [x] `TX-2227` SSRF via hex IP (0x7f.0.0.1) **(U)**
+- [x] `TX-2228` SSRF via IPv4-mapped IPv6
+- [ ] `TX-2229` SSRF via wildcard DNS names that resolve to loopback *(partial)* **(U)**
+- [x] `TX-2230` SSRF via @ in URL
+- [x] `TX-2231` SSRF via fragment
+- [x] `TX-2232` SSRF via semicolon
+- [x] `TX-2233` SSRF via backslash
+- [x] `TX-2234` SSRF via URL encoding
+- [x] `TX-2235` SSRF via double encoding
+- [x] `TX-2236` SSRF via unicode
 - [ ] `TX-2237` SSRF via CRLF in URL
 - [ ] `TX-2238` SSRF via host header
 - [ ] `TX-2239` SSRF via X-Forwarded-Host
 - [ ] `TX-2240` SSRF via Referer
-- [ ] `TX-2241` SSRF via webhook
+- [x] `TX-2241` SSRF via webhook
 - [ ] `TX-2242` SSRF via PDF generator
 - [ ] `TX-2243` SSRF via image fetcher
 - [ ] `TX-2244` SSRF via XML parser
@@ -522,11 +524,11 @@ Modules: `exploit_playbooks`, `payload_lab`, `ssrf_metadata_lab`, `ssrf_metadata
 - [ ] `TX-2247` SSRF via gopher + Redis → RCE **(U)**
 - [ ] `TX-2248` SSRF via gopher + FastCGI → RCE **(U)**
 - [ ] `TX-2249` SSRF via dict + Memcached **(U)**
-- [ ] `TX-2251` SSRF via redirect chain to bypass an allowlist **(U)**
-- [ ] `TX-2252` SSRF via IPv6 zone ID **(U)**
-- [ ] `TX-2253` SSRF via 0.0.0.0 **(U)**
-- [ ] `TX-2254` SSRF via [::] **(U)**
-- [ ] `TX-2255` SSRF via shortened loopback address (127.1, 127.0.1) **(U)**
+- [ ] `TX-2251` SSRF via redirect chain to bypass an allowlist *(partial)* **(U)**
+- [x] `TX-2252` SSRF via IPv6 zone ID **(U)**
+- [x] `TX-2253` SSRF via 0.0.0.0 **(U)**
+- [x] `TX-2254` SSRF via [::] **(U)**
+- [x] `TX-2255` SSRF via shortened loopback address (127.1, 127.0.1) **(U)**
 - [x] `TX-3164` GCP metadata abuse
 
 ### Serialized object parser and gadget surface
@@ -895,33 +897,33 @@ Modules: `analytics_tracker_surface`, `cache_control_posture`, `clickjacking_pro
 
 ### GraphQL active checks
 
-4 covered, 4 partial, 16 missing. Input: authorised GraphQL endpoint.
-Modules: `graphql_depth_audit`, `graphql_schema_map`, `graphql_surface_detector`.
+12 covered, 4 partial, 8 missing. Input: authorised GraphQL endpoint.
+Modules: `graphql_active_check`, `graphql_depth_audit`, `graphql_schema_map`, `graphql_surface_detector`.
 
 - [ ] `TX-0456` GraphQL security review *(partial)*
 - [x] `TX-0457` GraphQL introspection control
-- [ ] `TX-1258` GraphQL scanning *(partial)*
+- [x] `TX-1258` GraphQL scanning
 - [x] `TX-1974` GraphQL introspection
 - [ ] `TX-2106` GraphQL injection
 - [ ] `TX-2405` IDOR via GraphQL node ID **(U)**
 - [ ] `TX-2417` Mass assignment via GraphQL **(U)**
-- [ ] `TX-2622` GraphQL batching
-- [ ] `TX-2623` GraphQL aliasing
+- [x] `TX-2622` GraphQL batching
+- [x] `TX-2623` GraphQL aliasing
 - [ ] `TX-2624` GraphQL depth limit bypass *(partial)* **(U)**
-- [ ] `TX-2625` GraphQL rate limit bypass
-- [ ] `TX-2626` GraphQL field suggestion **(U)**
+- [ ] `TX-2625` GraphQL rate limit bypass *(partial)*
+- [x] `TX-2626` GraphQL field suggestion **(U)**
 - [ ] `TX-2629` GraphQL DoS (deep query, alias bomb, circular query) *(partial)* **(U)**
 - [ ] `TX-2631` GraphQL XSS
-- [ ] `TX-2632` GraphQL introspection via GET **(U)**
+- [x] `TX-2632` GraphQL introspection via GET **(U)**
 - [x] `TX-2633` GraphQL introspection via POST **(U)**
 - [ ] `TX-2634` GraphQL introspection via WebSocket **(U)**
-- [ ] `TX-2638` GraphQL rate limit bypass via batching **(U)**
-- [ ] `TX-2639` GraphQL rate limit bypass via aliasing **(U)**
+- [x] `TX-2638` GraphQL rate limit bypass via batching **(U)**
+- [x] `TX-2639` GraphQL rate limit bypass via aliasing **(U)**
 - [ ] `TX-2640` GraphQL rate limit bypass via fragment **(U)**
 - [ ] `TX-2641` GraphQL rate limit bypass via directive **(U)**
 - [x] `TX-2747` GraphQL enumeration
 - [ ] `TX-5257` Fintech GraphQL APIs
-- [ ] `TX-5464` GraphQL schema recovery without introspection
+- [x] `TX-5464` GraphQL schema recovery without introspection
 
 ### API inventory, versions and specification audit
 
@@ -1226,39 +1228,39 @@ Modules: `patch_guard_triage`.
 
 ### CI/CD pipeline audit
 
-4 covered, 2 partial, 8 missing. Input: workflow files, OIDC trust policy.
-Modules: `gha_workflow_audit`.
+10 covered, 4 partial, 0 missing. Input: workflow files, OIDC trust policy.
+Modules: `ci_trust_audit`, `gha_workflow_audit`.
 
-- [ ] `TX-0123` Workload identity federation
+- [x] `TX-0123` Workload identity federation
 - [ ] `TX-0419` Build pipeline hardening *(partial)*
 - [x] `TX-0421` CI/CD permission review
-- [ ] `TX-0422` CI/CD runner isolation
-- [ ] `TX-1360` Cloud workload identity abuse
+- [ ] `TX-0422` CI/CD runner isolation *(partial)*
+- [ ] `TX-1360` Cloud workload identity abuse *(partial)*
 - [ ] `TX-5245` CI/CD pipeline weakness hunting *(partial)*
 - [x] `TX-5671` Privileged pull request workflow abuse (pwn request) **(U)**
 - [x] `TX-5672` CI workflow expression injection **(U)**
-- [ ] `TX-5673` CI cache poisoning **(U)**
+- [x] `TX-5673` CI cache poisoning **(U)**
 - [x] `TX-5674` Mutable action tag hijack **(U)**
-- [ ] `TX-5675` CI OIDC trust policy misconfiguration **(U)**
-- [ ] `TX-5676` Trusted publishing review
-- [ ] `TX-5677` Self-hosted CI runner takeover **(U)**
-- [ ] `TX-5678` CI artifact poisoning **(U)**
+- [x] `TX-5675` CI OIDC trust policy misconfiguration **(U)**
+- [x] `TX-5676` Trusted publishing review
+- [x] `TX-5677` Self-hosted CI runner takeover **(U)**
+- [x] `TX-5678` CI artifact poisoning **(U)**
 
 ### Dependency, lockfile and SBOM analysis
 
-11 covered, 1 partial, 3 missing. Input: manifests, lockfiles, SBOM.
-Modules: `dep_confusion_check`, `dependency_cve`, `gha_workflow_audit`, `pkg_typosquat_check`, `supplychain_check`.
+14 covered, 0 partial, 1 missing. Input: manifests, lockfiles, SBOM.
+Modules: `dep_confusion_check`, `dependency_cve`, `gha_workflow_audit`, `pkg_typosquat_check`, `sbom_gen`, `supplychain_check`.
 
 - [x] `TX-0411` Software composition analysis
 - [x] `TX-0412` Dependency confusion detection
 - [x] `TX-0413` Typosquatting dependency detection
-- [ ] `TX-0426` SBOM generation
+- [x] `TX-0426` SBOM generation
 - [x] `TX-0427` SBOM ingestion
 - [x] `TX-0428` SBOM vulnerability correlation
 - [ ] `TX-0429` VEX document management
-- [ ] `TX-0433` Open-source license review
+- [x] `TX-0433` Open-source license review
 - [x] `TX-0435` Dependency pinning
-- [ ] `TX-0436` Lockfile integrity verification *(partial)*
+- [x] `TX-0436` Lockfile integrity verification
 - [x] `TX-1025` Dependency vulnerability correlation
 - [x] `TX-1026` SBOM vulnerability mapping
 - [x] `TX-1274` Dependency scanning
@@ -1306,8 +1308,8 @@ Modules: `slsa_provenance_audit`.
 
 ### Cloud audit log triage beyond CloudTrail
 
-7 covered, 14 partial, 46 missing. Input: Azure, Entra, GCP and AWS service logs.
-Modules: `aws_config_audit`, `cloudtrail_scan`, `waf_sqli_triage`.
+12 covered, 19 partial, 36 missing. Input: Azure, Entra, GCP and AWS service logs.
+Modules: `aws_config_audit`, `cloud_audit_triage`, `cloudtrail_scan`, `idp_signin_triage`, `waf_sqli_triage`.
 
 - [ ] `TX-0515` VPC flow log analysis
 - [ ] `TX-0528` Cloud audit log monitoring *(partial)*
@@ -1325,7 +1327,7 @@ Modules: `aws_config_audit`, `cloudtrail_scan`, `waf_sqli_triage`.
 - [ ] `TX-3043` AWS S3 bucket data exfiltration *(partial)*
 - [ ] `TX-3044` AWS S3 bucket data destruction
 - [ ] `TX-3045` AWS S3 bucket ransomware
-- [ ] `TX-3169` GCP bucket data exfiltration
+- [ ] `TX-3169` GCP bucket data exfiltration *(partial)*
 - [ ] `TX-3233` Cloud credential theft *(partial)*
 - [x] `TX-4666` AWS CloudTrail analysis **(U)**
 - [ ] `TX-4667` AWS CloudWatch Logs analysis
@@ -1349,11 +1351,11 @@ Modules: `aws_config_audit`, `cloudtrail_scan`, `waf_sqli_triage`.
 - [ ] `TX-4696` AWS KMS logs *(partial)*
 - [ ] `TX-4697` AWS Secrets Manager logs *(partial)*
 - [ ] `TX-4699` AWS Inspector findings
-- [ ] `TX-4703` Azure Activity Log
-- [ ] `TX-4704` Entra ID sign-in logs
-- [ ] `TX-4705` Entra ID audit logs
+- [x] `TX-4703` Azure Activity Log
+- [x] `TX-4704` Entra ID sign-in logs
+- [x] `TX-4705` Entra ID audit logs
 - [ ] `TX-4706` Entra ID provisioning logs
-- [ ] `TX-4707` Entra ID risk detections
+- [ ] `TX-4707` Entra ID risk detections *(partial)*
 - [ ] `TX-4710` Microsoft Defender for Cloud alerts **(U)**<br>Merges the former Azure Security Center and Azure Defender.
 - [ ] `TX-4715` Azure Key Vault logs
 - [ ] `TX-4716` Azure Storage logs
@@ -1364,13 +1366,13 @@ Modules: `aws_config_audit`, `cloudtrail_scan`, `waf_sqli_triage`.
 - [ ] `TX-4724` Azure Application Gateway logs
 - [ ] `TX-4726` Azure WAF logs
 - [ ] `TX-4731` Azure virtual network flow logs<br>NSG flow logs retire on 2027-09-30 and cannot be created since 2025-06-30; virtual network flow logs replace them. ([source](https://learn.microsoft.com/en-us/azure/network-watcher/nsg-flow-logs-migrate))
-- [ ] `TX-4732` GCP Cloud Audit Logs **(U)**
-- [ ] `TX-4733` GCP Admin Activity audit logs
-- [ ] `TX-4734` GCP Data Access audit logs
-- [ ] `TX-4736` GCP Policy Denied audit logs
+- [x] `TX-4732` GCP Cloud Audit Logs **(U)**
+- [x] `TX-4733` GCP Admin Activity audit logs
+- [ ] `TX-4734` GCP Data Access audit logs *(partial)*
+- [ ] `TX-4736` GCP Policy Denied audit logs *(partial)*
 - [ ] `TX-4743` GCP Security Command Center findings **(U)**
 - [ ] `TX-4745` GCP Cloud Identity logs
-- [ ] `TX-4746` GCP IAM logs
+- [ ] `TX-4746` GCP IAM logs *(partial)*
 - [ ] `TX-4748` GCP Cloud Storage logs
 - [ ] `TX-4754` GCP Cloud Run functions logs
 - [ ] `TX-4755` GCP Cloud Run logs
@@ -1664,10 +1666,11 @@ Modules: `ai_redteam_score`, `exploit_playbooks`, `prompt_leak_probe`.
 
 ### Model file and AI inventory audit
 
-0 covered, 0 partial, 2 missing. Input: model files, dataset.
+2 covered, 0 partial, 0 missing. Input: model files, dataset.
+Modules: `model_file_scan`.
 
-- [ ] `TX-5640` Malicious model file deserialization
-- [ ] `TX-5648` AI bill of materials
+- [x] `TX-5640` Malicious model file deserialization
+- [x] `TX-5648` AI bill of materials
 
 ## Mobile
 
@@ -1775,74 +1778,75 @@ Modules: `account_manip_triage`, `dcsync_triage`, `gpp_cpassword_triage`, `kerbe
 
 ### Certificate services template audit
 
-0 covered, 0 partial, 20 missing. Input: template and CA export.
+15 covered, 2 partial, 3 missing. Input: template and CA export.
+Modules: `adcs_template_audit`.
 
-- [ ] `TX-1329` AD CS abuse (ESC1-ESC17)
+- [ ] `TX-1329` AD CS abuse (ESC1-ESC17) *(partial)*
 - [ ] `TX-3306` Pass-the-Cert
-- [ ] `TX-3341` AD CS ESC1 (template misconfig)
-- [ ] `TX-3342` AD CS ESC2 (any purpose)
-- [ ] `TX-3343` AD CS ESC3 (enrollment agent)
-- [ ] `TX-3344` AD CS ESC4 (template ACL)
-- [ ] `TX-3345` AD CS ESC5 (PKI object ACL)
-- [ ] `TX-3346` AD CS ESC6 (EDITF_ATTRIBUTESUBJECTALTNAME2)
-- [ ] `TX-3347` AD CS ESC7 (CA access control)
-- [ ] `TX-3348` AD CS ESC8 (NTLM relay to HTTP enrollment) **(U)**
-- [ ] `TX-3349` AD CS ESC9 (no security extension)
-- [ ] `TX-3350` AD CS ESC10 (weak certificate mapping)
-- [ ] `TX-3351` AD CS ESC11 (NTLM relay to ICPR) **(U)**
+- [x] `TX-3341` AD CS ESC1 (template misconfig)
+- [x] `TX-3342` AD CS ESC2 (any purpose)
+- [x] `TX-3343` AD CS ESC3 (enrollment agent)
+- [x] `TX-3344` AD CS ESC4 (template ACL)
+- [x] `TX-3345` AD CS ESC5 (PKI object ACL)
+- [x] `TX-3346` AD CS ESC6 (EDITF_ATTRIBUTESUBJECTALTNAME2)
+- [x] `TX-3347` AD CS ESC7 (CA access control)
+- [x] `TX-3348` AD CS ESC8 (NTLM relay to HTTP enrollment) **(U)**
+- [x] `TX-3349` AD CS ESC9 (no security extension)
+- [x] `TX-3350` AD CS ESC10 (weak certificate mapping)
+- [x] `TX-3351` AD CS ESC11 (NTLM relay to ICPR) **(U)**
 - [ ] `TX-3352` AD CS ESC12 (shell access to CA)
-- [ ] `TX-3353` AD CS ESC13 (issuance policy)
-- [ ] `TX-3354` AD CS ESC14 (explicit mapping)
-- [ ] `TX-3355` AD CS ESC15 (v1 template)
-- [ ] `TX-3356` AD CS ESC16 (security extension disabled)
-- [ ] `TX-3357` AD CS ESC17 (server authentication template, WSUS spoofing)<br>Published in 2026; the earlier label "CA officer" was wrong. ([source](https://troopers.de/troopers26/talks/wdatrc))
+- [x] `TX-3353` AD CS ESC13 (issuance policy)
+- [ ] `TX-3354` AD CS ESC14 (explicit mapping) *(partial)*
+- [x] `TX-3355` AD CS ESC15 (v1 template)
+- [x] `TX-3356` AD CS ESC16 (security extension disabled)
+- [x] `TX-3357` AD CS ESC17 (server authentication template, WSUS spoofing)<br>Published in 2026; the earlier label "CA officer" was wrong. ([source](https://troopers.de/troopers26/talks/wdatrc))
 - [ ] `TX-5556` Golden certificate forgery **(U)**
 
 ### Directory change and ticket attack detection
 
-5 covered, 5 partial, 33 missing. Input: Windows Security log.
-Modules: `account_manip_triage`, `dcsync_triage`, `kerberos_log_triage`.
+18 covered, 10 partial, 15 missing. Input: Windows Security log.
+Modules: `account_manip_triage`, `ad_change_triage`, `dcsync_triage`, `kerberos_log_triage`.
 
 - [ ] `TX-0179` Pass-the-ticket detection *(partial)*
 - [x] `TX-0180` Golden ticket detection
 - [ ] `TX-0181` Silver ticket detection
-- [ ] `TX-0182` Kerberoasting detection *(partial)*
-- [ ] `TX-0183` AS-REP roasting detection
+- [x] `TX-0182` Kerberoasting detection
+- [x] `TX-0183` AS-REP roasting detection
 - [x] `TX-0184` DCSync detection
-- [ ] `TX-0185` DCShadow detection
+- [x] `TX-0185` DCShadow detection
 - [x] `TX-0186` AdminSDHolder monitoring
-- [ ] `TX-0187` ACL abuse monitoring
-- [ ] `TX-0188` GPO abuse monitoring
-- [ ] `TX-0189` Trust relationship monitoring
+- [x] `TX-0187` ACL abuse monitoring
+- [x] `TX-0188` GPO abuse monitoring
+- [x] `TX-0189` Trust relationship monitoring
 - [x] `TX-0190` SID history monitoring
 - [ ] `TX-0873` Pass-the-ticket *(partial)*
 - [ ] `TX-0874` Kerberoasting *(partial)* **(U)**
-- [ ] `TX-0877` DCShadow
+- [ ] `TX-0877` DCShadow *(partial)*
 - [x] `TX-0878` Golden ticket
 - [ ] `TX-0879` Silver ticket
 - [ ] `TX-0880` Skeleton key
-- [ ] `TX-0881` ACL abuse
-- [ ] `TX-0882` GPO abuse
-- [ ] `TX-0883` Trust abuse
+- [ ] `TX-0881` ACL abuse *(partial)*
+- [ ] `TX-0882` GPO abuse *(partial)*
+- [ ] `TX-0883` Trust abuse *(partial)*
 - [ ] `TX-1194` Behavioral hunting *(partial)*
 - [ ] `TX-1319` Overpass-the-hash
-- [ ] `TX-1324` PrinterBug abuse (MS-RPRN coercion) **(U)**
-- [ ] `TX-1325` PetitPotam abuse (MS-EFSRPC coercion) **(U)**
-- [ ] `TX-1326` Zerologon exploitation
-- [ ] `TX-1327` NoPac exploitation
+- [ ] `TX-1324` PrinterBug abuse (MS-RPRN coercion) *(partial)* **(U)**
+- [x] `TX-1325` PetitPotam abuse (MS-EFSRPC coercion) **(U)**
+- [x] `TX-1326` Zerologon exploitation
+- [x] `TX-1327` NoPac exploitation
 - [ ] `TX-1328` PrintNightmare exploitation
-- [ ] `TX-1331` Shadow credentials
-- [ ] `TX-2048` NTLM relay to LDAP to create a machine account **(U)**
+- [x] `TX-1331` Shadow credentials
+- [ ] `TX-2048` NTLM relay to LDAP to create a machine account *(partial)* **(U)**
 - [ ] `TX-3302` Diamond Ticket
 - [ ] `TX-3303` Sapphire Ticket
 - [ ] `TX-3304` Pass-the-Key
-- [ ] `TX-3312` ShadowCoerce (MS-FSRVP coercion) **(U)**
-- [ ] `TX-3313` DFSCoerce (MS-DFSNM coercion) **(U)**
+- [x] `TX-3312` ShadowCoerce (MS-FSRVP coercion) **(U)**
+- [x] `TX-3313` DFSCoerce (MS-DFSNM coercion) **(U)**
 - [ ] `TX-3318` MS-PAR coercion **(U)**
 - [ ] `TX-3319` MS-EVEN coercion **(U)**
 - [ ] `TX-5550` Configuration Manager (SCCM) abuse
 - [ ] `TX-5551` WSUS abuse
-- [ ] `TX-5552` BadSuccessor dMSA abuse (CVE-2025-53779) **(U)**
+- [x] `TX-5552` BadSuccessor dMSA abuse (CVE-2025-53779) **(U)**
 - [ ] `TX-5553` Golden dMSA attack **(U)**
 - [ ] `TX-5554` Timeroasting **(U)**
 - [ ] `TX-5555` Kerberos authentication reflection (CVE-2025-33073) **(U)**
@@ -1851,12 +1855,13 @@ Modules: `account_manip_triage`, `dcsync_triage`, `kerberos_log_triage`.
 
 ### Vulnerable driver check
 
-0 covered, 0 partial, 5 missing. Input: driver list with hashes.
+2 covered, 2 partial, 1 missing. Input: driver list with hashes.
+Modules: `driver_hash_audit`.
 
-- [ ] `TX-0328` Driver blocklist
-- [ ] `TX-0329` Vulnerable driver detection
-- [ ] `TX-0330` BYOVD detection
-- [ ] `TX-5495` Vulnerable driver knowledge base
+- [ ] `TX-0328` Driver blocklist *(partial)*
+- [x] `TX-0329` Vulnerable driver detection
+- [x] `TX-0330` BYOVD detection
+- [ ] `TX-5495` Vulnerable driver knowledge base *(partial)*
 - [ ] `TX-5602` EDR killer analysis
 
 ### Windows hardening audit
@@ -1952,14 +1957,14 @@ Modules: `account_manip_triage`, `hidden_account_triage`, `script_assoc_audit`, 
 
 ### Linux hardening and kernel audit
 
-0 covered, 7 partial, 3 missing. Input: configuration copy.
-Modules: `docker_audit`, `linux_cis_audit`, `linux_persist_scan`, `nightrun`, `rsa_key_audit`.
+1 covered, 6 partial, 3 missing. Input: configuration copy.
+Modules: `docker_audit`, `file_integrity_baseline`, `linux_cis_audit`, `linux_persist_scan`, `nightrun`, `rsa_key_audit`.
 
 - [ ] `TX-0003` Configuration baseline enforcement *(partial)*
 - [ ] `TX-0004` CIS benchmark hardening *(partial)*
 - [ ] `TX-0051` Secure configuration drift detection *(partial)*
 - [ ] `TX-0129` SSH key rotation *(partial)*
-- [ ] `TX-0321` File integrity monitoring *(partial: depends on an external tool)*
+- [x] `TX-0321` File integrity monitoring
 - [ ] `TX-0336` Host hardening baseline *(partial)*
 - [ ] `TX-0337` CIS host benchmark *(partial)*
 - [ ] `TX-0370` Linux auditd tuning **(U)**
@@ -2182,53 +2187,53 @@ Modules: `blocklist_export`, `killswitch_triage`.
 
 ### Detection rule tooling and conversion
 
-8 covered, 2 partial, 15 missing. Input: rule files.
-Modules: `attack_coverage`, `attack_navigator_export`, `detection_freshness`, `detection_rule_gen`, `ids_rule_lint`, `sigma_rule_triage`.
+11 covered, 9 partial, 5 missing. Input: rule files.
+Modules: `attack_coverage`, `attack_navigator_export`, `detection_freshness`, `detection_rule_gen`, `ids_rule_lint`, `rule_convert`, `sigma_hunt`, `sigma_rule_triage`.
 
 - [ ] `TX-0603` Log pipeline normalization
-- [ ] `TX-0605` Detection-as-code
+- [ ] `TX-0605` Detection-as-code *(partial)*
 - [ ] `TX-0606` Detection rule lifecycle *(partial)*
-- [ ] `TX-0607` Sigma rule conversion
+- [x] `TX-0607` Sigma rule conversion
 - [x] `TX-0614` Detection coverage mapping
 - [x] `TX-0615` MITRE ATT&CK mapping **(U)**
 - [x] `TX-0616` ATT&CK coverage layer generation
 - [x] `TX-0617` Detection gap analysis
-- [ ] `TX-0618` Purple team validation
-- [ ] `TX-0619` Atomic technique test validation
+- [ ] `TX-0618` Purple team validation *(partial)*
+- [ ] `TX-0619` Atomic technique test validation *(partial)*
 - [x] `TX-1170` Sigma rule authoring **(U)**
 - [ ] `TX-1171` YARA-L rule authoring **(U)**
-- [ ] `TX-1172` KQL detection authoring **(U)**
-- [ ] `TX-1173` SPL detection authoring **(U)**
-- [ ] `TX-1174` EQL detection authoring **(U)**
-- [ ] `TX-1179` Detection validation testing
-- [ ] `TX-1181` Detection rule regression testing
+- [ ] `TX-1172` KQL detection authoring *(partial)* **(U)**
+- [ ] `TX-1173` SPL detection authoring *(partial)* **(U)**
+- [ ] `TX-1174` EQL detection authoring *(partial)* **(U)**
+- [x] `TX-1179` Detection validation testing
+- [x] `TX-1181` Detection rule regression testing
 - [x] `TX-1182` Detection rule performance tuning
 - [ ] `TX-1187` Behavioral detection authoring *(partial)*
 - [ ] `TX-1199` Log parsing rule authoring
 - [x] `TX-4265` Network IDS rule authoring **(U)**
-- [ ] `TX-4270` Lucene detection query authoring **(U)**
+- [ ] `TX-4270` Lucene detection query authoring *(partial)* **(U)**
 - [ ] `TX-4272` SQL detection query authoring **(U)**
 - [x] `TX-4791` ATT&CK detection strategies and analytics<br>Replaced the free-text detection notes in ATT&CK v18 (October 2025). ([source](https://attack.mitre.org/resources/updates/updates-october-2025/))
 - [ ] `TX-5541` Purple team result tracker
 
 ### Identity sign-in log triage
 
-0 covered, 1 partial, 12 missing. Input: IdP sign-in and audit log.
-Modules: `oauth_grant_audit`.
+8 covered, 5 partial, 0 missing. Input: IdP sign-in and audit log.
+Modules: `idp_signin_triage`, `oauth_grant_audit`.
 
-- [ ] `TX-0108` Impossible travel detection
-- [ ] `TX-0140` Break-glass account monitoring
-- [ ] `TX-0158` OAuth token theft detection
+- [x] `TX-0108` Impossible travel detection
+- [x] `TX-0140` Break-glass account monitoring
+- [ ] `TX-0158` OAuth token theft detection *(partial)*
 - [ ] `TX-0173` Consent phishing detection *(partial)*
-- [ ] `TX-0174` Device code phishing detection
-- [ ] `TX-0175` MFA fatigue detection
-- [ ] `TX-0176` Adversary-in-the-middle detection
-- [ ] `TX-0177` Session cookie theft detection
-- [ ] `TX-0489` Account takeover detection
-- [ ] `TX-2357` MFA fatigue
-- [ ] `TX-3100` Entra ID password spray
-- [ ] `TX-3104` Entra ID device code phishing
-- [ ] `TX-5565` Adversary-in-the-middle phishing proxy
+- [x] `TX-0174` Device code phishing detection
+- [x] `TX-0175` MFA fatigue detection
+- [ ] `TX-0176` Adversary-in-the-middle detection *(partial)*
+- [x] `TX-0177` Session cookie theft detection
+- [ ] `TX-0489` Account takeover detection *(partial)*
+- [x] `TX-2357` MFA fatigue
+- [x] `TX-3100` Entra ID password spray
+- [x] `TX-3104` Entra ID device code phishing
+- [ ] `TX-5565` Adversary-in-the-middle phishing proxy *(partial)*
 
 ### Baseline and anomaly detection
 
@@ -2304,7 +2309,7 @@ Modules: `dmarc_report_triage`, `doc_beacon_triage`, `email_sender_surface`, `em
 ### Process, script and exploit behaviour detection
 
 16 covered, 4 partial, 4 missing. Input: activity log, script log.
-Modules: `defender_tamper_triage`, `evtx_hunt`, `lolbin_scan`, `ps_scriptlog_triage`, `sysmon_triage`.
+Modules: `defender_tamper_triage`, `evtx_hunt`, `lolbin_scan`, `ps_scriptlog_triage`, `sigma_hunt`, `sysmon_triage`.
 
 - [x] `TX-0314` AMSI bypass detection
 - [x] `TX-0315` LOLBin monitoring
@@ -2390,32 +2395,33 @@ Modules: `log_chain_verify`, `remote_access_triage`, `systeminfo_triage`.
 
 ### Unified timeline builder
 
-0 covered, 0 partial, 6 missing. Input: output of the other triage tools.
+4 covered, 2 partial, 0 missing. Input: output of the other triage tools.
+Modules: `timeline_builder`.
 
-- [ ] `TX-0356` Timeline generation
-- [ ] `TX-0698` Timeline reconstruction
-- [ ] `TX-4471` Super timeline
-- [ ] `TX-4472` Bodyfile
-- [ ] `TX-4473` MACB (Modified, Accessed, Changed, Birth)
-- [ ] `TX-5537` Timeline viewer
+- [x] `TX-0356` Timeline generation
+- [ ] `TX-0698` Timeline reconstruction *(partial)*
+- [x] `TX-4471` Super timeline
+- [x] `TX-4472` Bodyfile
+- [x] `TX-4473` MACB (Modified, Accessed, Changed, Birth)
+- [ ] `TX-5537` Timeline viewer *(partial)*
 
 ### Windows execution and activity artifacts
 
-6 covered, 0 partial, 8 missing. Input: Prefetch, AmCache, registry hives, SRUM.
-Modules: `browser_history_triage`, `dpapi_blob_scan`, `lnk_triage`, `mft_scan`, `usb_device_triage`.
+12 covered, 0 partial, 2 missing. Input: Prefetch, AmCache, registry hives, SRUM.
+Modules: `browser_history_triage`, `dpapi_blob_scan`, `lnk_triage`, `mft_scan`, `usb_device_triage`, `win_exec_artifacts`.
 
-- [ ] `TX-0358` Prefetch analysis
-- [ ] `TX-0359` ShimCache analysis
-- [ ] `TX-0360` AmCache analysis
-- [ ] `TX-0361` UserAssist analysis
+- [x] `TX-0358` Prefetch analysis
+- [x] `TX-0359` ShimCache analysis
+- [x] `TX-0360` AmCache analysis
+- [x] `TX-0361` UserAssist analysis
 - [x] `TX-0362` MFT analysis
 - [ ] `TX-1203` Jump list analysis
 - [x] `TX-1204` LNK file analysis
-- [ ] `TX-1205` Registry hive analysis
+- [x] `TX-1205` Registry hive analysis
 - [x] `TX-1212` Browser artifact analysis
 - [x] `TX-1332` DPAPI abuse
 - [x] `TX-1383` DPAPI secret extraction
-- [ ] `TX-5597` Run dialog history (RunMRU) analysis **(U)**
+- [x] `TX-5597` Run dialog history (RunMRU) analysis **(U)**
 - [ ] `TX-5598` System Resource Usage Monitor (SRUM) analysis **(U)**
 - [x] `TX-5722` USB device history
 

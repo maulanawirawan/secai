@@ -1,0 +1,65 @@
+{
+  "id": "weaviate-meta",
+  "name": "Weaviate server information",
+  "severity": "medium",
+  "cwe": "CWE-306",
+  "description": "The vector database answers without a key. Check whether objects can be read.",
+  "recommendation": "Require authentication, or bind the service to an internal interface behind a firewall.",
+  "request": {
+    "path": "/v1/meta"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "json": {
+          "path": "hostname",
+          "type": "string"
+        }
+      },
+      {
+        "json": {
+          "path": "modules",
+          "type": "object"
+        }
+      },
+      {
+        "json": {
+          "path": "version",
+          "type": "string"
+        }
+      },
+      {
+        "not": {
+          "body_regex": "(?i)<html|<!doctype"
+        }
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "{\"hostname\": \"http://[::]:8080\", \"modules\": {}, \"version\": \"1.25.0\"}"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "{\"hostname\": \"http://[::]:8080\", \"modules\": {}, \"version\": \"1.25.0\"}"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "{\"version\": \"1\"}"
+      }
+    ]
+  }
+}

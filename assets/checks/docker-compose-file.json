@@ -1,0 +1,53 @@
+{
+  "id": "docker-compose-file",
+  "name": "Compose file",
+  "severity": "medium",
+  "cwe": "CWE-538",
+  "description": "The compose file shows internal services and often contains passwords.",
+  "recommendation": "Block the file at the web server and keep it out of the web root.",
+  "request": {
+    "path": "/docker-compose.yml"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "body_regex": "^services:\\s*$"
+      },
+      {
+        "body_regex": "^\\s+(image|build):"
+      },
+      {
+        "not": {
+          "body_regex": "(?i)<html|<!doctype"
+        }
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "services:\n  db:\n    image: postgres:16\n"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "services:\n  db:\n    image: postgres:16\n"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "services: closed on Sunday\n"
+      }
+    ]
+  }
+}

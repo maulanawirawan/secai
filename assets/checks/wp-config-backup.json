@@ -1,0 +1,53 @@
+{
+  "id": "wp-config-backup",
+  "name": "Backup of the WordPress configuration",
+  "severity": "critical",
+  "cwe": "CWE-530",
+  "description": "A backup copy of wp-config.php is served as text, with the database password.",
+  "recommendation": "Block the file at the web server and keep it out of the web root. Treat the credentials in it as leaked and replace them.",
+  "request": {
+    "path": "/wp-config.php.bak"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "body_contains": "<?php"
+      },
+      {
+        "body_regex": "define\\(\\s*['\\\"]DB_PASSWORD['\\\"]"
+      },
+      {
+        "not": {
+          "body_regex": "(?i)<html|<!doctype"
+        }
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "<?php\ndefine( 'DB_PASSWORD', 'x' );\n"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "<?php\ndefine( 'DB_PASSWORD', 'x' );\n"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "<?php echo 1;\n"
+      }
+    ]
+  }
+}

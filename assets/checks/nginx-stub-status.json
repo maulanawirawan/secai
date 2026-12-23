@@ -1,0 +1,53 @@
+{
+  "id": "nginx-stub-status",
+  "name": "nginx status page",
+  "severity": "info",
+  "cwe": "CWE-200",
+  "description": "Connection counters are public.",
+  "recommendation": "Restrict the page to the monitoring host.",
+  "request": {
+    "path": "/nginx_status"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "body_regex": "^Active connections: \\d+"
+      },
+      {
+        "body_contains": "server accepts handled requests"
+      },
+      {
+        "not": {
+          "body_regex": "(?i)<html|<!doctype"
+        }
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "Active connections: 2 \nserver accepts handled requests\n 5 5 9 \n"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "Active connections: 2 \nserver accepts handled requests\n 5 5 9 \n"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "Active connections: many\n"
+      }
+    ]
+  }
+}

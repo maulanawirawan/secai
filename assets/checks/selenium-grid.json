@@ -1,0 +1,56 @@
+{
+  "id": "selenium-grid",
+  "name": "Browser automation grid without a login",
+  "severity": "high",
+  "cwe": "CWE-306",
+  "description": "Anyone can start browsers inside the network and use them to reach internal pages.",
+  "recommendation": "Require authentication, or bind the service to an internal interface behind a firewall.",
+  "request": {
+    "path": "/status"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "json": {
+          "path": "value.ready",
+          "type": "boolean"
+        }
+      },
+      {
+        "body_regex": "(?i)selenium grid|\\\"nodes\\\""
+      },
+      {
+        "not": {
+          "body_regex": "(?i)<html|<!doctype"
+        }
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "{\"value\": {\"ready\": true, \"message\": \"Selenium Grid ready.\", \"nodes\": []}}"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "{\"value\": {\"ready\": true, \"message\": \"Selenium Grid ready.\", \"nodes\": []}}"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "{\"value\": {\"ready\": true}}"
+      }
+    ]
+  }
+}

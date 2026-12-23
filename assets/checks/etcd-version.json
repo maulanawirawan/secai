@@ -1,0 +1,59 @@
+{
+  "id": "etcd-version",
+  "name": "etcd client port",
+  "severity": "medium",
+  "cwe": "CWE-306",
+  "description": "The etcd client port is reachable. Check whether keys can be read without a certificate.",
+  "recommendation": "Require authentication, or bind the service to an internal interface behind a firewall.",
+  "request": {
+    "path": "/version"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "json": {
+          "path": "etcdserver",
+          "type": "string"
+        }
+      },
+      {
+        "json": {
+          "path": "etcdcluster",
+          "type": "string"
+        }
+      },
+      {
+        "not": {
+          "body_regex": "(?i)<html|<!doctype"
+        }
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "{\"etcdserver\": \"3.5.0\", \"etcdcluster\": \"3.5.0\"}"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "{\"etcdserver\": \"3.5.0\", \"etcdcluster\": \"3.5.0\"}"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "{\"version\": \"1\"}"
+      }
+    ]
+  }
+}

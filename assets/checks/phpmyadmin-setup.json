@@ -1,0 +1,41 @@
+{
+  "id": "phpmyadmin-setup",
+  "name": "phpMyAdmin setup page",
+  "severity": "medium",
+  "cwe": "CWE-306",
+  "description": "The setup page is reachable.",
+  "recommendation": "Remove the setup directory and restrict phpMyAdmin.",
+  "request": {
+    "path": "/phpmyadmin/setup/index.php"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "body_regex": "<title>\\s*phpMyAdmin setup"
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "<html><title>phpMyAdmin setup</title></html>"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "<html><title>phpMyAdmin setup</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      }
+    ]
+  }
+}

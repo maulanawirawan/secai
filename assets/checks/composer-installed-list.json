@@ -1,0 +1,56 @@
+{
+  "id": "composer-installed-list",
+  "name": "Installed PHP packages",
+  "severity": "low",
+  "cwe": "CWE-538",
+  "description": "The exact list of installed packages and versions is served, together with the vendor directory.",
+  "recommendation": "Block the file at the web server and keep it out of the web root.",
+  "request": {
+    "path": "/vendor/composer/installed.json"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "json": {
+          "path": "packages",
+          "type": "array"
+        }
+      },
+      {
+        "body_contains": "\"version_normalized\""
+      },
+      {
+        "not": {
+          "body_regex": "(?i)<html|<!doctype"
+        }
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "{\"packages\": [{\"name\": \"a/b\", \"version_normalized\": \"1.0.0.0\"}]}"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "{\"packages\": [{\"name\": \"a/b\", \"version_normalized\": \"1.0.0.0\"}]}"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "{\"packages\": []}"
+      }
+    ]
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "id": "crossdomain-wildcard",
+  "name": "Cross-domain policy open to every site",
+  "severity": "low",
+  "cwe": "CWE-942",
+  "description": "The legacy cross-domain policy allows every site.",
+  "recommendation": "Remove the file, or list only your own domains.",
+  "request": {
+    "path": "/crossdomain.xml"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "body_contains": "<cross-domain-policy"
+      },
+      {
+        "body_regex": "<allow-access-from\\s[^>]*domain=\\\"\\*\\\""
+      },
+      {
+        "not": {
+          "body_regex": "(?i)<html|<!doctype"
+        }
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "<?xml version=\"1.0\"?><cross-domain-policy><allow-access-from domain=\"*\"/></cross-domain-policy>"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "<?xml version=\"1.0\"?><cross-domain-policy><allow-access-from domain=\"*\"/></cross-domain-policy>"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "<cross-domain-policy><allow-access-from domain=\"own.example\"/></cross-domain-policy>"
+      }
+    ]
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "id": "vite-dev-server",
+  "name": "Vite development server",
+  "severity": "medium",
+  "cwe": "CWE-489",
+  "description": "A development server is public. It serves source files and has had file disclosure flaws.",
+  "recommendation": "Publish the built files, never the development server.",
+  "request": {
+    "path": "/@vite/client"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "body_regex": "createHotContext|HMRContext"
+      },
+      {
+        "body_contains": "import"
+      },
+      {
+        "not": {
+          "body_regex": "(?i)<html|<!doctype"
+        }
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "import '/x';\nexport const createHotContext = (p) => p;\n"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "import '/x';\nexport const createHotContext = (p) => p;\n"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "import a from 'b'\n"
+      }
+    ]
+  }
+}

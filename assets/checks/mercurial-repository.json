@@ -1,0 +1,50 @@
+{
+  "id": "mercurial-repository",
+  "name": "Mercurial repository",
+  "severity": "medium",
+  "cwe": "CWE-527",
+  "description": "The version control directory is served, so the source code can be rebuilt.",
+  "recommendation": "Block the file at the web server and keep it out of the web root.",
+  "request": {
+    "path": "/.hg/requires"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "body_regex": "^(revlogv1|dotencode|fncache|generaldelta|sparserevlog)$"
+      },
+      {
+        "not": {
+          "body_regex": "(?i)<html|<!doctype"
+        }
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "dotencode\nfncache\ngeneraldelta\nrevlogv1\nstore\n"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "dotencode\nfncache\ngeneraldelta\nrevlogv1\nstore\n"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "store the file here\n"
+      }
+    ]
+  }
+}

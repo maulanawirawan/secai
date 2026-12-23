@@ -1,0 +1,50 @@
+{
+  "id": "npmrc-token-file",
+  "name": "Package registry token",
+  "severity": "high",
+  "cwe": "CWE-538",
+  "description": "The package manager configuration contains a registry token.",
+  "recommendation": "Block the file at the web server and keep it out of the web root. Treat the credentials in it as leaked and replace them.",
+  "request": {
+    "path": "/.npmrc"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "body_regex": "^\\S*:_(authToken|auth|password)\\s*=\\s*(?!\\$\\{)\\S+"
+      },
+      {
+        "not": {
+          "body_regex": "(?i)<html|<!doctype"
+        }
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "//registry.example/:_authToken=abc123\n"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "//registry.example/:_authToken=abc123\n"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "//registry.example/:_authToken=${TOKEN}\n"
+      }
+    ]
+  }
+}

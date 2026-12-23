@@ -257,11 +257,12 @@ def _check_policy(name: str, policy: object,
             continue
         cond = stmt.get("Condition")
         constrained = isinstance(cond, dict) and bool(cond)
+        limit = ("with a constraining Condition — review" if constrained else
+                 "WITHOUT constraint — anyone can invoke")
         _add(findings, "public-invoke",
              "medium" if constrained else "high",
              f"{name}: public invoke (Principal wildcard) "
-             f"{'with a constraining Condition — review' if constrained else
-              'WITHOUT constraint — anyone can invoke'}",
+             f"{limit}",
              f"{name}:{stmt.get('Sid', 'no-sid')}")
         stats["public_invoke_hits"] = \
             stats.get("public_invoke_hits", 0) + 1

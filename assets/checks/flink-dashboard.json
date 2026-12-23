@@ -1,0 +1,53 @@
+{
+  "id": "flink-dashboard",
+  "name": "Flink dashboard without a login",
+  "severity": "high",
+  "cwe": "CWE-306",
+  "description": "The job manager is open. Uploading and running a job runs code on the cluster.",
+  "recommendation": "Require authentication, or bind the service to an internal interface behind a firewall.",
+  "request": {
+    "path": "/config"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "json": {
+          "path": "flink-version",
+          "type": "string"
+        }
+      },
+      {
+        "not": {
+          "body_regex": "(?i)<html|<!doctype"
+        }
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "{\"refresh-interval\": 3000, \"flink-version\": \"1.19.0\"}"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "{\"refresh-interval\": 3000, \"flink-version\": \"1.19.0\"}"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "{\"refresh-interval\": 3}"
+      }
+    ]
+  }
+}

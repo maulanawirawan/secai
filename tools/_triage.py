@@ -16,6 +16,9 @@ import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _evtx  # noqa: E402
+
 RANK = {"info": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
 MAX_BYTES = 512 * 1024 * 1024
 WRAPPERS = ("value", "Records", "records", "events", "entries", "items", "logs",
@@ -63,11 +66,23 @@ def read_text(path: "Path | str", limit: int = MAX_BYTES) -> str:
     return text
 
 
+def _evtx_text(data: bytes, path) -> str:
+    text, bad = _evtx.to_xml(data)
+    if bad:
+        print(f"note: {path}: {bad} event record(s) unreadable; their content is unknown", file=sys.stderr)
+    if text == "<Events></Events>":
+        raise InputError(f"no readable events in {path}")
+    return text
+
+
 def windows_text(path: "Path | str") -> str:
     """Text written by Windows programs. `reg export` and a PowerShell
     redirect write UTF-16, most other programs UTF-8. Never raises on
-    content; the caller decides whether the text is usable."""
+    content; the caller decides whether the text is usable. A binary event
+    log (.evtx) comes back as XML."""
     data = Path(path).read_bytes()
+    if data[:8] == _evtx.MAGIC:
+        return _evtx_text(data, path)
     if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
         return data.decode("utf-16", "replace").replace("\r\n", "\n")
     if data[1:2] == b"\0" and data[3:4] == b"\0":  # UTF-16 without a byte order mark
@@ -125,9 +140,13 @@ def _local(tag: str) -> str:
 
 def event_root(path: "Path | str"):
     """Root of a Windows event XML export: UTF-8 or UTF-16, with a root
-    element (Event Viewer) or as bare <Event> elements (wevtutil)."""
+    element (Event Viewer) or as bare <Event> elements (wevtutil); or of a
+    binary .evtx file."""
+    head = read_bytes(path)
+    if head[:8] == _evtx.MAGIC:
+        return ET.fromstring(_evtx_text(head, path))
     text = read_text(path)
-    if re.search(r"<!(DOCTYPE|ENTITY)", text[:4096], re.I):
+    if "<!DOCTYPE" in text:  # entity tricks need a DTD; event exports never have one
         raise InputError(f"XML with a DTD is refused: {path}")
     body = re.sub(r"^\s*<\?xml[^>]*\?>", "", text)
     try:
@@ -142,9 +161,9 @@ def event_root(path: "Path | str"):
 def load_win_events(path: "Path | str") -> list[dict]:
     """Windows event XML export (with or without a root element), or JSON
     records {EventID, Computer, TimeCreated, EventData}, into one shape:
-    {eid, host, time, channel, provider, data}."""
-    text = read_text(path)
-    if text.lstrip()[:1] in "[{":
+    {eid, host, time, channel, provider, data}. Also reads .evtx files."""
+    evtx = read_bytes(path)[:8] == _evtx.MAGIC
+    if not evtx and (text := read_text(path)).lstrip()[:1] in "[{":
         out = []
         for r in load_records(path)[0]:
             eid = r.get("EventID", r.get("Id", r.get("event_id")))
@@ -175,8 +194,11 @@ def load_win_events(path: "Path | str") -> list[dict]:
                 e["time"] = el.get("SystemTime", "")
             elif t == "Provider":
                 e["provider"] = el.get("Name", "")
-            elif t == "Data" and el.get("Name"):
-                e["data"][el.get("Name")] = v
+            elif t == "Data":
+                name = el.get("Name") or "Data"
+                e["data"][name] = f"{e['data'][name]}\n{v}" if name in e["data"] else v
+            elif t == "UserData":
+                e["data"].update({_local(x.tag): (x.text or "").strip() for x in el.iter() if not len(x) and x is not el})
         if e["eid"] >= 0:
             out.append(e)
     if not out:

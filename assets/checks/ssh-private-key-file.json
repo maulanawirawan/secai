@@ -1,0 +1,50 @@
+{
+  "id": "ssh-private-key-file",
+  "name": "SSH private key",
+  "severity": "critical",
+  "cwe": "CWE-538",
+  "description": "A private SSH key can be downloaded.",
+  "recommendation": "Block the file at the web server and keep it out of the web root. Treat the credentials in it as leaked and replace them.",
+  "request": {
+    "path": "/.ssh/id_rsa"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "body_regex": "\\A\\s*-----BEGIN (OPENSSH|RSA|EC|DSA) PRIVATE KEY-----"
+      },
+      {
+        "not": {
+          "body_regex": "(?i)<html|<!doctype"
+        }
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "-----BEGIN PUBLIC KEY-----\nAAAA\n"
+      }
+    ]
+  }
+}

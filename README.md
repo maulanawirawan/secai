@@ -49,14 +49,14 @@ secai takes the opposite approach:
 All counts below are checked against the repository by
 `tests/test_doc_counts_truth.py`, so they cannot drift.
 
-- **113 detection skills** in `skills/`: recon, posture and exposure
+- **120 detection skills** in `skills/`: recon, posture and exposure
   checks against a live target (headers, CORS, GraphQL, API docs, exposed
   files, cookie scope, and more). Each skill is a standalone CLI with a
   declared safety class (`read-only`, `1-request`, `bounded-requests`,
   `active-probe`, `state-changing`) and a request budget.
   `skills/registry.json` is an allowlist: a skill that isn't registered
   doesn't run.
-- **239 offline triage tools** in `tools/`: evidence in, deterministic
+- **254 offline triage tools** in `tools/`: evidence in, deterministic
   `findings.json` out, no network. They cover Windows event logs and
   Sysmon, Linux hardening, cloud and Kubernetes configs, OpenAPI/OAuth/JWT
   specs, binaries and documents, secrets, CI/CD supply chain, vulnerability

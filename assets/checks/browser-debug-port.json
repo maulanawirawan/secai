@@ -1,0 +1,59 @@
+{
+  "id": "browser-debug-port",
+  "name": "Browser remote debugging port",
+  "severity": "critical",
+  "cwe": "CWE-306",
+  "description": "The debugging port controls the browser completely, including its sessions and local files.",
+  "recommendation": "Bind the port to localhost and use a separate profile.",
+  "request": {
+    "path": "/json/version"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "json": {
+          "path": "webSocketDebuggerUrl",
+          "type": "string"
+        }
+      },
+      {
+        "json": {
+          "path": "Browser",
+          "regex": "(?i)chrom|edg"
+        }
+      },
+      {
+        "not": {
+          "body_regex": "(?i)<html|<!doctype"
+        }
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "{\"Browser\": \"Chrome/130.0\", \"webSocketDebuggerUrl\": \"ws://h/devtools/browser/a\"}"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "{\"Browser\": \"Chrome/130.0\", \"webSocketDebuggerUrl\": \"ws://h/devtools/browser/a\"}"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "{\"Browser\": \"Chrome/130\"}"
+      }
+    ]
+  }
+}

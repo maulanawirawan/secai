@@ -1,0 +1,44 @@
+{
+  "id": "rails-info-properties",
+  "name": "Rails environment page",
+  "severity": "medium",
+  "cwe": "CWE-215",
+  "description": "The development information page is on, so the application probably runs in development mode.",
+  "recommendation": "Run the application in production mode.",
+  "request": {
+    "path": "/rails/info/properties"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "body_contains": "Rails version"
+      },
+      {
+        "body_contains": "Ruby version"
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "<html><td>Rails version</td><td>Ruby version</td></html>"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "<html><td>Rails version</td><td>Ruby version</td></html>"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      }
+    ]
+  }
+}

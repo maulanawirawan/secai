@@ -1,0 +1,53 @@
+{
+  "id": "prometheus-metrics",
+  "name": "Prometheus metrics endpoint",
+  "severity": "low",
+  "cwe": "CWE-200",
+  "description": "Internal metrics are public: versions, host names, routes and usage.",
+  "recommendation": "Require authentication, or bind the service to an internal interface behind a firewall.",
+  "request": {
+    "path": "/metrics"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "body_regex": "^# HELP \\S+"
+      },
+      {
+        "body_regex": "^# TYPE \\S+ (counter|gauge|histogram|summary|untyped)$"
+      },
+      {
+        "not": {
+          "body_regex": "(?i)<html|<!doctype"
+        }
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "# HELP up x\n# TYPE up gauge\nup 1\n"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "# HELP up x\n# TYPE up gauge\nup 1\n"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "# HELP wanted\n"
+      }
+    ]
+  }
+}

@@ -1,0 +1,59 @@
+{
+  "id": "terraform-state-file",
+  "name": "Terraform state",
+  "severity": "high",
+  "cwe": "CWE-538",
+  "description": "The infrastructure state file can be downloaded; it often holds secrets in clear text.",
+  "recommendation": "Block the file at the web server and keep it out of the web root. Treat the credentials in it as leaked and replace them.",
+  "request": {
+    "path": "/terraform.tfstate"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "json": {
+          "path": "terraform_version",
+          "type": "string"
+        }
+      },
+      {
+        "json": {
+          "path": "lineage",
+          "type": "string"
+        }
+      },
+      {
+        "not": {
+          "body_regex": "(?i)<html|<!doctype"
+        }
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "{\"version\": 4, \"terraform_version\": \"1.9.0\", \"lineage\": \"a\", \"resources\": []}"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "{\"version\": 4, \"terraform_version\": \"1.9.0\", \"lineage\": \"a\", \"resources\": []}"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "{\"version\": 4}"
+      }
+    ]
+  }
+}

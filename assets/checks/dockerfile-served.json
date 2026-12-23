@@ -1,0 +1,53 @@
+{
+  "id": "dockerfile-served",
+  "name": "Dockerfile",
+  "severity": "low",
+  "cwe": "CWE-538",
+  "description": "The build recipe of the application is served.",
+  "recommendation": "Block the file at the web server and keep it out of the web root.",
+  "request": {
+    "path": "/Dockerfile"
+  },
+  "match": {
+    "all": [
+      {
+        "status": [
+          200
+        ]
+      },
+      {
+        "body_regex": "^FROM [\\w./:@-]+"
+      },
+      {
+        "body_regex": "^(RUN|COPY|ADD|CMD|ENTRYPOINT) "
+      },
+      {
+        "not": {
+          "body_regex": "(?i)<html|<!doctype"
+        }
+      }
+    ]
+  },
+  "tests": {
+    "match": [
+      {
+        "status": 200,
+        "body": "FROM python:3.12\nCOPY . /app\nCMD run\n"
+      }
+    ],
+    "no_match": [
+      {
+        "status": 404,
+        "body": "FROM python:3.12\nCOPY . /app\nCMD run\n"
+      },
+      {
+        "status": 200,
+        "body": "<!doctype html><html><title>Home</title></html>"
+      },
+      {
+        "status": 200,
+        "body": "FROM the desk of the director\n"
+      }
+    ]
+  }
+}
