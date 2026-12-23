@@ -1,0 +1,17 @@
+title: Scheduled task runs a program from the user profile
+id: e90d2d6a-fca1-511c-b902-4d73cba705a3
+status: test
+description: A task that starts a program from a user folder survives a restart.
+author: secai
+date: 2026-12-23
+tags:
+  - attack.t1053.005
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID: 4698
+    TaskContent|contains: '\AppData\'
+  condition: selection
+level: high

@@ -53,6 +53,22 @@ as the compatibility signal.
 - `tests/test_real_windows_export_format.py` runs ten tools against all three
   export shapes.
 
+### Added — one-line install, a demo, and a new front page
+
+- `pyproject.toml`: `uvx --from git+https://github.com/maulanawirawan/secai
+  secai demo` works, and so does `pipx install` (#6). CI installs the wheel
+  into a clean environment on Python 3.10 and uses it from an empty folder.
+- `secai demo` shows two proven exposures, one candidate that its own control
+  drops, and four Sigma rules on a synthetic incident log, in one second.
+- `secai hunt`, `secai check`, `secai list WORD` and `secai run NAME`: every
+  tool can be found and started by name.
+- README rewritten around what you can do. `docs/VERIFICATION.md` says how the
+  readers are compared with real data and what that does not show;
+  `benchmarks/verify_evtx_sigma.py` repeats it.
+- `.github/workflows/release.yml` builds the package for a version tag.
+  Publishing to PyPI is prepared with trusted publishing and turned off.
+- Fixed: two more modules needed Python 3.12, and a test wrote to `/tmp`.
+
 ### Added — taxonomy v3: coverage map and skill roadmap
 
 - Every taxonomy entry now belongs to one of 129 skills and says whether

@@ -81,6 +81,30 @@ jobs:
             git push --set-upstream origin gh-pages
           fi
 
+  # Issue #6 — the package is built, installed into a clean environment and
+  # used from an empty directory, on the oldest supported Python.
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
+        with:
+          python-version: "3.10"
+      - name: Build the wheel
+        run: python -m pip wheel . --no-deps -w "$RUNNER_TEMP/dist"
+      - name: Install it and use it from an empty directory
+        run: |
+          python -m venv "$RUNNER_TEMP/env"
+          "$RUNNER_TEMP/env/bin/pip" install --no-index "$RUNNER_TEMP"/dist/*.whl
+          mkdir "$RUNNER_TEMP/empty" && cd "$RUNNER_TEMP/empty"
+          export PATH="$RUNNER_TEMP/env/bin:$PATH"
+          secai demo | tee demo.txt
+          grep -q "PROVEN   L3" demo.txt
+          secai check --self-test
+          secai list ssrf | grep -q ssrf_filter_matrix
+          secai run ci_trust_audit --dir "$GITHUB_WORKSPACE/.github/workflows"
+
   # Dogfood: the repo's own action audits this repo's workflows.
   workflow-audit:
     runs-on: ubuntu-latest

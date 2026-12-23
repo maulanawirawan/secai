@@ -1,0 +1,24 @@
+title: Explorer starts a shell that downloads code
+id: 2776a402-6d40-50f0-b618-759a9d3efc77
+status: test
+description: A person rarely starts a shell with a download command from the desktop.
+author: secai
+date: 2026-12-23
+tags:
+  - attack.t1059.001
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  parent:
+    ParentImage|endswith: '\explorer.exe'
+    Image|endswith:
+      - '\powershell.exe'
+      - '\pwsh.exe'
+  code:
+    CommandLine|contains:
+      - 'iex'
+      - 'irm '
+      - 'Invoke-WebRequest'
+  condition: parent and code
+level: high

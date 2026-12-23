@@ -13,6 +13,7 @@ import io
 import json
 import zipfile
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -20,6 +21,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
 import doc_beacon_triage as db  # noqa: E402
+
+_TMP = tempfile.TemporaryDirectory()  # removed at exit
+TMP = Path(_TMP.name)
 
 
 def _docx(rels_xml: str) -> bytes:
@@ -62,14 +66,14 @@ def _write(tmp: Path, data: bytes, name: str) -> Path:
 
 class OoxmlTest(unittest.TestCase):
     def test_normal_https_rel_is_clean(self):
-        res = db.triage_file(_write(Path("/tmp"), _docx(NORMAL_RELS), "n.docx"))
+        res = db.triage_file(_write(TMP, _docx(NORMAL_RELS), "n.docx"))
         self.assertEqual(res["doc_type"], "ooxml")
         self.assertEqual(res["external_urls"], 1)
         self.assertTrue(res["clean"])
         self.assertEqual(res["finding_count"], 0)
 
     def test_ip_and_lure_and_shortener_flagged(self):
-        res = db.triage_file(_write(Path("/tmp"), _docx(BEACON_RELS), "b.docx"))
+        res = db.triage_file(_write(TMP, _docx(BEACON_RELS), "b.docx"))
         self.assertEqual(res["finding_count"], 3)  # 2 beacon-url + density
         kinds = [f["type"] for f in res["findings"]]
         self.assertIn("beacon-url", kinds)
@@ -80,19 +84,19 @@ class OoxmlTest(unittest.TestCase):
         self.assertIn("lure-path", top["evidence"])
 
     def test_protocol_handler_is_critical(self):
-        res = db.triage_file(_write(Path("/tmp"), _docx(FOLLINA_RELS), "f.docx"))
+        res = db.triage_file(_write(TMP, _docx(FOLLINA_RELS), "f.docx"))
         self.assertEqual(res["findings"][0]["severity"], "critical")
         self.assertIn("protocol-handler", res["signal_histogram"])
 
 
 class RtfTest(unittest.TestCase):
     def test_rtf_clean_is_clean(self):
-        res = db.triage_file(_write(Path("/tmp"), RTF_CLEAN, "c.rtf"))
+        res = db.triage_file(_write(TMP, RTF_CLEAN, "c.rtf"))
         self.assertEqual(res["doc_type"], "rtf")
         self.assertTrue(res["clean"])
 
     def test_rtf_follina_is_critical(self):
-        res = db.triage_file(_write(Path("/tmp"), RTF_FOLLINA, "f.rtf"))
+        res = db.triage_file(_write(TMP, RTF_FOLLINA, "f.rtf"))
         self.assertEqual(res["finding_count"], 1)
         self.assertEqual(res["findings"][0]["severity"], "critical")
         self.assertEqual(res["findings"][0]["type"], "rtf-objdata-protocol")
@@ -101,7 +105,7 @@ class RtfTest(unittest.TestCase):
 class FailClosedTest(unittest.TestCase):
     def test_not_a_document_raises(self):
         with self.assertRaises(ValueError):
-            db.triage_file(_write(Path("/tmp"), b"<html>hello</html>", "x.docx"))
+            db.triage_file(_write(TMP, b"<html>hello</html>", "x.docx"))
 
     def test_main_exit_2_on_unknown_format(self):
         import tempfile

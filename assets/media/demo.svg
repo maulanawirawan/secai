@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="452" viewBox="0 0 860 452" role="img" aria-label="Output of the command secai demo">
+<style>text{font:14px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre}@media (prefers-reduced-motion:no-preference){.l{opacity:0;animation:s .01s linear forwards}@keyframes s{to{opacity:1}}}</style>
+<rect width="860" height="452" rx="10" fill="#0c0e12"/>
+<circle cx="28" cy="26" r="6" fill="#ff5f57"/><circle cx="48" cy="26" r="6" fill="#febc2e"/><circle cx="68" cy="26" r="6" fill="#28c840"/>
+<text class="l" style="animation-delay:0.2s" x="28" y="74" fill="#eef0f3" font-weight="bold" xml:space="preserve">$ secai demo</text>
+<text class="l" style="animation-delay:1.1s" x="28" y="122" fill="#b388ff" font-weight="bold" xml:space="preserve">1. Web checks against a practice site on this computer</text>
+<text class="l" style="animation-delay:2.0s" x="28" y="146" fill="#c6ff4a" xml:space="preserve">   PROVEN   L3  medium  /docker-compose.yml      seen twice, random path differs</text>
+<text class="l" style="animation-delay:2.4s" x="28" y="170" fill="#c6ff4a" xml:space="preserve">   PROVEN   L3  low     /metrics                 seen twice, random path differs</text>
+<text class="l" style="animation-delay:2.7s" x="28" y="194" fill="#8b909a" xml:space="preserve">   DROPPED  --          /api/v1/status/config    a random path gives the same answer</text>
+<text class="l" style="animation-delay:3.1s" x="28" y="218" fill="#8b909a" xml:space="preserve">   CLEAR    L0          /server-status           checked, not there</text>
+<text class="l" style="animation-delay:3.4s" x="28" y="266" fill="#b388ff" font-weight="bold" xml:space="preserve">2. Four Sigma rules against a Windows event log (6 events, .evtx)</text>
+<text class="l" style="animation-delay:4.3s" x="28" y="290" fill="#ffb454" xml:space="preserve">   08:14:40  high    Command pasted into the Run dialog</text>
+<text class="l" style="animation-delay:4.7s" x="28" y="314" fill="#ffb454" xml:space="preserve">   08:14:41  high    Explorer starts a shell that downloads code</text>
+<text class="l" style="animation-delay:5.0s" x="28" y="338" fill="#ffb454" xml:space="preserve">   08:14:43  medium  Script downloads a program into the user profile</text>
+<text class="l" style="animation-delay:5.3s" x="28" y="362" fill="#ffb454" xml:space="preserve">   08:14:52  high    Scheduled task runs a program from the user profile</text>
+<text class="l" style="animation-delay:5.7s" x="28" y="410" fill="#eef0f3" xml:space="preserve">Every line above carries its evidence. No proof, no report.</text>
+</svg>

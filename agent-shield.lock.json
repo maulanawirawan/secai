@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "pinned_at": "2026-12-23T08:43:31Z",
+  "pinned_at": "2026-12-23T08:55:30Z",
   "algorithm": "sha256",
   "files": {
     "SKILL.md": "8e03fc6747fdd71342a01321173713591693ded03bfbc5c404095505c1454e52",
-    "AGENTS.md": "4e9f1c103144ee7237d0dd722e23b2f85c0f0f6d54bc6e51df61b1fb8b443f4e",
+    "AGENTS.md": "110c4e315f67e04e352405c99779a7715022afcee3990ad4ba3aa9141d4e00d0",
     ".claude/skills/secai/SKILL.md": "49cda6287465023e9fa3391b46bc0e768879d007b0a30f08f0ec9895e2e0aaa9",
     "docs/AGENT-SAFETY.md": "5c356dc3970e629b676a976fdae3f7663ecdd228ef08098014c1a858c41b45a4",
     "docs/LEGION-METHOD.md": "08fb88115bda6f1445f97b86a46e8e8d872d5efef6554379b196cc7277dc1982",

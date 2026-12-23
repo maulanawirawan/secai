@@ -1,0 +1,22 @@
+title: Script downloads a program into the user profile
+id: 4de4af93-d63f-5622-8a01-47a385388558
+status: test
+description: Programs in the user profile need no administrator rights.
+author: secai
+date: 2026-12-23
+tags:
+  - attack.t1105
+logsource:
+  product: windows
+  category: ps_script
+detection:
+  download:
+    ScriptBlockText|contains:
+      - 'Invoke-WebRequest'
+      - 'DownloadFile'
+  place:
+    ScriptBlockText|contains:
+      - 'APPDATA'
+      - '\AppData\'
+  condition: download and place
+level: medium

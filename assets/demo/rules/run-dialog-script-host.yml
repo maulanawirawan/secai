@@ -1,0 +1,20 @@
+title: Command pasted into the Run dialog
+id: aeb5818b-3730-5897-b8fa-4ca7295c0856
+status: test
+description: Fake CAPTCHA pages ask people to press Win+R and paste a command. The Run dialog keeps it.
+author: secai
+date: 2026-12-23
+tags:
+  - attack.t1204.004
+logsource:
+  product: windows
+  category: registry_set
+detection:
+  selection:
+    TargetObject|contains: '\Explorer\RunMRU\'
+    Details|contains:
+      - 'powershell'
+      - 'mshta'
+      - 'cmd /c'
+  condition: selection
+level: high

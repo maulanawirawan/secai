@@ -8,7 +8,8 @@ that cannot be proven never ships.
 
 ## Repo map
 
-- `secai.py` — one-command mode board (`scan | validate | scout | night
+- `secai.py` — one-command mode board (`demo | hunt | check | list | run |
+  scan | validate | scout | night
   | intel | fresh | contrib | ledger | report | mcp | skills | lab |
   guard | shield | gate`);
   every mode has its own `--help`. Start here.

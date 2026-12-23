@@ -2,6 +2,19 @@
 
 *English first; **Bahasa Indonesia di bawah**.*
 
+## As a package (most users)
+
+```bash
+uvx --from git+https://github.com/maulanawirawan/secai secai demo   # try it once
+pipx install git+https://github.com/maulanawirawan/secai            # keep it
+pipx install "secai[mcp] @ git+https://github.com/maulanawirawan/secai"   # with the MCP server
+```
+
+Python 3.10 or later is all it needs. The command is `secai`; `secai list`
+shows every tool and `secai run NAME --help` its options. The native core, PDF
+reports and the external template skill are not part of the package; for those
+use a clone as described below.
+
 > The vendored binaries under `tools/bin` are kept in the working repo but
 > are **not** shipped in the OSS release (~442 MB). The core runs fine
 > without them — grab them yourself only if you need the features that use

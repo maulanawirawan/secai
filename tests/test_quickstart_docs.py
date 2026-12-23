@@ -36,7 +36,7 @@ import lab_target  # noqa: E402
 BLOCK_RE = re.compile(
     r"<!-- example:([\w-]+) -->\s*```bash\n(.*?)```\s*<!-- /example -->",
     re.S)
-REPO_PREFIXES = ("skills/", "tools/", "tests/", "secai.py")
+REPO_PREFIXES = ("skills/", "tools/", "tests/", "assets/", "secai.py")
 
 
 def parse_blocks(text: str) -> dict[str, list[dict]]:

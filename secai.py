@@ -4,9 +4,15 @@
 The tools in this repo stand on their own (skills/, tools/, core-rs/). This
 file is not a new engine — it is a signboard: one command, several modes, and
 each mode has its own --help listing its options. Without arguments, this
-signboard is what you see.
+signboard is what you see. Installed as a package the command is `secai`,
+in a clone it is `python secai.py`.
 
 Usage:
+  secai demo                            # ten-second tour, nothing leaves the computer
+  secai hunt --log Security.evtx --rules sigma/rules/windows
+  secai check --url https://your-host
+  secai list saml                       # find a tool by word
+  secai run saml_response_audit --help  # run any of them
   python secai.py                       # mode board + examples
   python secai.py <mode> --help         # full options of one mode
   python secai.py scout https://lab.local
@@ -14,6 +20,11 @@ Usage:
   python secai.py skills --class read-only --text cors
 
 Modes:
+  demo      ten-second tour on this computer
+  hunt      Sigma rules on Windows event logs (.evtx, XML, JSON)
+  check     own declarative web checks against one authorised host
+  list      find a tool or skill by word
+  run       run any tool or skill by name
   scan      tier0 scan via the native core (needs the Rust build; prints help)
   validate  check findings.json against the contract (native core, Python fallback)
   scout     cheap 2-GET recon -> SOFT/GUARDED/UNREACHABLE tier per target
@@ -33,8 +44,8 @@ gates from here.
 """
 from __future__ import annotations
 
-import argparse
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -48,6 +59,26 @@ TIER0_CLASSES = ("read-only", "1-request", "bounded-requests")
 # mode -> (one-line description, script to execute, stderr when the
 # tool needs a build step). None as script = special mode.
 MODES: dict[str, dict] = {
+    "demo": {
+        "desc": "ten-second tour on this computer (start here)",
+        "script": "tools/_demo.py",
+    },
+    "hunt": {
+        "desc": "Sigma rules on Windows event logs (.evtx, XML, JSON)",
+        "script": "tools/sigma_hunt.py",
+    },
+    "check": {
+        "desc": "own web checks against one authorised host",
+        "script": "skills/check_engine.py",
+    },
+    "list": {
+        "desc": "find a tool or skill by word",
+        "script": None, "special": "list",
+    },
+    "run": {
+        "desc": "run any tool or skill by name",
+        "script": None, "special": "run",
+    },
     "scan": {
         "desc": "tier0 scan via the native core (needs the Rust build)",
         "script": None, "special": "core",
@@ -242,6 +273,58 @@ def mode_skills(args: list[str]) -> int:
     return 0
 
 
+def catalogue() -> dict[str, tuple[Path, str]]:
+    """{module name: (script, one-line description)} of every tool and skill."""
+    registered = {Path(e["cmd"][1]).stem: Path(e["cmd"][1]) for e in
+                  json.loads(REGISTRY.read_text(encoding="utf-8"))["skills"]}
+    paths = {p.stem: p for p in sorted((ROOT / "tools").glob("*.py"))
+             if not p.name.startswith("_")}
+    paths.update({n: ROOT / p for n, p in registered.items() if n not in paths})
+    out = {}
+    for name, path in sorted(paths.items()):
+        # only the start of the file is read: parsing all of them takes seconds
+        with path.open(encoding="utf-8-sig", errors="replace") as fh:
+            m = re.search(r'\A(?:#.*\n|\s)*[rRuU]?"""(.*?)(?:\n\s*\n|""")', fh.read(3000), re.S)
+        text = " ".join(m.group(1).split()) if m else ""
+        text = re.sub(r"^(\[[^\]]*\]\s*)+", "", text)
+        head, dash, tail = text.partition(" \u2014 ")
+        out[name] = (path, tail if dash and len(head) < 60 else text)
+    return out
+
+
+def mode_list(args: list[str]) -> int:
+    """Every tool and skill, or those whose name or description has all the words."""
+    if args[:1] in (["-h"], ["--help"]):
+        print("usage: secai list [WORD ...]   # then: secai run NAME --help")
+        return 0
+    items = catalogue()
+    words = [a.lower() for a in args]
+    hits = {n: d for n, (_, d) in items.items()
+            if all(w in f"{n} {d}".lower() for w in words)}
+    if not hits:
+        print(f"nothing matches {' '.join(args)!r}; try one shorter word",
+              file=sys.stderr)
+        return 1
+    print(f"{len(hits)} of {len(items)} tools and skills; secai run NAME --help "
+          "shows the options")
+    for name, desc in hits.items():
+        print(f"  {name:<32} {desc[:90]}")
+    return 0
+
+
+def mode_run(args: list[str], runner=None) -> int:
+    """Run one tool or skill by module name."""
+    if not args or args[0] in ("-h", "--help"):
+        print("usage: secai run NAME [options]   # names: secai list")
+        return 0 if args else 2
+    entry = catalogue().get(args[0].replace("-", "_"))
+    if entry is None:
+        print(f"unknown tool or skill: {args[0]} (names: secai list)",
+              file=sys.stderr)
+        return 2
+    return run_script(str(entry[0].relative_to(ROOT)), args[1:], runner=runner)
+
+
 def mode_contrib(args: list[str], runner=None) -> int:
     """Contribution pipeline submodes: sweep | antidup."""
     if not args or args[0] in ("-h", "--help"):
@@ -266,11 +349,12 @@ def dispatch(argv: list[str], runner=None) -> int:
         width = max(len(name) for name in MODES)
         for name, entry in MODES.items():
             print(f"  {name:<{width}}  {entry['desc']}")
-        print("\nmore:")
-        print(f"  python secai.py <mode> --help   # full options of a mode")
-        print("  python secai.py skills --class read-only --text cors")
-        print("  python secai.py contrib sweep --since 2026-11-06T00:00:00")
-        print("  python secai.py scout https://lab.local")
+        print("\nfirst steps (in a clone: python secai.py ...):")
+        print("  secai demo                      # ten seconds, this computer only")
+        print("  secai hunt --log Security.evtx --rules DIR")
+        print("  secai check --url https://your-host")
+        print("  secai list WORD                 # then: secai run NAME --help")
+        print("  secai <mode> --help             # full options of a mode")
         print("\nrules: authorised targets only · fail-closed · no proof, no report")
         print("\n⭐ like secai? star it: https://github.com/maulanawirawan/secai")
         return 0
@@ -291,6 +375,10 @@ def dispatch(argv: list[str], runner=None) -> int:
         if binary is not None:
             return run_core(["validate", *rest], runner=runner)
         return validate_python_fallback(rest)
+    if special == "list":
+        return mode_list(rest)
+    if special == "run":
+        return mode_run(rest, runner=runner)
     if special == "contrib":
         return mode_contrib(rest, runner=runner)
     if special == "skills":

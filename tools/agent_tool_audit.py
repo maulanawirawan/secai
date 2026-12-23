@@ -23,6 +23,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import os
 import json
 import re
 import sys
@@ -60,7 +61,8 @@ def _iter_files(root: Path) -> list[Path]:
     """Production files only — test files are not a risk surface (eval in
     tests is how tests work, not a finding)."""
     files: list[Path] = []
-    for dirpath, dirnames, filenames in root.walk():
+    for walked, dirnames, filenames in os.walk(root):
+        dirpath = Path(walked)  # Path.walk needs Python 3.12
         dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
         for fn in filenames:
             f = Path(dirpath) / fn
