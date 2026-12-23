@@ -7,6 +7,25 @@ as the compatibility signal.
 
 ## [Unreleased]
 
+### Added — taxonomy v3: coverage map and skill roadmap
+
+- Every taxonomy entry now belongs to one of 129 skills and says whether
+  secai covers it, covers part of it, or still has to build it: 661
+  covered, 318 partial, 1,079 missing. Covered entries name the modules.
+- `docs/SKILL-ROADMAP.md` lists the 20 skills to build next, with the
+  control each one must stay silent on, and the 19 modules that still
+  depend on a third-party tool. Those do not count as coverage.
+- 1,754 entries that cannot become a skill are gone: certifications,
+  communities, laws and standards, office processes, physical work, and
+  offensive work that secai refuses. 36 existing capabilities that the
+  list had missed are in.
+- `docs/taxonomy.json` is the source; `tools/_render_taxonomy.py` writes
+  both documents and `tests/test_taxonomy_map.py` keeps them honest.
+- **Schema `secai-taxonomy/v3`.** `part`, `section`, `subsection`,
+  `also_in` and `source` are replaced by `skill`, `coverage` and
+  `modules`; new top-level keys `skills`, `roadmap`,
+  `external_dependencies` and `internal_modules`. IDs are unchanged.
+
 ### Changed — taxonomy v2: built from scratch, reviewed for December 2026
 
 - `docs/TAXONOMY.md` and `docs/taxonomy.json` no longer list third-party
