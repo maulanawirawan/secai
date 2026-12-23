@@ -53,6 +53,12 @@ as the compatibility signal.
 - `tests/test_real_windows_export_format.py` runs ten tools against all three
   export shapes.
 
+### Added — wave-19: seven small reviews
+
+- `deser_blob_triage`, `xsleak_header_audit`, `wsdl_surface_audit`,
+  `shadow_saas_scan`, `asset_inventory_diff`, `password_hash_audit`,
+  `can_log_triage`. Every one has an input that must stay silent.
+
 ### Added — wave-18: configuration and access reviews (2 skills, 9 tools)
 
 - `container_image_scan` opens a saved image: secrets in every layer, deleted

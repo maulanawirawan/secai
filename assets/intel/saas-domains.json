@@ -1,0 +1,8 @@
+{
+ "schema": "secai.saas-domains/1",
+ "note": "Domains people use without asking. Extend it with --domains; a listed service is not a bad service.",
+ "ai-service": ["chatgpt.com", "openai.com", "claude.ai", "anthropic.com", "gemini.google.com", "generativelanguage.googleapis.com", "aistudio.google.com", "copilot.microsoft.com", "perplexity.ai", "deepseek.com", "mistral.ai", "grok.com", "x.ai", "poe.com", "character.ai", "huggingface.co", "replicate.com", "openrouter.ai", "midjourney.com", "elevenlabs.io", "cohere.com", "groq.com", "together.ai", "cursor.com", "cursor.sh", "otter.ai", "deepl.com", "grammarly.com"],
+ "file-sharing": ["wetransfer.com", "dropbox.com", "mega.nz", "mega.io", "mediafire.com", "gofile.io", "file.io", "transfer.sh", "box.com", "sendspace.com", "4shared.com", "pixeldrain.com", "catbox.moe", "smash.com", "swisstransfer.com"],
+ "text-sharing": ["pastebin.com", "ghostbin.com", "hastebin.com", "rentry.co", "privatebin.net", "controlc.com", "jsfiddle.net", "codepen.io", "jsonformatter.org", "codebeautify.org"],
+ "tunnel": ["ngrok.io", "ngrok.app", "ngrok-free.app", "trycloudflare.com", "localtunnel.me", "loca.lt", "serveo.net", "pagekite.me", "devtunnels.ms", "tunnelmole.net"]
+}

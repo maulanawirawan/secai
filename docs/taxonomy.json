@@ -4,9 +4,9 @@
  "description": "What secai can check and what it still has to build. Every entry belongs to one skill and has a coverage status. Capabilities only, built from scratch; no procedures and no third-party tools.",
  "counts": {
   "total": 2058,
-  "covered": 839,
-  "partial": 364,
-  "missing": 855,
+  "covered": 848,
+  "partial": 379,
+  "missing": 831,
   "skills": 129,
   "underrated": 378,
   "retired": 3673
@@ -306,10 +306,11 @@
    "value": 5,
    "effort": "medium",
    "coverage": "partial",
-   "covered": 6,
-   "partial": 0,
-   "missing": 31,
+   "covered": 7,
+   "partial": 11,
+   "missing": 19,
    "modules": [
+    "deser_blob_triage",
     "exploit_playbooks",
     "taint_engine"
    ]
@@ -545,11 +546,13 @@
    "input": "response headers",
    "value": 3,
    "effort": "small",
-   "coverage": "missing",
-   "covered": 0,
+   "coverage": "covered",
+   "covered": 1,
    "partial": 0,
-   "missing": 1,
-   "modules": []
+   "missing": 0,
+   "modules": [
+    "xsleak_header_audit"
+   ]
   },
   {
    "key": "web-http2",
@@ -705,11 +708,13 @@
    "input": "WSDL document",
    "value": 2,
    "effort": "small",
-   "coverage": "missing",
-   "covered": 0,
-   "partial": 0,
-   "missing": 3,
-   "modules": []
+   "coverage": "partial",
+   "covered": 2,
+   "partial": 1,
+   "missing": 0,
+   "modules": [
+    "wsdl_surface_audit"
+   ]
   },
   {
    "key": "recon-dns",
@@ -1720,11 +1725,13 @@
    "input": "proxy or DNS log, service list",
    "value": 4,
    "effort": "small",
-   "coverage": "missing",
-   "covered": 0,
+   "coverage": "covered",
+   "covered": 2,
    "partial": 0,
-   "missing": 2,
-   "modules": []
+   "missing": 0,
+   "modules": [
+    "shadow_saas_scan"
+   ]
   },
   {
    "key": "ioc",
@@ -2051,11 +2058,13 @@
    "input": "hash list from own systems",
    "value": 3,
    "effort": "medium",
-   "coverage": "missing",
-   "covered": 0,
+   "coverage": "partial",
+   "covered": 1,
    "partial": 0,
-   "missing": 2,
-   "modules": []
+   "missing": 1,
+   "modules": [
+    "password_hash_audit"
+   ]
   },
   {
    "key": "web3",
@@ -2136,11 +2145,13 @@
    "input": "CAN log",
    "value": 2,
    "effort": "medium",
-   "coverage": "missing",
-   "covered": 0,
-   "partial": 0,
-   "missing": 6,
-   "modules": []
+   "coverage": "partial",
+   "covered": 1,
+   "partial": 3,
+   "missing": 2,
+   "modules": [
+    "can_log_triage"
+   ]
   },
   {
    "key": "health",
@@ -2205,11 +2216,13 @@
    "input": "two inventories",
    "value": 3,
    "effort": "small",
-   "coverage": "missing",
-   "covered": 0,
+   "coverage": "covered",
+   "covered": 1,
    "partial": 0,
-   "missing": 1,
-   "modules": []
+   "missing": 0,
+   "modules": [
+    "asset_inventory_diff"
+   ]
   },
   {
    "key": "risk",
@@ -2292,53 +2305,13 @@
   {
    "order": 1,
    "wave": 1,
-   "skill": "web-deser",
-   "build": "deser_blob_triage",
-   "does": "Recognises serialized PHP, Java, .NET, Python and Ruby objects in captures and lists the classes inside.",
-   "control": "Random and compressed values."
-  },
-  {
-   "order": 2,
-   "wave": 1,
-   "skill": "web-xsleak",
-   "build": "xsleak_header_audit",
-   "does": "Cross-site leak and frame isolation headers of stored answers.",
-   "control": "A page with a complete set of isolation headers."
-  },
-  {
-   "order": 3,
-   "wave": 1,
-   "skill": "web-soap",
-   "build": "wsdl_surface_audit",
-   "does": "Operations, types and unprotected actions from a WSDL or WADL document.",
-   "control": "A document whose operations all require a policy."
-  },
-  {
-   "order": 4,
-   "wave": 1,
    "skill": "web-grpc",
    "build": "grpc_reflection_check",
    "does": "Asks one authorised endpoint for its service list and tests one call without a login.",
    "control": "A server with reflection turned off."
   },
   {
-   "order": 5,
-   "wave": 1,
-   "skill": "shadow-saas",
-   "build": "shadow_saas_scan",
-   "does": "Unapproved cloud and AI services in proxy and DNS logs, against an own list of approved ones.",
-   "control": "A log with approved services only."
-  },
-  {
-   "order": 6,
-   "wave": 1,
-   "skill": "asset-diff",
-   "build": "asset_inventory_diff",
-   "does": "Differences between two inventories: unknown, missing and changed hosts.",
-   "control": "Two equal inventories in different order."
-  },
-  {
-   "order": 7,
+   "order": 2,
    "wave": 1,
    "skill": "recon-net",
    "build": "tls_fingerprint",
@@ -2346,15 +2319,7 @@
    "control": "Not a detector. Unknown handshakes stay unknown."
   },
   {
-   "order": 8,
-   "wave": 1,
-   "skill": "password-audit",
-   "build": "password_hash_audit",
-   "does": "Hash lists of own systems: outdated algorithms, low cost factors and reused hashes.",
-   "control": "A list of unique modern hashes."
-  },
-  {
-   "order": 9,
+   "order": 3,
    "wave": 1,
    "skill": "voip",
    "build": "sip_pcap_audit",
@@ -2362,31 +2327,63 @@
    "control": "Normal registrations."
   },
   {
-   "order": 10,
+   "order": 4,
    "wave": 1,
-   "skill": "can",
-   "build": "can_log_triage",
-   "does": "Unknown identifiers, changed timing and diagnostic requests in a vehicle network log, against an own baseline.",
-   "control": "The baseline itself."
-  },
-  {
-   "order": 11,
-   "wave": 2,
-   "skill": "web-smuggling",
-   "build": "desync_prober",
-   "does": "Timing and differential checks for request smuggling on one authorised host, over raw sockets.",
-   "control": "A front end that rejects ambiguous requests."
-  },
-  {
-   "order": 12,
-   "wave": 2,
    "skill": "linux-logs",
    "build": "journal_triage",
    "does": "Journal, mail and firewall logs with the same frame as the other log tools.",
    "control": "A normal day of logs."
   },
   {
-   "order": 13,
+   "order": 5,
+   "wave": 1,
+   "skill": "crypto-audit",
+   "build": "signature_nonce_audit",
+   "does": "Repeated or related nonces in a list of ECDSA signatures of own keys.",
+   "control": "Signatures made with deterministic nonces."
+  },
+  {
+   "order": 6,
+   "wave": 1,
+   "skill": "netdev",
+   "build": "switch_port_audit",
+   "does": "Port security, DHCP snooping, ARP inspection and spanning tree guards per switch port.",
+   "control": "An access port with all guards on."
+  },
+  {
+   "order": 7,
+   "wave": 1,
+   "skill": "trace-triage",
+   "build": "sandbox_trace_triage",
+   "does": "Processes, files, registry and network events of a behaviour trace, grouped by technique.",
+   "control": "The trace of an ordinary installer."
+  },
+  {
+   "order": 8,
+   "wave": 1,
+   "skill": "compliance-map",
+   "build": "control_mapper",
+   "does": "Maps findings to controls of a framework from a mapping file you supply.",
+   "control": "Not a detector. Unmapped findings are listed."
+  },
+  {
+   "order": 9,
+   "wave": 1,
+   "skill": "web-smuggling",
+   "build": "desync_prober",
+   "does": "Timing and differential checks for request smuggling on one authorised host, over raw sockets.",
+   "control": "A front end that rejects ambiguous requests."
+  },
+  {
+   "order": 10,
+   "wave": 1,
+   "skill": "health",
+   "build": "health_data_audit",
+   "does": "Personal data and missing protection in DICOM, HL7 and FHIR files.",
+   "control": "An anonymised file."
+  },
+  {
+   "order": 11,
    "wave": 2,
    "skill": "mem-forensics",
    "build": "mem_image_triage",
@@ -2394,7 +2391,7 @@
    "control": "A clean image."
   },
   {
-   "order": 14,
+   "order": 12,
    "wave": 2,
    "skill": "pcap",
    "build": "pcap_protocol_audit",
@@ -2402,7 +2399,7 @@
    "control": "An encrypted, signed capture."
   },
   {
-   "order": 15,
+   "order": 13,
    "wave": 2,
    "skill": "mobile-app",
    "build": "apk_static_audit",
@@ -2410,7 +2407,7 @@
    "control": "A hardened app."
   },
   {
-   "order": 16,
+   "order": 14,
    "wave": 2,
    "skill": "bytecode",
    "build": "jvm_class_audit",
@@ -2418,7 +2415,7 @@
    "control": "A plain library."
   },
   {
-   "order": 17,
+   "order": 15,
    "wave": 2,
    "skill": "boot-audit",
    "build": "secure_boot_audit",
@@ -2426,7 +2423,7 @@
    "control": "A current, signed boot chain."
   },
   {
-   "order": 18,
+   "order": 16,
    "wave": 2,
    "skill": "ics",
    "build": "ics_pcap_audit",
@@ -2434,20 +2431,36 @@
    "control": "Read-only polling."
   },
   {
-   "order": 19,
-   "wave": 2,
-   "skill": "health",
-   "build": "health_data_audit",
-   "does": "Personal data and missing protection in DICOM, HL7 and FHIR files.",
-   "control": "An anonymised file."
-  },
-  {
-   "order": 20,
+   "order": 17,
    "wave": 2,
    "skill": "sast",
    "build": "taint_rules_pack",
    "does": "More languages and sinks for the taint engine, each with a clean twin.",
    "control": "The clean twin of every sample."
+  },
+  {
+   "order": 18,
+   "wave": 2,
+   "skill": "similarity",
+   "build": "sample_similarity",
+   "does": "Piecewise and locality hashes, and clusters of similar files.",
+   "control": "Unrelated files."
+  },
+  {
+   "order": 19,
+   "wave": 2,
+   "skill": "firmware",
+   "build": "firmware_image_audit",
+   "does": "File systems, keys and default accounts inside a firmware image.",
+   "control": "An image without embedded secrets."
+  },
+  {
+   "order": 20,
+   "wave": 2,
+   "skill": "disasm",
+   "build": "code_flow_map",
+   "does": "Basic blocks and call graph for x86-64 machine code.",
+   "control": "Not a detector."
   }
  ],
  "external_dependencies": [
@@ -5872,15 +5885,21 @@
    "id": "TX-2465",
    "name": "Java deserialization gadget chains",
    "skill": "web-deser",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "deser_blob_triage"
+   ]
   },
   {
    "id": "TX-2466",
    "name": "PHP deserialization gadget chains",
    "skill": "web-deser",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "deser_blob_triage"
+   ]
   },
   {
    "id": "TX-2467",
@@ -5907,29 +5926,41 @@
    "id": "TX-2469",
    "name": "Ruby Marshal deserialization",
    "skill": "web-deser",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "partial",
+   "underrated": true,
+   "modules": [
+    "deser_blob_triage"
+   ]
   },
   {
    "id": "TX-2470",
    "name": ".NET deserialization",
    "skill": "web-deser",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "deser_blob_triage"
+   ]
   },
   {
    "id": "TX-2471",
    "name": "Node.js deserialization",
    "skill": "web-deser",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "partial",
+   "underrated": true,
+   "modules": [
+    "deser_blob_triage"
+   ]
   },
   {
    "id": "TX-2472",
    "name": "JSON deserialization",
    "skill": "web-deser",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "deser_blob_triage"
+   ]
   },
   {
    "id": "TX-2473",
@@ -6046,8 +6077,11 @@
    "id": "TX-2492",
    "name": "PHP deserialization via cookie",
    "skill": "web-deser",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "partial",
+   "underrated": true,
+   "modules": [
+    "deser_blob_triage"
+   ]
   },
   {
    "id": "TX-2493",
@@ -6074,32 +6108,44 @@
    "id": "TX-2499",
    "name": "Ruby YAML.load",
    "skill": "web-deser",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "partial",
+   "underrated": true,
+   "modules": [
+    "deser_blob_triage"
+   ]
   },
   {
    "id": "TX-2500",
    "name": ".NET BinaryFormatter",
    "skill": "web-deser",
-   "coverage": "missing",
+   "coverage": "partial",
    "underrated": true,
    "status": "legacy",
    "note": "Removed from the runtime in .NET 9, where it always throws; .NET Framework still includes it.",
-   "evidence": "https://learn.microsoft.com/en-us/dotnet/standard/serialization/binaryformatter-migration-guide/"
+   "evidence": "https://learn.microsoft.com/en-us/dotnet/standard/serialization/binaryformatter-migration-guide/",
+   "modules": [
+    "deser_blob_triage"
+   ]
   },
   {
    "id": "TX-2501",
    "name": ".NET LosFormatter",
    "skill": "web-deser",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "partial",
+   "underrated": true,
+   "modules": [
+    "deser_blob_triage"
+   ]
   },
   {
    "id": "TX-2502",
    "name": ".NET ObjectStateFormatter",
    "skill": "web-deser",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "partial",
+   "underrated": true,
+   "modules": [
+    "deser_blob_triage"
+   ]
   },
   {
    "id": "TX-2503",
@@ -6119,8 +6165,11 @@
    "id": "TX-5460",
    "name": "Serialized object parser and inspector",
    "skill": "web-deser",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "deser_blob_triage"
+   ]
   },
   {
    "id": "TX-5581",
@@ -8144,8 +8193,11 @@
    "id": "TX-5584",
    "name": "Cross-site leaks (XS-Leaks)",
    "skill": "web-xsleak",
-   "coverage": "missing",
-   "underrated": true
+   "coverage": "covered",
+   "underrated": true,
+   "modules": [
+    "xsleak_header_audit"
+   ]
   },
   {
    "id": "TX-1986",
@@ -8979,22 +9031,31 @@
    "id": "TX-1976",
    "name": "WADL discovery",
    "skill": "web-soap",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "wsdl_surface_audit"
+   ]
   },
   {
    "id": "TX-2749",
    "name": "SOAP enumeration",
    "skill": "web-soap",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "wsdl_surface_audit"
+   ]
   },
   {
    "id": "TX-2750",
    "name": "WSDL enumeration",
    "skill": "web-soap",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "wsdl_surface_audit"
+   ]
   },
   {
    "id": "TX-0015",
@@ -18067,15 +18128,21 @@
    "id": "TX-0537",
    "name": "Shadow SaaS discovery",
    "skill": "shadow-saas",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "shadow_saas_scan"
+   ]
   },
   {
    "id": "TX-5653",
    "name": "Shadow AI discovery",
    "skill": "shadow-saas",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "shadow_saas_scan"
+   ]
   },
   {
    "id": "TX-0604",
@@ -20445,8 +20512,11 @@
    "id": "TX-3697",
    "name": "Hash identification",
    "skill": "password-audit",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "password_hash_audit"
+   ]
   },
   {
    "id": "TX-1840",
@@ -20744,8 +20814,11 @@
    "id": "TX-1755",
    "name": "CAN bus analysis",
    "skill": "can",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "can_log_triage"
+   ]
   },
   {
    "id": "TX-1758",
@@ -20758,22 +20831,31 @@
    "id": "TX-1767",
    "name": "OBD-II analysis",
    "skill": "can",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "can_log_triage"
+   ]
   },
   {
    "id": "TX-1768",
    "name": "Diagnostic protocol analysis",
    "skill": "can",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "can_log_triage"
+   ]
   },
   {
    "id": "TX-1769",
    "name": "UDS protocol analysis",
    "skill": "can",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "partial",
+   "underrated": false,
+   "modules": [
+    "can_log_triage"
+   ]
   },
   {
    "id": "TX-1770",
@@ -20977,8 +21059,11 @@
    "id": "TX-0002",
    "name": "Asset inventory reconciliation",
    "skill": "asset-diff",
-   "coverage": "missing",
-   "underrated": false
+   "coverage": "covered",
+   "underrated": false,
+   "modules": [
+    "asset_inventory_diff"
+   ]
   },
   {
    "id": "TX-0017",

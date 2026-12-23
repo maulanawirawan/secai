@@ -33,8 +33,8 @@ Data: [`taxonomy.json`](taxonomy.json) (same IDs). Build order:
 
 | Area | Skills | Covered | Partial | Missing |
 |---|---:|---:|---:|---:|
-| [Web](#web) | 33 | 285 | 93 | 234 |
-| [API](#api) | 5 | 35 | 8 | 30 |
+| [Web](#web) | 33 | 287 | 104 | 221 |
+| [API](#api) | 5 | 37 | 9 | 27 |
 | [Recon](#recon) | 8 | 31 | 16 | 48 |
 | [Code](#code) | 5 | 18 | 9 | 26 |
 | [Supply chain](#supply-chain) | 4 | 31 | 13 | 10 |
@@ -47,23 +47,23 @@ Data: [`taxonomy.json`](taxonomy.json) (same IDs). Build order:
 | [Linux](#linux) | 2 | 19 | 11 | 15 |
 | [macOS](#macos) | 1 | 1 | 3 | 13 |
 | [Network](#network) | 7 | 25 | 19 | 59 |
-| [Detection](#detection) | 9 | 56 | 27 | 23 |
+| [Detection](#detection) | 9 | 58 | 27 | 21 |
 | [Threat intelligence](#threat-intelligence) | 2 | 13 | 1 | 4 |
 | [Forensics](#forensics) | 6 | 31 | 14 | 46 |
 | [Malware](#malware) | 5 | 34 | 10 | 32 |
 | [Reverse engineering](#reverse-engineering) | 1 | 0 | 0 | 6 |
 | [Firmware](#firmware) | 2 | 1 | 3 | 22 |
-| [Crypto](#crypto) | 4 | 6 | 2 | 29 |
+| [Crypto](#crypto) | 4 | 7 | 2 | 28 |
 | [Web3](#web3) | 1 | 3 | 1 | 0 |
 | [Wireless](#wireless) | 3 | 0 | 6 | 15 |
 | [ICS](#ics) | 1 | 0 | 0 | 12 |
-| [Automotive](#automotive) | 1 | 0 | 0 | 6 |
+| [Automotive](#automotive) | 1 | 1 | 3 | 2 |
 | [Healthcare](#healthcare) | 1 | 0 | 0 | 3 |
 | [Data](#data) | 1 | 1 | 0 | 0 |
-| [Governance](#governance) | 4 | 9 | 4 | 15 |
+| [Governance](#governance) | 4 | 10 | 4 | 14 |
 | [Vulnerability management](#vulnerability-management) | 1 | 33 | 2 | 3 |
 | [Workflow](#workflow) | 1 | 20 | 0 | 2 |
-| **Total** | **129** | **839** | **364** | **855** |
+| **Total** | **129** | **848** | **379** | **831** |
 
 A missing entry is often one test case of a skill, not a skill of
 its own. Count skills, not entries, when you plan work.
@@ -533,19 +533,19 @@ Modules: `exploit_playbooks`, `payload_lab`, `ssrf_filter_matrix`, `ssrf_metadat
 
 ### Serialized object parser and gadget surface
 
-6 covered, 0 partial, 31 missing. Input: captured blob, source tree.
-Modules: `exploit_playbooks`, `taint_engine`.
+7 covered, 11 partial, 19 missing. Input: captured blob, source tree.
+Modules: `deser_blob_triage`, `exploit_playbooks`, `taint_engine`.
 
 - [x] `TX-0469` Deserialization testing
 - [x] `TX-0824` Deserialization exploitation
-- [ ] `TX-2465` Java deserialization gadget chains
-- [ ] `TX-2466` PHP deserialization gadget chains
+- [ ] `TX-2465` Java deserialization gadget chains *(partial)*
+- [ ] `TX-2466` PHP deserialization gadget chains *(partial)*
 - [x] `TX-2467` Python pickle deserialization **(U)**
 - [x] `TX-2468` Python yaml deserialization **(U)**
-- [ ] `TX-2469` Ruby Marshal deserialization **(U)**
-- [ ] `TX-2470` .NET deserialization
-- [ ] `TX-2471` Node.js deserialization **(U)**
-- [ ] `TX-2472` JSON deserialization
+- [ ] `TX-2469` Ruby Marshal deserialization *(partial)* **(U)**
+- [ ] `TX-2470` .NET deserialization *(partial)*
+- [ ] `TX-2471` Node.js deserialization *(partial)* **(U)**
+- [ ] `TX-2472` JSON deserialization *(partial)*
 - [ ] `TX-2473` XML deserialization
 - [ ] `TX-2474` Hessian deserialization
 - [ ] `TX-2475` Kryo deserialization
@@ -561,17 +561,17 @@ Modules: `exploit_playbooks`, `taint_engine`.
 - [ ] `TX-2487` Java deserialization via JNDI + LDAPS **(U)**
 - [ ] `TX-2490` PHP deserialization via phar **(U)**
 - [ ] `TX-2491` PHP deserialization via session **(U)**
-- [ ] `TX-2492` PHP deserialization via cookie **(U)**
+- [ ] `TX-2492` PHP deserialization via cookie *(partial)* **(U)**
 - [ ] `TX-2493` PHP deserialization via __wakeup **(U)**
 - [ ] `TX-2494` PHP deserialization via __destruct **(U)**
 - [ ] `TX-2495` PHP deserialization via __toString **(U)**
-- [ ] `TX-2499` Ruby YAML.load **(U)**
-- [ ] `TX-2500` .NET BinaryFormatter **(U)**<br>*Legacy.* Removed from the runtime in .NET 9, where it always throws; .NET Framework still includes it. ([source](https://learn.microsoft.com/en-us/dotnet/standard/serialization/binaryformatter-migration-guide/))
-- [ ] `TX-2501` .NET LosFormatter **(U)**
-- [ ] `TX-2502` .NET ObjectStateFormatter **(U)**
+- [ ] `TX-2499` Ruby YAML.load *(partial)* **(U)**
+- [ ] `TX-2500` .NET BinaryFormatter *(partial)* **(U)**<br>*Legacy.* Removed from the runtime in .NET 9, where it always throws; .NET Framework still includes it. ([source](https://learn.microsoft.com/en-us/dotnet/standard/serialization/binaryformatter-migration-guide/))
+- [ ] `TX-2501` .NET LosFormatter *(partial)* **(U)**
+- [ ] `TX-2502` .NET ObjectStateFormatter *(partial)* **(U)**
 - [ ] `TX-2503` .NET NetDataContractSerializer **(U)**
 - [ ] `TX-2504` .NET SoapFormatter **(U)**
-- [ ] `TX-5460` Serialized object parser and inspector
+- [x] `TX-5460` Serialized object parser and inspector
 - [ ] `TX-5581` React Server Components deserialization (CVE-2025-55182)
 
 ### XSS and client-side sink analysis
@@ -853,9 +853,10 @@ Modules: `ws_handshake_audit`.
 
 ### Cross-site leak and frame isolation checks
 
-0 covered, 0 partial, 1 missing. Input: response headers.
+1 covered, 0 partial, 0 missing. Input: response headers.
+Modules: `xsleak_header_audit`.
 
-- [ ] `TX-5584` Cross-site leaks (XS-Leaks) **(U)**
+- [x] `TX-5584` Cross-site leaks (XS-Leaks) **(U)**
 
 ### HTTP/2 and HTTP/3 behaviour audit
 
@@ -990,11 +991,12 @@ Modules: `bundle_exposure`, `capture_triage`, `github_leak_check`, `js_secret_sc
 
 ### SOAP and WSDL surface
 
-0 covered, 0 partial, 3 missing. Input: WSDL document.
+2 covered, 1 partial, 0 missing. Input: WSDL document.
+Modules: `wsdl_surface_audit`.
 
-- [ ] `TX-1976` WADL discovery
-- [ ] `TX-2749` SOAP enumeration
-- [ ] `TX-2750` WSDL enumeration
+- [x] `TX-1976` WADL discovery
+- [ ] `TX-2749` SOAP enumeration *(partial)*
+- [x] `TX-2750` WSDL enumeration
 
 ## Recon
 
@@ -2340,10 +2342,11 @@ Modules: `defender_tamper_triage`, `evtx_hunt`, `lolbin_scan`, `ps_scriptlog_tri
 
 ### Shadow SaaS and AI discovery
 
-0 covered, 0 partial, 2 missing. Input: proxy or DNS log, service list.
+2 covered, 0 partial, 0 missing. Input: proxy or DNS log, service list.
+Modules: `shadow_saas_scan`.
 
-- [ ] `TX-0537` Shadow SaaS discovery
-- [ ] `TX-5653` Shadow AI discovery
+- [x] `TX-0537` Shadow SaaS discovery
+- [x] `TX-5653` Shadow AI discovery
 
 ## Threat intelligence
 
@@ -2722,10 +2725,11 @@ Modules: `cert_chain_audit`, `ssl_tls_analyzer`, `tls_cipher_suites_checker`, `t
 
 ### Password hash and policy audit
 
-0 covered, 0 partial, 2 missing. Input: hash list from own systems.
+1 covered, 0 partial, 1 missing. Input: hash list from own systems.
+Modules: `password_hash_audit`.
 
 - [ ] `TX-1279` Weak credential testing
-- [ ] `TX-3697` Hash identification
+- [x] `TX-3697` Hash identification
 
 ## Web3
 
@@ -2802,13 +2806,14 @@ Modules: `ble_tracker_triage`.
 
 ### Vehicle network log triage
 
-0 covered, 0 partial, 6 missing. Input: CAN log.
+1 covered, 3 partial, 2 missing. Input: CAN log.
+Modules: `can_log_triage`.
 
-- [ ] `TX-1755` CAN bus analysis
+- [x] `TX-1755` CAN bus analysis
 - [ ] `TX-1758` CAN bus reverse engineering
-- [ ] `TX-1767` OBD-II analysis
-- [ ] `TX-1768` Diagnostic protocol analysis
-- [ ] `TX-1769` UDS protocol analysis
+- [ ] `TX-1767` OBD-II analysis *(partial)*
+- [ ] `TX-1768` Diagnostic protocol analysis *(partial)*
+- [ ] `TX-1769` UDS protocol analysis *(partial)*
 - [ ] `TX-1770` DoIP analysis
 
 ## Healthcare
@@ -2865,9 +2870,10 @@ Modules: `entitlement_review`.
 
 ### Asset inventory reconciliation
 
-0 covered, 0 partial, 1 missing. Input: two inventories.
+1 covered, 0 partial, 0 missing. Input: two inventories.
+Modules: `asset_inventory_diff`.
 
-- [ ] `TX-0002` Asset inventory reconciliation
+- [x] `TX-0002` Asset inventory reconciliation
 
 ### Risk scoring
 
