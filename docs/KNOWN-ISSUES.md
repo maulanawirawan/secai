@@ -56,3 +56,8 @@ yet fixed. Each entry: what was observed, the exact commands, status.
   timing or real sockets on a loaded machine, but there is no evidence for
   any one of them, so no fix is attempted. If it recurs, run with
   `--tb=short -rf` and add the test name here.
+- **2026-12-26:** fourteen tests turned out to use the real network
+  (`test_email_sender_surface` 6, `test_fp_regression` 3,
+  `test_f23_nightrun` 3, `test_f37_ops` 1, `test_antidup_check` 1). They no
+  longer do, and `tests/conftest.py` fails any test that tries. Whether one
+  of them was this failure is not known, so the entry stays.

@@ -16,6 +16,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -34,16 +35,13 @@ class PreflightTest(unittest.TestCase):
         self.assertEqual(len(st["checks"]), 3)
 
     def test_udp_blocked_impacts_dns(self):
-        original = ep.check_udp53
-        try:
-            ep.check_udp53 = (lambda *a, **k:
-                              {"check": "udp-53", "ok": False,
-                               "detail": "timeout/blocked", "elapsed_s": 0.0})
+        blocked = {"check": "udp-53", "ok": False,
+                   "detail": "timeout/blocked", "elapsed_s": 0.0}
+        with unittest_mock_patch_all_ok(), \
+                patch.object(ep, "check_udp53", lambda *a, **k: blocked):
             st = ep.run_preflight()
-        finally:
-            ep.check_udp53 = original
         self.assertFalse(st["all_ok"])
-        self.assertIn("udp-53", st["blocked"])
+        self.assertEqual(st["blocked"], ["udp-53"])
         self.assertTrue(any("DNS" in i for i in st["impact"]))
 
     def test_render_text_marks_blocked(self):

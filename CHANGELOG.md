@@ -65,6 +65,13 @@ as the compatibility signal.
 - A test compares commands, sections, links and the version number of all
   three pages, so the translations cannot fall behind unnoticed again.
 
+### Fixed — tests that used the network
+
+- Fourteen tests asked `dns.google`, `cloudflare-dns.com`, `1.1.1.1` or
+  `api.github.com` on every run: in nine a misplaced bracket had switched the
+  mock off, in five a part was not replaced. They use no network any more, and
+  `tests/conftest.py` fails every test that tries to leave this computer.
+
 ## [v0.5.1] — 2026-12-23
 
 - On PyPI as **`secai-cli`**: `uvx secai-cli demo` or `pipx install secai-cli`.
