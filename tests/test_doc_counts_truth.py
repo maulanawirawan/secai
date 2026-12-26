@@ -56,23 +56,34 @@ DOCS = ["README.md", "README.es.md", "README.zh.md", "AGENTS.md",
         "SKILL.md", "docs/QUICKSTART.md"]
 
 
+def claims(text: str):
+    """(line, phrase, number, key) of every count in text. The words of a
+    phrase may stand on two lines: README.md said "254\\noffline tools" for
+    two waves, and a pattern with a plain space did not see it."""
+    for rx, key in PATTERNS:
+        for m in re.finditer(rx.replace(" ", r"\s+"), text):
+            yield (text.count("\n", 0, m.start()) + 1,
+                   " ".join(m.group(0).split()), int(m.group(1)), key)
+
+
 class DocCountsTruthTest(unittest.TestCase):
     def test_every_count_claim_matches_repo(self):
         t = truth()
         problems = []
         for doc in DOCS:
-            text = (ROOT / doc).read_text(encoding="utf-8")
-            hits = 0
-            for rx, key in PATTERNS:
-                for m in re.finditer(rx, text):
-                    hits += 1
-                    if int(m.group(1)) != t[key]:
-                        line = text.count("\n", 0, m.start()) + 1
-                        problems.append(f"{doc}:{line}: '{m.group(0)}' "
-                                        f"but {key} = {t[key]}")
+            found = list(claims((ROOT / doc).read_text(encoding="utf-8")))
+            problems += [f"{doc}:{line}: '{phrase}' but {key} = {t[key]}"
+                         for line, phrase, number, key in found
+                         if number != t[key]]
             # each doc must actually carry a count claim (non-vacuous)
-            self.assertGreater(hits, 0, f"{doc}: no count claim found")
+            self.assertTrue(found, f"{doc}: no count claim found")
         self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_a_count_at_the_end_of_a_line_is_seen(self):
+        text = "one\n122 detection skills and 254\noffline tools"
+        self.assertEqual(sorted(claims(text)), [
+            (2, "122 detection skills", 122, "skills"),
+            (2, "254 offline tools", 254, "tools")])
 
     def test_definitions_are_sane(self):
         t = truth()
