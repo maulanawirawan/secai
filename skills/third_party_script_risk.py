@@ -2,17 +2,15 @@
 Zero requests — only reads stored HTML evidence.
 """
 from __future__ import annotations
-import argparse, json, sys, re
+import argparse, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
-from evidence import read_page
+from evidence import other_host, read_page, tags
 from findings import make_finding, write_findings
-
-PAT=re.compile(r"""<script[^>]+src="https?://[^"]+"(?![^>]*integrity)""", re.I|re.S)
 
 def audit(url, html):
     rows=[]
-    m=PAT.findall(html) if html else []
+    m=[a["src"] for _, a in tags(html, "script") if other_host(url, a.get("src", "")) and not a.get("integrity")]
     if m:
         sample=str(m[:3])[:300]
         rows.append(make_finding(tool="third-party-script-risk", title=f"Third-party script without SRI found on {url}", severity="low", description=f"Third-party script risk (cross-origin without SRI) — 0 request: {sample} — (lead, 0 request).", recommendation="Review the configuration.", cwe="CWE-829", target_url=url, response=sample, evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=1, extra={"category":"MISC","safety_class":"read-only"}))

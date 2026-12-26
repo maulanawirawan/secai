@@ -2,20 +2,17 @@
 Zero requests — only reads stored HTML evidence.
 """
 from __future__ import annotations
-import argparse, json, sys, re
+import argparse, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
-from evidence import read_page
+from evidence import other_host, read_page, tags
 from findings import make_finding, write_findings
-RE_SCRIPT=re.compile(r'<script[^>]+src="https?://[^"]+"[^>]*>', re.I)
-RE_LINK=re.compile(r'<link[^>]+href="https?://[^"]+"[^>]*>', re.I)
 def audit(url, html):
     rows=[]
-    scripts=RE_SCRIPT.findall(html) if html else []
-    unsafe=[s for s in scripts if "integrity=" not in s.lower()]
+    scripts=[a for _, a in tags(html, "script") if other_host(url, a.get("src", ""))]
     # also link rel stylesheet cross-origin
-    links=RE_LINK.findall(html) if html else []
-    unsafe+= [l for l in links if "integrity=" not in l.lower() and 'rel="stylesheet"' in l.lower()]
+    styles=[a for _, a in tags(html, "link") if "stylesheet" in a.get("rel", "").lower().split() and other_host(url, a.get("href", ""))]
+    unsafe=[a.get("src") or a["href"] for a in scripts + styles if not a.get("integrity")]
     if unsafe:
         sample=str(unsafe[0])[:300]
         rows.append(make_finding(tool="sri-checker", title=f"SRI missing on external resource on {url}", severity="low", description=f"External script/link without integrity: {sample} (lead, CWE-829).", recommendation="Add integrity+SRI and crossorigin anonymous for cross-origin resources.", cwe="CWE-829", target_url=url, response=sample, evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=1, extra={"category":"MISC","safety_class":"read-only","count":len(unsafe)}))
