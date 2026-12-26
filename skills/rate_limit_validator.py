@@ -23,6 +23,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
+from evidence import not_assessed  # noqa: E402
 from findings import make_finding, write_findings  # noqa: E402
 from ua import user_agent  # noqa: E402
 UA = user_agent()
@@ -85,10 +86,13 @@ def audit(url: str, fields: list[str], attempts_results: list[dict]) \
             extra={"category": category, "safety_class": "bounded-requests",
                    "max_attempts": MAX_ATTEMPTS}))
 
-    if n == 0:
-        finding(f"Rate-limit probe failed on {url}", "info",
-                "No attempt data (fail-closed).", verdict=1)
-        return rows, {"url": url, "attempts": 0}
+    # main() stops at the first attempt nobody answers
+    if not throttled and (n == 0 or attempts_results[-1].get("status") is None):
+        rows.append(not_assessed(
+            "rate-limit-validator", f"Rate-limit probe failed on {url}", url,
+            f"No answer to attempt {max(n, 1)}, so nothing is known about a "
+            "limit (fail-closed).", "bounded-requests"))
+        return rows, {"url": url, "attempts": n, "requests": n}
 
     if throttled:
         finding(f"Rate limiting ACTIVE on {url} "

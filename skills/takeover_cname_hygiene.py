@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse, json, sys, urllib.request, urllib.parse
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
+from evidence import not_assessed
 from findings import make_finding, write_findings
 MAX_RESPONSE_BYTES = 262_144  # 256 KB — evidence cap; larger = fail-closed
 
@@ -24,7 +25,9 @@ def audit(domain, doh_result=None):
     cname=" ".join(answers).lower() if answers else ""
     markers=["azurewebsites.net","azureedge.net","cloudfront.net","github.io"]
     has_dangling=any(m in cname for m in markers)
-    if status==3:
+    if status not in (0, 3):  # SERVFAIL, REFUSED, or no answer at all (-1)
+        rows=[not_assessed("takeover-cname-hygiene", f"CNAME lookup failed for {domain}", domain, f"The resolver gave no answer (status {status}: {str(j.get('Comment') or '')[:200]}), so nothing is known about the CNAME.", "read-only", evidence_kind="dns")]
+    elif status==3:
         rows=[make_finding(tool="takeover-cname-hygiene", title=f"CNAME NXDOMAIN hygiene on {domain}: NXDOMAIN", severity="info", description="DoH Status 3 NXDOMAIN — no CNAME target (hygiene, not a claim).", target_url=domain, response=json.dumps(j)[:400], evidence_kind="dns", finding_class="posture", confidence=1.0, status="confirmed", verdict=0, extra={"category":"SURFACE","safety_class":"read-only"})]
     elif has_dangling:
         rows=[make_finding(tool="takeover-cname-hygiene", title=f"CNAME dangling hygiene on {domain}: {cname[:80]}", severity="low", description=f"CNAME contains a dangling marker ({cname[:120]}) — hygiene only, NOT claimed as a takeover.", recommendation="Verify ownership of the CNAME target (asuid TXT / cloud verification) — do not claim automatically.", target_url=domain, response=cname[:300], evidence_kind="dns", finding_class="posture", confidence=1.0, status="confirmed", verdict=1, extra={"category":"MISC","safety_class":"read-only"})]

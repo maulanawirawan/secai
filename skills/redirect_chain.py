@@ -18,6 +18,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
+from evidence import not_assessed
 from findings import make_finding, write_findings
 from ua import user_agent  # noqa: E402  # noqa: E402
 
@@ -86,6 +87,7 @@ def audit(url: str, result: dict) -> tuple[list[dict], dict]:
         for h in hops)
     cross_domain = len(domains) > 1
     n_hops = len([h for h in hops if h.get("status")])
+    failed = hops[-1] if hops and hops[-1].get("status") is None else None
 
     if result.get("loop"):
         finding(f"Redirect LOOP detected on {url}", "medium",
@@ -112,11 +114,17 @@ def audit(url: str, result: dict) -> tuple[list[dict], dict]:
                 "the open-redirect surface.",
                 rec="Simplify the redirect chain.",
                 cwe="CWE-601", category="MISC", verdict=1)
-    if n_hops <= 1 and not result.get("loop"):
+    if n_hops <= 1 and not result.get("loop") and not failed:
         finding(f"No redirects on {url}", "info",
                 "The URL answers directly with no redirect.",
                 category="CLEAR", verdict=0)
-    if result.get("truncated"):
+    if failed:
+        rows.append(not_assessed(
+            "redirect-chain",
+            f"Redirect chain on {url}: no answer at hop {failed.get('hop')}",
+            url, f"{failed['url']} did not answer ({failed.get('error')}), so "
+                 "it is unknown where the chain ends.", "bounded-requests"))
+    elif result.get("truncated"):
         finding(f"Redirect chain truncated at {MAX_HOPS} hops on {url}",
                 "low",
                 "The chain exceeds the analyzer's safe limit: stopped "

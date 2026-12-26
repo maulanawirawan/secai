@@ -112,8 +112,8 @@ def audit(url: str, param: str, obs: dict) -> tuple[list[dict], dict]:
             severity="info", evidence_kind="request-response",
             finding_class="posture",
             description="Control and probe failed at the network level; "
-                        "fail-closed.", status="confirmed", verdict=0,
-            confidence=1.0, extra={"category": "CLEAR"}))
+                        "fail-closed.", status="unconfirmed", verdict=0,
+            confidence=1.0, extra={"category": "MISC"}))
         return rows, meta
     if honeypot:
         rows.append(make_finding(

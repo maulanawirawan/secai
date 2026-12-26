@@ -233,7 +233,8 @@ def audit(url: str, param: str, obs: dict) -> tuple[list[dict], dict]:
     rows = [make_finding(
         **common, title=f"No internal fetch observed via '{param}' on {url}", severity="info",
         description=why, evidence_kind="request-response", finding_class="posture",
-        status="confirmed", verdict=0, confidence=1.0, extra={"category": "CLEAR"})]
+        status="confirmed" if obs["reachable"] else "unconfirmed", verdict=0, confidence=1.0,
+        extra={"category": "CLEAR" if obs["reachable"] else "MISC"})]
     return rows, meta
 
 

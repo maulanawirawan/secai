@@ -136,10 +136,11 @@ def poc_html(v: dict) -> str:
     return f'<form method="POST" action="{html.escape(v["url"])}"{enc}>{rows}<button>send</button></form>'
 
 
-def _clear(url: str, title: str, why: str) -> dict:
+def _clear(url: str, title: str, why: str, compared: bool = True) -> dict:
     return make_finding(tool=TOOL, target_url=url, lab_only=True, title=title, severity="info", description=why,
-                        evidence_kind="request-response", finding_class="posture", status="confirmed",
-                        verdict=0, confidence=1.0, extra={"category": "CLEAR"})
+                        evidence_kind="request-response", finding_class="posture",
+                        status="confirmed" if compared else "unconfirmed",
+                        verdict=0, confidence=1.0, extra={"category": "CLEAR" if compared else "MISC"})
 
 
 def audit(url: str, samesite: str, obs: dict) -> tuple[list[dict], dict]:
@@ -150,7 +151,7 @@ def audit(url: str, samesite: str, obs: dict) -> tuple[list[dict], dict]:
     common = {"tool": TOOL, "target_url": url, "lab_only": True}
     if not obs["baseline_ok"]:
         return [_clear(url, f"No claim for {url}", "The baseline (the captured request unchanged) does not work, so "
-                      "nothing can be compared. Capture a fresh request.")], meta
+                      "nothing can be compared. Capture a fresh request.", compared=False)], meta
     if obs["control_ok"]:
         return [_clear(url, f"No session needed on {url}", "The request also works without the session cookie: this is "
                       "a public action, not CSRF.")], meta

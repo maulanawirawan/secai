@@ -86,22 +86,29 @@ def audit(base_url: str, results: dict) -> tuple[list[dict], dict]:
                 extra={"category": "EXPOSURE",
                        "safety_class": "bounded-requests",
                        "console": name, "path": path}))
+    silent = [p for p, r in results.items() if r.get("status") is None]
+    unknown = bool(silent) and not open_consoles
     rows.append(make_finding(
         tool="console-exposure-checker",
         title=f"Console exposure posture on {base_url}", severity="info",
         description=(f"{len(open_consoles)} open console(s): "
                      f"{open_consoles}" if open_consoles else
+                     f"{len(silent)} of {len(results)} candidate paths did "
+                     f"not answer, so they were not checked: {silent}"
+                     if silent else
                      "No framework console open on the 5 candidate paths "
                      "(CLEAR/inventory)."),
         target_url=base_url,
         response=json.dumps({p: r.get("status")
                              for p, r in results.items()})[:300],
         evidence_kind="request-response", finding_class="posture",
-        confidence=1.0, status="confirmed",
+        confidence=1.0, status="unconfirmed" if unknown else "confirmed",
         verdict=1 if open_consoles else 0,
-        extra={"category": "EXPOSURE" if open_consoles else "CLEAR",
+        extra={"category": "EXPOSURE" if open_consoles else
+               "MISC" if unknown else "CLEAR",
                "safety_class": "bounded-requests",
-               "open": open_consoles, "checked": len(results)}))
+               "open": open_consoles, "checked": len(results) - len(silent),
+               "not_answered": silent}))
     return rows, {"url": base_url, "requests": len(results),
                   "open": open_consoles}
 

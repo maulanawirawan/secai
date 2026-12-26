@@ -22,6 +22,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
+from evidence import not_assessed  # noqa: E402
 from findings import make_finding, write_findings  # noqa: E402
 
 MAX_GETS = 3
@@ -113,6 +114,12 @@ def audit(url: str) -> tuple[list[dict], dict]:
             confidence=1.0, status="confirmed", verdict=0,
             extra={"category": "SURFACE", "safety_class":
                    "bounded-requests", "kind": "version-fact"}))
+    elif not any(p.get("status") for p in probes):
+        rows.append(not_assessed(
+            "litellm-posture", f"Network failure on {base}: no CLEAR claim",
+            base, f"All {len(probes)} GETs to {', '.join(PROBES)} failed at "
+                  "the network level; that is no evidence of no LiteLLM "
+                  "(fail-closed).", "bounded-requests"))
     else:
         rows.append(make_finding(
             tool="litellm-posture",

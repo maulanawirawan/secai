@@ -149,8 +149,8 @@ def audit(url: str, baseline: dict, forwarded: dict) -> tuple[list[dict], dict]:
                         "(fail-closed).",
             target_url=base,
             evidence_kind="request-response", finding_class="posture",
-            confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "CLEAR", "safety_class": "bounded-requests",
+            confidence=1.0, status="unconfirmed", verdict=0,
+            extra={"category": "MISC", "safety_class": "bounded-requests",
                    "network_error": True,
                    "error": forwarded.get("error") or ""}))
     else:

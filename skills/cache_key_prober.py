@@ -143,10 +143,11 @@ def audit(url: str, obs: dict) -> tuple[list[dict], dict]:
         why = ("The host did not answer; this is unknown, not clean." if not obs["reachable"] else
                "This page is not cached, so nothing could be stored. Other pages may be." if not obs["cached"] else
                "The page is cached, and no tested input changed a stored answer.")
+        common["status"] = "confirmed" if obs["reachable"] else "unconfirmed"
         rows.append(make_finding(
             **common, title=f"No cache poisoning shown on {url}", severity="info", description=why,
             evidence_kind="request-response", finding_class="posture", verdict=0, confidence=1.0,
-            extra={"category": "CLEAR"}))
+            extra={"category": "CLEAR" if obs["reachable"] else "MISC"}))
     return rows, meta
 
 

@@ -90,9 +90,9 @@ def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
             severity="info",
             description="Every GET failed at the network level (fail-closed).",
             target_url=base, evidence_kind="request-response",
-            finding_class="posture", confidence=1.0, status="confirmed",
+            finding_class="posture", confidence=1.0, status="unconfirmed",
             verdict=0,
-            extra={"category": "CLEAR", "safety_class": "bounded-requests",
+            extra={"category": "MISC", "safety_class": "bounded-requests",
                    "network_error": True,
                    "error": (results[0].get("error") if results else "") or ""}))
     else:

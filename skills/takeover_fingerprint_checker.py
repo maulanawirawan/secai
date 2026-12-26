@@ -27,6 +27,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
+from evidence import not_assessed  # noqa: E402
 from findings import make_finding, write_findings  # noqa: E402
 from ua import user_agent  # noqa: E402
 
@@ -112,6 +113,12 @@ def audit(domain: str, probe_result: dict) -> tuple[list[dict], dict]:
             extra={"category": "TAKEOVER", "safety_class":
                    "bounded-requests", "service": name,
                    "status": resp.get("status")}))
+    elif not any(r.get("status") for r in probe_result.get("responses", [])):
+        rows.append(not_assessed(
+            "takeover-fingerprint-checker", f"Fetch failed on {domain}", domain,
+            f"None of {probe_result.get('requests', 0)} requests was "
+            "answered, so no fingerprint could be compared.",
+            "bounded-requests"))
     else:
         rows.append(make_finding(
             tool="takeover-fingerprint-checker",

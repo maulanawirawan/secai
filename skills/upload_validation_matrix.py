@@ -188,9 +188,10 @@ def audit(url: str, obs: dict) -> tuple[list[dict], dict]:
     if not rows:
         why = (f"None of {obs['tried']} variants was accepted." if obs["baseline_ok"] else
                "The baseline (a small valid PNG with your captured request) was not accepted, so nothing can be compared.")
+        common["status"] = "confirmed" if obs["baseline_ok"] else "unconfirmed"
         rows.append(make_finding(**common, title=f"No upload weakness shown on {url}", severity="info", description=why,
                                  evidence_kind="request-response", finding_class="posture", verdict=0, confidence=1.0,
-                                 extra={"category": "CLEAR"}))
+                                 extra={"category": "CLEAR" if obs["baseline_ok"] else "MISC"}))
     return rows, meta
 
 

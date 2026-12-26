@@ -28,6 +28,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
+from evidence import not_assessed  # noqa: E402
 from findings import make_finding, write_findings  # noqa: E402
 
 MAX_GETS = 6
@@ -70,6 +71,13 @@ def audit(url: str) -> tuple[list[dict], dict]:
     is_wp = bool(_RE_WP.search(body)) if st == 200 else False
     gm = _RE_GENERATOR.search(body) if st == 200 else None
     gen = gm.group(1) if gm else None
+    if st is None:
+        rows.append(not_assessed(
+            "wp-posture", f"Network failure on {base}: no CLEAR claim", base,
+            f"The homepage did not answer ({body}); that is no evidence of no "
+            "WordPress (fail-closed).", "bounded-requests"))
+        return rows, {"url": base, "requests": n_get, "is_wp": False,
+                      "users": [], "exposures": 0}
     if not is_wp:
         rows.append(make_finding(
             tool="wp-posture",
@@ -177,12 +185,17 @@ def audit(url: str) -> tuple[list[dict], dict]:
             confidence=1.0, status="confirmed", verdict=1,
             extra={"category": "WP-POSTURE", "safety_class":
                    "bounded-requests"}))
+    silent = [p for p, code in (("/wp-json/wp/v2/users", st_u),
+                                ("/xmlrpc.php", st_x),
+                                ("/wp-login.php", st_l)) if code is None]
     # 5-6) sensitive files
     for pth in _SENSITIVE_PATHS:
         if n_get >= MAX_GETS:
             break
         st_s, body_s, _ = _get(base, pth)
         n_get += 1
+        if st_s is None:
+            silent.append(pth)
         if st_s == 200 and (
                 ("wp-config" in pth and body_s.strip())
                 or ("debug.log" in pth and len(body_s.strip()) > 20)):
@@ -204,7 +217,12 @@ def audit(url: str) -> tuple[list[dict], dict]:
                 confidence=1.0, status="confirmed", verdict=2,
                 extra={"category": "WP-POSTURE", "safety_class":
                        "bounded-requests"}))
-    if not any(r.get("category") == "WP-POSTURE" for r in rows):
+    if not any(r.get("category") == "WP-POSTURE" for r in rows) and silent:
+        rows.append(not_assessed(
+            "wp-posture", f"WordPress posture not complete on {base}", base,
+            f"WordPress detected, but {len(silent)} of {n_get} requests got "
+            f"no answer: {', '.join(silent)}.", "bounded-requests"))
+    elif not any(r.get("category") == "WP-POSTURE" for r in rows):
         rows.append(make_finding(
             tool="wp-posture",
             title=f"Clean WordPress posture on {base}",

@@ -133,9 +133,11 @@ def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
                          "No Entra/M365 discovery or marker observed "
                          "(CLEAR/inventory — strict signature)."),
             target_url=base, evidence_kind="request-response",
-            finding_class="posture", confidence=1.0, status="confirmed",
+            finding_class="posture", confidence=1.0,
+            status="unconfirmed" if net_fail else "confirmed",
             verdict=0,
-            extra={"category": "CLEAR", "safety_class": "bounded-requests",
+            extra={"category": "MISC" if net_fail else "CLEAR",
+                   "safety_class": "bounded-requests",
                    "network_error": net_fail,
                    "error": (results[0].get("error") if results else "") or ""}))
 
