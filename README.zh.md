@@ -1,368 +1,146 @@
-<div align="center">
-
 # secai
 
-**要证据，不要断言。**
-
-一个以证据为先的安全评估引擎。检测技能用 Python 编写，核心是原生
-Rust，两边遵守同一份严格的输出契约。
-
-*无证据，不报告。*
+**安全检查要么拿出证据，要么保持沉默。**
 
 [![CI](https://github.com/maulanawirawan/secai/actions/workflows/ci.yml/badge.svg)](https://github.com/maulanawirawan/secai/actions/workflows/ci.yml)
-[![tests](https://img.shields.io/badge/tools-270-brightgreen)](#包含什么)
-[![release](https://img.shields.io/badge/release-v0.3.0-blue)](https://github.com/maulanawirawan/secai/releases)
-[![skills](https://img.shields.io/badge/capabilities-392-8A2BE2)](#包含什么)
+[![release](https://img.shields.io/github/v/release/maulanawirawan/secai)](https://github.com/maulanawirawan/secai/releases)
 [![coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/maulanawirawan/secai/gh-pages/coverage-badge.json)](https://github.com/maulanawirawan/secai/actions/workflows/ci.yml)
-[![python](https://img.shields.io/badge/python-3.10%2B-3776AB)](#快速开始)
-[![rust](https://img.shields.io/badge/rust-stable-orange)](#快速开始)
-[![license](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
+[![python](https://img.shields.io/badge/python-3.10%2B%20%C2%B7%20no%20dependencies-3776AB)](https://github.com/maulanawirawan/secai/blob/main/pyproject.toml)
+[![license](https://img.shields.io/badge/license-Apache%202.0-blue)](https://github.com/maulanawirawan/secai/blob/main/LICENSE)
 
-[English](README.md) · **中文** · [Español](README.es.md)
+[English](https://github.com/maulanawirawan/secai/blob/main/README.md) · **中文** · [Español](https://github.com/maulanawirawan/secai/blob/main/README.es.md) <sub>（以英文版为准）</sub>
 
-</div>
+![“secai demo” 的输出：两处已证明的暴露；一个候选因为随机路径给出同样的回答而被放弃；四条 Sigma 规则在一份 Windows 事件日志中命中](https://raw.githubusercontent.com/maulanawirawan/secai/main/assets/media/demo.svg)
 
----
+直接在 Windows 事件日志上运行 Sigma 规则，检查一台 Web 主机，或者排查云、身份、供应链方面的导出数据。一条命令，纯 Python，不需要安装别的东西。可以在终端里用，在 CI 里用，也可以让 AI agent 通过 MCP 调用。以 Apache 2.0 开源，工作和业余都可以用。
 
-## 有什么不同
-
-| | 常见扫描器 | secai |
-|---|---|---|
-| 未证明的命中 | 当作发现报告 | 保留为 `L1` 线索，`reportable: false` |
-| 证据缺失或损坏 | 往往照样报告 | **无证据，不下结论** —— exit 2（每个依赖证据的技能都有测试保证） |
-| 网络 | 一切都要访问目标 | 270 个离线工具：证据进，判定出，零网络 |
-| 可重复性 | 每次运行可能不同 | 确定性输出 + 一份严格的 `findings.json` 契约（Python 与 Rust 互相校验） |
-| 主动 / 利用类检查 | 一个开关就打开 | 有门控：tier0 永不运行；exploit-lab 需要 `LAB=1`、回环地址或书面确认 |
-| AI agent | 事后附加 | 为其而生：MCP 服务器、`SKILL.md`、`AGENTS.md`、注入防护 |
-| 文档 | 容易过时 | 快速开始与各项数量由测试套件实际执行 / 校验 |
-
-## 60 秒上手
-
-没有自己的目标也没关系：secai 自带一个**本地练习站点**（只监听
-`127.0.0.1`）。Python 3.10+，仅标准库：
+## 试一试
 
 ```bash
-git clone https://github.com/maulanawirawan/secai && cd secai
-python tools/lab_target.py          # 终端 1：练习目标 127.0.0.1:8777
+uvx secai-cli demo
 ```
+
+软件包叫 `secai-cli`，命令叫 `secai`。想长期保留，用 `pipx install secai-cli` 安装。演示只需要一秒，只在你自己的电脑上运行，上面的图片就是它的输出。
+
+在克隆下来的仓库里，命令是 `python secai.py`：
 
 <!-- example:readme-quickstart -->
 ```bash
-python skills/banner_posture.py --url http://127.0.0.1:8777/ --save-raw evidence.html --out banner.json
-python skills/http_security_headers.py --url http://127.0.0.1:8777/ --from-raw evidence.html --out headers.json   # expect: 8 findings (1 CLEAR) (0 request)
-python secai.py validate headers.json   # expect: 8 findings valid
+python secai.py demo   # expect: PROVEN | expect: DROPPED
+python secai.py hunt --log assets/demo/fake-captcha.evtx --rules assets/demo/rules   # -> exit 1 | expect: 4 findings
+python secai.py check --self-test   # expect: every sample behaves as declared
+python secai.py list saml   # expect: saml_response_audit
 ```
 <!-- /example -->
 
-一次请求采集证据，第二个技能以**零**请求判定证据，校验器再按契约检查
-结果。测试套件在每次推送时都会执行这三行。更多可运行示例（无证据不下
-结论、离线分诊、实验室门控下的证明）：[docs/QUICKSTART.md](docs/QUICKSTART.md)。
+## 能做什么
 
-## 从你的 Agent 使用
+| 任务 | 命令 |
+|---|---|
+| **在 Windows 日志中狩猎。** 你的 Sigma 规则直接用在 `.evtx` 文件上，在任何系统上都可以 | `secai hunt --log Security.evtx --rules sigma/rules/windows` |
+| **检查一台 Web 主机。** 63 项自有检查；每一项都会再请求一个随机路径，如果随机路径也匹配，就放弃自己的结果 | `secai check --url https://your-host` |
+| **发现账号被接管。** Entra 或 Okta 登录记录中的不可能旅行、MFA 疲劳攻击、设备代码、密码喷洒 | `secai run idp_signin_triage --log signins.json` |
+| **还原运行过的程序。** Prefetch、UserAssist、“运行”对话框、ShimCache、AmCache，最后合成一条时间线 | `secai run win_exec_artifacts --hive NTUSER.DAT` |
+| **审计你的流水线。** 共享缓存、外来构件、OIDC 信任；从九种锁文件格式生成 SBOM | `secai run ci_trust_audit --dir .github/workflows` |
+| **加载之前先看一眼。** AI 模型文件里的代码；容器镜像里的机密和旧层 | `secai run container_image_scan --image app.tar` |
+| **把线索变成证明**，在实验环境中，或者有书面授权时：SSRF 过滤器、CSRF、文件上传、缓存键、JWT | `LAB=1 secai run ssrf_filter_matrix --url ...` |
 
-secai 既是单命令多模式的 CLI，也提供可加载的 agent skill 与 MCP
-服务器 —— Claude Code、Cursor 或任何能执行 shell 的 agent
-都可以直接驱动它。
+其余的用 `secai list 关键词` 查找：`skills/` 里有 122 个注册检测技能，`tools/` 里有 270 个离线工具，其中大多数从不接触网络。每一个都有自己的 `--help`，写明它检查什么、不检查什么，以及每个退出码的含义。
 
-```bash
-git clone https://github.com/maulanawirawan/secai && cd secai
-python secai.py                          # 模式面板
-python secai.py <mode> --help            # 查看某个模式的全部选项
-claude mcp add secai -- python tools/mcp_server.py   # MCP（仅 tier0 白名单）
-```
+## 为什么可以相信一条发现
 
-Agent 请先阅读 [SKILL.md](SKILL.md) —— 教 agent 安全驱动 secai 的
-手册。仅限授权目标；无证明，不出报告。
+每个结果都在证据阶梯上有一个位置。只有能够运行的证明才可以写进报告。
 
-## 为什么做 secai
-
-大多数扫描器会丢给你几百条"可能存在"的问题，剩下的全靠你自己。
-报告一交上去，分诊团队回一句"未证明影响"就退回了。说实话，他们没错。
-
-secai 反其道而行：**证明不了的发现只是线索，不是结论。** 每条结果
-都在一个明确的证据阶梯上有自己的位置。任何工具输出格式不对，整个运行
-就会停下，而不是悄悄继续。只有当多个独立来源一致时，线索才会升级。
-
-最后得到的报告更短，但每一条都站得住。
-
-## 用途
-
-secai 是面向真实安全工作的公开开源项目。典型用法：
-
-- **漏洞赏金与 VDP** — 枚举攻击面（headers、CORS、GraphQL、API 文档、
-  暴露面、Cookie 作用域），得到能通过分诊的判定，而不是一堆"可能有问题"。
-- **对自己编码项目的渗透测试** — 在发布前把技能指向 staging/本地构建，
-  抓住常见问题：缺失的安全头、调试页面、泄露文件、无鉴权端点、宽松 CORS。
-- **把安全集成进流水线** — findings.json 契约与 `secai validate` 让输出
-  适合 CI；Rust 核心说同一套契约。
-- **学习** — 内置 lab 目标与 `docs/AWARENESS-PATTERNS.md`（九种真实漏洞
-  模式的端到端剖析）是很好的实践课堂。
-
-留在轨道上：只测自己拥有/获授权的目标，proof 层的严格门控是设计的一部分。
-
-## 看它怎么判断
-
-把一个 skill 指向自带的实验靶场，关注它给出的判定，而不是一堆"发现"。
-下面是真实输出，原样复制（`findings` = 发现，`CLEAR` = 正常，`request` =
-请求）：
-
-```console
-$ python tools/lab_target.py
-lab target active: http://127.0.0.1:8777
-
-$ python skills/banner_posture.py --url http://127.0.0.1:8777/ --save-raw evidence.html --out banner.json
-banner-posture: 4 findings (0 CLEAR) (1 request) -> banner.json
-
-$ python skills/http_security_headers.py --url http://127.0.0.1:8777/ --from-raw evidence.html --out headers.json
-http-security-headers: 8 findings (1 CLEAR) (0 request) -> headers.json
-
-$ python secai.py validate headers.json
-[OK      ] headers.json: 8 findings valid against the contract
-```
-
-再看看 `headers.json` 里到底是什么——每一行都带着自己的判定：
-
-```
-L1 SUSPECTED   low    Security header absent: Content-Security-Policy    reportable: false
-L1 SUSPECTED   low    Security header absent: X-Frame-Options            reportable: false
-L1 SUSPECTED   low    Security header absent: X-Content-Type-Options     reportable: false
-L1 SUSPECTED   info   Security header absent: Referrer-Policy            reportable: false
-L1 SUSPECTED   info   Security header absent: Permissions-Policy         reportable: false
-L1 SUSPECTED   low    Version leak via Server: BaseHTTP/0.6 Python/3.12  reportable: false
-L0 OBSERVED    info   No version leak via X-Powered-By                   reportable: false
-L1 SUSPECTED   low    Security headers posture: 0/5 present              reportable: false
-```
-
-注意没有发生的事：没有任何一条被称作漏洞。它们都是 `L1` 线索和 `L0`
-（"查过了，没发现"）记录，每一条都标着 `reportable: false`，因为还没有
-任何一条被证明。这正是重点。
-
-## 证据阶梯
-
-| 级别 | 含义 | 进入报告？ |
+| 级别 | 含义 | 可以报告 |
 |---|---|---|
-| `L-x` | REJECTED：已证实为误报 | 否 |
-| `L0` | OBSERVED：已检查，未发现问题 | 否 |
-| `L1` | SUSPECTED：资产或配置层面的线索 | 否 |
-| `L2` | REPRODUCED：线索可复现 | 否 |
-| `L3` | DETERMINISTICALLY VERIFIED：有可运行的 PoC | ✅ |
-| `L4` | IMPACT VERIFIED：访问到了不属于你的对象 | ✅ |
-| `L5` | BLIND VALIDATED：由第三方确认 | ✅ |
+| `L-x` | 已否决：证实为误报 | 否 |
+| `L0` | 已检查，没有发现 | 否 |
+| `L1`、`L2` | 线索；`L2` 可以复现 | 否 |
+| `L3` | 已证明，附有请求和响应，或者可运行的示例 | **是** |
+| `L4`、`L5` | 已展示影响，或者由他人确认 | **是** |
 
-只有 `L3` 及以上才会出现在报告里。其余都是工作记录：查了什么，结果
-如何。
+- **没有证据，就不下结论。** 输入无法读取、为空或者缺失时，以退出码 2 结束，绝不会以“正常”结束。
+- **每项检查都有一个必须保持沉默的对照**，并且有对应的测试。如果某个检查文件自带的样本没有通过，引擎会拒绝运行它。
+- **没有看过的部分会说出来。** 跳过的规则、无法读取的记录和缺失的日志都会列在报告里。
 
-```mermaid
-flowchart LR
-    A[侦察技能<br/>tier0 · 请求预算] --> B[findings.json<br/>单一入口契约]
-    B --> C[FAO 仲裁<br/>去重 + 证据哈希]
-    C -->|已证明| E[L3+ 证据 · 报告]
-    C -->|未证明| F[L0 记录 · 保留不隐藏]
-    B --> G[PDF 报告<br/>typst]
-```
+各个解析器都和真实数据比对过，而不只是用自己的测试文件：
 
-## 包含什么
+| 部分 | 比对对象 | 结果 |
+|---|---|---|
+| `.evtx` 解析器 | Windows 自己生成的 XML，公开的样本日志 | 509 个事件，509 个一致 |
+| Sigma 引擎 | 公开 Sigma 规则库中的规则，用在它们自带的样本日志上 | 474 条规则，474 条命中 |
+| Sigma 转 KQL | 3,164 条公开规则 | 全部完成转换；没有在真实工作区中运行这些查询 |
+| 驱动映像哈希 | 290 个 Windows 驱动签名里的摘要 | 290 个，290 个一致 |
+| YAML 解析器 | 一个参考解析器，10,560 个真实文件 | 10,558 个一致 |
 
-- **392 个能力脚本**，分两族：**122 个注册检测技能**（`skills/`，覆盖
-  侦察、配置态势和暴露面 —— 每个都是独立 CLI，声明安全等级（从
-  `read-only` 到 `state-changing`）并据此设定硬性请求上限；注册表是
-  白名单，未登记的技能不会运行）+ **270 个离线工具**（`tools/`，证据
-  分诊，其中 121 个移植自 995 个技能概念）。
-- **原生 Rust 核心**（`core-rs/`）：`secai validate` 校验契约，
-  `secai scan` 执行分级扫描，并生成 PDF 报告。它还负责 FAO 关联
-  （去重、仲裁、证据哈希）以及失败即关闭的请求预算。
-- **一份契约，两种语言。** `findings.json` 在 Python 和 Rust 中各有
-  实现，并互相交叉测试。
-- **自动更新的威胁情报**，来源为 CISA KEV、NVD 和 OSV，CVE 匹配不会
-  过时。
-- **代码地图。** 对一个代码库生成 `attack-surface.json`（路由、认证
-  标记、上传处理器），零请求、零代码执行，并把线索对应到 `file:line`。
-- **夜间运行。** 定时扫描并检测变化：新线索、证据减弱、结论变化都会
-  按项目记录。
-- **MCP 服务器**，可以从 Claude Code、Cursor 或任何 MCP 客户端驱动
-  secai。
-- **受控的证明层**（`tools/exploit_*`），用可复现的 PoC 把 `L1`/`L2`
-  线索提升为 `L3`/`L4`。默认关闭，只有目标被显式标记为
-  `exploit_allowed` 时才会启用，面向实验室和预发布环境。部分技术
-  （DoS、持久化、蠕虫、勒索模拟、大规模数据外泄）无论什么参数都会被
-  拒绝。详见 [docs/EXPLOIT-TIER.md](docs/EXPLOIT-TIER.md)。
+如何重复这些比对，以及它们不能说明什么：[docs/VERIFICATION.md](https://github.com/maulanawirawan/secai/blob/main/docs/VERIFICATION.md)。
 
+## 给 AI agent 使用
 
-**看一个真实输出：** [assets/sample-findings/banner_posture.json](assets/sample-findings/banner_posture.json) — 用内置 lab target（`secai lab`）运行 `banner_posture` 生成，主机已脱敏。一次请求、四条 L1 线索（缺失安全头）——正是 `secai validate` 按契约校验的内容。
-
-在用 AI 编程助手？让它读 [AGENTS.md](AGENTS.md)，里面写了如何构建、
-测试和添加技能。
-
-## 能力图谱
-
-triage 家族是一组独立的离线 CLI：输入证据（日志、导出、清单、二进制），输出确定性的 findings.json，fail-closed，零网络。按领域划分的亮点：
-
-<details>
-<summary><b>121 个移植 + 13 个新攻击/蓝队桥接工具（tools/ 下共 270 个）— 点击展开</b></summary>
-<br>
-
-| 领域 | 回答的问题… | 示例 |
-|:---|:---|:---|
-| Windows 事件分诊 | 谁在横向移动 / 持久化 / 转储凭据？ | `sysmon_triage`, `win_persist_triage`, `dcsync_triage`, `ps_scriptlog_triage` |
-| Linux 与主机加固 | 这台主机是否已加固 / 有后门 / 可提权？ | `linux_cis_audit`, `linux_persist_scan`, `linux_privesc_audit`, `aide_change_triage` |
-| 云与容器配置 | 这个 bucket / 角色 / Pod / 函数是否暴露？ | `aws_config_audit`, `gcp_fw_audit`, `k8s_podsec_audit`, `netpol_audit`, `lambda_config_audit` |
-| Web、API 与 OAuth | 这个 spec/流程/redirect/token 是否可被滥用？ | `openapi_spec_audit`, `graphql_depth_audit`, `oauth_redirect_audit`, `jwt_token_audit` |
-| 恶意软件与二进制 | 这个二进制/文档能做什么，内嵌了什么？ | `pe_import_scan`, `rust_binary_triage`, `crypto_constant_scan`, `stego_triage`, `sqlite_forensics` |
-| 机密与数据 | 泄露了什么、在哪里、有多严重？ | `paste_triage`, `secret_report_ingest`, `data_class_scan`, `browser_history_triage` |
-| 供应链与 CI/CD | 这条流水线/provenance 可信吗？ | `gha_workflow_audit`, `slsa_provenance_audit`, `pkg_typosquat_check`, `sarif_ingest` |
-| 漏洞管理 | 先修哪个，为什么？ | `ssvc_triage`, `owasp_risk_rating`, `attack_coverage`, `kev_gap` |
-| 验证与报告 | 这个发现是真的吗，如何表述？ | `verify_gate`, `brocards_triage`, `log_chain_verify`, `report_pack` |
-
-</details>
-
-## 命令
-
-| 命令 | 作用 |
-|:---|:---|
-| `secai scan --domain example.com --max-requests 32 --report` | 完整 tier0 扫描（仅公开数据，严格预算）+ PDF 报告 |
-| `secai validate findings.json` | 用 Rust 核心校验任何 findings.json 是否符合契约 |
-| `secai merge --dedup-id ...` | 合并并去重发现集（FAO 关联） |
-| `secai run --net-budget 8 --net-scope scope.json --out f.json <skill…>` | 在 net-guard 下运行技能：请求预算 + scope 默认拒绝 + IP 固定连接 |
-| `python tools/code_map.py --repo <path> --out surface.json` | 把代码库映射为攻击面 —— 零请求 |
-| `python tools/chain_planner.py --findings f.json` | 从已有发现规划 A→B→C 利用链 |
-| `python tools/submission_gate.py --finding f.json --program p.json` | 对单个发现执行提交前七问门禁 |
-| `claude mcp add secai -- python tools/mcp_server.py` | 从 Claude Code / 任意 MCP 客户端驱动 secai |
-| `python tools/lab_target.py` | 启动本地靶场练习 |
-
-夜间运行（定时扫描 + 漂移检测）与情报同步（CISA KEV / NVD / OSV）见 [docs/](docs/)。
-
-## 快速开始
+`secai mcp` 把被动技能提供给 Claude Code、Cursor 或任何其他 MCP 客户端。会主动探测、使用凭据或者改变状态的技能从不提供；每个结果都先经过校验，agent 才会看到。
 
 ```bash
-# 构建原生核心
-cargo build --release --manifest-path core-rs/Cargo.toml
-
-# 运行单个技能
-python skills/banner_posture.py --url https://example.com --out banner.json
-
-# 按契约校验输出
-core-rs/target/release/secai validate banner.json
-
-# 完整 tier0 扫描（仅公开数据，严格预算）并生成 PDF 报告
-core-rs/target/release/secai scan --domain example.com \
-    --max-requests 32 --out findings/scan --report
+pipx install "secai-cli[mcp]"
+claude mcp add secai -- secai mcp
 ```
 
-想找个安全的练习目标？`python tools/lab_target.py` 会启动一个本地
-实验靶场。更多安装说明见 [docs/INSTALL.md](docs/INSTALL.md)。
+[SKILL.md](https://github.com/maulanawirawan/secai/blob/main/SKILL.md) 和 [AGENTS.md](https://github.com/maulanawirawan/secai/blob/main/AGENTS.md) 是写给 agent 的手册。
 
-### 代码地图
+## GitHub Action
+
+在每个 pull request 上检查你的工作流，并标出相关的行：
+
+```yaml
+- uses: maulanawirawan/secai@v0.5.1
+  with:
+    fail-on: high   # high | medium | none
+```
+
+同一项检查标出了 [GHSA-p8r7-xv6q-xg48](https://github.com/L3MON4D3/LuaSnip/security/advisories/GHSA-p8r7-xv6q-xg48)（High，CVSS 8.8）背后的工作流，之后由人工证明并上报。工具完成的那一部分，你可以自己重复：
 
 ```bash
-# 把仓库源码映射为攻击面（不发送任何请求）
-python tools/code_map.py --repo <path> --out surface.json --reconcile f.json
+curl -sO https://raw.githubusercontent.com/L3MON4D3/LuaSnip/4714785287f47c4eb21243c455a765dff68a47e7/.github/workflows/push.yaml
+secai run gha_workflow_audit --file push.yaml   # 2 pr-target-checkout-head (high)
 ```
 
-## 设计原则
+## 局限
 
-枯燥，但最重要。
+- 它不附带规则库，也不附带漏洞利用代码。Sigma 规则请自备。
+- 63 项 Web 检查只是起点，不能代替大型的模板扫描器。
+- Python 比编译型的狩猎工具慢：读取时每秒约 8,000 个事件，用上几千条规则时更慢。适合一台主机或一次事件，不适合数据湖。
+- 项目还年轻，用户也不多。告诉我们哪里不好用，帮助最大。
 
-- **单一入口契约。** 所有工具写出同样结构的 `findings.json`，格式
-  错误会让运行失败。
-- **安全等级与白名单。** tier0 只运行温和的等级。不在注册表里的技能
-  不会运行。
-- **误报回归测试集。** FP1 到 FP16 以及各等级的守卫测试都在测试套件
-  中。如果对照端点以同样方式"失败"，该结论会被撤销而不是被确认。
-- **诚实的出站流量。** 默认如实标识自己。可以设置 `--ua` 或 `--proxy`
-  （凭据会被脱敏），但刻意不提供任何规避功能。
-- **运行清单。** 每次运行的每个产物都有 sha256，几个月后证据链依然
-  可以核验。
+## 安全
 
-## 仓库结构
+只用于你自己的系统、本地实验环境，或者已经给你授权的目标。
 
-```
-core/findings.py   契约（Python 端）
-core-rs/           原生核心：契约、编排器、FAO、serve
-skills/            122 个注册检测技能 + registry.json
-tools/             规划器、代码地图、夜间运行、情报同步、
-                   PDF 报告、MCP 服务器、受控证明层、实验靶场
-tests/             Python 测试套件，含误报回归与守卫测试
-lab/               本地合成实验站点
-docs/              安装、出站、夜间运行、情报、证明层策略
-Dockerfile         精简镜像
-```
+- 默认扫描是被动的，并且有请求预算。
+- 没有环境变量 `LAB=1`，证明类技能就拒绝运行；目标不是你自己的电脑时，还需要 `LAB_REMOTE_ACK=<书面理由>`。没有任何选项可以代替这两者。
+- 拒绝服务、持久化、蠕虫、勒索软件模拟和大规模数据窃取都不提供，传什么参数都一样。
+- `python tools/lab_target.py` 会在 `127.0.0.1:8777` 启动一个故意留有漏洞的站点，供你练习。
 
-## MCP 服务器
+secai 自身的安全问题：[SECURITY.md](https://github.com/maulanawirawan/secai/blob/main/.github/SECURITY.md)。
 
-```bash
-pip install "mcp[cli]"
-```
+## 参与贡献
+
+最容易的开始是新增一项 Web 检查：一个 JSON 文件，不用写 Python。
 
 ```json
 {
-  "mcpServers": {
-    "secai": {
-      "command": "python",
-      "args": ["tools/mcp_server.py"]
-    }
-  }
+  "id": "my-service-open", "name": "My service without a login", "severity": "high",
+  "description": "What it means.", "recommendation": "What to do.",
+  "request": {"path": "/api/status"},
+  "match": {"all": [{"status": [200]}, {"json": {"path": "service", "equals": "my"}}]},
+  "tests": {"match": [{"status": 200, "body": "{\"service\": \"my\"}"}],
+            "no_match": [{"status": 200, "body": "{}"}]}
 }
 ```
 
-对外提供 `secai_list_skills` 和 `secai_run_skill`。仅限实验室的
-等级永远不会暴露，每个结果在返回前都会按契约校验。
+把它放到 `assets/checks/my-service-open.json`，然后运行 `python secai.py check --self-test`。其他的请看 [CONTRIBUTING.md](https://github.com/maulanawirawan/secai/blob/main/CONTRIBUTING.md)、[技能路线图](https://github.com/maulanawirawan/secai/blob/main/docs/SKILL-ROADMAP.md)和[开放的 issue](https://github.com/maulanawirawan/secai/issues)。
+[更多经过测试的示例](https://github.com/maulanawirawan/secai/blob/main/docs/QUICKSTART.md) · [安装方式](https://github.com/maulanawirawan/secai/blob/main/docs/INSTALL.md) · [更新日志](https://github.com/maulanawirawan/secai/blob/main/CHANGELOG.md)
 
-## 常见问题
+## 致谢与许可证
 
-**这是漏洞扫描器吗？**
-部分是。tier0 是带预算的侦察和态势引擎，也是大多数人会用到的部分。
-更有意思的是之后的环节：分清哪些真正被证明了，哪些还只是猜测。
+范围、规划和报告工具的概念来自 [Agentic-Bug-Hunter](https://github.com/awarexone/Agentic-Bug-Hunter)（MIT）；其他部分根据公开安全资料中的思路重新实现，没有复制代码。数据来源：[THIRD-PARTY-NOTICES.md](https://github.com/maulanawirawan/secai/blob/main/THIRD-PARTY-NOTICES.md)。
 
-**为什么输出里有那么多"未证明"？**
-这是有意为之。没有证明出任何东西的检查会记为一条 `L0`，而不是消失。
-误报往往就出在那些悄无声息的跳过上。
-
-**可以把证明层用在生产环境吗？**
-请不要。工具要求这必须是一个有意识的决定：每个目标都要设置
-`exploit_allowed`，任何破坏性操作都需要三把独立的钥匙外加快照确认。
-
-## 开发
-
-```bash
-python -m pytest tests/ -q
-cargo test --release --manifest-path core-rs/Cargo.toml
-```
-
-守卫测试让两种语言保持一致：结论标签、发现 ID、`(rows, meta)` 返回
-结构、调用参数个数、禁止硬编码 User-Agent，以及完整的误报回归测试集。
-
-## 负责任地使用
-
-secai 仅用于**已授权**的测试：你自己的系统，或明确给予许可的项目。
-未经许可扫描他人系统在大多数地方都是违法的。请不要这样做。
-
-## 社区
-
-🐛 **发现 bug？** → [bug 报告](.github/ISSUE_TEMPLATE/bug_report.md)
-🙅 **检测器误报了？** → [误报报告](.github/ISSUE_TEMPLATE/false_positive.md) — 误报报告在这里是一等公民，每一份都会收紧反误报底线
-💡 **缺少某项能力？** → [功能请求](.github/ISSUE_TEMPLATE/feature_request.md)
-🔒 **secai 本身的安全问题？** → [SECURITY.md](.github/SECURITY.md)（私下披露，不要开公开 issue）
-🤝 [贡献指南](CONTRIBUTING.md) · [行为准则](.github/CODE_OF_CONDUCT.md) · [更新日志](CHANGELOG.md)
-
-## 贡献
-
-欢迎 PR：修 bug、新的检测技能、文档、错别字都行。从
-[CONTRIBUTING.md](CONTRIBUTING.md) 开始。合并的 PR 会让你进入贡献者
-列表。
-
-如果 secai 帮你省了时间，点个 ⭐ 能让更多人发现它。
-
-## Star History
-
-[![Star History Chart](https://api.star-history.com/svg?repos=maulanawirawan/secai&type=Date)](https://star-history.com/#maulanawirawan/secai&Date)
-
-## 致谢
-
-- [Agentic-Bug-Hunter](https://github.com/awarexone/Agentic-Bug-Hunter)（MIT）—— scope/chain/web3/记忆/报告 小型移植计划的概念来源（`scope_gate`、`chain_planner`、`solidity_static_audit`、`hunt_pattern_db` 等）。
-
-## 许可证
-
-[Apache License 2.0](LICENSE)。可自由使用、学习、修改和分享，包括商业用途。
-
-第三方组件和数据来源见
-[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
+[Apache License 2.0](https://github.com/maulanawirawan/secai/blob/main/LICENSE)：可以使用、修改和分享，工作中也可以。v0.4.0 及更早的版本以 PolyForm Noncommercial 发布，并继续适用该许可证。
