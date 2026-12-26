@@ -196,6 +196,13 @@ class DriftDiffTest(unittest.TestCase):
 
 
 class OrchestrationTest(unittest.TestCase):
+    def setUp(self):
+        # the preflight opens real connections; tests/test_f37_ops.py has it
+        fine = {"checks": [], "all_ok": True, "blocked": [], "impact": []}
+        p = patch.object(nr.egress_preflight, "run_preflight", lambda: fine)
+        p.start()
+        self.addCleanup(p.stop)
+
     def test_run_twice_drift_and_weekly_accumulate(self):
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)

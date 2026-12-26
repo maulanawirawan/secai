@@ -50,8 +50,8 @@ class AuditApexTest(unittest.TestCase):
             f"txt.{APEX}": [],
             APEX: [(16, '"v=spf1 include:spf.ess.barracudanetworks.com ~all"')],
             f"_dmarc.{APEX}": [(16, f'"{DMARC_REJECT_BOTH}"')],
-        }),
-                patch.object(ess, "doh_doc", lambda *a, **k: None)):
+        })), \
+                patch.object(ess, "doh_doc", lambda *a, **k: None):
             rows, _gets = ess.audit(APEX, mta_sts=False)
         dmarc = [r for r in rows if "DMARC" in r["title"] and "enforcement" in r["title"]]
         self.assertEqual(len(dmarc), 1)
@@ -84,8 +84,8 @@ class SubdomainInheritanceTest(unittest.TestCase):
         with patch.object(ess, "doh", mock_doh({
             f"_dmarc.{SUB}": [],
             f"_dmarc.{APEX}": [(16, f'"{DMARC_REJECT_BOTH}"')],
-        }),
-                patch.object(ess, "doh_doc", lambda *a, **k: None)):
+        })), \
+                patch.object(ess, "doh_doc", lambda *a, **k: None):
             rows, _gets = ess.audit(SUB, mta_sts=False)
         dmarc = [r for r in rows if r["title"].startswith("No DMARC")]
         self.assertEqual(len(dmarc), 1)
@@ -100,8 +100,8 @@ class SubdomainInheritanceTest(unittest.TestCase):
         with patch.object(ess, "doh", mock_doh({
             f"_dmarc.{SUB}": [],
             f"_dmarc.{APEX}": [],
-        }),
-                patch.object(ess, "doh_doc", lambda *a, **k: None)):
+        })), \
+                patch.object(ess, "doh_doc", lambda *a, **k: None):
             rows, _gets = ess.audit(SUB, mta_sts=False)
         dmarc = [r for r in rows if r["title"].startswith("No DMARC")]
         self.assertEqual(len(dmarc), 1)
@@ -112,8 +112,8 @@ class SubdomainInheritanceTest(unittest.TestCase):
         with patch.object(ess, "doh", mock_doh({
             SUB: [],
             f"_dmarc.{APEX}": [(16, f'"{DMARC_REJECT_BOTH}"')],
-        }),
-                patch.object(ess, "doh_doc", lambda *a, **k: None)):
+        })), \
+                patch.object(ess, "doh_doc", lambda *a, **k: None):
             rows, _gets = ess.audit(SUB, mta_sts=False)
         spf = [r for r in rows if r["title"].startswith("No SPF")]
         self.assertEqual(len(spf), 1)
@@ -135,8 +135,8 @@ class DkimTest(unittest.TestCase):
             APEX: [(16, '"v=spf1 -all"')],
             f"_dmarc.{APEX}": [(16, '"v=DMARC1;p=reject"')],
             f"k1._domainkey.{APEX}": [(5, "s1.domainkey.sendgrid.net")],
-        }),
-                patch.object(ess, "doh_doc", lambda *a, **k: None)):
+        })), \
+                patch.object(ess, "doh_doc", lambda *a, **k: None):
             rows, _gets = ess.audit(APEX, mta_sts=False)
         vendor = [r for r in rows if "SendGrid" in r["title"]
                   and "Active DKIM" in r["title"]]
@@ -151,8 +151,8 @@ class DkimTest(unittest.TestCase):
             APEX: [(16, '"v=spf1 include:sendgrid.net -all"')],
             f"_dmarc.{APEX}": [(16, '"v=DMARC1;p=reject"')],
             f"k1._domainkey.{APEX}": [(16, '"v=DKIM1; p=MIGfMA"')],
-        }),
-                patch.object(ess, "doh_doc", lambda *a, **k: None)):
+        })), \
+                patch.object(ess, "doh_doc", lambda *a, **k: None):
             rows, _gets = ess.audit(APEX, mta_sts=False)
         inconsistent = [r for r in rows if "NOT in SPF" in r["title"]]
         self.assertEqual(len(inconsistent), 0)

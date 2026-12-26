@@ -77,7 +77,7 @@ class TestFpEmail(unittest.TestCase):
         with patch.object(ess, "doh", mock_doh({
             f"_dmarc.{self.SUB}": [],
             f"_dmarc.{self.APEX}": [(16, f'"{self.DMARC}"')],
-        }), patch.object(ess, "doh_doc", lambda *a, **k: None)):
+        })), patch.object(ess, "doh_doc", lambda *a, **k: None):
             rows, _gets = ess.audit(self.SUB, mta_sts=False)
         dmarc = [r for r in rows if r["title"].startswith("No DMARC")]
         self.assertEqual(dmarc[0]["severity"], "info")
@@ -87,7 +87,7 @@ class TestFpEmail(unittest.TestCase):
         with patch.object(ess, "doh", mock_doh({
             self.APEX: [(16, '"v=spf1 -all"')],
             f"_dmarc.{self.APEX}": [(5, "dmarc.other.example")],  # CNAME only
-        }), patch.object(ess, "doh_doc", lambda *a, **k: None)):
+        })), patch.object(ess, "doh_doc", lambda *a, **k: None):
             rows, _gets = ess.audit(self.APEX, mta_sts=False)
         dmarc_rows = [r for r in rows if "DMARC" in r["title"]]
         self.assertTrue(all("v=dmarc" not in r["title"].lower()
@@ -99,7 +99,7 @@ class TestFpEmail(unittest.TestCase):
             f"_dmarc.{self.APEX}": [(16, '"v=DMARC1;p=reject"')],
             f"k1._domainkey.{self.APEX}": [(16, '"v=DKIM1; p="')],  # revoked
             f"s1._domainkey.{self.APEX}": [(16, '"v=DKIM1; p=MIGfMA0GCSq"')],
-        }), patch.object(ess, "doh_doc", lambda *a, **k: None)):
+        })), patch.object(ess, "doh_doc", lambda *a, **k: None):
             rows, _gets = ess.audit(self.APEX, mta_sts=False)
         active = [r for r in rows if "Active DKIM" in r["title"]]
         self.assertEqual(len(active), 1, "only the key with material")

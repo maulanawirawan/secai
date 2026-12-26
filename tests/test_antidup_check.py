@@ -201,13 +201,15 @@ class MergeVerdictTest(unittest.TestCase):
 
 class RunTest(unittest.TestCase):
     def test_error_check_becomes_unknown_not_pass(self):
-        class BoomClient(antidup_check.AntidupClient):
-            def _search(self, query):
-                raise RuntimeError("simulated dead network")
+        # injected, not overridden: __init__ sets _search on the instance, so
+        # a method of a subclass never ran and the test asked the real API
+        def boom(_):
+            raise RuntimeError("simulated dead network")
 
+        client = antidup_check.AntidupClient(
+            token="fake-token", fetch_json=boom, search_fn=boom)
         report = antidup_check.run("a/b", ["CVE-2026-1"], None, None,
-                                   "main", "fake-token",
-                                   client=BoomClient(token="fake-token"))
+                                   "main", "fake-token", client=client)
         self.assertEqual(report["final_verdict"], "UNKNOWN")
         self.assertTrue(report["api_errors"])
         self.assertTrue(all(c["verdict"] == "UNKNOWN"
