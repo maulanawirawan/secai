@@ -93,23 +93,30 @@ def audit(base_url: str, results: dict) -> tuple[list[dict], dict]:
                 extra={"category": "EXPOSURE", "safety_class":
                        "bounded-requests", "file_kind": name,
                        "path": path}))
+    silent = [p for p, r in results.items() if r.get("status") is None]
+    unknown = bool(silent) and not exposed
     rows.append(make_finding(
         tool="file-exposure-checker",
         title=f"File exposure posture on {base_url}",
         severity="info",
         description=(f"{len(exposed)} of {len(results)} candidate paths "
                      f"are exposed: {exposed}" if exposed else
+                     f"{len(silent)} of {len(results)} candidate paths did "
+                     f"not answer, so they were not checked: {silent}"
+                     if silent else
                      "No backup/SCM file is exposed on the 5 candidate "
                      "paths (CLEAR, inventory)."),
         target_url=base_url,
         response=json.dumps({p: r.get("status") for p, r in
                              results.items()})[:300],
         evidence_kind="request-response", finding_class="posture",
-        confidence=1.0, status="confirmed",
+        confidence=1.0, status="unconfirmed" if unknown else "confirmed",
         verdict=1 if exposed else 0,
-        extra={"category": "EXPOSURE" if exposed else "CLEAR",
+        extra={"category": "EXPOSURE" if exposed else
+               "MISC" if unknown else "CLEAR",
                "safety_class": "bounded-requests",
-               "exposed": exposed, "checked": len(results)}))
+               "exposed": exposed, "checked": len(results) - len(silent),
+               "not_answered": silent}))
     return rows, {"url": base_url, "requests": len(results),
                   "exposed": exposed}
 

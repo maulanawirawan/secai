@@ -83,8 +83,9 @@ def audit(url: str, obs: dict) -> tuple[list[dict], dict]:
                "The password-only session was refused, as it should be.")
         rows.append(make_finding(
             **common, title=f"No second-factor bypass shown on {url}", severity="info", description=why,
-            evidence_kind="request-response", finding_class="posture", status="confirmed", verdict=0,
-            confidence=1.0, extra={"category": "CLEAR"}))
+            evidence_kind="request-response", finding_class="posture", verdict=0, confidence=1.0,
+            status="confirmed" if obs["full_ok"] else "unconfirmed",
+            extra={"category": "CLEAR" if obs["full_ok"] else "MISC"}))
     if codes and codes["limited_after"] is None and codes["sent"] == WRONG_CODES:
         rows.append(make_finding(
             **common, title=f"No limit seen after {WRONG_CODES} wrong second-factor codes on {codes['url']}",

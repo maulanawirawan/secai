@@ -158,8 +158,8 @@ def audit(url: str) -> tuple[list[dict], dict]:
                         "evidence of no-marker (fail-closed).",
             target_url=base,
             evidence_kind="request-response", finding_class="posture",
-            confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "CLEAR", "safety_class": "1-request",
+            confidence=1.0, status="unconfirmed", verdict=0,
+            extra={"category": "MISC", "safety_class": "1-request",
                    "network_error": True}))
     else:
         rows.append(make_finding(

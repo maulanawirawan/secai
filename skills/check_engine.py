@@ -223,8 +223,10 @@ def audit(url: str, checks: list[dict], obs: dict) -> tuple[list[dict], dict]:
                "The host did not answer. This is unknown, not clean.")
         rows.append(make_finding(
             tool=TOOL, title=f"No check matched on {url}", severity="info", description=why, target_url=url,
-            evidence_kind="request-response", finding_class="posture", status="confirmed", verdict=0, confidence=1.0,
-            extra={"category": "CLEAR", "safety_class": "bounded-requests", "check": "clear"}))
+            evidence_kind="request-response", finding_class="posture", verdict=0, confidence=1.0,
+            status="confirmed" if obs["_reachable"] else "unconfirmed",
+            extra={"category": "CLEAR" if obs["_reachable"] else "MISC", "safety_class": "bounded-requests",
+                   "check": "clear" if obs["_reachable"] else "no-answer"}))
     return rows, meta
 
 

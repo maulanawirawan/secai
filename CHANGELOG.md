@@ -27,6 +27,18 @@ as the compatibility signal.
   headers had not been stored. It now says that they were not checked.
 - `tools/lab_target.py` has a front page. Without one the first quickstart
   example judged a 404.
+- Skills that send their own requests had the same fault. With no network at
+  all, 39 of 70 reported something as confirmed ("No SPF record", "No
+  redirects", "No backup file is exposed"), and the PDF report listed 37 such
+  rows as CLEAN. A request nobody answered is now an unconfirmed row, which
+  the report lists under "cannot be assessed". Scripts that select `CLEAR` or
+  `confirmed` rows no longer get them.
+- `security-txt` calls the file missing only after a 404 or 410.
+  `email-sender-surface` no longer turns a failed DNS lookup into "No SPF
+  record" and "No DMARC record".
+- The lab skills no longer call a target clean when it is down or when the
+  baseline request does not work, and `rate-limit-validator` no longer reports
+  "no rate limiting" for a server that does not answer.
 
 ## [v0.5.1] — 2026-12-23
 

@@ -54,6 +54,7 @@ def audit(base_url: str, results: dict) -> tuple[list[dict], dict]:
         # broken, not counted
         if st in (200, 401, 403):
             alive.append(path.rstrip("/").rsplit("/", 1)[-1] or "root")
+    silent = [p for p, r in results.items() if r.get("status") is None]
     rows: list[dict] = []
     if alive:
         rows.append(make_finding(
@@ -80,15 +81,21 @@ def audit(base_url: str, results: dict) -> tuple[list[dict], dict]:
             tool="api-version-surface",
             title=f"API version surface on {base_url}",
             severity="info",
-            description="No API version responded on the probed paths "
-                        "(CLEAR/empty inventory).",
+            description=(f"{len(silent)} of {len(results)} probed paths did "
+                         f"not answer, so they were not checked: {silent}"
+                         if silent else
+                         "No API version responded on the probed paths "
+                         "(CLEAR/empty inventory)."),
             target_url=base_url,
             response=json.dumps({p: r.get("status")
                                  for p, r in results.items()})[:300],
             evidence_kind="request-response", finding_class="posture",
-            confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "CLEAR", "safety_class": "bounded-requests",
-                   "alive": [], "checked": len(results)}))
+            confidence=1.0,
+            status="unconfirmed" if silent else "confirmed", verdict=0,
+            extra={"category": "MISC" if silent else "CLEAR",
+                   "safety_class": "bounded-requests", "alive": [],
+                   "checked": len(results) - len(silent),
+                   "not_answered": silent}))
     return rows, {"url": base_url, "alive": alive,
                   "requests": len(results)}
 

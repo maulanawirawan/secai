@@ -16,7 +16,8 @@ no directory scan):
      (the WP Super Cache variant with a per-host path)
 
 Fail-closed / zero-FP:
-  - 404 / fetch error  -> CLEAR, no finding (the file was never written).
+  - 404                -> no finding (the file was never written).
+  - no answer          -> a row that says so; not a finding, not clean.
   - 200 WITHOUT marker -> not an activation result page; NO finding.
   - 200 + marker
     `signup-welcome` (the WordPress core multisite activation success block,
@@ -32,10 +33,12 @@ import argparse
 import json
 import re
 import sys
+import urllib.error
 import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
+from evidence import not_assessed  # noqa: E402
 from findings import make_finding, write_findings  # noqa: E402
 from ua import user_agent  # noqa: E402
 
@@ -60,6 +63,8 @@ def fetch_once(url: str, timeout: float = 30.0) -> dict:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             body = r.read(256_000).decode("utf-8", errors="replace")
             return {"status": r.status, "body": body}
+    except urllib.error.HTTPError as exc:
+        return {"status": exc.code, "body": ""}
     except Exception as exc:
         return {"status": None, "body": f"__fetch_error__ {type(exc).__name__}: {exc}"}
 
@@ -143,6 +148,13 @@ def main() -> int:
         rows, a_meta = audit(probe_url, res)
         findings.extend(rows)
         audits_meta.append(a_meta)
+
+    silent = [a["url"] for a in audits_meta if a["status"] is None]
+    if silent and not findings:
+        findings.append(not_assessed(
+            "cached-sensitive-files", f"Fetch failed on {args.url}", args.url,
+            f"{len(silent)} of {len(probes)} cache paths did not answer, so "
+            f"they were not checked: {', '.join(silent)}", "bounded-requests"))
 
     meta = {
         "tool": "cached-sensitive-files",

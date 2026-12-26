@@ -18,6 +18,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
+from evidence import not_assessed  # noqa: E402
 from findings import make_finding, write_findings  # noqa: E402
 from ua import user_agent  # noqa: E402
 
@@ -45,6 +46,12 @@ def fetch(url: str, query: str, timeout: float = 15.0):
 def audit(url: str) -> tuple[list[dict], dict]:
     status, body = fetch(url, INTROSPECTION_QUERY)
     meta = {"url": url, "requests": 1, "status": status}
+    if not status:
+        meta["introspection"] = None  # unknown
+        return [not_assessed(
+            "graphql-schema-map", f"Fetch failed on {url}", url,
+            f"The endpoint did not answer ({body}), so it is unknown whether "
+            "introspection is open.", "1-request")], meta
     try:
         doc = json.loads(body)
     except Exception:

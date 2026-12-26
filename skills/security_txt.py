@@ -16,10 +16,12 @@ from __future__ import annotations
 
 import argparse
 import sys
+import urllib.error
 import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
+from evidence import not_assessed
 from findings import make_finding, write_findings
 from ua import user_agent  # noqa: E402  # noqa: E402
 
@@ -30,14 +32,20 @@ FIELDS = ("contact", "policy", "acknowledgments", "hiring", "csaf",
 
 
 def fetch(url: str, timeout: float = 15.0) -> str | None:
+    """The file, or None when the server says that there is none. Without
+    such an answer (host down, blocked, server error) ConnectionError: that
+    says nothing about the file."""
     req = urllib.request.Request(url, headers={"User-Agent": UA})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             if r.status == 200 and "text/plain" in (r.headers.get(
                     "content-type") or ""):
                 return r.read(16_000).decode("utf-8", errors="replace")
-    except Exception:
-        return None
+    except urllib.error.HTTPError as exc:
+        if exc.code not in (404, 410):
+            raise ConnectionError(f"HTTP {exc.code}") from exc
+    except Exception as exc:
+        raise ConnectionError(f"{type(exc).__name__}: {exc}") from exc
     return None
 
 
@@ -60,10 +68,15 @@ def audit(domain: str) -> tuple[list[dict], dict]:
     found: dict | None = None
     found_at: str | None = None
     gets = 0
+    silent: list[str] = []
     base = f"https://{domain}"
     for p in PATHS:
         gets += 1
-        body = fetch(base + p)
+        try:
+            body = fetch(base + p)
+        except ConnectionError as exc:
+            silent.append(f"{p} ({exc})")
+            continue
         if body is not None:
             found = parse(body)
             found_at = p
@@ -111,6 +124,11 @@ def audit(domain: str) -> tuple[list[dict], dict]:
                 evidence_kind="request-response", finding_class="posture",
                 status="confirmed", verdict=1,
                 extra={"category": "MISC", "safety_class": "1-request"}))
+    elif silent:
+        rows.append(not_assessed(
+            "security-txt", f"security.txt not checked on {domain}: no answer",
+            base, f"No usable answer for {', '.join(silent)[:300]}, so it is "
+                  "unknown whether the domain publishes one.", "1-request"))
     else:
         rows.append(make_finding(
             tool="security-txt",

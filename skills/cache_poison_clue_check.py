@@ -121,8 +121,8 @@ def audit(url: str, baseline: dict, marked: dict, replay: dict
                         "is NOT evidence of being not vulnerable (fail-closed).",
             target_url=base,
             evidence_kind="request-response", finding_class="posture",
-            confidence=1.0, status="confirmed", verdict=0,
-            extra={"category": "CLEAR", "safety_class": "bounded-requests",
+            confidence=1.0, status="unconfirmed", verdict=0,
+            extra={"category": "MISC", "safety_class": "bounded-requests",
                    "network_error": True,
                    "error": marked.get("error") or ""}))
     else:

@@ -108,9 +108,11 @@ def audit(url: str, benign: dict, probe: dict, *, ratio: float = 1.3
                          "the parameter does not look interpolated into the "
                          "filter (CLEAR/inventory; other params not tested)."),
             target_url=base, evidence_kind="request-response",
-            finding_class="posture", confidence=1.0, status="confirmed",
+            finding_class="posture", confidence=1.0,
+            status="unconfirmed" if net_fail else "confirmed",
             verdict=0,
-            extra={"category": "CLEAR", "safety_class": "active-probe",
+            extra={"category": "MISC" if net_fail else "CLEAR",
+                   "safety_class": "active-probe",
                    "lab_only": True, "network_error": net_fail,
                    "error": probe.get("error") or ""}))
 

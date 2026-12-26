@@ -160,8 +160,8 @@ def audit(url: str, obs: dict, marker: "str | None" = None
             severity="info", evidence_kind="request-response",
             description="Baseline request failed at the network level "
                         f"({obs['baseline'].get('error', '')}); fail-closed.",
-            status="confirmed", verdict=0, confidence=1.0,
-            extra={"category": "CLEAR", "safety_class": "active-probe"}))
+            status="unconfirmed", verdict=0, confidence=1.0,
+            extra={"category": "MISC", "safety_class": "active-probe"}))
         return rows, meta
     if base_ok or ctrl_ok:
         why = ("accepts requests with NO token" if base_ok else

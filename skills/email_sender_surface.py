@@ -50,6 +50,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
+from evidence import not_assessed  # noqa: E402
 from findings import make_finding, write_findings
 from ua import user_agent  # noqa: E402  # noqa: E402
 
@@ -110,6 +111,8 @@ def doh(name: str, rtype: str = "TXT",
                 return [(0, f"__doh_error__ response over "
                             f"{MAX_RESPONSE_BYTES}-byte cap: fail-closed")]
             doc = json.loads(raw.decode())
+        if doc.get("Status", 0) not in (0, 3):  # NOERROR, NXDOMAIN
+            return [(0, f"__doh_error__ DNS status {doc['Status']}")]
         return [(a.get("type", 0), a.get("data", ""))
                 for a in doc.get("Answer", [])]
     except Exception as exc:
@@ -132,12 +135,22 @@ def doh_doc(name: str, rtype: str, extra: str = "",
         return None
 
 
-def txt_records(name: str) -> list[str]:
+def txt_records(name: str) -> list[str] | None:
     """TXT records only (type 16): a CNAME at the _dmarc node must not count
-    as a 'record' (prevents a 'No DMARC' FP on domains with a CNAME)."""
-    return [d.replace('"', "")
-            for t, d in doh(name, "TXT")
-            if t == 16 and not d.startswith("__doh_error__")]
+    as a 'record' (prevents a 'No DMARC' FP on domains with a CNAME).
+    None = the lookup failed, which is not the same as "no record"."""
+    answers = doh(name, "TXT")
+    if any(str(d).startswith("__doh_error__") for _, d in answers):
+        return None
+    return [d.replace('"', "") for t, d in answers if t == 16]
+
+
+def no_answer(domain: str, what: str) -> dict:
+    """The row for a failed lookup: neither "no record" nor silence."""
+    return not_assessed(
+        TOOL, f"No {what} answer for {domain}: lookup failed, inconclusive",
+        domain, f"The DNS lookup failed, so it is unknown what {what} policy "
+                f"applies to {domain}.", "1-request", evidence_kind="dns")
 
 
 def parse_spf(record: str) -> dict:
@@ -206,11 +219,15 @@ def org_domain(domain: str) -> str | None:
 def org_dmarc_policy(domain: str) -> tuple[str | None, dict | None]:
     """Find the org domain's DMARC record (DMARC fallback, RFC 7489 section 6.6.3):
     for a subdomain, the org domain policy (including the sp tag) still applies.
-    Returns (source_domain, parsed) or (None, None)."""
+    Returns (source_domain, parsed) or (None, None); (source_domain, None)
+    when the lookup failed and the org policy is unknown."""
     org = org_domain(domain)
     if org is None:
         return None, None
-    for t in txt_records(f"_dmarc.{org}"):
+    records = txt_records(f"_dmarc.{org}")
+    if records is None:
+        return org, None
+    for t in records:
         if t.lower().startswith("v=dmarc1"):
             return org, parse_dmarc(t)
     return None, None
@@ -298,10 +315,10 @@ def mta_sts_posture(domain: str, fetched: dict | None = None
         # zero-FP (apple.com wildcard DNS lesson): a subdomain can be
         # answered by a WILDCARD record that is not MTA-STS: "TXT exists" is only
         # valid when the record matches the official scheme (v=STSv1, RFC 8460)
-        sts_txts = [x for x in txt_records(f"_mta-sts.{domain}")
-                    if x.strip('"').lower().startswith("v=stsv1")]
         raw_txts = txt_records(f"_mta-sts.{domain}")
-        has_txt = bool(sts_txts)
+        if raw_txts is None:
+            return [no_answer(domain, "MTA-STS")], 1
+        has_txt = any(x.lower().startswith("v=stsv1") for x in raw_txts)
         if not has_txt and raw_txts:
             rows.append(make_finding(
                 tool=TOOL, title=f"MTA-STS not determinable on {domain} "
@@ -344,10 +361,9 @@ def dnssec_posture(domain: str) -> list[dict]:
     """DNSSEC posture via the AD flag on DoH (type A, do=1)."""
     doc = doh_doc(domain, "A", extra="&do=1")
     if doc is None:
-        return [finding(domain, f"DNSSEC check inconclusive on {domain}",
-                        "info",
-                        "DoH failed: no claim (fail-closed).",
-                        category="MISC", verdict=1)]
+        return [not_assessed(TOOL, f"DNSSEC check inconclusive on {domain}",
+                             domain, "DoH failed: no claim (fail-closed).",
+                             "1-request", evidence_kind="dns")]
     if doc.get("AD"):
         return [finding(domain, f"DNSSEC validated on {domain} (AD=true)",
                         "info",
@@ -366,11 +382,10 @@ def caa_posture(domain: str) -> list[dict]:
     """CAA posture (type 257): which CAs may issue certificates."""
     answers = doh(domain, "257")
     if answers and str(answers[0][1]).startswith("__doh_error__"):
-        return [finding(domain, f"CAA check inconclusive on {domain}",
-                        "info",
-                        f"DoH failed: {answers[0][1][:200]}: no claim "
-                        "(fail-closed).",
-                        category="MISC", verdict=1)]
+        return [not_assessed(TOOL, f"CAA check inconclusive on {domain}",
+                             domain, f"DoH failed: {answers[0][1][:200]}: no "
+                                     "claim (fail-closed).",
+                             "1-request", evidence_kind="dns")]
     caa = [d for t, d in answers
            if t == 257 and not str(d).startswith("__doh_error__")]
     if caa:
@@ -399,15 +414,19 @@ def audit(domain: str, mta_sts: bool = True) -> tuple[list[dict], int]:
     org_policy = None
     if org_d:
         org_policy = org_d.get("sp") or org_d.get("p") or "<absent>"
+    org_unknown = org_src is not None and org_d is None
 
     # --- SPF
+    spf_txts = txt_records(domain)
     spf_rec = None
-    for t in txt_records(domain):
+    for t in spf_txts or []:
         if t.lower().startswith("v=spf1"):
             spf_rec = t
             break
     vendors = {}
-    if spf_rec is None:
+    if spf_txts is None:
+        rows.append(no_answer(domain, "SPF"))
+    elif spf_rec is None:
         mitigation = ""
         sev_nosspf = "medium"
         if org_policy in ("quarantine", "reject"):
@@ -455,12 +474,16 @@ def audit(domain: str, mta_sts: bool = True) -> tuple[list[dict], int]:
     rows.extend(spf_strictness(domain, spf_rec))
 
     # --- DMARC
+    dmarc_txts = txt_records(f"_dmarc.{domain}")
     dmarc_rec = None
-    for t in txt_records(f"_dmarc.{domain}"):
+    for t in dmarc_txts or []:
         if t.lower().startswith("v=dmarc1"):
             dmarc_rec = t
             break
-    if dmarc_rec is None:
+    if dmarc_txts is None or (dmarc_rec is None and org_unknown):
+        # without the org policy a missing subdomain record proves nothing
+        rows.append(no_answer(domain, "DMARC"))
+    elif dmarc_rec is None:
         if org_policy in ("quarantine", "reject"):
             tag_src = (f"sp={org_policy}" if "sp" in (org_d or {})
                        else f"p={org_policy} (inherited by the subdomain)")

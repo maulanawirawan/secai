@@ -107,9 +107,11 @@ def audit(url: str, obs: dict) -> tuple[list[dict], dict]:
     why = ("The host did not answer; this is unknown, not clean." if not obs["reached"] else
            "The limit ended by itself during the run, so nothing can be concluded. Repeat with a longer limit." if obs["ended"] else
            f"The limit held against {obs['tried']} variants.")
+    unknown = not obs["reached"] or obs["ended"]
+    common["status"] = "unconfirmed" if unknown else "confirmed"
     return [make_finding(**common, title=f"No way around the limit shown on {url}", severity="info", description=why,
                          evidence_kind="request-response", finding_class="posture", verdict=0, confidence=1.0,
-                         extra={"category": "CLEAR"})], meta
+                         extra={"category": "MISC" if unknown else "CLEAR"})], meta
 
 
 def observe(req: dict, field: "str | None", probe: Probe) -> dict:

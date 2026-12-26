@@ -106,10 +106,12 @@ def audit(url: str, obs: dict) -> tuple[list[dict], dict]:
         why = ("The host did not answer; this is unknown, not clean." if not obs["reached"] else
                "The endpoint does not answer as GraphQL." if not obs["graphql"] else
                "Batching, aliases, GET, form posts, hints and introspection spellings were all refused.")
+        common["status"] = "confirmed" if obs["reached"] else "unconfirmed"
         rows.append(make_finding(
             **common, title=f"No GraphQL request-handling weakness seen on {url}", severity="info",
             description=why, verdict=0, confidence=1.0,
-            extra={"category": "CLEAR", "safety_class": "bounded-requests", "check": "clear"}))
+            extra={"category": "CLEAR" if obs["reached"] else "MISC", "safety_class": "bounded-requests",
+                   "check": "clear" if obs["reached"] else "no-answer"}))
     return rows, meta
 
 

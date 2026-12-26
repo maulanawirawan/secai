@@ -86,9 +86,11 @@ def audit(url: str, obs: dict) -> tuple[list[dict], dict]:
     if not rows:
         why = (f"None of {obs['tried']} foreign or look-alike origins was accepted." if obs["reached"] else
                "The host did not answer. This is unknown, not clean.")
+        common["status"] = "confirmed" if obs["reached"] else "unconfirmed"
         rows.append(make_finding(**common, title=f"No CORS weakness seen on {url}", severity="info", description=why,
                                  finding_class="posture", verdict=0, confidence=1.0,
-                                 extra={"category": "CLEAR", "safety_class": "bounded-requests"}))
+                                 extra={"category": "CLEAR" if obs["reached"] else "MISC",
+                                        "safety_class": "bounded-requests"}))
     return rows, meta
 
 

@@ -109,21 +109,28 @@ def audit(url: str, param_results: dict, marker: str) \
                 finding_class="posture", status="unconfirmed", verdict=1,
                 extra={"category": "MISC",
                        "safety_class": "bounded-requests"}))
+    silent = [p for p, r in param_results.items() if r.get("status") is None]
+    unknown = bool(silent) and not reflected
     rows.append(make_finding(
         tool="xss-reflect-check",
         title=f"XSS reflection posture on {url}",
         severity="info",
         description=(f"{len(reflected)} of {len(param_results)} params "
                      f"reflected raw: {reflected}" if reflected else
+                     f"{len(silent)} of {len(param_results)} params got no "
+                     f"answer, so they were not checked: {silent}"
+                     if silent else
                      f"No raw reflection in "
                      f"{len(param_results)} params (CLEAR/inventory)."),
         target_url=url, response=json.dumps(
             {p: r.get("status") for p, r in param_results.items()})[:300],
         evidence_kind="request-response", finding_class="posture",
-        confidence=1.0, status="confirmed", verdict=1 if reflected else 0,
-        extra={"category": "INJECTION" if reflected else "CLEAR",
-               "safety_class": "bounded-requests",
-               "reflected": reflected, "checked": len(param_results)}))
+        confidence=1.0, status="unconfirmed" if unknown else "confirmed",
+        verdict=1 if reflected else 0,
+        extra={"category": "INJECTION" if reflected else
+               "MISC" if unknown else "CLEAR",
+               "safety_class": "bounded-requests", "reflected": reflected,
+               "checked": len(param_results) - len(silent)}))
     return rows, {"url": url, "requests": len(param_results),
                   "reflected": reflected, "marker": marker}
 
