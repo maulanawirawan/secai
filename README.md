@@ -50,7 +50,7 @@ python secai.py list saml   # expect: saml_response_audit
 | **Look before you load.** Code in AI model files; secrets and old layers in container images | `secai run container_image_scan --image app.tar` |
 | **Turn a lead into proof**, in a lab or with written permission: SSRF filters, CSRF, uploads, cache keys, JWT | `LAB=1 secai run ssrf_filter_matrix --url ...` |
 
-`secai list WORD` finds the rest: 122 detection skills in `skills/` and 254
+`secai list WORD` finds the rest: 122 detection skills in `skills/` and 270
 offline tools in `tools/`, most of which never touch the network. Each has its
 own `--help` that says what it checks, what it does not, and which exit code
 means what.

@@ -50,6 +50,12 @@ as the compatibility signal.
 - Two tests in `tests/test_merge_wrapper.py` had the same name built in and
   only ever ran on Windows.
 
+### Fixed — counts in the documentation
+
+- `README.md` said 254 offline tools for two waves; there are 270. The test
+  that guards the counts did not see a number at the end of a line. It does
+  now. `AGENTS.md` no longer gives an exact number of tests.
+
 ## [v0.5.1] — 2026-12-23
 
 - On PyPI as **`secai-cli`**: `uvx secai-cli demo` or `pipx install secai-cli`.
