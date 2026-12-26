@@ -65,6 +65,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
+from _core_exe import BUILD, core_exe  # noqa: E402
 from benchmark_target import serve  # noqa: E402
 
 UA = "Mozilla/5.0 (compatible; secai-benchmark/1.0)"
@@ -299,8 +300,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--run", action="store_true",
                     help="run the full benchmark (two scan runs + repeat)")
-    ap.add_argument("--binary", default=str(ROOT / "core-rs" / "target"
-                                            / "release" / "secai.exe"))
+    ap.add_argument("--binary", default=str(core_exe()))
     ap.add_argument("--out", default=str(ROOT / "findings" / "benchmark"))
     ap.add_argument("--report", default=None,
                     help="print metrics from accuracy.json without scanning")
@@ -324,6 +324,10 @@ def main() -> int:
         return 0
     if not args.run:
         ap.error("use --run (full benchmark) or --report (metrics)")
+    if not Path(args.binary).is_file():
+        print(f"native core not found: {args.binary} (build it: {BUILD})",
+              file=sys.stderr)
+        return 2
     result = run_benchmark(args.binary, Path(args.out), args.registry)
     print_report(result)
     return 0 if result.get("verdict") != "FAIL" else 1

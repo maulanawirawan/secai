@@ -21,9 +21,10 @@ sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "core"))
 
 import merge_findings as mf  # noqa: E402
+from _core_exe import core_exe  # noqa: E402
 from findings import make_finding  # noqa: E402
 
-EXE = ROOT / "core-rs" / "target" / "release" / "secai.exe"
+EXE = core_exe()
 EXE_OK = EXE.exists()
 
 

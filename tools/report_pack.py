@@ -32,14 +32,14 @@ sys.path.insert(0, str(ROOT / "core"))
 
 import egress_preflight  # noqa: E402
 import cve_matcher  # noqa: E402  (F45 knowledge layer)
+from _core_exe import core_exe  # noqa: E402
 from atomic import atomic_write_text  # noqa: E402
 from findings import write_findings  # noqa: E402 (single-door contract)
 import cwe_check  # noqa: E402  (F45 CWE reference audit)
 
 
 def resolve_exe() -> Path:
-    return (ROOT / "core-rs" / "target" / "release" /
-            ("secai.exe" if sys.platform == "win32" else "secai"))
+    return core_exe()
 
 
 def load_programs(path: Path, only: list[str] | None) -> list[dict]:

@@ -22,25 +22,20 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _core_exe import core_exe  # noqa: E402
 from atomic import atomic_write_text  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def resolve_exe() -> Path | None:
-    env = os.environ.get("SECAI_EXE")
-    if env:
-        p = Path(env)
-        return p if p.exists() else None
-    exe = "secai.exe" if sys.platform == "win32" else "secai"
-    p = ROOT / "core-rs" / "target" / "release" / exe
+    p = core_exe()
     return p if p.exists() else None
 
 
