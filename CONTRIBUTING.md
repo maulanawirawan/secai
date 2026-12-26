@@ -97,7 +97,9 @@ Adding a skill or a tool changes public numbers. In the **same** PR:
 1. `skills/registry.json` entry (skills only) and the `STRATEGY` line.
 2. Counts in `README.md`, `README.es.md`, `README.zh.md`, `AGENTS.md`,
    `SKILL.md` — `tests/test_doc_counts_truth.py` derives the real numbers
-   and tells you every stale line.
+   and tells you every stale line. A changed command, section or link in
+   `README.md` goes into both translations too
+   (`tests/test_release_consistency.py` compares them).
 3. The literal count in `tests/test_secai_cli.py` (`"<N> skill"`).
 4. A `CHANGELOG.md` entry under `[Unreleased]`.
 

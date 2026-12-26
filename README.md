@@ -8,7 +8,7 @@
 [![python](https://img.shields.io/badge/python-3.10%2B%20%C2%B7%20no%20dependencies-3776AB)](https://github.com/maulanawirawan/secai/blob/main/pyproject.toml)
 [![license](https://img.shields.io/badge/license-Apache%202.0-blue)](https://github.com/maulanawirawan/secai/blob/main/LICENSE)
 
-**English** · [中文](https://github.com/maulanawirawan/secai/blob/main/README.zh.md) · [Español](https://github.com/maulanawirawan/secai/blob/main/README.es.md) <sub>(translations lag behind this page)</sub>
+**English** · [中文](https://github.com/maulanawirawan/secai/blob/main/README.zh.md) · [Español](https://github.com/maulanawirawan/secai/blob/main/README.es.md)
 
 ![Output of "secai demo": two proven exposures, one candidate dropped because a random path gave the same answer, and four Sigma rules hitting a Windows event log](https://raw.githubusercontent.com/maulanawirawan/secai/main/assets/media/demo.svg)
 

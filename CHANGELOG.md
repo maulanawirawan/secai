@@ -56,6 +56,15 @@ as the compatibility signal.
   that guards the counts did not see a number at the end of a line. It does
   now. `AGENTS.md` no longer gives an exact number of tests.
 
+### Changed — Chinese and Spanish README (#8)
+
+- `README.zh.md` and `README.es.md` are new translations of the current
+  English page: `demo`, `hunt`, `check`, `list` and `run`, the install through
+  `uvx`, the comparison with real data, the limits. The old pages still
+  described the commands of v0.3.0 and ended in the middle of a sentence.
+- A test compares commands, sections, links and the version number of all
+  three pages, so the translations cannot fall behind unnoticed again.
+
 ## [v0.5.1] — 2026-12-23
 
 - On PyPI as **`secai-cli`**: `uvx secai-cli demo` or `pipx install secai-cli`.
