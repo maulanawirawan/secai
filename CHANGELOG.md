@@ -40,6 +40,16 @@ as the compatibility signal.
   baseline request does not work, and `rate-limit-validator` no longer reports
   "no rate limiting" for a server that does not answer.
 
+### Fixed — tools that start the native core outside Windows
+
+- `program_sweep`, `audit_offline` and `benchmark_accuracy` looked for
+  `secai.exe` on every system and never found the core on Linux or macOS.
+  `tools/_core_exe.py` is now the one lookup for all tools; `SECAI_EXE`
+  overrides it everywhere. Without the core, or with an unreadable program
+  list, they say so and end with exit code 2 instead of a traceback.
+- Two tests in `tests/test_merge_wrapper.py` had the same name built in and
+  only ever ran on Windows.
+
 ## [v0.5.1] — 2026-12-23
 
 - On PyPI as **`secai-cli`**: `uvx secai-cli demo` or `pipx install secai-cli`.

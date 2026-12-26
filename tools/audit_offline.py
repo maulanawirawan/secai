@@ -26,6 +26,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
+from _core_exe import core_exe  # noqa: E402
 
 # net-guard env contract (MUST match core/net_guard.py — two
 # implementations of one contract, the anthropics/oss-scanner pattern). Not
@@ -83,8 +84,7 @@ def main() -> int:
     ap.add_argument("--out", required=True,
                     help="output folder (findings + enforcement evidence)")
     ap.add_argument("--registry", default=str(ROOT / "skills" / "registry.json"))
-    ap.add_argument("--binary", default=str(ROOT / "core-rs" / "target"
-                                            / "release" / "secai.exe"))
+    ap.add_argument("--binary", default=str(core_exe()))
     ap.add_argument("--evidence", default=None,
                     help="optional: evidence capture for read-only skills")
     args = ap.parse_args()

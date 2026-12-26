@@ -24,7 +24,10 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-EXE = ROOT / "core-rs" / "target" / "release" / "secai.exe"
+sys.path.insert(0, str(ROOT / "tools"))
+from _core_exe import BUILD, core_exe  # noqa: E402
+
+EXE = core_exe()
 INDEX = ROOT / "programs" / "index.json"
 DIFF_ADDED_CAP = 50  # keep diff.json compact (deterministic ids stay intact)
 
@@ -115,7 +118,15 @@ def main() -> int:
                          "for the evidence-based read-only skill family")
     args = ap.parse_args()
 
-    idx = json.loads(INDEX.read_text(encoding="utf-8"))
+    if not EXE.is_file():
+        print(f"native core not found: {EXE} (build it: {BUILD})",
+              file=sys.stderr)
+        return 2
+    try:
+        idx = json.loads(INDEX.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        print(f"program list not usable: {exc} (fail-closed)", file=sys.stderr)
+        return 2
     only = {x.strip() for x in args.only.split(",")} if args.only else None
 
     cmd_budget = (["--max-requests", str(args.max_requests)]

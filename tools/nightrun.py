@@ -29,7 +29,6 @@ from __future__ import annotations
 import argparse
 import datetime
 import json
-import os
 import subprocess
 
 import egress_preflight
@@ -39,6 +38,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
+from _core_exe import core_exe  # noqa: E402
 from atomic import atomic_write_text  # noqa: E402
 import program_sweep as ps  # noqa: E402  (reuses the load_last_findings/diff pattern)
 import cve_matcher  # noqa: E402  (F45 knowledge layer)
@@ -51,11 +51,7 @@ class ConfigError(ValueError):
 
 
 def resolve_exe() -> Path:
-    env = os.environ.get("SECAI_EXE")
-    if env:
-        return Path(env)
-    exe = "secai.exe" if sys.platform == "win32" else "secai"
-    return ROOT / "core-rs" / "target" / "release" / exe
+    return core_exe()
 
 
 def load_config(path: Path) -> list[dict]:
