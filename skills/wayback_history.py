@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse, json, sys, urllib.request, urllib.parse
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
+from evidence import not_assessed
 from findings import make_finding, write_findings
 from ua import user_agent  # noqa: E402
 UA=user_agent()
@@ -21,9 +22,11 @@ def fetch_cdx(domain, timeout=20):
         return {"__error__": f"{type(e).__name__}: {e}"}
 def audit(domain, data):
     rows=[]
-    if isinstance(data, dict) and "__error__" in data:
+    if not isinstance(data, list) and "__error__" not in (data or {}):
+        rows.append(not_assessed("wayback-history", f"Wayback answer not usable for {domain}", domain, f"The archive did not answer with a list ({str(data)[:100]}), so it is unknown whether there is a history.", "1-request"))
+    elif isinstance(data, dict):
         rows.append(make_finding(tool="wayback-history", title=f"Wayback fetch failed for {domain}", severity="info", description=data["__error__"][:300], target_url=domain, evidence_kind="dns", finding_class="posture", confidence=1.0, status="unconfirmed", verdict=1, extra={"category":"MISC","safety_class":"1-request"}))
-    elif isinstance(data, list) and len(data)>1:
+    elif len(data)>1:
         count=len(data)-1
         sample=str(data[1])[:300]
         rows.append(make_finding(tool="wayback-history", title=f"Wayback history exists for {domain}: {count} snapshot(s)", severity="info", description=f"Wayback has {count} snapshot(s) (SURFACE, hygiene). Sample: {sample}", target_url=domain, response=json.dumps(data[:3])[:400], evidence_kind="dns", finding_class="posture", confidence=1.0, status="confirmed", verdict=0, extra={"category":"SURFACE","safety_class":"1-request","count":count}))

@@ -2,17 +2,15 @@
 Zero requests — only reads stored HTML evidence.
 """
 from __future__ import annotations
-import argparse, json, sys, re
+import argparse, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
-from evidence import read_page
+from evidence import read_page, tags
 from findings import make_finding, write_findings
-
-PAT=re.compile(r'<meta[^>]+property="og:[^"]+"', re.I|re.S)
 
 def audit(url, html):
     rows=[]
-    m=PAT.findall(html) if html else []
+    m=[a["property"] for _, a in tags(html, "meta") if a.get("property", "").lower().startswith("og:")]
     if m:
         sample=str(m[:3])[:300]
         rows.append(make_finding(tool="open-graph-leak-checker", title=f"Open Graph found on {url}", severity="low", description=f"Open Graph leak checker — 0 request: {sample} — (lead, 0 request).", recommendation="Review the configuration.", cwe=None, target_url=url, response=sample, evidence_kind="header", finding_class="posture", confidence=1.0, status="confirmed", verdict=1, extra={"category":"MISC","safety_class":"read-only"}))

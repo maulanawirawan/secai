@@ -27,6 +27,13 @@ as the compatibility signal.
   headers had not been stored. It now says that they were not checked.
 - `tools/lab_target.py` has a front page. Without one the first quickstart
   example judged a 404.
+- `third-party-script-risk`, `sri-checker`, `mixed-content-detector`,
+  `password-autocomplete-checker` and `open-graph-leak-checker` knew only
+  attributes in double quotes. A page with single quotes, no quotes or
+  `src="//cdn..."` was "OK". The first two also no longer report scripts from
+  the own host, in comments, or with `integrity` before `src`.
+- `wayback-history` no longer reads an unusable answer of the archive as "no
+  history". Five skills that had no test have one.
 - Skills that send their own requests had the same fault. With no network at
   all, 39 of 70 reported something as confirmed ("No SPF record", "No
   redirects", "No backup file is exposed"), and the PDF report listed 37 such

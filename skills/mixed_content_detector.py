@@ -8,7 +8,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
 from evidence import read_page
 from findings import make_finding, write_findings
 
-PAT=re.compile(r"""src="http://""", re.I|re.S)
+# any quotes or none, in a tag or set by a script (img.src = "http://...")
+PAT=re.compile(r"""\bsrc\s*=\s*["']?http://[^\s"'<>]*""", re.I)
 
 def audit(url, html):
     rows=[]
