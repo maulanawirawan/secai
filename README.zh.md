@@ -49,7 +49,7 @@ python tools/lab_target.py          # 终端 1：练习目标 127.0.0.1:8777
 <!-- example:readme-quickstart -->
 ```bash
 python skills/banner_posture.py --url http://127.0.0.1:8777/ --save-raw evidence.html --out banner.json
-python skills/http_security_headers.py --url http://127.0.0.1:8777/ --from-raw evidence.html --out headers.json   # expect: 8 findings (2 CLEAR) (0 request)
+python skills/http_security_headers.py --url http://127.0.0.1:8777/ --from-raw evidence.html --out headers.json   # expect: 8 findings (1 CLEAR) (0 request)
 python secai.py validate headers.json   # expect: 8 findings valid
 ```
 <!-- /example -->
@@ -111,10 +111,10 @@ $ python tools/lab_target.py
 lab target active: http://127.0.0.1:8777
 
 $ python skills/banner_posture.py --url http://127.0.0.1:8777/ --save-raw evidence.html --out banner.json
-banner-posture: 1 findings (0 CLEAR) (1 request) -> banner.json
+banner-posture: 4 findings (0 CLEAR) (1 request) -> banner.json
 
 $ python skills/http_security_headers.py --url http://127.0.0.1:8777/ --from-raw evidence.html --out headers.json
-http-security-headers: 8 findings (2 CLEAR) (0 request) -> headers.json
+http-security-headers: 8 findings (1 CLEAR) (0 request) -> headers.json
 
 $ python secai.py validate headers.json
 [OK      ] headers.json: 8 findings valid against the contract
@@ -128,7 +128,7 @@ L1 SUSPECTED   low    Security header absent: X-Frame-Options            reporta
 L1 SUSPECTED   low    Security header absent: X-Content-Type-Options     reportable: false
 L1 SUSPECTED   info   Security header absent: Referrer-Policy            reportable: false
 L1 SUSPECTED   info   Security header absent: Permissions-Policy         reportable: false
-L0 OBSERVED    info   No version leak via Server                         reportable: false
+L1 SUSPECTED   low    Version leak via Server: BaseHTTP/0.6 Python/3.12  reportable: false
 L0 OBSERVED    info   No version leak via X-Powered-By                   reportable: false
 L1 SUSPECTED   low    Security headers posture: 0/5 present              reportable: false
 ```

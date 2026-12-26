@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse, json, sys, re, urllib.error, urllib.request
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
+from evidence import read_page
 from findings import make_finding, write_findings
 from ua import user_agent  # noqa: E402
 
@@ -174,7 +175,9 @@ def main():
     ap.add_argument("--rest-url", default=None,
                     help="explicit REST root URL (default: from the evidence)")
     args=ap.parse_args()
-    html=Path(args.from_raw).read_text(encoding="utf-8-sig", errors="replace") if Path(args.from_raw).exists() else ""
+    html=read_page("wordpress-rest-surface", args.from_raw)
+    if html is None:
+        return 2
     rows,meta=audit(args.url, html)
     if args.verify:
         raw = args.rest_url or meta.get("rest_url")

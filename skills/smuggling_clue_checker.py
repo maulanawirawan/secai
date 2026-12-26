@@ -11,43 +11,17 @@ detects the shapes that mark a desync surface:
 A clue = an L1 lead "this surface needs manual desync testing in scope": this
 skill deliberately does NOT test desync (a desync payload can poison other
 people's front-end cache; real testing = an authorised playbook/staging).
-Fail-closed: no relevant headers = CLEAR L0.
+No relevant headers = CLEAR L0; no header evidence = exit 2.
 """
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
+from evidence import read_headers
 from findings import make_finding, write_findings
-
-
-def _load_headers(from_raw, headers_file):
-    if headers_file:
-        p = Path(headers_file)
-        if not p.exists():
-            print(f"WARN: headers-file {p} not found",
-                  file=sys.stderr)
-            return {}
-        try:
-            d = json.loads(p.read_text(encoding="utf-8-sig"))
-            return {k.lower(): v for k, v in d.items()} \
-                if isinstance(d, dict) else {}
-        except Exception as e:
-            print(f"WARN: header {p}: {e}", file=sys.stderr)
-            return {}
-    hpath = Path(str(from_raw) + ".headers")
-    if not hpath.exists():
-        return {}
-    try:
-        d = json.loads(hpath.read_text(encoding="utf-8-sig"))
-        return {k.lower(): v for k, v in d.items()} \
-            if isinstance(d, dict) else {}
-    except Exception as e:
-        print(f"WARN: header {hpath}: {e}", file=sys.stderr)
-        return {}
 
 
 def _find_all(headers: dict, needle: str) -> list[str]:
@@ -123,7 +97,10 @@ def main() -> int:
     ap.add_argument("--headers-file", default=None)
     ap.add_argument("--out", default="smuggling_clue_findings.json")
     args = ap.parse_args()
-    headers = _load_headers(args.from_raw, args.headers_file)
+    headers = read_headers("smuggling-clue-checker", args.from_raw,
+                           args.headers_file)
+    if headers is None:
+        return 2
     rows, meta = audit(args.url, headers)
     meta["safety_class"] = "read-only"
     write_findings(args.out, rows, meta)

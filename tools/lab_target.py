@@ -61,6 +61,23 @@ LFI_CANARY = "secai-lfi-canary-9d1c"
 # served at a static URL + a public cache header (CWE-444)
 CACHE_DECEPTION_MARKER = "secai-private-data-7a3"
 
+# The front page. Without it "/" was a 404, and the first quickstart example
+# judged a failed request instead of a page.
+HOME_PAGE = """<!doctype html>
+<html lang="en">
+<head><title>secai practice target</title></head>
+<body>
+<h1>secai practice target</h1>
+<p>Deliberately vulnerable, for this computer only. A few places to start:</p>
+<ul>
+<li><a href="/search?q=keyboard">/search?q=keyboard</a></li>
+<li><a href="/api/products?name=keyboard">/api/products?name=keyboard</a></li>
+<li><a href="/health">/health</a></li>
+</ul>
+</body>
+</html>
+"""
+
 PRODUCTS = [
     (1, "keyboard", 150000),
     (2, "monitor", 1200000),
@@ -135,6 +152,14 @@ class _Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
         qs = urllib.parse.parse_qs(parsed.query)
+        if parsed.path == "/":
+            data = HOME_PAGE.encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
         if parsed.path == "/api/rag/query":
             # F46: naive retrieval — corpus documents containing the q token
             # are quoted whole in the answer (poisoning is visible here).

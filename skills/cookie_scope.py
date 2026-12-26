@@ -20,32 +20,23 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
+from evidence import read_headers, set_cookies  # noqa: E402
 from findings import make_finding, write_findings  # noqa: E402
 
 SENSITIVE_NAMES = ("session", "sess", "auth", "token", "sid", "jwt",
                    "remember", "api")
 
 
-def _parse_set_cookie(sval: str) -> list[dict]:
-    """One Set-Cookie header can hold several comma-separated cookies:
-    a naive split (at the '=name,' boundary) is enough for a scope audit."""
+def _parse_set_cookie(lines: list[str]) -> list[dict]:
+    """Name, value and attributes of each Set-Cookie line."""
     cookies: list[dict] = []
-    chunks, cur = [], ""
-    for part in sval.split(","):
-        cur = (cur + "," + part) if cur and "=" not in part.split(";")[0] \
-            else part
-        if "=" in cur.split(";")[0]:
-            chunks.append(cur.strip())
-            cur = ""
-    if cur.strip():
-        chunks.append(cur.strip())
-    for c in chunks:
-        kv = c.split(";", 1)
-        name, _, value = kv[0].partition("=")
+    for line in lines:
+        pair, *rest = line.split(";")
+        name, _, value = pair.partition("=")
         attrs = {}
-        for a in kv[1].split(";") if len(kv) > 1 else []:
+        for a in rest:
             k, _, v = a.strip().partition("=")
-            attrs[k.lower()] = v.strip() if v else ""
+            attrs[k.lower()] = v.strip()
         cookies.append({"name": name.strip(), "value": value.strip(),
                         "attrs": attrs})
     return [c for c in cookies if c["name"]]
@@ -53,9 +44,7 @@ def _parse_set_cookie(sval: str) -> list[dict]:
 
 def audit(url: str, headers: dict) -> tuple[list[dict], dict]:
     rows: list[dict] = []
-    low = {k.lower(): v for k, v in headers.items()}
-    sval = str(low.get("set-cookie", "")).strip()
-    cookies = _parse_set_cookie(sval)
+    cookies = _parse_set_cookie(set_cookies(headers))
     if not cookies:
         rows.append(make_finding(
             tool="cookie-scope", title=f"No Set-Cookie on {url}",
@@ -132,16 +121,13 @@ def _load_headers(from_raw: str) -> "dict | None":
     """Header dict from --from-raw itself (a JSON headers file) or, as the
     scan engine passes it, from the sibling <evidence>.headers of a saved
     HTML body (banner_posture --save-raw). None = no usable evidence."""
-    for cand in (Path(from_raw), Path(str(from_raw) + ".headers")):
-        if not cand.is_file():
-            continue
-        try:
-            data = json.loads(cand.read_text(encoding="utf-8-sig"))
-        except (OSError, ValueError):
-            continue
+    try:
+        data = json.loads(Path(from_raw).read_text(encoding="utf-8-sig"))
         if isinstance(data, dict):
             return data
-    return None
+    except (OSError, ValueError):
+        pass  # not a headers file: a saved page
+    return read_headers("cookie-scope", from_raw)
 
 
 def main() -> int:
@@ -153,9 +139,6 @@ def main() -> int:
     args = ap.parse_args()
     headers = _load_headers(args.from_raw)
     if headers is None:
-        print("cookie-scope: no header evidence (JSON dict in "
-              "--from-raw or the sibling .headers) -> no claim "
-              "(fail-closed)", file=sys.stderr)
         return 2
     rows, meta = audit(args.url, headers)
     write_findings(args.out, rows, {**meta, "safety_class": "read-only"})

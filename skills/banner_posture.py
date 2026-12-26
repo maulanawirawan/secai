@@ -24,6 +24,8 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
+from evidence import (  # noqa: E402
+    FETCH_ERROR, not_assessed, read_headers, read_page, set_cookies)
 from findings import make_finding, write_findings  # noqa: E402
 from ua import user_agent  # noqa: E402
 
@@ -67,7 +69,7 @@ def fetch_once(url: str, timeout: float = 30.0) -> dict:
                     "set_cookies": set_cookies, "body": body}
     except Exception as exc:
         return {"status": None, "headers": {}, "set_cookies": [],
-                "body": f"__fetch_error__ {type(exc).__name__}: {exc}"}
+                "body": f"{FETCH_ERROR} {type(exc).__name__}: {exc}"}
 
 
 def cookie_audit(url: str, set_cookies: list[str]) -> list[dict]:
@@ -109,7 +111,9 @@ def cookie_audit(url: str, set_cookies: list[str]) -> list[dict]:
 
 def audit(url: str, result: dict) -> tuple[list[dict], dict]:
     rows: list[dict] = []
-    headers = {k.lower(): v for k, v in result.get("headers", {}).items()}
+    # None = the headers are not known (a saved page without its .headers)
+    known = result.get("headers") is not None
+    headers = {k.lower(): v for k, v in (result.get("headers") or {}).items()}
     body = result.get("body", "")
 
     def finding(title, sev, desc, rec="", category="MISC", verdict=0,
@@ -143,7 +147,7 @@ def audit(url: str, result: dict) -> tuple[list[dict], dict]:
     title_m = re.search(r"<title>([^<]{0,120})</title>", body, re.I)
     title = title_m.group(1).strip() if title_m else ""
     blob = body.lower() + " " + " ".join(
-        f"{k}={v}" for k, v in result["headers"].items()).lower()
+        f"{k}={v}" for k, v in headers.items()).lower()
 
     # Product from public markers — word-boundary, anti-FP substring
     detected = [name for pat, name in PRODUCT_MARKERS.items()
@@ -171,8 +175,13 @@ def audit(url: str, result: dict) -> tuple[list[dict], dict]:
             extra={"category": "SURFACE", "safety_class": "1-request"}))
 
     # Security headers: present ones recorded as CLEAR, absent ones as leads
+    if not known:
+        rows.append(not_assessed(
+            "banner-posture", f"Security headers not checked on {url}", url,
+            "The saved page has no usable .headers file next to it, so "
+            "nothing is said about its headers and cookies.", "1-request"))
     hsts_present = False
-    for key, label in SECURITY_HEADERS:
+    for key, label in SECURITY_HEADERS if known else ():
         if key in headers:
             if key == "strict-transport-security":
                 hsts_present = True
@@ -186,7 +195,7 @@ def audit(url: str, result: dict) -> tuple[list[dict], dict]:
                     "hardening is incomplete (lead, not a vulnerability).",
                     rec=f"Set the {label} header in the reverse proxy/app.",
                     category="MISC", verdict=1, cwe="CWE-693", header=key)
-    if result["status"] == 200 and not hsts_present and url.startswith("https://"):
+    if known and result["status"] == 200 and not hsts_present and url.startswith("https://"):
         finding(f"No HSTS on https host {url}", "low",
                 "HTTPS host without Strict-Transport-Security: a client "
                 "with no prior preference can be downgraded to HTTP (lead).",
@@ -215,38 +224,42 @@ def main() -> int:
                          "to the target (re-run/verification mode)")
     args = ap.parse_args()
     if args.from_raw:
-        if not Path(args.from_raw).is_file():
-            print("banner-posture: --from-raw evidence missing: %s -> no claim "
-                  "(fail-closed)" % args.from_raw, file=sys.stderr)
+        raw = read_page("banner-posture", args.from_raw)
+        if raw is None:
             return 2
-        raw = Path(args.from_raw).read_text(encoding="utf-8",
-                                            errors="replace")
-        # headers stored by a previous run (<file>.headers, JSON) —
-        # without these the "header absent" lead would be an FP
-        hdrs = {}
-        hpath = Path(args.from_raw + ".headers")
-        if hpath.exists():
-            try:
-                hdrs = json.loads(hpath.read_text(encoding="utf-8"))
-            except Exception as exc:
-                print(f"WARN: header {hpath} unreadable: {exc}")
-        result = {"status": 200, "headers": hdrs, "body": raw}
+        hdrs = read_headers("banner-posture", args.from_raw)
+        cookies = set_cookies(hdrs or {})
+        if hdrs:
+            hdrs.pop("set-cookie", None)  # as in fetch_once: kept apart
+        result = {"status": 200, "headers": hdrs, "set_cookies": cookies,
+                  "body": raw}
         requests_used = 0
     else:
         result = fetch_once(args.url)
         requests_used = 1
-    if args.save_raw and not args.from_raw:
+    save = bool(args.save_raw) and not args.from_raw
+    failed = result["status"] is None
+    if save and not failed:
         p = Path(args.save_raw)
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(result["body"], encoding="utf-8", errors="replace")
         hp = Path(str(args.save_raw) + ".headers")
-        hp.write_text(json.dumps(result["headers"], indent=2), encoding="utf-8")
+        saved = dict(result["headers"])
+        if result["set_cookies"]:
+            saved["set-cookie"] = result["set_cookies"]  # one entry per cookie
+        hp.write_text(json.dumps(saved, indent=2), encoding="utf-8")
     rows, meta = audit(args.url, result)
     meta["requests"] = requests_used
     write_findings(args.out, rows, {**meta, "safety_class": "1-request"})
     clear = sum(1 for r in rows if r.get("category") == "CLEAR")
     print(f"banner-posture: {len(rows)} findings ({clear} CLEAR) "
           f"({requests_used} request) -> {args.out}")
+    if save and failed:
+        # saved as a page, the error text would be judged by every later skill
+        why = result["body"].removeprefix(FETCH_ERROR).strip()
+        print(f"banner-posture: the request failed ({why}), nothing saved to "
+              f"{args.save_raw} -> no evidence (fail-closed)", file=sys.stderr)
+        return 2
     return 0
 
 

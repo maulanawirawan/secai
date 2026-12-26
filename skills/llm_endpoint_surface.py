@@ -17,6 +17,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
+from evidence import read_page  # noqa: E402
 from findings import make_finding, write_findings  # noqa: E402
 
 # Unambiguous generation/LLM API paths (explicit version / vendor name)
@@ -100,12 +101,9 @@ def main() -> int:
                     help="stored HTML/JS evidence file (ZERO requests)")
     ap.add_argument("--out", default="llm_endpoint_surface.json")
     args = ap.parse_args()
-    p = Path(args.from_raw)
-    if not p.exists():
-        print(f"evidence missing: {p} (fail-closed, ZERO requests)",
-              file=sys.stderr)
+    evidence = read_page("llm-endpoint-surface", args.from_raw)
+    if evidence is None:
         return 2
-    evidence = p.read_text(encoding="utf-8", errors="replace")
     rows, meta = audit(args.url, evidence)
     write_findings(args.out, rows, {**meta, "safety_class": "read-only"})
     n = 1 if meta["api_paths"] or meta["models"] or meta["frameworks"] else 0

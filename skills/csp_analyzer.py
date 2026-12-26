@@ -19,27 +19,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
+from evidence import read_headers  # noqa: E402
 from findings import make_finding, write_findings  # noqa: E402
-
-
-def _load_headers(from_raw: str, headers_file: str | None) -> "dict | None":
-    """Header JSON from --headers-file or sibling <from-raw>.headers.
-    Returns None when there is NO usable evidence (missing, unreadable,
-    not a JSON object) -- the caller must then make no claim at all.
-    An empty JSON object IS evidence (a response with no such headers)."""
-    p = Path(headers_file) if headers_file else Path(str(from_raw) + ".headers")
-    if not p.exists():
-        print(f"WARN: header evidence {p} not found", file=sys.stderr)
-        return None
-    try:
-        d = json.loads(p.read_text(encoding="utf-8-sig"))
-    except Exception as e:
-        print(f"WARN: header evidence {p}: {e}", file=sys.stderr)
-        return None
-    if not isinstance(d, dict):
-        print(f"WARN: header evidence {p} is not a JSON object", file=sys.stderr)
-        return None
-    return {str(k).lower(): v for k, v in d.items()}
 
 
 def audit(url: str, headers: dict) -> tuple[list[dict], dict]:
@@ -138,11 +119,8 @@ def main() -> int:
     ap.add_argument("--out", default="csp_findings.json", help="path output findings JSON")
     args = ap.parse_args()
 
-    headers = _load_headers(args.from_raw, args.headers_file)
+    headers = read_headers("csp-analyzer", args.from_raw, args.headers_file)
     if headers is None:
-        print("csp-analyzer: no header evidence (.headers) -> no "
-              "claim (fail-closed; run banner_posture --save-raw "
-              "first or pass --headers-file)", file=sys.stderr)
         return 2
     rows, meta = audit(args.url, headers)
     meta["safety_class"] = "read-only"

@@ -3,10 +3,11 @@
 Every case here reproduces a defect found by an automated sweep, then
 locks the fixed behaviour:
 
-  1. ZERO-EVIDENCE INVARIANT: every registry skill marked
-     requires_evidence=true, run with a MISSING evidence file, must emit
-     no row with verdict >= 1. (Six header-family skills used to emit
-     "header absent" L1 rows from zero evidence — a false positive.)
+  1. ZERO-EVIDENCE INVARIANT: every registry skill that reads stored
+     evidence, run with missing, empty, unreadable or failed
+     evidence, must exit 2 and write nothing. (Six header-family skills used
+     to emit "header absent" L1 rows from zero evidence, a false positive;
+     twenty others reported CLEAR, a false negative.)
   2. MALFORMED INPUT: tools that crashed with a Python traceback on a
      missing / empty / binary / CRLF input now fail closed (exit 2,
      message, no traceback).
@@ -56,39 +57,65 @@ def _run(argv: list[str], cwd: Path, timeout: int = 60):
 
 
 class ZeroEvidenceInvariantTest(unittest.TestCase):
-    """No evidence, no claim — for every evidence-only skill."""
+    """No evidence, no claim — for every evidence-only skill. "Clean" is a
+    claim too: 20 skills used to report CLEAR/confirmed from a file that did
+    not exist, because this test only looked for verdict >= 1."""
 
-    def test_missing_evidence_never_yields_a_claim(self):
+    @classmethod
+    def setUpClass(cls):
         reg = json.loads((ROOT / "skills" / "registry.json")
                          .read_text(encoding="utf-8"))
-        entries = [e for e in reg["skills"] if e.get("requires_evidence")]
-        self.assertGreater(len(entries), 20)
+        cls.entries = [e for e in reg["skills"] if "@EVIDENCE@" in e["cmd"]]
+
+    def _judge(self, evidence: Path, tmp: Path) -> list[tuple]:
+        """(name, exit code, output, rows or None) of every such skill."""
+        def one(entry: dict):
+            out = tmp / f"{entry['name']}.json"
+            argv = [c.replace("@TARGET@", "http://127.0.0.1:9/")
+                    .replace("@EVIDENCE@", str(evidence))
+                    .replace("@OUT@", str(out))
+                    for c in entry["cmd"][1:]]
+            code, text = _run(argv, ROOT)
+            rows = None
+            if out.exists():
+                rows = json.loads(out.read_text(encoding="utf-8"))["findings"]
+                out.unlink()
+            return entry["name"], code, text, rows
+
+        with cf.ThreadPoolExecutor(8) as ex:
+            return list(ex.map(one, self.entries))
+
+    def test_missing_evidence_never_yields_a_claim(self):
+        self.assertGreater(len(self.entries), 20)
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
-            missing = tmp / "absent-dir" / "banner.html"
+            (tmp / "empty.html").write_text("", encoding="utf-8")
+            # what a failed request left behind up to v0.5.1
+            (tmp / "failed.html").write_text(
+                "__fetch_error__ HTTPError: HTTP Error 403: Forbidden",
+                encoding="utf-8")
+            (tmp / "failed.html.headers").write_text("{}", encoding="utf-8")
+            for case in (tmp / "absent-dir" / "banner.html", tmp,
+                         tmp / "empty.html", tmp / "failed.html"):
+                for name, code, text, rows in self._judge(case, tmp):
+                    with self.subTest(evidence=case.name, skill=name):
+                        self.assertNotIn(TRACEBACK, text)
+                        self.assertEqual(code, 2, text)
+                        self.assertIn("no claim", text)
+                        self.assertIsNone(rows, "no output on no evidence")
 
-            def one(entry: dict):
-                out = tmp / f"{entry['name']}.json"
-                argv = [c.replace("@TARGET@", "http://127.0.0.1:9/")
-                        .replace("@EVIDENCE@", str(missing))
-                        .replace("@OUT@", str(out))
-                        for c in entry["cmd"][1:]]
-                code, text = _run(argv, ROOT)
-                rows = []
-                if out.exists():
-                    rows = json.loads(out.read_text(encoding="utf-8")
-                                      ).get("findings", [])
-                claims = [r.get("title") for r in rows
-                          if (r.get("verdict") or 0) >= 1]
-                return entry["name"], code, text, claims
-
-            with cf.ThreadPoolExecutor(8) as ex:
-                results = list(ex.map(one, entries))
-        for name, code, text, claims in results:
-            with self.subTest(skill=name):
-                self.assertNotIn(TRACEBACK, text, name)
-                self.assertEqual(claims, [],
-                                 f"{name} claimed from zero evidence")
+    def test_real_evidence_is_judged(self):
+        # control: the refusals above come from the evidence, not the skills
+        with tempfile.TemporaryDirectory() as td:
+            page = Path(td) / "page.html"
+            page.write_text("<html><title>x</title>hello</html>",
+                            encoding="utf-8")
+            Path(f"{page}.headers").write_text('{"server": "nginx"}',
+                                               encoding="utf-8")
+            for name, code, text, rows in self._judge(page, Path(td)):
+                with self.subTest(skill=name):
+                    self.assertEqual(code, 0, text)
+                    self.assertTrue(rows)
 
     def test_header_skills_fail_closed_exit_2(self):
         with tempfile.TemporaryDirectory() as td:

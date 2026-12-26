@@ -28,7 +28,7 @@ with **zero** requests, then check the result against the contract.
 <!-- example:quickstart -->
 ```bash
 python skills/banner_posture.py --url http://127.0.0.1:8777/ --save-raw evidence.html --out banner.json
-python skills/http_security_headers.py --url http://127.0.0.1:8777/ --from-raw evidence.html --out headers.json   # expect: 8 findings (2 CLEAR) (0 request)
+python skills/http_security_headers.py --url http://127.0.0.1:8777/ --from-raw evidence.html --out headers.json   # expect: 8 findings (1 CLEAR) (0 request)
 python secai.py validate headers.json   # expect: 8 findings valid
 ```
 <!-- /example -->
@@ -36,14 +36,14 @@ python secai.py validate headers.json   # expect: 8 findings valid
 Real output:
 
 ```console
-banner-posture: 1 findings (0 CLEAR) (1 request) -> banner.json
-http-security-headers: 8 findings (2 CLEAR) (0 request) -> headers.json
+banner-posture: 4 findings (0 CLEAR) (1 request) -> banner.json
+http-security-headers: 8 findings (1 CLEAR) (0 request) -> headers.json
 [OK      ] headers.json: 8 findings valid against the contract
 ```
 
 Inside `headers.json`, every row carries its own verdict — and none of
-them is reportable, because a missing header is a lead, not a proven
-vulnerability:
+them is reportable, because a missing header or a version number is a
+lead, not a proven vulnerability:
 
 ```
 L1 SUSPECTED  low   Security header absent: Content-Security-Policy   reportable: false
@@ -51,7 +51,7 @@ L1 SUSPECTED  low   Security header absent: X-Frame-Options           reportable
 L1 SUSPECTED  low   Security header absent: X-Content-Type-Options    reportable: false
 L1 SUSPECTED  info  Security header absent: Referrer-Policy           reportable: false
 L1 SUSPECTED  info  Security header absent: Permissions-Policy        reportable: false
-L0 OBSERVED   info  No version leak via Server                        reportable: false
+L1 SUSPECTED  low   Version leak via Server: BaseHTTP/0.6 Python/3.12 reportable: false
 L0 OBSERVED   info  No version leak via X-Powered-By                  reportable: false
 L1 SUSPECTED  low   Security headers posture: 0/5 present             reportable: false
 ```
@@ -70,11 +70,15 @@ python skills/http_security_headers.py --url http://127.0.0.1:8777/ --from-raw n
 <!-- /example -->
 
 ```console
-http-security-headers: no header evidence (.headers) -> no claim (fail-closed; ...)
+http-security-headers: header evidence never-captured.html.headers cannot be read (No such file or directory); run banner_posture --save-raw first or pass --headers-file -> no claim (fail-closed)
 ```
 
 Exit code 2, no output file, no findings. A test runs **every**
-evidence-only skill this way and fails if any of them claims anything.
+evidence-only skill this way, with missing, empty and unreadable evidence,
+and fails if any of them claims anything. "Clean" is a claim too.
+
+A request that failed is no evidence either: `banner_posture --save-raw`
+then saves nothing and ends with exit code 2.
 
 ## 3. Offline triage — evidence in, verdict out, zero network
 

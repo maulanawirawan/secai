@@ -27,6 +27,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
+from evidence import read_headers  # noqa: E402
 from findings import make_finding, write_findings  # noqa: E402
 
 TOOL = "http-security-headers"
@@ -54,31 +55,6 @@ DISCLOSURE_HEADERS: list[tuple[str, str, str]] = [
     ("server", "Server", "Hide the version in the Server header (e.g. Server: apache with no version number)"),
     ("x-powered-by", "X-Powered-By", "Remove the X-Powered-By header from production responses"),
 ]
-
-
-def load_headers(from_raw: str | None,
-                 headers_path: str | None) -> "dict | None":
-    """Load the headers JSON from --headers-file or the sibling
-    <from-raw>.headers file.
-    Fail-CLOSED: with no readable evidence (missing file / corrupt / not a
-    JSON object) -> None, and main() makes no claim at all (the old
-    fail-soft {} produced 5 bogus "absent" claims from ZERO evidence). An
-    empty JSON object is still valid evidence (a response without those
-    headers)."""
-    path = Path(headers_path) if headers_path else (
-        Path(str(from_raw) + ".headers") if from_raw else None)
-    if path is None or not path.exists():
-        print(f"WARN: header evidence {path} missing", file=sys.stderr)
-        return None
-    try:
-        data = json.loads(path.read_text(encoding="utf-8-sig"))
-    except Exception as exc:
-        print(f"WARN: header {path} unreadable: {exc}", file=sys.stderr)
-        return None
-    if isinstance(data, dict):
-        return {str(k).lower(): v for k, v in data.items()}
-    print(f"WARN: header {path} is not a JSON object", file=sys.stderr)
-    return None
 
 
 def audit(url: str, headers: dict) -> tuple[list[dict], dict]:
@@ -188,11 +164,8 @@ def main() -> int:
                     help="explicit headers JSON path (overrides the sibling)")
     ap.add_argument("--out", default="hsh_findings.json", help="output findings.json path")
     args = ap.parse_args()
-    headers = load_headers(args.from_raw, args.headers_file)
+    headers = read_headers(TOOL, args.from_raw, args.headers_file)
     if headers is None:
-        print("http-security-headers: no header evidence (.headers) -> no "
-              "claim (fail-closed; run banner_posture --save-raw first "
-              "or pass --headers-file)", file=sys.stderr)
         return 2
     rows, meta = audit(args.url, headers)
     write_findings(args.out, rows, {**meta, "safety_class": "read-only"})

@@ -147,6 +147,17 @@ class RunSkillTest(unittest.TestCase):
         self.assertFalse(out["ok"])
         self.assertIn("needs evidence", out["error"])
 
+    def test_evidence_that_does_not_exist_is_not_clean(self):
+        # the gate only sees that a path was given; the skill has to refuse
+        for skill in ("sri-checker", "js-secret-scanner-v2",
+                      "server-version-disclosure"):
+            out = json.loads(ms.run_skill(
+                skill, target="http://127.0.0.1:9/",
+                evidence=str(_ms_tmp / "never-captured.html")))
+            with self.subTest(skill=skill):
+                self.assertFalse(out["ok"])
+                self.assertIn("no claim", out["stderr"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
