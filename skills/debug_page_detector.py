@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse, json, sys, re
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
+from evidence import read_page
 from findings import make_finding, write_findings
 
 MARKERS = [
@@ -52,7 +53,9 @@ def main():
     ap.add_argument("--from-raw", required=True, help="path HTML evidence (0 request)")
     ap.add_argument("--out", default="debug_page_detector_findings.json")
     args=ap.parse_args()
-    html=Path(args.from_raw).read_text(encoding="utf-8-sig", errors="replace") if Path(args.from_raw).exists() else ""
+    html=read_page("debug-page-detector", args.from_raw)
+    if html is None:
+        return 2
     rows,meta=audit(args.url, html)
     meta["safety_class"]="read-only"
     write_findings(args.out, rows, meta)

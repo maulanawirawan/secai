@@ -68,7 +68,9 @@ curation line for your skill to `STRATEGY` in `tools/verdict_audit.py`
 
 **4. Zero-false-positive contract.**
 - Bad, missing or unreadable input → message on stderr, **exit 2**, no
-  claim. Never treat "no evidence" as "evidence of absence".
+  claim. Never treat "no evidence" as "evidence of absence": `CLEAR` is a
+  claim too. Read stored evidence with `core/evidence.py` (`read_page`,
+  `read_headers`) instead of writing another loader.
 - Ship an **FP-control** test: a lookalike input that must NOT fire (a
   hardened config, a fixed endpoint, an echo/honeypot response).
 - Claims above L1 need a differential with a control (baseline that must
@@ -142,8 +144,9 @@ contributors list.
 - Empat kontrak skill: (1) output via `make_finding`/`write_findings`;
   (2) `audit()` murni → `(rows, meta)`, `main(argv=None)`;
   (3) `safety_class` + registry + gate + `STRATEGY`; (4) zero-FP:
-  input buruk/tanpa bukti = exit 2 tanpa klaim, wajib test FP-control,
-  aman di konsol cp1252.
+  input buruk/tanpa bukti = exit 2 tanpa klaim (`CLEAR` juga klaim; baca
+  bukti lewat `core/evidence.py`), wajib test FP-control, aman di konsol
+  cp1252.
 - Jumlah berubah? Perbarui README ×3, AGENTS, SKILL, test literal, dan
   CHANGELOG di PR yang sama — `tests/test_doc_counts_truth.py` menunjuk
   baris yang basi. Lock agent-shield di-pin ulang oleh maintainer.

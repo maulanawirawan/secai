@@ -17,6 +17,7 @@ import argparse, json, re, sys, urllib.error, urllib.request
 from pathlib import Path
 from urllib.parse import urljoin
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
+from evidence import read_page
 from findings import make_finding, write_findings
 from ua import user_agent  # noqa: E402
 
@@ -164,7 +165,9 @@ def main():
     ap.add_argument("--map-url", default=None,
                     help="explicit map URL (default: from the evidence)")
     args=ap.parse_args()
-    html=Path(args.from_raw).read_text(encoding="utf-8-sig", errors="replace") if Path(args.from_raw).exists() else ""
+    html=read_page("sourcemap-exposure-checker", args.from_raw)
+    if html is None:
+        return 2
     rows,meta=audit(args.url, html)
     if args.verify:
         raw_map_url = args.map_url or meta.get("map_url")

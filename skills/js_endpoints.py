@@ -18,6 +18,7 @@ from pathlib import Path
 from urllib.parse import urljoin
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
+from evidence import read_page  # noqa: E402
 from findings import make_finding, write_findings  # noqa: E402
 
 RE_SCRIPT = re.compile(r"""<script[^>]+src=["']([^"']+)["']""", re.I)
@@ -84,11 +85,9 @@ def main() -> int:
                     help="stored HTML (zero requests)")
     ap.add_argument("--out", default="js_findings.json")
     args = ap.parse_args()
-    if not Path(args.from_raw).is_file():
-        print("js-endpoints: --from-raw evidence missing: %s -> no claim "
-              "(fail-closed)" % args.from_raw, file=sys.stderr)
+    html = read_page("js-endpoints", args.from_raw)
+    if html is None:
         return 2
-    html = Path(args.from_raw).read_text(encoding="utf-8", errors="replace")
     rows, meta = audit(args.url, html)
     write_findings(args.out, rows, {**meta, "safety_class": "read-only"})
     print(f"js-endpoints: {len(rows)} findings (0 request) -> {args.out}")

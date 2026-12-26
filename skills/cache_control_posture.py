@@ -2,29 +2,11 @@
 Zero requests — only reads the sibling headers JSON evidence (.headers).
 """
 from __future__ import annotations
-import argparse, json, sys, re
+import argparse, sys, re
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
+from evidence import read_headers
 from findings import make_finding, write_findings
-
-def _load_headers(from_raw, headers_file):
-    """Header JSON from --headers-file or sibling <from-raw>.headers.
-    Returns None when there is NO usable evidence (missing, unreadable,
-    not a JSON object) -- the caller must then make no claim at all.
-    An empty JSON object IS evidence (a response with no such headers)."""
-    p = Path(headers_file) if headers_file else Path(str(from_raw) + ".headers")
-    if not p.exists():
-        print(f"WARN: header evidence {p} not found", file=sys.stderr)
-        return None
-    try:
-        d = json.loads(p.read_text(encoding="utf-8-sig"))
-    except Exception as e:
-        print(f"WARN: header evidence {p}: {e}", file=sys.stderr)
-        return None
-    if not isinstance(d, dict):
-        print(f"WARN: header evidence {p} is not a JSON object", file=sys.stderr)
-        return None
-    return {str(k).lower(): v for k, v in d.items()}
 
 
 def audit(url, headers):
@@ -57,11 +39,8 @@ def main():
     ap.add_argument("--headers-file", default=None)
     ap.add_argument("--out", default="cache_control_posture_findings.json")
     args=ap.parse_args()
-    headers=_load_headers(args.from_raw, args.headers_file)
+    headers=read_headers("cache-control-posture", args.from_raw, args.headers_file)
     if headers is None:
-        print("cache-control-posture: no header evidence (.headers) -> no "
-              "claim (fail-closed; run banner_posture --save-raw "
-              "first or pass --headers-file)", file=sys.stderr)
         return 2
     rows,meta=audit(args.url, headers)
     meta["safety_class"]="read-only"

@@ -7,6 +7,27 @@ as the compatibility signal.
 
 ## [Unreleased]
 
+### Fixed — "clean" without any evidence
+
+- 25 of the 36 skills that judge a stored page answered `CLEAR` or "absent",
+  confirmed and with exit code 0, for a file that does not exist. AI agents
+  got the same answer over MCP. All 36 now refuse missing, unreadable and
+  empty evidence: exit code 2, no output file, and a message that says why.
+  `core/evidence.py` replaces the copies of the reader in the skills; an
+  earlier fix had reached only some of them.
+- `banner_posture --save-raw` stored a failed request (site down, 403, 404) as
+  if it were a page, and the next skills judged it: "clickjacking protection
+  absent" for a server that does send the header. It now saves nothing and
+  ends with exit code 2.
+- It also left every `Set-Cookie` header out, so `cookie-flags-aggregate` and
+  `cookie-scope` always found "no cookies". Cookies are now stored, and judged
+  one by one: a protected cookie no longer hides an open one, and a comma in
+  `Expires` no longer cuts one in two.
+- `banner_posture --from-raw` reported four missing headers for a page whose
+  headers had not been stored. It now says that they were not checked.
+- `tools/lab_target.py` has a front page. Without one the first quickstart
+  example judged a 404.
+
 ## [v0.5.1] — 2026-12-23
 
 - On PyPI as **`secai-cli`**: `uvx secai-cli demo` or `pipx install secai-cli`.
