@@ -71,7 +71,7 @@ def audit(url: str, results: dict, canary: str) \
             finding_class="posture", status="unconfirmed", verdict=1,
             extra={"category": "MISC",
                    "safety_class": "bounded-requests"}))
-        return rows, {"url": url, "error": True}
+        return rows, {"url": url, "error": True, "requests": len(results)}
     honored = []
     for h in HEADERS:
         res = results.get(h, {})

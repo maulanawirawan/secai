@@ -151,19 +151,19 @@ def check(url: str, timeout: float = 10.0, port: int = 443) -> dict:
     host = urllib.parse.urlparse(
         url if "://" in url else f"https://{url}").hostname
     if not host:
-        return {"error": "invalid host"}
+        return {"error": "invalid host", "requests": 0}
     try:
         with socket.create_connection((host, port), timeout=timeout) as sock:
             sock.settimeout(timeout)
             if not handshake_until_done(sock, host):
                 return {"error": "handshake did not complete (not TLS 1.2 "
                                  "heartbeat-capable / blocked): no "
-                                 "claim"}
+                                 "claim", "requests": 1}
             res = probe_heartbeat(sock)
-            res["port"] = port
+            res.update(port=port, requests=1)
             return res
     except (OSError, ValueError) as exc:
-        return {"error": f"{type(exc).__name__}: {exc}"}
+        return {"error": f"{type(exc).__name__}: {exc}", "requests": 1}
 
 
 def audit(url: str, result: dict) -> tuple[list[dict], dict]:
@@ -241,7 +241,8 @@ def main() -> int:
     result = check(args.url, port=args.port)
     rows, meta = audit(args.url, result)
     write_findings(args.out, rows,
-                   {**meta, "safety_class": "active-probe"})
+                   {**meta, "requests": result["requests"],
+                    "safety_class": "active-probe"})
     print(f"tls-heartbeat-overread: vulnerable={meta.get('vulnerable')} "
           f"-> {args.out}")
     return 0

@@ -66,7 +66,7 @@ def audit(url: str, result: dict) -> tuple[list[dict], dict]:
             target_url=url, evidence_kind="request-response",
             finding_class="posture", status="unconfirmed", verdict=1,
             extra={"category": "MISC", "safety_class": "1-request"}))
-        return rows, {"url": url, "error": True}
+        return rows, {"url": url, "error": True, "requests": 1}
     is_html = any(t in ctype for t in HTML_TYPES)
     # zero-FP: non-HTML context only (HTML documentation = an FP nest)
     hits: list[str] = [] if is_html else \

@@ -5,6 +5,7 @@ from __future__ import annotations
 import http.server
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -53,15 +54,39 @@ def test_mcp_runs_only_read_only_skills_with_evidence(skill):
     assert allowed == (skill["safety_class"] == "read-only")
 
 
+def test_cached_sensitive_files_fits_into_the_default_limit():
+    # The limit cuts off the end of the registry. This one was there, and on a
+    # WordPress site, the only kind it is for, it never got its turn.
+    core = (ROOT / "core-rs" / "src" / "orchestrator.rs").read_text(encoding="utf-8")
+    limit = int(re.search(r"DEFAULT_MAX_REQUESTS: usize = (\d+);", core)[1])
+    needed = 0
+    for s in SKILLS:
+        if s["safety_class"] in mcp_server.TIER0_CLASSES and not s.get("lab_only") and not _reads_evidence(s):
+            needed += s.get("est_requests", {"read-only": 0, "1-request": 1, "bounded-requests": 5}[s["safety_class"]])
+        if s["name"] == "cached-sensitive-files":
+            break
+    assert needed <= limit
+
+
+LEAK = "/wp-content/cache/all/wp-activate.php/index.html"
+PAGES = {
+    "/": b'<html><meta name="generator" content="WordPress 6.4"><script src=/wp-content/plugins/a/a.js></script></html>',
+    "/wp-login.php": b'<form id="loginform"></form>',
+    "/wp-json/wp/v2/users": b'[{"id": 1, "slug": "demo"}]',
+    LEAK: b'<div id="signup-welcome"><p>Username: demo-user</p><p>Password: demo-pass-1</p></div>',
+}
+
+
 @pytest.fixture
 def site():
-    """A page on this computer, and the list of requests it got."""
+    """A WordPress-like site on this computer, and the requests it got."""
     got: list[str] = []
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
             got.append(self.path)
-            body = b"<html><script src=/app.js></script></html>" if self.path == "/" else b""
+            self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            body = PAGES.get(self.path, b"")
             self.send_response(200 if body else 404)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
@@ -100,6 +125,9 @@ def test_an_evidence_scan_sends_the_target_nothing(site, tmp_path):
 
 
 @needs_core
-def test_a_normal_scan_selects_cached_sensitive_files():
-    p = _run(CORE, "scan", "--target", "https://x.test", "--dry-run")
-    assert "cached-sensitive-files | bounded-requests | target | 2" in p.stdout
+def test_a_normal_scan_finds_the_leaked_cache_file_and_counts_right(site, tmp_path):
+    url, got = site
+    _run(CORE, "scan", "--target", url, "--out", tmp_path / "scan")
+    doc = json.loads((tmp_path / "scan" / "findings.json").read_text(encoding="utf-8"))
+    assert [f["verdict"] for f in doc["findings"] if f["tool"] == "cached-sensitive-files"] == [3]
+    assert LEAK in got and len(got) == doc["requests"] <= doc["data"]["budget"]["max_requests"]

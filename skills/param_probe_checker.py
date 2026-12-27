@@ -87,7 +87,7 @@ def audit(url: str, results: dict, marker: str) \
             target_url=url, evidence_kind="request-response",
             finding_class="posture", status="unconfirmed", verdict=1,
             extra={"category": "MISC", "safety_class": "bounded-requests"}))
-        return rows, {"url": url, "error": True}
+        return rows, {"url": url, "error": True, "requests": len(results)}
     if ctrl.get("status") is None:
         rows.append(make_finding(
             tool="param-probe-checker", title=f"Control failed on {url}",
@@ -97,7 +97,7 @@ def audit(url: str, results: dict, marker: str) \
             target_url=url, evidence_kind="request-response",
             finding_class="posture", status="unconfirmed", verdict=1,
             extra={"category": "MISC", "safety_class": "bounded-requests"}))
-        return rows, {"url": url, "error": True}
+        return rows, {"url": url, "error": True, "requests": len(results)}
 
     base_key = (base["status"], base["len"])
     ctrl_key = (ctrl["status"], ctrl["len"])
@@ -223,10 +223,10 @@ def main() -> int:
     rows, meta = audit(args.url, results, marker)
     write_findings(args.out, rows, {**meta,
                                     "safety_class": "bounded-requests"})
-    # meta on the error path has no 'accepted'/'requests': do not crash
+    # meta on the error path has no 'accepted': do not crash
     print(f"param-probe-checker: {len(rows)} findings "
           f"({len(meta.get('accepted', []))} with effect, "
-          f"{meta.get('requests', 0)} request) -> {args.out}")
+          f"{meta['requests']} request) -> {args.out}")
     return 0
 
 

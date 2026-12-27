@@ -932,6 +932,22 @@
    "lab_only": true
   },
   {
+   "name": "cached-sensitive-files",
+   "cmd": [
+    "python",
+    "skills/cached_sensitive_files.py",
+    "--url",
+    "@TARGET@",
+    "--out",
+    "@OUT@"
+   ],
+   "safety_class": "bounded-requests",
+   "needs": "target",
+   "desc": "cached-sensitive-files — detection of static cache files leaking the WordPress multisite activation page (CVE-2026-111464 pattern), fail-closed, 2 GET",
+   "requires_evidence": false,
+   "est_requests": 2
+  },
+  {
    "name": "file-exposure-checker",
    "cmd": [
     "python",
@@ -1490,22 +1506,6 @@
    "needs": "domain",
    "desc": "CT drift: new certificates with unknown names on the seed domain + lookalike permutation generator (1 request)",
    "est_requests": 1
-  },
-  {
-   "name": "cached-sensitive-files",
-   "cmd": [
-    "python",
-    "skills/cached_sensitive_files.py",
-    "--url",
-    "@TARGET@",
-    "--out",
-    "@OUT@"
-   ],
-   "safety_class": "bounded-requests",
-   "needs": "target",
-   "desc": "cached-sensitive-files — detection of static cache files leaking the WordPress multisite activation page (CVE-2026-111464 pattern), fail-closed, 2 GET",
-   "requires_evidence": false,
-   "est_requests": 2
   },
   {
    "name": "host-header-abuse-check",

@@ -53,7 +53,7 @@ def audit(url: str, result: dict) -> tuple[list[dict], dict]:
             target_url=url, evidence_kind="request-response",
             finding_class="posture", status="unconfirmed", verdict=1,
             extra={"category": "MISC", "safety_class": "1-request"}))
-        return rows, {"url": url, "error": True}
+        return rows, {"url": url, "error": True, "requests": 1}
     if is_xmlrpc:
         rows.append(make_finding(
             tool="xmlrpc-surface",
