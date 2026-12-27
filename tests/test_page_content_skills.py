@@ -114,6 +114,12 @@ def test_tags_survives_a_hostile_page():
     assert len(evidence.tags("<script>" * 30_000, "script")) == 30_000  # one parser per level would be too deep
 
 
+@pytest.mark.parametrize("end", ["", "<", "</", "</scr", "</script"])
+def test_tags_reads_a_page_cut_off_inside_a_script(end):
+    page = "<script>document.write('<script src=\"a\"><\\/script>')" + end
+    assert [a.get("src") for _, a in evidence.tags(page, "script")] == [None, "a"]
+
+
 @pytest.mark.parametrize("link, other", [
     ("https://cdn.other/x", True), ("//cdn.other/x", True), (" https://cdn.other/x", True), ("https://lab.test/x", False),
     ("/x", False), ("", False), ("data:text/javascript,1", False), ("javascript:void 0", False)])

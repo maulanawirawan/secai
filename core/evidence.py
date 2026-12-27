@@ -116,6 +116,8 @@ class _Tags(HTMLParser):
 
     def read(self, text: str) -> list[tuple[str, dict[str, str]]]:
         self.feed(text)
+        if self.cdata_elem:  # cut off in a script: older Pythons drop its text
+            self.feed(f"</{self.cdata_elem}>")
         self.close()
         return self.found
 
