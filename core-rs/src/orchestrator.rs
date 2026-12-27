@@ -47,7 +47,9 @@ pub const LAB_ONLY_CLASSES: &[&str] = &[
 /// Budget-request default per run (hard cap). Registry 45+ skill per
 /// target can blow up the request count — without a cap, a single skill that
 /// "lies" (bounded-requests without a real limit) could send hundreds.
-pub const DEFAULT_MAX_REQUESTS: usize = 64;
+/// 300 lets every skill run on an ordinary site (213 requests on a
+/// WordPress-like test site); with 64, half of them were always skipped.
+pub const DEFAULT_MAX_REQUESTS: usize = 300;
 
 /// MAXIMUM estimated requests per skill based on the safety class — used
 /// for budget projection BEFORE a skill runs. Skills that leak

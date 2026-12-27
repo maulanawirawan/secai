@@ -67,6 +67,7 @@ def _sweep(monkeypatch, tmp_path, programs):
 def test_the_sweep_starts_that_core_once_per_program(monkeypatch, tmp_path):
     code, calls = _sweep(monkeypatch, tmp_path, '{"programs": [{"id": "own", "domain": "lab.test"}]}')
     assert code == 0 and [c[:2] for c in calls] == [[str(tmp_path / "secai"), "scan"]]
+    assert calls[0][-2:] == ["--max-requests", "64"]  # not the 300 of a single scan
     summary = json.loads((tmp_path / "out" / "sweep-summary.json").read_text(encoding="utf-8"))
     assert summary["results"][0]["findings"] == 1
 
