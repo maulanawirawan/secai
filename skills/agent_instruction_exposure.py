@@ -178,7 +178,8 @@ def audit(url: str) -> tuple[list[dict], dict]:
                 extra={"category": "CLEAR", "safety_class":
                        "bounded-requests"}))
 
-    meta = {"url": base, "requests": responded, "exposed": exposed}
+    meta = {"url": base, "requests": len(PROBES), "responded": responded,
+            "exposed": exposed}
     return rows, meta
 
 
@@ -191,7 +192,7 @@ def main() -> int:
     write_findings(args.out, rows, {**meta,
                                     "safety_class": "bounded-requests"})
     print(f"agent-instruction-exposure: exposed={meta['exposed']} "
-          f"({meta['requests']} responses) -> {args.out}")
+          f"({meta['responded']} responses) -> {args.out}")
     return 0
 
 

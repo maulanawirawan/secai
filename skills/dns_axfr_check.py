@@ -26,7 +26,8 @@ MAX_NS = 2
 
 def probe(domain: str, resolver: str = dns_light.DEFAULT_RESOLVER,
           timeout: float = 5.0) -> dict:
-    out: dict = {"ns": None, "ns_error": None, "axfr": {}, "a_error": {}}
+    out: dict = {"ns": None, "ns_error": None, "axfr": {}, "a_error": {},
+                 "requests": 1}
     ns = dns_light.ns_lookup(resolver, domain, timeout)
     if ns is None:
         out["ns_error"] = "NS-query-failed"
@@ -34,10 +35,12 @@ def probe(domain: str, resolver: str = dns_light.DEFAULT_RESOLVER,
     out["ns"] = ns
     for host in ns[:MAX_NS]:
         ips = dns_light.a_lookup(resolver, host, timeout)
+        out["requests"] += 1
         if not ips:
             out["a_error"][host] = "NS-resolution-failed"
             continue
         res = dns_light.axfr(ips[0], domain, timeout)
+        out["requests"] += 1
         out["axfr"][host] = ({"rcode": res["rcode"],
                               "answers": res["answers"]} if res else None)
     return out
@@ -153,7 +156,8 @@ def main() -> int:
     result = probe(args.domain, args.resolver, args.timeout)
     rows, meta = audit(args.domain, result)
     write_findings(args.out, rows,
-                   {**meta, "safety_class": "bounded-requests"})
+                   {**meta, "requests": result["requests"],
+                    "safety_class": "bounded-requests"})
     print(f"dns-axfr-check: {len(rows)} rows "
           f"({len(meta.get('leaked', []))} open transfers) -> {args.out}")
     return 0

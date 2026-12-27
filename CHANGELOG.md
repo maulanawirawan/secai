@@ -58,8 +58,20 @@ as the compatibility signal.
 - `upload-surface-check` was registered as read-only but fetches the page. It
   is now `1-request`.
 - `cached-sensitive-files` was marked as needing evidence, which it does not
-  read, so no normal scan ever ran it. It now runs, with its two requests
-  counted.
+  read, so no normal scan ever ran it. It now runs, and it stands early enough
+  in the registry to fit into the default limit of 64 requests.
+
+### Fixed — requests that were sent but not counted
+
+- `error-oracle`, `favicon-fingerprint`, `dns-axfr-check` and
+  `tls-heartbeat-overread` always reported 0 requests. `cors-checker` did so
+  when the site answered with an error, and `param-probe-checker`,
+  `header-reflection-matrix`, `internal-info-leak-checker`, `xmlrpc-surface`,
+  `antibot-posture` and `agent-instruction-exposure` when it did not answer.
+  A scan could go over its limit without saying so. Because the count is now
+  right, a scan with the default limit can end a few skills earlier than
+  before; the report lists them under `budget.skipped`, and `--max-requests`
+  raises the limit.
 
 ### Fixed — tools that start the native core outside Windows
 

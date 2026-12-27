@@ -210,7 +210,8 @@ def audit(base_url: str, results: dict) -> tuple[list[dict], dict]:
             evidence_kind="request-response", finding_class="posture",
             confidence=1.0, status="unconfirmed", verdict=1,
             extra={"category": "MISC", "safety_class": "bounded-requests"}))
-        return rows, {"url": base_url, "error": True}
+        return rows, {"url": base_url, "error": True,
+                      "requests": results.get("gets", 2)}
 
     vendors = _vendors_seen(main)
     if results.get("login"):

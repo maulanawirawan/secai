@@ -77,7 +77,7 @@ def audit(url: str, result: dict,
             target_url=url, evidence_kind="request-response",
             finding_class="posture", status="unconfirmed", verdict=1,
             extra={"category": "MISC", "safety_class": "1-request"}))
-        return rows, {"url": url, "error": True}
+        return rows, {"url": url, "error": True, "requests": 1}
 
     if acao is None:
         finding(f"No CORS policy on {url} (safe default)", "info",

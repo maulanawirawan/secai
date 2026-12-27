@@ -151,7 +151,8 @@ def main() -> int:
     args = ap.parse_args()
     result = probe(args.url)
     rows, meta = audit(args.url, result)
-    write_findings(args.out, rows, {**meta, "safety_class": "1-request"})
+    write_findings(args.out, rows, {**meta, "requests": 1,
+                                    "safety_class": "1-request"})
     print(f"favicon-fingerprint: hash={meta.get('hash', '-')} -> {args.out}")
     return 0
 

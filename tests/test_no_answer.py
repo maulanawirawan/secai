@@ -7,12 +7,15 @@ here is the report itself: every row has to land in "cannot be assessed".
 
 No network: secai's own net guard refuses every connection of the child
 processes, or, for the control, everything except a server on this computer.
+The guard also counts the connections, so the same runs show whether a skill
+reports as many requests as it sent. The scan limit is built on that number.
 """
 from __future__ import annotations
 
 import concurrent.futures as cf
 import json
 import os
+import socketserver
 import subprocess
 import sys
 import threading
@@ -31,6 +34,7 @@ import cached_sensitive_files  # noqa: E402
 import check_engine  # noqa: E402
 import console_exposure_checker  # noqa: E402
 import csrf_prover  # noqa: E402
+import dns_axfr_check  # noqa: E402
 import email_sender_surface as mail  # noqa: E402
 import file_exposure_checker  # noqa: E402
 import mfa_step_prover  # noqa: E402
@@ -80,6 +84,18 @@ def _run_all(tmp: Path, target: str, allow_loopback: bool) -> dict[str, tuple]:
         return dict(ex.map(one, SKILLS))
 
 
+def _miscounted(tmp: Path) -> list[str]:
+    """Skills whose report does not name as many requests as they sent. Only
+    those for a target: the guard refuses the hosts that the others ask."""
+    wrong = []
+    for name in (s["name"] for s in SKILLS if s["needs"] == "target"):
+        sent = json.loads((tmp / f"{name}.budget").read_text(encoding="utf-8"))["used"]
+        said = json.loads((tmp / f"{name}.json").read_text(encoding="utf-8"))["requests"]
+        if sent != said:
+            wrong.append(f"{name}: sent {sent}, reported {said}")
+    return wrong
+
+
 def test_no_skill_judges_a_target_it_could_not_reach(tmp_path):
     assert len(SKILLS) > 70
     wrong = []
@@ -114,6 +130,32 @@ def test_the_same_skills_do_judge_a_server_that_answers(tmp_path):
         srv.server_close()
     clean = [n for n, (_, _, rows) in done.items() if any(plain_status(r) == "clean" for r in rows)]
     assert len(clean) > 35, sorted(clean)
+    assert _miscounted(tmp_path) == []
+
+
+class _HangsUp(socketserver.BaseRequestHandler):
+    def handle(self):
+        self.request.recv(65536)  # reads the request and closes without an answer
+
+
+def test_a_request_without_an_answer_is_still_counted(tmp_path):
+    srv = socketserver.ThreadingTCPServer(("127.0.0.1", 0), _HangsUp)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        _run_all(tmp_path, f"http://127.0.0.1:{srv.server_address[1]}/?q=1&url=x", True)
+    finally:
+        srv.shutdown()
+        srv.server_close()
+    assert _miscounted(tmp_path) == []
+
+
+@pytest.mark.parametrize("servers, addresses, sent", [
+    (None, [], 1), ([], [], 1), (["ns1.x"], [], 2), (["ns1.x"], ["192.0.2.1"], 3), (["a", "b", "c"], ["192.0.2.1"], 5)])
+def test_dns_axfr_check_counts_every_query(monkeypatch, servers, addresses, sent):
+    asked = []
+    for name, answer in (("ns_lookup", servers), ("a_lookup", addresses), ("axfr", None)):
+        monkeypatch.setattr(dns_axfr_check.dns_light, name, lambda *a, _n=name, _r=answer: asked.append(_n) or _r)
+    assert dns_axfr_check.probe("x.test")["requests"] == len(asked) == sent
 
 
 # --- some requests were answered, some were not
