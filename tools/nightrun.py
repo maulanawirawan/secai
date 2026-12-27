@@ -220,8 +220,10 @@ def main_with_args(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", default="findings/night-run")
     ap.add_argument("--run-id", default=None,
                     help="default: local date YYYY-MM-DD")
-    ap.add_argument("--max-requests", type=int, default=None,
-                    help="default budget when a program has no budget of its own")
+    ap.add_argument("--max-requests", type=int, default=64,
+                    help="default budget when a program has no budget of its own "
+                         "(default 64, less than a single scan: many sites, and "
+                         "900 seconds for each)")
     ap.add_argument("--no-pdf", action="store_true")
     ap.add_argument("--no-knowledge", action="store_true",
                     help="skip the knowledge layer (cve-matcher KEV + "

@@ -22,7 +22,8 @@ A JSON file (e.g. `nightrun.json` in the repo root, NOT part of the release):
 
 - `id` must be unique, `domain` is required; `target` defaults to
   `https://<domain>/`;
-- `budget` = `--max-requests` for that scan (int >= 0). **budget 0 = the
+- `budget` = `--max-requests` for that scan (int >= 0; 64 when neither the
+  program nor `--max-requests` sets one, a single scan has 300). **budget 0 = the
   program is skipped with an audit line** (not silently);
 - config conflicts (duplicate id, unknown key, negative budget) = a hard
   error, exit 2 — fail-closed.

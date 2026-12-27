@@ -262,15 +262,17 @@ class OrchestrationTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
             cfg = _config(tmp, [{"id": "p1", "domain": "p1.example",
-                                 "budget": 8}])
-            fake = _FakeScan({"p1.example": []})
+                                 "budget": 8},
+                                {"id": "p2", "domain": "p2.example"}])
+            fake = _FakeScan({"p1.example": [], "p2.example": []})
             with patch.object(nr, "run_cmd", fake), \
                  patch.object(nr, "resolve_exe", lambda: Path("fake-exe")):
                 nr.main_with_args(["--config", str(cfg), "--out",
                                    str(tmp / "nr"), "--no-pdf"])
             argv = fake.calls[0]
-            self.assertIn("--max-requests", argv)
-            self.assertEqual(argv[argv.index("--max-requests") + 1], "8")
+            # without a budget of its own: 64, not the 300 of a single scan
+            self.assertEqual([c[c.index("--max-requests") + 1]
+                              for c in fake.calls if "scan" in c], ["8", "64"])
             self.assertIn("--mode", argv)
             self.assertEqual(argv[argv.index("--mode") + 1], "tier0")
 

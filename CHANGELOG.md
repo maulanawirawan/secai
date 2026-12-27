@@ -59,7 +59,7 @@ as the compatibility signal.
   is now `1-request`.
 - `cached-sensitive-files` was marked as needing evidence, which it does not
   read, so no normal scan ever ran it. It now runs, and it stands early enough
-  in the registry to fit into the default limit of 64 requests.
+  in the registry to get its turn under a low `--max-requests` too.
 
 ### Fixed — requests that were sent but not counted
 
@@ -68,10 +68,16 @@ as the compatibility signal.
   when the site answered with an error, and `param-probe-checker`,
   `header-reflection-matrix`, `internal-info-leak-checker`, `xmlrpc-surface`,
   `antibot-posture` and `agent-instruction-exposure` when it did not answer.
-  A scan could go over its limit without saying so. Because the count is now
-  right, a scan with the default limit can end a few skills earlier than
-  before; the report lists them under `budget.skipped`, and `--max-requests`
-  raises the limit.
+  A scan could go over its limit without saying so.
+
+### Changed — the default request limit of a scan
+
+- `secai scan` sends up to 300 requests to a target instead of 64. With 64 it
+  skipped 27 of 52 skills on a WordPress-like test site; now all run, with 213
+  requests. `--max-requests 64` gives the old limit. The limit is in the
+  native core, so build it again.
+- `nightrun` and `program_sweep` scan many sites with a time limit for each.
+  They keep 64, unless `--max-requests` or a program's `budget` says otherwise.
 
 ### Fixed — tools that start the native core outside Windows
 

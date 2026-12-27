@@ -109,9 +109,10 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--only", default=None, help="specific program ids (comma-separated)")
     ap.add_argument("--out", default="findings/programs")
-    ap.add_argument("--max-requests", type=int, default=None,
+    ap.add_argument("--max-requests", type=int, default=64,
                     help="request budget per program for secai scan "
-                         "(default: let the orchestrator use its default of 64)")
+                         "(default 64, less than a single scan: many sites, "
+                         "and 600 seconds for each)")
     ap.add_argument("--with-evidence", action="store_true",
                     help="add evidence mode per program: 1 banner GET "
                          "stored, then scan --evidence (zero requests) "
