@@ -89,9 +89,9 @@ def gate_skill(s: dict, target: str | None, domain: str | None,
     if s.get("requires_evidence") and not evidence:
         raise ValueError(f"skill '{s['name']}' needs evidence (--evidence) — "
                          "zero-request mode does not apply here")
-    if evidence and cls == "1-request":
+    if evidence and cls != "read-only":
         raise ValueError("zero-request policy in evidence mode: "
-                         "1-request skills are not run with --evidence")
+                         f"{cls} skills are not run with --evidence")
     need = s.get("needs")
     if need == "target" and not target:
         raise ValueError(f"skill '{s['name']}' needs a target parameter")

@@ -1504,7 +1504,8 @@
    "safety_class": "bounded-requests",
    "needs": "target",
    "desc": "cached-sensitive-files — detection of static cache files leaking the WordPress multisite activation page (CVE-2026-111464 pattern), fail-closed, 2 GET",
-   "requires_evidence": true
+   "requires_evidence": false,
+   "est_requests": 2
   },
   {
    "name": "host-header-abuse-check",
@@ -1745,7 +1746,7 @@
     "--out",
     "@OUT@"
    ],
-   "safety_class": "read-only",
+   "safety_class": "1-request",
    "needs": "target",
    "desc": "upload-surface-check — read-only inventory of the upload surface (multipart form + file input + accept filter) — ZERO uploads; upload testing = exploit-tier/lab path",
    "requires_evidence": false

@@ -21,8 +21,8 @@ Pipeline per run (fixes from the benchmark-full-run session 2026-10-30):
   3. TWO scans per mode, results merged on the harness side:
      a. an evidence scan `secai scan --evidence <capture>` — 11
         requires_evidence skills consume the capture (binary policy:
-        1-request skills are skipped with --evidence, zero-request evidence mode);
-     b. a live scan without --evidence — 3 1-request skills fetch on their own
+        skills that send requests are skipped with --evidence);
+     b. a live scan without --evidence — 3 skills fetch on their own
         (cors-checker, robots-txt-surface, error-oracle);
   4. metrics are computed from the merged findings of both scans (the run dir is cleaned
      first — leftover skill files from old runs must not be counted).
@@ -176,10 +176,10 @@ def _capture_evidence(base: str, capture_dir: Path) -> dict:
 def _run_scan(binary: str, target: str, out_dir: Path, mode: str,
               evidence: Path | None, registry: str | None = None,
               suffix: str = "") -> dict:
-    """One scan. evidence=None = a live scan (1-request skills run,
+    """One scan. evidence=None = a live scan (skills that fetch run,
     requires_evidence skills are skipped by the binary); evidence set = an evidence scan
-    (binary policy: 1-request skills are skipped with --evidence — zero-request
-    evidence mode). The benchmark needs BOTH, merged by the caller."""
+    (binary policy: skills that send requests are skipped with --evidence).
+    The benchmark needs BOTH, merged by the caller."""
     out = out_dir / f"run-{mode}{suffix}"
     # a clean run dir — leftover skill files from old runs must not be read
     # as new run results (metric contamination)
@@ -204,10 +204,10 @@ def _run_scan(binary: str, target: str, out_dir: Path, mode: str,
 
 def _scan_both(binary: str, target: str, out_dir: Path, mode: str,
                capture_page: Path, registry: str | None) -> tuple[list, list]:
-    """Evidence scan (12 evidence skills) + live scan (3 1-request skills),
+    """Evidence scan (12 evidence skills) + live scan (3 skills that fetch),
     returns (all merged findings rows, merged detection rows).
-    1-request skills are skipped by the binary with --evidence (zero-request evidence
-    mode policy) — split into separate scans, merged on the harness side."""
+    Skills that send requests are skipped by the binary with --evidence —
+    split into separate scans, merged on the harness side."""
     doc_e = _run_scan(binary, target, out_dir, mode, capture_page, registry)
     doc_l = _run_scan(binary, target, out_dir, mode, None, registry,
                       suffix="-live")
