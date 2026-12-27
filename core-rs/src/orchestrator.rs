@@ -9,6 +9,8 @@
 //!   mode tier0 : only read-only + 1-request skills (public data)
 //!   mode lab   : anything in the registry (requires --lab, LAB=1 fail-closed
 //!                stays the responsibility of each skill)
+//!   --evidence : only read-only skills, in either mode: they judge the stored
+//!                page or ask public registries, the target gets 0 requests
 //! Skills with another safety class (active-probe, credential-bearing,
 //! state-changing) are NOT in the tier0 registry and must NOT enter
 //! without an explicit class + authorisation — the registry is an allowlist.
@@ -315,6 +317,7 @@ pub struct ScanResult {
 pub fn select_skills<'a>(reg: &'a Registry, p: &ScanParams,
                          allowed: &[&'static str]) -> Vec<&'a SkillSpec> {
     let mut selected: Vec<&SkillSpec> = Vec::new();
+    let mut left_out = 0usize;
     for s in &reg.skills {
         // Enforce lab_only: skip lab-only classes in tier0 with audit
         if LAB_ONLY_CLASSES.contains(&s.safety_class.as_str()) && p.mode != "lab" {
@@ -336,16 +339,27 @@ pub fn select_skills<'a>(reg: &'a Registry, p: &ScanParams,
         if s.requires_evidence && p.evidence.is_none() {
             continue;
         }
-        if p.evidence.is_some() && s.safety_class == "1-request" {
-            continue; // zero-request policy in evidence mode
+        let usable = match s.needs.as_str() {
+            "none" => true,
+            "domain" => p.domain.is_some(),
+            "target" => p.target.is_some(),
+            "source" => p.source.is_some(),
+            _ => false,
+        };
+        if !usable {
+            continue;
         }
-        match s.needs.as_str() {
-            "none" => selected.push(s),
-            "domain" if p.domain.is_some() => selected.push(s),
-            "target" if p.target.is_some() => selected.push(s),
-            "source" if p.source.is_some() => selected.push(s),
-            _ => {}
+        // Evidence mode sends the target nothing. Named by the one class that
+        // may run, so a new class is left out until someone decides otherwise.
+        if p.evidence.is_some() && s.safety_class != "read-only" {
+            left_out += 1;
+            continue;
         }
+        selected.push(s);
+    }
+    if left_out > 0 {
+        eprintln!("evidence mode: {left_out} skill(s) that send requests are left \
+                   out; scan without --evidence to run them (audit)");
     }
     selected
 }
@@ -1032,6 +1046,35 @@ open(sys.argv[1],"w").write(json.dumps({"ok":True,"requests":0,"data":{},"findin
         assert_eq!(r.skills_run.len(), 2);
         assert_eq!(r.requests, 1);
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn evidence_mode_runs_only_read_only_skills() {
+        let skill = |class: &str, evidence: bool| SkillSpec {
+            est_requests: None, name: format!("{class}-{evidence}"),
+            cmd: vec!["python".into(), "x".into()], safety_class: class.into(),
+            needs: "target".into(), requires_evidence: evidence, lab_only: false,
+        };
+        let mut skills: Vec<SkillSpec> =
+            KNOWN_SAFETY_CLASSES.iter().map(|c| skill(c, false)).collect();
+        skills.push(skill("read-only", true));
+        let reg = Registry { version: 1, skills };
+        let names = |mode: &str, evidence: Option<&str>| -> Vec<String> {
+            let p = ScanParams {
+                mode: mode.into(), target: Some("https://x.test".into()), domain: None,
+                evidence: evidence.map(String::from), source: None,
+                out_dir: PathBuf::from("x"), registry: PathBuf::from("x"),
+                report: false, dry_run: false, max_requests: DEFAULT_MAX_REQUESTS,
+                ua: None, proxy: None, proxies_file: None, net_scope: None,
+            };
+            let allowed = allowed_safety_classes(mode).unwrap();
+            select_skills(&reg, &p, &allowed).iter().map(|s| s.name.clone()).collect()
+        };
+        for mode in ["tier0", "lab"] {
+            assert_eq!(names(mode, Some("page.html")), ["read-only-false", "read-only-true"], "{mode}");
+        }
+        assert_eq!(names("tier0", None),
+                   ["read-only-false", "1-request-false", "bounded-requests-false"]);
     }
 
     #[test]

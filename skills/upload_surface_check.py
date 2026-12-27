@@ -1,7 +1,7 @@
-"""[SAFETY: read-only] upload-surface-check: inventory of the file upload
+"""[SAFETY: 1-request] upload-surface-check: inventory of the file upload
 surface on the target page: multipart forms, file inputs, action endpoints,
 accept filters and client-side validation hints. ZERO uploads are made
-(state-changing = the exploit-tier/lab path); read-only, 1-2 GETs.
+(state-changing = the exploit-tier/lab path); one GET.
 
 Output (inventory: verdict 0, not a vulnerability claim):
   - upload-form-found : a form with enctype multipart/form-data + an input
@@ -26,7 +26,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
 from findings import make_finding, write_findings  # noqa: E402
 
-MAX_GETS = 2
 TIMEOUT_S = 10.0
 _RE_FORM = re.compile(
     r"<form\b[^>]*enctype\s*=\s*[\"']multipart/form-data[\"'][^>]*>",
@@ -83,7 +82,7 @@ def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
             target_url=base, evidence_kind="request-response",
             finding_class="posture", confidence=1.0, status="confirmed",
             verdict=0,
-            extra={"category": "SURFACE", "safety_class": "read-only",
+            extra={"category": "SURFACE", "safety_class": "1-request",
                    "forms": len(forms), "file_inputs": len(file_inputs),
                    "accept-filtered": bool(accepts)}))
         if len(file_inputs) > len(accepts):
@@ -97,7 +96,7 @@ def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
                 target_url=base, evidence_kind="request-response",
                 finding_class="posture", confidence=1.0,
                 status="confirmed", verdict=0,
-                extra={"category": "SURFACE", "safety_class": "read-only"}))
+                extra={"category": "SURFACE", "safety_class": "1-request"}))
     else:
         net_fail = all(r.get("status") is None for r in results)
         rows.append(make_finding(
@@ -105,7 +104,7 @@ def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
             title=("Network failure on %s: no CLEAR claim" if net_fail
                    else "No upload surface on %s") % base,
             severity="info",
-            description=("Both GETs failed at the network level (fail-closed)."
+            description=("The GET failed at the network level (fail-closed)."
                          if net_fail else
                          "No multipart form + file input on "
                          "the fetched page (CLEAR/inventory: uploads "
@@ -115,7 +114,7 @@ def audit(url: str, results: list[dict]) -> tuple[list[dict], dict]:
             status="unconfirmed" if net_fail else "confirmed",
             verdict=0,
             extra={"category": "MISC" if net_fail else "CLEAR",
-                   "safety_class": "read-only",
+                   "safety_class": "1-request",
                    "network_error": net_fail,
                    "error": (results[0].get("error") if results else "") or ""}))
 
@@ -137,7 +136,7 @@ def main() -> int:
     results = [_fetch(base, args.path)]
     rows, meta = audit(args.url, results)
     write_findings(args.out, rows,
-                   {**meta, "safety_class": "read-only"})
+                   {**meta, "safety_class": "1-request"})
     print("upload-surface-check: forms=%s inputs=%s -> %s"
           % (meta["forms"], meta["file_inputs"], args.out))
     return 0

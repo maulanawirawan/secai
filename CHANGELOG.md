@@ -47,6 +47,20 @@ as the compatibility signal.
   baseline request does not work, and `rate-limit-validator` no longer reports
   "no rate limiting" for a server that does not answer.
 
+### Fixed — an evidence scan that still sent requests
+
+- `secai scan --evidence` judges a stored page and sends the target nothing,
+  as documented. It left out only the `1-request` class: 42 `bounded-requests`
+  skills still ran, and a test site got 61 requests. Now only read-only skills
+  run, in tier0 and in lab mode, and the scan says how many it left out. The
+  MCP server follows the same rule. The rule is in the native core, so build
+  it again: `cd core-rs && cargo build --release`.
+- `upload-surface-check` was registered as read-only but fetches the page. It
+  is now `1-request`.
+- `cached-sensitive-files` was marked as needing evidence, which it does not
+  read, so no normal scan ever ran it. It now runs, with its two requests
+  counted.
+
 ### Fixed — tools that start the native core outside Windows
 
 - `program_sweep`, `audit_offline` and `benchmark_accuracy` looked for
